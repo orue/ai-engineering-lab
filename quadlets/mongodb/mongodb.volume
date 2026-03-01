@@ -1,0 +1,5 @@
+[Volume]
+VolumeName=mongodb-data
+
+[Install]
+WantedBy=default.target

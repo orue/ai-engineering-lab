@@ -1,0 +1,5 @@
+[Volume]
+VolumeName=jupyterhub-data
+
+[Install]
+WantedBy=default.target

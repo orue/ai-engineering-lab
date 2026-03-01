@@ -1,0 +1,21 @@
+[Unit]
+Description=JupyterHub Multi-User Notebook Server
+After=jupyterhub-network.service
+Requires=jupyterhub-network.service
+
+[Container]
+ContainerName=jupyterhub
+Image=localhost/jupyterhub-homelab:latest
+PublishPort=8000:8000
+Network=jupyterhub.network
+Volume=jupyterhub.volume:/srv/jupyterhub/data:Z
+EnvironmentFile=%h/.config/containers/systemd/.env
+AutoUpdate=local
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=120
+
+[Install]
+WantedBy=default.target

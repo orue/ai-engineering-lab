@@ -1,0 +1,20 @@
+[Unit]
+Description=Nginx Reverse Proxy
+After=node.service webserver-network.service
+Requires=webserver-network.service
+
+[Container]
+ContainerName=nginx
+Image=docker.io/library/nginx:stable-alpine
+PublishPort=8080:80
+Network=webserver.network
+Volume=nginx.volume:/etc/nginx/conf.d:Z
+AutoUpdate=registry
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=60
+
+[Install]
+WantedBy=default.target

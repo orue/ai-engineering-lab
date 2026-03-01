@@ -1,0 +1,22 @@
+[Unit]
+Description=Node.js 24 Application Server
+After=webserver-network.service
+Requires=webserver-network.service
+
+[Container]
+ContainerName=node
+Image=docker.io/library/node:24-alpine
+Network=webserver.network
+Volume=node.volume:/app:Z
+WorkingDir=/app
+# Default: run a simple HTTP server if no app is mounted
+Exec=sh -c "if [ -f /app/package.json ]; then npm start; else node -e \"require('http').createServer((req,res)=>{res.writeHead(200);res.end('Node.js is running')}).listen(3000)\" ; fi"
+AutoUpdate=registry
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=60
+
+[Install]
+WantedBy=default.target

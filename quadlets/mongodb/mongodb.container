@@ -1,0 +1,22 @@
+[Unit]
+Description=MongoDB 8.0 Document Database
+After=mongodb-network.service
+Requires=mongodb-network.service
+
+[Container]
+ContainerName=mongodb
+Image=docker.io/library/mongo:8.0
+PublishPort=27017:27017
+Network=mongodb.network
+Volume=mongodb.volume:/data/db:Z
+EnvironmentFile=%h/.config/containers/systemd/.env
+PodmanArgs=--config /etc/mongod.conf
+AutoUpdate=registry
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=120
+
+[Install]
+WantedBy=default.target
