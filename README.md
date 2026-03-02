@@ -186,6 +186,7 @@ systemctl --user status podman.socket
 ```
 ├── README.md                 # This file
 ├── .env.example              # Template for environment variables
+├── cspell.json               # Spell-check word list
 ├── docs/
 │   ├── CONTAINER-NETWORKING.md # Container-to-container networking
 │   ├── INSTALL-PODMAN.md     # Podman installation guide
