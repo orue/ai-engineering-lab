@@ -133,7 +133,9 @@ setup_multi() {
 
     # This machine is always server 1
     echo
-    echo -e "This machine (auto-detected: ${GREEN}${DETECTED_HOSTNAME}${NC} / ${GREEN}${DETECTED_IP}${NC}):"
+    echo -e "This machine detected as ${GREEN}${DETECTED_HOSTNAME}${NC} (${GREEN}${DETECTED_IP}${NC})"
+    echo "Press Enter to accept or type a new value."
+    echo
     local input_name input_ip
     read -rp "  Server 1 name [$DETECTED_HOSTNAME]: " input_name
     SERVER_1_NAME="${input_name:-$DETECTED_HOSTNAME}"

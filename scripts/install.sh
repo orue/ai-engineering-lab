@@ -296,7 +296,9 @@ quick_architecture() {
         detected_ip="${detected_ip:-127.0.0.1}"
 
         echo
-        echo -e "This machine (auto-detected: ${GREEN}${detected_hostname}${NC} / ${GREEN}${detected_ip}${NC}):"
+        echo -e "This machine detected as ${GREEN}${detected_hostname}${NC} (${GREEN}${detected_ip}${NC})"
+        echo "Press Enter to accept or type a new value."
+        echo
         local input_name input_ip
         read -rp "  Server 1 name [$detected_hostname]: " input_name
         SERVER_1_NAME="${input_name:-$detected_hostname}"
