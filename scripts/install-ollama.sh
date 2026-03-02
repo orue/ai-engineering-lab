@@ -33,16 +33,48 @@ if command -v nvidia-smi &>/dev/null; then
     read -rp "Use GPU acceleration? (Y/n) " answer
     if [[ ! "$answer" =~ ^[Nn] ]]; then
         USE_GPU=true
-        # Check for CDI support
-        if [ ! -d "/etc/cdi" ] && [ ! -d "/var/run/cdi" ]; then
-            echo "Warning: CDI (Container Device Interface) may not be configured."
-            echo "For GPU passthrough, install nvidia-container-toolkit and run:"
-            echo "  sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml"
+        # Check for CDI support (required for rootless GPU passthrough)
+        local cdi_ok=false
+        if [ -f "/etc/cdi/nvidia.yaml" ] || [ -f "/var/run/cdi/nvidia.yaml" ]; then
+            cdi_ok=true
+        fi
+
+        if [ "$cdi_ok" = false ]; then
             echo
-            read -rp "Continue anyway? (y/N) " answer
-            if [[ ! "$answer" =~ ^[Yy] ]]; then
-                exit 1
+            if command -v nvidia-ctk &>/dev/null; then
+                echo -e "${YELLOW}CDI not configured.${NC} nvidia-container-toolkit is installed."
+                echo "Generating CDI spec..."
+                echo
+                echo "  sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml"
+                echo
+                read -rp "Run this now? (Y/n) " cdi_answer
+                if [[ ! "$cdi_answer" =~ ^[Nn] ]]; then
+                    sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml
+                    echo -e "${GREEN}CDI configured.${NC}"
+                fi
+            else
+                echo -e "${RED}CDI not configured and nvidia-container-toolkit not found.${NC}"
+                echo
+                echo "GPU passthrough requires nvidia-container-toolkit."
+                echo "Install it and generate the CDI spec:"
+                echo
+                echo "  # Add NVIDIA container toolkit repo (Ubuntu/Debian):"
+                echo "  curl -fsSL https://nvidia.github.io/libnvidia-container/gpgkey \\"
+                echo "    | sudo gpg --dearmor -o /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg"
+                echo "  curl -s -L https://nvidia.github.io/libnvidia-container/stable/deb/nvidia-container-toolkit.list \\"
+                echo "    | sed 's#deb https://#deb [signed-by=/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg] https://#g' \\"
+                echo "    | sudo tee /etc/apt/sources.list.d/nvidia-container-toolkit.list"
+                echo "  sudo apt update && sudo apt install -y nvidia-container-toolkit"
+                echo "  sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml"
+                echo
+                read -rp "Continue without GPU? (y/N) " answer
+                if [[ ! "$answer" =~ ^[Yy] ]]; then
+                    exit 1
+                fi
+                USE_GPU=false
             fi
+        else
+            echo -e "${GREEN}CDI configured — GPU passthrough ready.${NC}"
         fi
     fi
 else
