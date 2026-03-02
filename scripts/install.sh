@@ -310,25 +310,13 @@ quick_architecture() {
         read -rp "Server 2 name (e.g., app-server): " SERVER_2_NAME
         read -rp "Server 2 IP (e.g., 10.0.0.11): " SERVER_2_IP
         echo
-        local other_name="$SERVER_2_NAME"
 
-        echo
         echo "Available stacks: $ALL_STACKS"
-        echo "Which stacks should run on the OTHER server ($other_name)?"
-        echo "The rest will stay on this machine ($THIS_SERVER)."
+        echo "Which stacks should run on THIS machine ($THIS_SERVER)?"
+        echo "(comma-separated, e.g., postgresql,mongodb,ollama)"
         echo
-        read -rp "  $other_name stacks (comma-separated): " other_stacks
-
-        # Assign: other server gets what the user typed, this server gets everything else
-        local this_stacks=""
-        for s in ${ALL_STACKS}; do
-            if ! echo ",$other_stacks," | grep -q ",$s,"; then
-                this_stacks="${this_stacks:+$this_stacks,}$s"
-            fi
-        done
-
-        SERVER_1_STACKS="$this_stacks"
-        SERVER_2_STACKS="$other_stacks"
+        read -rp "  $THIS_SERVER stacks: " SERVER_1_STACKS
+        SERVER_2_STACKS=""
 
         DEPLOYMENT_MODE="multi"
         SERVER_COUNT=2

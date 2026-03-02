@@ -155,39 +155,16 @@ setup_multi() {
         echo
     done
 
-    echo
     echo "Available stacks: $ALL_STACKS"
-    echo "Assign stacks to each OTHER server (comma-separated, e.g., postgresql,mongodb,ollama)."
-    echo "The rest will stay on this machine ($THIS_SERVER)."
+    echo "Which stacks should run on THIS machine ($THIS_SERVER)?"
+    echo "(comma-separated, e.g., postgresql,mongodb,ollama)"
     echo
+    read -rp "  $THIS_SERVER stacks: " SERVER_1_STACKS
 
-    for (( i=1; i<=SERVER_COUNT; i++ )); do
-        if [ "$i" = "$this_choice" ]; then
-            continue
-        fi
-        local name_var="SERVER_${i}_NAME"
-        read -rp "  ${!name_var} stacks: " "SERVER_${i}_STACKS"
+    # Other servers get empty stacks — they'll pick their own when setup runs there
+    for (( i=2; i<=SERVER_COUNT; i++ )); do
+        printf -v "SERVER_${i}_STACKS" '%s' ""
     done
-
-    # This machine gets everything not assigned elsewhere
-    local this_stacks=""
-    for s in $ALL_STACKS; do
-        local found=false
-        for (( i=1; i<=SERVER_COUNT; i++ )); do
-            if [ "$i" = "$this_choice" ]; then
-                continue
-            fi
-            local stacks_var="SERVER_${i}_STACKS"
-            if echo ",${!stacks_var}," | grep -q ",$s,"; then
-                found=true
-                break
-            fi
-        done
-        if [ "$found" = false ]; then
-            this_stacks="${this_stacks:+$this_stacks,}$s"
-        fi
-    done
-    printf -v "SERVER_${this_choice}_STACKS" '%s' "$this_stacks"
 }
 
 # --- Main ---
