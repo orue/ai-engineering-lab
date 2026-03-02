@@ -102,6 +102,12 @@ update_env_hosts() {
 
 # --- Setup flows ---
 
+detect_host() {
+    DETECTED_HOSTNAME=$(hostname -s 2>/dev/null || echo "localhost")
+    DETECTED_IP=$(hostname -I 2>/dev/null | awk '{print $1}')
+    DETECTED_IP="${DETECTED_IP:-127.0.0.1}"
+}
+
 setup_single() {
     DEPLOYMENT_MODE="single"
     THIS_SERVER="localhost"
@@ -116,39 +122,36 @@ setup_single() {
 
 setup_multi() {
     DEPLOYMENT_MODE="multi"
+    detect_host
 
     echo
     read -rp "How many servers? " SERVER_COUNT
-    if ! [[ "$SERVER_COUNT" =~ ^[0-9]+$ ]] || [ "$SERVER_COUNT" -lt 1 ]; then
-        echo "Invalid number."
+    if ! [[ "$SERVER_COUNT" =~ ^[0-9]+$ ]] || [ "$SERVER_COUNT" -lt 2 ]; then
+        echo "Need at least 2 servers."
         exit 1
     fi
 
+    # This machine is always server 1
     echo
-    echo "Define each server (name and IP address):"
+    echo -e "This machine (auto-detected: ${GREEN}${DETECTED_HOSTNAME}${NC} / ${GREEN}${DETECTED_IP}${NC}):"
+    local input_name input_ip
+    read -rp "  Server 1 name [$DETECTED_HOSTNAME]: " input_name
+    SERVER_1_NAME="${input_name:-$DETECTED_HOSTNAME}"
+    read -rp "  Server 1 IP [$DETECTED_IP]: " input_ip
+    SERVER_1_IP="${input_ip:-$DETECTED_IP}"
+    echo
+    THIS_SERVER="$SERVER_1_NAME"
+    local this_choice=1
+
+    echo "Define the other server(s):"
     echo
 
     local i
-    for (( i=1; i<=SERVER_COUNT; i++ )); do
-        read -rp "  Server $i name (e.g., data-server): " "SERVER_${i}_NAME"
+    for (( i=2; i<=SERVER_COUNT; i++ )); do
+        read -rp "  Server $i name (e.g., app-server): " "SERVER_${i}_NAME"
         read -rp "  Server $i IP (e.g., 10.0.0.10): " "SERVER_${i}_IP"
         echo
     done
-
-    # Identify this machine first
-    echo "Which server is THIS machine?"
-    for (( i=1; i<=SERVER_COUNT; i++ )); do
-        local name_var="SERVER_${i}_NAME"
-        local ip_var="SERVER_${i}_IP"
-        echo "  $i) ${!name_var} (${!ip_var})"
-    done
-    read -rp "Choice [1-$SERVER_COUNT]: " this_choice
-    if ! [[ "$this_choice" =~ ^[0-9]+$ ]] || [ "$this_choice" -lt 1 ] || [ "$this_choice" -gt "$SERVER_COUNT" ]; then
-        echo "Invalid choice."
-        exit 1
-    fi
-    local this_name_var="SERVER_${this_choice}_NAME"
-    THIS_SERVER="${!this_name_var}"
 
     echo
     echo "Available stacks: $ALL_STACKS"

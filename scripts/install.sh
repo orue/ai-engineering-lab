@@ -290,24 +290,25 @@ quick_architecture() {
         echo -e "  ${GREEN}Switched to single-server mode.${NC}"
     else
         # Single → Multi
+        local detected_hostname detected_ip
+        detected_hostname=$(hostname -s 2>/dev/null || echo "localhost")
+        detected_ip=$(hostname -I 2>/dev/null | awk '{print $1}')
+        detected_ip="${detected_ip:-127.0.0.1}"
+
         echo
-        read -rp "Server 1 name (e.g., data-server): " SERVER_1_NAME
-        read -rp "Server 1 IP (e.g., 10.0.0.10): " SERVER_1_IP
+        echo -e "This machine (auto-detected: ${GREEN}${detected_hostname}${NC} / ${GREEN}${detected_ip}${NC}):"
+        local input_name input_ip
+        read -rp "  Server 1 name [$detected_hostname]: " input_name
+        SERVER_1_NAME="${input_name:-$detected_hostname}"
+        read -rp "  Server 1 IP [$detected_ip]: " input_ip
+        SERVER_1_IP="${input_ip:-$detected_ip}"
+        THIS_SERVER="$SERVER_1_NAME"
         echo
+
         read -rp "Server 2 name (e.g., app-server): " SERVER_2_NAME
         read -rp "Server 2 IP (e.g., 10.0.0.11): " SERVER_2_IP
         echo
-
-        echo "Which server is THIS machine?"
-        echo "  1) $SERVER_1_NAME ($SERVER_1_IP)"
-        echo "  2) $SERVER_2_NAME ($SERVER_2_IP)"
-        read -rp "Choice [1-2]: " this_choice
-        local other_name
-        case "$this_choice" in
-            1) THIS_SERVER="$SERVER_1_NAME"; other_name="$SERVER_2_NAME" ;;
-            2) THIS_SERVER="$SERVER_2_NAME"; other_name="$SERVER_1_NAME" ;;
-            *) echo "Invalid choice."; return ;;
-        esac
+        local other_name="$SERVER_2_NAME"
 
         echo
         echo "Available stacks: $ALL_STACKS"
@@ -324,13 +325,8 @@ quick_architecture() {
             fi
         done
 
-        if [ "$this_choice" = "1" ]; then
-            SERVER_1_STACKS="$this_stacks"
-            SERVER_2_STACKS="$other_stacks"
-        else
-            SERVER_1_STACKS="$other_stacks"
-            SERVER_2_STACKS="$this_stacks"
-        fi
+        SERVER_1_STACKS="$this_stacks"
+        SERVER_2_STACKS="$other_stacks"
 
         DEPLOYMENT_MODE="multi"
         SERVER_COUNT=2
