@@ -95,11 +95,12 @@ destroy_stack() {
         echo "  Images:   ${images[*]}"
         echo
 
-        read -rp "⚠ This will permanently delete all data for $name. Type 'yes' to confirm: " confirm
+        echo -ne "${YELLOW}⚠  WARNING:${NC} This will ${RED}permanently delete all data${NC} for ${BOLD}$name${NC}. "
+        read -rp "Type 'yes' to confirm: " confirm
         if [ "$confirm" != "yes" ]; then
             echo "Aborted."
             echo
-            return
+            return 1
         fi
         echo
     fi
@@ -158,7 +159,8 @@ destroy_all() {
 
     echo -e "${RED}This will permanently destroy ALL stacks:${NC} ${to_destroy[*]}"
     echo
-    read -rp "⚠ This will permanently delete ALL data. Type 'yes' to confirm: " confirm
+    echo -ne "${YELLOW}⚠  WARNING:${NC} This will ${RED}permanently delete ALL data${NC}. "
+    read -rp "Type 'yes' to confirm: " confirm
     if [ "$confirm" != "yes" ]; then
         echo "Aborted."
         return
@@ -212,12 +214,13 @@ echo -e "  ${DIM}q) Quit${NC}"
 echo
 read -rp "Choice: " choice
 
+destroyed=false
 case "$choice" in
-    a|A) destroy_all ;;
+    a|A) destroy_all && destroyed=true ;;
     q|Q) echo "Bye."; exit 0 ;;
     *)
         if [[ "$choice" =~ ^[0-9]+$ ]] && [ "$choice" -ge 1 ] && [ "$choice" -le ${#installed[@]} ]; then
-            destroy_stack "${installed[$((choice - 1))]}"
+            destroy_stack "${installed[$((choice - 1))]}" && destroyed=true
         else
             echo "Invalid choice."
             exit 1
@@ -225,4 +228,6 @@ case "$choice" in
         ;;
 esac
 
-echo -e "${GREEN}=== Destroy complete ===${NC}"
+if [ "$destroyed" = true ]; then
+    echo -e "${GREEN}=== Destroy complete ===${NC}"
+fi
