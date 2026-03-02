@@ -212,6 +212,7 @@ main_menu() {
         echo "  c) Configure servers"
         echo "  f) Configure firewall (UFW)"
         echo "  b) Backup volumes"
+        echo "  t) Update containers"
         echo "  q) Quit"
         echo
         read -rp "Choice: " choice
@@ -253,6 +254,7 @@ main_menu() {
             c|C) "$SCRIPT_DIR/setup-servers.sh" ;;
             f|F) "$SCRIPT_DIR/ufw-setup.sh" ;;
             b|B) "$SCRIPT_DIR/backup.sh" ;;
+            t|T) "$SCRIPT_DIR/update.sh" ;;
             q|Q) echo "Bye."; exit 0 ;;
             *) echo "Invalid choice." ;;
         esac
