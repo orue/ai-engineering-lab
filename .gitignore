@@ -1,7 +1,8 @@
-# Environment files with secrets
+# Environment and config files with secrets/local settings
 .env
 *.env
 !.env.example
+.homelab.conf
 
 # Container data
 containers/
