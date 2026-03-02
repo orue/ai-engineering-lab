@@ -204,15 +204,35 @@ if [ -f "$CONF_FILE" ]; then
     echo
 fi
 
+# Check Podman is installed before proceeding
+if command -v podman &>/dev/null; then
+    ver=$(podman --version | awk '{print $3}')
+    echo -e "  ${GREEN}✓${NC} Podman $ver"
+else
+    echo -e "  ${RED}✗${NC} Podman not installed"
+    echo "    Install Podman first: ./scripts/setup-podman.sh"
+    echo
+    exit 1
+fi
+
+if [ -d "$HOME/.config/containers/systemd" ]; then
+    echo -e "  ${GREEN}✓${NC} Quadlet directory exists"
+else
+    echo -e "  ${YELLOW}!${NC} Quadlet directory will be created"
+fi
+echo
+
 echo "How will you deploy?"
 echo "  1) Single server — everything on this machine"
 echo "  2) Multi-server — spread stacks across multiple machines"
+echo "  q) Cancel"
 echo
-read -rp "Choice [1-2]: " mode_choice
+read -rp "Choice [1-2-q]: " mode_choice
 
 case "$mode_choice" in
     1) setup_single ;;
     2) setup_multi ;;
+    q|Q) echo "Cancelled."; exit 0 ;;
     *)
         echo "Invalid choice."
         exit 1
