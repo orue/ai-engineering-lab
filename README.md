@@ -6,7 +6,7 @@ Container infrastructure for a home server using **Podman Quadlets** on Ubuntu 2
 
 ```text
 ┌─────────────────────────────────────────────────┐
-│  Your Server · Ubuntu 24.04 LTS · Podman 5.8+   │
+│  Your Server · Ubuntu 24.04 LTS · Podman 4.9+   │
 │                                                  │
 │  ┌──────────────┐  ┌──────────────┐             │
 │  │ PostgreSQL   │  │ Web Server   │             │
@@ -51,7 +51,7 @@ Container infrastructure for a home server using **Podman Quadlets** on Ubuntu 2
 ## Prerequisites
 
 - Ubuntu 24.04 LTS Server
-- Podman 5.8+ (see [docs/INSTALL-PODMAN.md](docs/INSTALL-PODMAN.md))
+- Podman 4.9+ (see [docs/INSTALL-PODMAN.md](docs/INSTALL-PODMAN.md))
 - systemd with user lingering enabled
 - At least 4 GB RAM (8+ GB recommended for Ollama)
 

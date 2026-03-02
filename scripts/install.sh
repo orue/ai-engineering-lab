@@ -240,6 +240,7 @@ main_menu() {
         echo "  b) Backup volumes"
         echo "  t) Update containers"
         echo "  d) Destroy containers"
+        echo "  p) Setup Podman"
         echo "  q) Quit"
         echo
         read -rp "Choice: " choice
@@ -269,6 +270,7 @@ main_menu() {
             b|B) "$SCRIPT_DIR/backup.sh" ;;
             t|T) "$SCRIPT_DIR/update.sh" ;;
             d|D) "$SCRIPT_DIR/destroy.sh" ;;
+            p|P) "$SCRIPT_DIR/setup-podman.sh" ;;
             q|Q) echo "Bye."; exit 0 ;;
             *) echo "Invalid choice." ;;
         esac
