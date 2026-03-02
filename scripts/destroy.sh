@@ -170,32 +170,59 @@ destroy_all() {
     done
 }
 
+# --- Helper: check if a stack has any installed service ---
+is_stack_installed() {
+    local key="$1"
+    local IFS=','
+    local -a services=(${STACK_SERVICES[$key]})
+    unset IFS
+    for svc in "${services[@]}"; do
+        if systemctl --user is-active "$svc" &>/dev/null || systemctl --user is-enabled "$svc" &>/dev/null 2>&1; then
+            return 0
+        fi
+    done
+    return 1
+}
+
 # --- Main menu ---
-echo "What would you like to destroy?"
+STACK_ORDER=("postgresql" "webserver" "mongodb" "ollama" "jupyterhub" "python" "dashboard")
+
+# Build list of installed stacks
+installed=()
+for stack in "${STACK_ORDER[@]}"; do
+    if is_stack_installed "$stack"; then
+        installed+=("$stack")
+    fi
+done
+
+if [ ${#installed[@]} -eq 0 ]; then
+    echo -e "${YELLOW}No stacks installed on this server.${NC}"
+    exit 0
+fi
+
+echo -e "${BOLD}What would you like to destroy?${NC}"
 echo
-echo "  1) Destroy All"
-echo "  2) PostgreSQL + pgAdmin"
-echo "  3) Web Server (Nginx + Node.js)"
-echo "  4) MongoDB"
-echo "  5) Ollama"
-echo "  6) JupyterHub"
-echo "  7) Python Backend"
-echo "  8) Dashboard"
-echo "  q) Quit"
+j=1
+for stack in "${installed[@]}"; do
+    echo -e "  ${CYAN}$j${NC}) ${STACK_NAMES[$stack]}"
+    (( j++ ))
+done
+echo -e "  ${RED}a${NC}) Destroy ${BOLD}ALL${NC} installed stacks"
+echo -e "  ${DIM}q) Quit${NC}"
 echo
 read -rp "Choice: " choice
 
 case "$choice" in
-    1) destroy_all ;;
-    2) destroy_stack postgresql ;;
-    3) destroy_stack webserver ;;
-    4) destroy_stack mongodb ;;
-    5) destroy_stack ollama ;;
-    6) destroy_stack jupyterhub ;;
-    7) destroy_stack python ;;
-    8) destroy_stack dashboard ;;
+    a|A) destroy_all ;;
     q|Q) echo "Bye."; exit 0 ;;
-    *) echo "Invalid choice."; exit 1 ;;
+    *)
+        if [[ "$choice" =~ ^[0-9]+$ ]] && [ "$choice" -ge 1 ] && [ "$choice" -le ${#installed[@]} ]; then
+            destroy_stack "${installed[$((choice - 1))]}"
+        else
+            echo "Invalid choice."
+            exit 1
+        fi
+        ;;
 esac
 
 echo -e "${GREEN}=== Destroy complete ===${NC}"
