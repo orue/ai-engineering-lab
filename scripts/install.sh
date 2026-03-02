@@ -133,17 +133,16 @@ architecture_label() {
 # --- Header ---
 print_header() {
     echo
-    echo -e "${BLUE}╔═══════════════════════════════════════════╗${NC}"
-    echo -e "${BLUE}║     Homelab Containers — Installer        ║${NC}"
-    echo -e "${BLUE}║     Podman Quadlets on Ubuntu 24.04       ║${NC}"
-    echo -e "${BLUE}╚═══════════════════════════════════════════╝${NC}"
+    echo -e "${CYAN}  ┬ ┬┌─┐┌┬┐┌─┐┬  ┌─┐┌┐     ${BLUE}Podman Quadlets${NC}"
+    echo -e "${CYAN}  ├─┤│ ││││├┤ │  ├─┤├┴┐    ${BLUE}Ubuntu 24.04${NC}"
+    echo -e "${CYAN}  ┴ ┴└─┘┴ ┴└─┘┴─┘┴ ┴└─┘    ${DIM}containers${NC}"
     echo
 
     if load_config 2>/dev/null; then
         if [ "${DEPLOYMENT_MODE:-single}" = "single" ]; then
-            echo -e "  Mode: ${GREEN}single server${NC} (all stacks on this machine)"
+            echo -e "  ${DIM}Mode:${NC} ${GREEN}single server${NC} ${DIM}(all stacks on this machine)${NC}"
         else
-            echo -e "  Mode: ${CYAN}multi-server${NC}  |  This machine: ${GREEN}${THIS_SERVER}${NC}"
+            echo -e "  ${DIM}Mode:${NC} ${CYAN}multi-server${NC}  ${DIM}|${NC}  This machine: ${GREEN}${THIS_SERVER}${NC}"
             local i
             for (( i=1; i<=SERVER_COUNT; i++ )); do
                 local name_var="SERVER_${i}_NAME"
@@ -151,9 +150,9 @@ print_header() {
                 local stacks_var="SERVER_${i}_STACKS"
                 local marker=""
                 if [ "${!name_var}" = "$THIS_SERVER" ]; then
-                    marker=" ${GREEN}←${NC}"
+                    marker=" ${GREEN}*${NC}"
                 fi
-                echo -e "    ${!name_var} (${!ip_var}): ${!stacks_var}${marker}"
+                echo -e "    ${DIM}${!name_var} (${!ip_var}):${NC} ${!stacks_var}${marker}"
             done
         fi
     else
@@ -225,21 +224,48 @@ check_prerequisites() {
 service_status() {
     local service="$1"
     if systemctl --user is-active "$service" &>/dev/null; then
-        echo -e "${GREEN}running${NC}"
+        echo -e "${GREEN}●${NC}"
     elif systemctl --user is-enabled "$service" &>/dev/null 2>&1; then
-        echo -e "${YELLOW}stopped${NC}"
+        echo -e "${YELLOW}●${NC}"
     else
-        echo -e "${RED}not installed${NC}"
+        echo -e "${DIM}○${NC}"
     fi
 }
 
 show_status() {
-    echo "Service Status:"
+    echo -e "  ${BOLD}Services${NC}  ${DIM}${GREEN}●${NC}${DIM}=running ${YELLOW}●${NC}${DIM}=stopped ${DIM}○=n/a${NC}"
     echo
+
+    # Build array of "indicator label" pairs
+    local items=()
     for entry in "${STATUS_LINES[@]}"; do
         local label="${entry%%=*}"
         local svc="${entry#*=}"
-        printf "  %-20s %s\n" "$label" "$(service_status "$svc")"
+        local indicator
+        indicator="$(service_status "$svc")"
+        items+=("${indicator} ${label}")
+    done
+
+    # Print in 3 columns, padded to 18 chars each
+    local total=${#items[@]}
+    local i=0
+    while [ $i -lt $total ]; do
+        local row="   "
+        local col
+        for col in 0 1 2; do
+            local idx=$((i + col))
+            if [ $idx -lt $total ]; then
+                # printf can't handle ANSI widths, so pad the label manually
+                local item="${items[$idx]}"
+                local label_only="${item#* }"  # text after first space
+                local pad=$((14 - ${#label_only}))
+                local spaces=""
+                [ $pad -gt 0 ] && printf -v spaces '%*s' "$pad" ''
+                row+=" ${item}${spaces}"
+            fi
+        done
+        echo -e "$row"
+        (( i += 3 ))
     done
     echo
 }
@@ -332,7 +358,7 @@ install_stack_menu() {
     load_config 2>/dev/null || true
 
     echo
-    echo "Install which stack?"
+    echo -e "  ${BOLD}Install which stack?${NC}"
     echo
 
     local available=()
@@ -340,20 +366,20 @@ install_stack_menu() {
     for stack in "${STACK_ORDER[@]}"; do
         if [ "${DEPLOYMENT_MODE:-single}" != "multi" ] || is_local_stack "$stack"; then
             available+=("$stack")
-            echo -e "  $j) ${STACK_NAMES[$stack]}$(stack_marker "$stack")"
+            echo -e "    ${CYAN}$j${NC}) ${STACK_NAMES[$stack]}$(stack_marker "$stack")"
             (( j++ ))
         fi
     done
 
     if [ ${#available[@]} -eq 0 ]; then
-        echo -e "  ${YELLOW}No stacks assigned to this server.${NC}"
+        echo -e "    ${YELLOW}No stacks assigned to this server.${NC}"
         echo
         return
     fi
 
-    echo "  b) Back"
+    echo -e "    ${DIM}b) Back${NC}"
     echo
-    read -rp "Choice: " ichoice
+    read -rp "  Choose: " ichoice
 
     case "$ichoice" in
         b|B) return ;;
@@ -387,26 +413,32 @@ install_all() {
 main_menu() {
     while true; do
         echo
-        echo "=== Main Menu ==="
+        echo -e "  ${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
         echo
         show_status
-        echo -e "  a) Architecture: $(architecture_label)"
-        echo "  i) Install a stack"
-        echo "  8) Install ALL stacks"
-        echo "  u) Uninstall a stack"
+        echo -e "  ${BOLD}Stacks${NC}"
+        echo -e "    ${CYAN}a${NC}) Architecture: ${GREEN}$(architecture_label)${NC}"
+        echo -e "    ${CYAN}i${NC}) Install a stack"
+        echo -e "    ${CYAN}8${NC}) Install ${BOLD}ALL${NC} stacks"
+        echo -e "    ${CYAN}u${NC}) Uninstall a stack"
         echo
-        echo "  s) Show service status"
-        echo "  c) Configure servers"
-        echo "  f) Configure firewall (UFW)"
-        echo "  b) Backup volumes"
-        echo "  t) Update containers"
-        echo "  d) Destroy containers"
-        echo "  m) Migrate stack"
-        echo "  v) Check Podman health"
-        echo "  p) Setup Podman"
-        echo "  q) Quit"
+        echo -e "  ${BOLD}Tools${NC}"
+        echo -e "    ${CYAN}s${NC}) Show service status"
+        echo -e "    ${CYAN}c${NC}) Configure servers"
+        echo -e "    ${CYAN}f${NC}) Configure firewall ${DIM}(UFW)${NC}"
+        echo -e "    ${CYAN}b${NC}) Backup volumes"
+        echo -e "    ${CYAN}t${NC}) Update containers"
+        echo -e "    ${CYAN}d${NC}) Destroy containers"
+        echo -e "    ${CYAN}m${NC}) Migrate stack"
         echo
-        read -rp "Choice: " choice
+        echo -e "  ${BOLD}System${NC}"
+        echo -e "    ${CYAN}v${NC}) Check Podman health"
+        echo -e "    ${CYAN}p${NC}) Setup Podman"
+        echo -e "    ${DIM}q) Quit${NC}"
+        echo
+        echo -e "  ${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+        echo
+        read -rp "  Choose: " choice
 
         case "$choice" in
             a|A) quick_architecture ;;
@@ -414,14 +446,16 @@ main_menu() {
             8) install_all ;;
             u|U)
                 echo
-                echo "Uninstall which stack?"
+                echo -e "  ${BOLD}Uninstall which stack?${NC}"
+                echo
                 local j=1
                 for stack in "${STACK_ORDER[@]}"; do
-                    echo "  $j) ${STACK_NAMES[$stack]}"
+                    echo -e "    ${CYAN}$j${NC}) ${STACK_NAMES[$stack]}"
                     (( j++ ))
                 done
-                echo "  b) Back"
-                read -rp "Choice: " uchoice
+                echo -e "    ${DIM}b) Back${NC}"
+                echo
+                read -rp "  Choose: " uchoice
                 case "$uchoice" in
                     b|B) ;;
                     *)
