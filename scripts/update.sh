@@ -3,7 +3,6 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-QUADLET_DIR="$HOME/.config/containers/systemd"
 
 source "$SCRIPT_DIR/lib-homelab.sh"
 
@@ -19,20 +18,19 @@ fi
 
 # --- Core helpers ---
 
-# Pull an image and restart service(s) if the image changed.
-# Usage: pull_and_restart <image> <service> [service...]
+# Pull an image and optionally restart service(s).
+# Usage: pull_and_restart <image> [service...]
 pull_and_restart() {
     local image="$1"
     shift
     local services=("$@")
 
     echo "  Pulling $image..."
-    local old_id
+    local old_id new_id
     old_id=$(podman images --format '{{.ID}}' "$image" 2>/dev/null | head -1 || true)
 
     podman pull "$image"
 
-    local new_id
     new_id=$(podman images --format '{{.ID}}' "$image" 2>/dev/null | head -1 || true)
 
     if [ "$old_id" = "$new_id" ] && [ -n "$old_id" ]; then
@@ -95,25 +93,29 @@ update_python() {
 update_dashboard() {
     echo "Updating Dashboard..."
 
-    # Pull newer Nginx image
-    pull_and_restart_skip_restart "docker.io/library/nginx:stable-alpine"
+    # Pull newer Nginx image (no restart yet — re-seed volumes first)
+    pull_and_restart "docker.io/library/nginx:stable-alpine"
 
     # --- Re-seed volumes (same logic as install-dashboard.sh) ---
     echo "  Re-seeding dashboard volumes..."
 
     # Resolve service hosts
-    load_config 2>/dev/null || true
+    local has_config=false
+    load_config 2>/dev/null && has_config=true
 
-    local pgadmin_host ollama_host webserver_host python_host jupyterhub_host
+    local pgadmin_host ollama_host webserver_host python_host jupyterhub_host mongodb_host
     pgadmin_host=$(get_stack_host "postgresql")
     ollama_host=$(get_stack_host "ollama")
     webserver_host=$(get_stack_host "webserver")
     python_host=$(get_stack_host "python")
     jupyterhub_host=$(get_stack_host "jupyterhub")
+    mongodb_host=$(get_stack_host "mongodb")
 
-    # Replace localhost with host.containers.internal
+    # Replace localhost with host.containers.internal for Nginx proxy config
+    local pgadmin_proxy="$pgadmin_host" ollama_proxy="$ollama_host"
+    local webserver_proxy="$webserver_host" python_proxy="$python_host" jupyterhub_proxy="$jupyterhub_host"
     local var
-    for var in pgadmin_host ollama_host webserver_host python_host jupyterhub_host; do
+    for var in pgadmin_proxy ollama_proxy webserver_proxy python_proxy jupyterhub_proxy; do
         if [ "${!var}" = "localhost" ] || [ "${!var}" = "127.0.0.1" ]; then
             declare "$var=host.containers.internal"
         fi
@@ -123,31 +125,31 @@ update_dashboard() {
     local NGINX_CONF
     NGINX_CONF=$(mktemp)
     cp "$PROJECT_DIR/configs/dashboard/default.conf" "$NGINX_CONF"
-    sed -i.bak "s|__PGADMIN_HOST__|${pgadmin_host}|g" "$NGINX_CONF"
-    sed -i.bak "s|__OLLAMA_HOST__|${ollama_host}|g" "$NGINX_CONF"
-    sed -i.bak "s|__WEBSERVER_HOST__|${webserver_host}|g" "$NGINX_CONF"
-    sed -i.bak "s|__PYTHON_HOST__|${python_host}|g" "$NGINX_CONF"
-    sed -i.bak "s|__JUPYTERHUB_HOST__|${jupyterhub_host}|g" "$NGINX_CONF"
+    sed -i.bak "s|__PGADMIN_HOST__|${pgadmin_proxy}|g" "$NGINX_CONF"
+    sed -i.bak "s|__OLLAMA_HOST__|${ollama_proxy}|g" "$NGINX_CONF"
+    sed -i.bak "s|__WEBSERVER_HOST__|${webserver_proxy}|g" "$NGINX_CONF"
+    sed -i.bak "s|__PYTHON_HOST__|${python_proxy}|g" "$NGINX_CONF"
+    sed -i.bak "s|__JUPYTERHUB_HOST__|${jupyterhub_proxy}|g" "$NGINX_CONF"
     rm -f "${NGINX_CONF}.bak"
 
     # Generate config.json
     local CONFIG_JSON
     CONFIG_JSON=$(mktemp)
 
-    if load_config 2>/dev/null; then
+    if [ "$has_config" = true ]; then
         {
             printf '{\n'
             printf '  "deployment_mode": "%s",\n' "${DEPLOYMENT_MODE:-single}"
             printf '  "this_server": "%s",\n' "${THIS_SERVER:-localhost}"
 
             printf '  "hosts": {\n'
-            printf '    "postgresql": "%s",\n' "$(get_stack_host postgresql)"
-            printf '    "webserver": "%s",\n'  "$(get_stack_host webserver)"
-            printf '    "mongodb": "%s",\n'    "$(get_stack_host mongodb)"
-            printf '    "ollama": "%s",\n'     "$(get_stack_host ollama)"
-            printf '    "jupyterhub": "%s",\n' "$(get_stack_host jupyterhub)"
-            printf '    "python": "%s",\n'     "$(get_stack_host python)"
-            printf '    "pgadmin": "%s"\n'     "$(get_stack_host postgresql)"
+            printf '    "postgresql": "%s",\n' "$pgadmin_host"
+            printf '    "webserver": "%s",\n'  "$webserver_host"
+            printf '    "mongodb": "%s",\n'    "$mongodb_host"
+            printf '    "ollama": "%s",\n'     "$ollama_host"
+            printf '    "jupyterhub": "%s",\n' "$jupyterhub_host"
+            printf '    "python": "%s",\n'     "$python_host"
+            printf '    "pgadmin": "%s"\n'     "$pgadmin_host"
             printf '  },\n'
 
             printf '  "servers": [\n'
@@ -210,47 +212,23 @@ ENDJSON
     echo
 }
 
-# Pull image only (no restart) — used by update_dashboard before re-seeding
-pull_and_restart_skip_restart() {
-    local image="$1"
-
-    echo "  Pulling $image..."
-    local old_id
-    old_id=$(podman images --format '{{.ID}}' "$image" 2>/dev/null | head -1 || true)
-
-    podman pull "$image"
-
-    local new_id
-    new_id=$(podman images --format '{{.ID}}' "$image" 2>/dev/null | head -1 || true)
-
-    if [ "$old_id" = "$new_id" ] && [ -n "$old_id" ]; then
-        echo -e "  ${GREEN}Already up to date${NC} ($image)"
-    else
-        echo -e "  ${CYAN}New image pulled${NC} ($image)"
-    fi
-}
-
 # --- Update all (multi-server aware) ---
 update_all() {
     local stacks=("postgresql" "webserver" "mongodb" "ollama" "jupyterhub" "python" "dashboard")
-    local funcs=("update_postgresql" "update_webserver" "update_mongodb" "update_ollama" "update_jupyterhub" "update_python" "update_dashboard")
 
     load_config 2>/dev/null || true
 
     if [ "${DEPLOYMENT_MODE:-single}" = "multi" ]; then
         echo -e "${CYAN}Updating stacks assigned to this server (${THIS_SERVER})...${NC}"
         echo
-        local i
-        for (( i=0; i<${#stacks[@]}; i++ )); do
-            if is_local_stack "${stacks[$i]}"; then
-                "${funcs[$i]}"
-            fi
-        done
-    else
-        for func in "${funcs[@]}"; do
-            "$func"
-        done
     fi
+
+    local stack
+    for stack in "${stacks[@]}"; do
+        if [ "${DEPLOYMENT_MODE:-single}" != "multi" ] || is_local_stack "$stack"; then
+            "update_$stack"
+        fi
+    done
 }
 
 # --- Main menu ---
