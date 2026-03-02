@@ -66,7 +66,7 @@ declare -a STATUS_LINES=(
 
 # --- Config helpers (inline to avoid sourcing setup-servers.sh side effects) ---
 
-ALL_STACKS="postgresql mongodb ollama webserver python jupyterhub dashboard"
+ALL_STACKS="${STACK_ORDER[*]}"
 
 write_config() {
     local conf_file="$HOMELAB_CONF"
@@ -285,7 +285,7 @@ quick_architecture() {
         SERVER_COUNT=1
         SERVER_1_NAME="localhost"
         SERVER_1_IP="127.0.0.1"
-        SERVER_1_STACKS=$(echo "$ALL_STACKS" | tr ' ' ',')
+        SERVER_1_STACKS="${ALL_STACKS// /,}"
         write_config
         echo -e "  ${GREEN}Switched to single-server mode.${NC}"
     else
@@ -420,9 +420,14 @@ main_menu() {
                 echo "  b) Back"
                 read -rp "Choice: " uchoice
                 case "$uchoice" in
-                    [1-7]) uninstall_stack "${STACK_ORDER[$((uchoice - 1))]}" ;;
                     b|B) ;;
-                    *) echo "Invalid choice." ;;
+                    *)
+                        if [[ "$uchoice" =~ ^[0-9]+$ ]] && [ "$uchoice" -ge 1 ] && [ "$uchoice" -le ${#STACK_ORDER[@]} ]; then
+                            uninstall_stack "${STACK_ORDER[$((uchoice - 1))]}"
+                        else
+                            echo "Invalid choice."
+                        fi
+                        ;;
                 esac
                 ;;
             s|S) show_status ;;
