@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Homelab Dashboard</title>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+    <header>
+        <h1>Homelab Dashboard</h1>
+        <span id="refresh-indicator" title="Auto-refreshes every 30s"></span>
+    </header>
+
+    <main>
+        <!-- Server Config Panel -->
+        <section id="config-panel" class="panel">
+            <h2>Server Configuration</h2>
+            <div id="config-content">
+                <p class="muted">Loading configuration...</p>
+            </div>
+        </section>
+
+        <!-- Service Cards Grid -->
+        <section id="services-panel" class="panel">
+            <h2>Services</h2>
+            <div id="services-grid" class="card-grid"></div>
+        </section>
+
+        <!-- Documentation Tabs -->
+        <section id="docs-panel" class="panel">
+            <h2>Documentation</h2>
+            <nav id="docs-tabs" class="tab-bar"></nav>
+            <div id="docs-content" class="docs-viewer">
+                <p class="muted">Select a document to view.</p>
+            </div>
+        </section>
+    </main>
+
+    <script src="/marked.min.js"></script>
+    <script src="/app.js"></script>
+</body>
+</html>

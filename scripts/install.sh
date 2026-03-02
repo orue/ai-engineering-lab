@@ -121,6 +121,7 @@ show_status() {
     printf "  %-20s %s\n" "Ollama" "$(service_status ollama.service)"
     printf "  %-20s %s\n" "JupyterHub" "$(service_status jupyterhub.service)"
     printf "  %-20s %s\n" "Python" "$(service_status python.service)"
+    printf "  %-20s %s\n" "Dashboard" "$(service_status dashboard.service)"
     echo
 }
 
@@ -157,6 +158,9 @@ uninstall_stack() {
         "Python Backend")
             rm -f "$QUADLET_DIR"/{python.container,python.volume,python.network}
             ;;
+        "Dashboard")
+            rm -f "$QUADLET_DIR"/{dashboard.container,dashboard.volume,dashboard-config.volume,dashboard.network}
+            ;;
     esac
 
     systemctl --user daemon-reload
@@ -166,8 +170,8 @@ uninstall_stack() {
 
 # --- Install ALL (multi-server aware) ---
 install_all() {
-    local stacks=("postgresql" "webserver" "mongodb" "ollama" "jupyterhub" "python")
-    local scripts=("install-postgresql.sh" "install-webserver.sh" "install-mongodb.sh" "install-ollama.sh" "install-jupyterhub.sh" "install-python.sh")
+    local stacks=("postgresql" "webserver" "mongodb" "ollama" "jupyterhub" "python" "dashboard")
+    local scripts=("install-postgresql.sh" "install-webserver.sh" "install-mongodb.sh" "install-ollama.sh" "install-jupyterhub.sh" "install-python.sh" "install-dashboard.sh")
 
     load_config 2>/dev/null || true
 
@@ -200,7 +204,8 @@ main_menu() {
         echo -e "  4) Install Ollama$(stack_marker ollama)"
         echo -e "  5) Install JupyterHub$(stack_marker jupyterhub)"
         echo -e "  6) Install Python Backend (FastAPI/Flask/Django)$(stack_marker python)"
-        echo "  7) Install ALL stacks"
+        echo -e "  7) Install Dashboard$(stack_marker dashboard)"
+        echo "  8) Install ALL stacks"
         echo
         echo "  u) Uninstall a stack"
         echo "  s) Show service status"
@@ -218,7 +223,8 @@ main_menu() {
             4) "$SCRIPT_DIR/install-ollama.sh" ;;
             5) "$SCRIPT_DIR/install-jupyterhub.sh" ;;
             6) "$SCRIPT_DIR/install-python.sh" ;;
-            7) install_all ;;
+            7) "$SCRIPT_DIR/install-dashboard.sh" ;;
+            8) install_all ;;
             u|U)
                 echo
                 echo "Uninstall which stack?"
@@ -228,6 +234,7 @@ main_menu() {
                 echo "  4) Ollama"
                 echo "  5) JupyterHub"
                 echo "  6) Python Backend"
+                echo "  7) Dashboard"
                 echo "  b) Back"
                 read -rp "Choice: " uchoice
                 case "$uchoice" in
@@ -237,6 +244,7 @@ main_menu() {
                     4) uninstall_stack "Ollama" ollama.service ;;
                     5) uninstall_stack "JupyterHub" jupyterhub.service ;;
                     6) uninstall_stack "Python Backend" python.service ;;
+                    7) uninstall_stack "Dashboard" dashboard.service ;;
                     b|B) ;;
                     *) echo "Invalid choice." ;;
                 esac

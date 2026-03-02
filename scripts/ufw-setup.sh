@@ -20,6 +20,7 @@ declare -A SERVICES=(
     [ollama]="11434/tcp"
     [jupyterhub]="8000/tcp"
     [python]="8100/tcp"
+    [dashboard]="8090/tcp"
 )
 
 show_status() {

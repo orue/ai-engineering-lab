@@ -7,7 +7,7 @@ source "$SCRIPT_DIR/lib-homelab.sh"
 QUADLET_DIR="$HOME/.config/containers/systemd"
 CONF_FILE="$HOMELAB_CONF"
 
-ALL_STACKS="postgresql mongodb ollama webserver python jupyterhub"
+ALL_STACKS="postgresql mongodb ollama webserver python jupyterhub dashboard"
 
 # --- Helpers ---
 

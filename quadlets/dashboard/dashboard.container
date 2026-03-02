@@ -1,0 +1,21 @@
+[Unit]
+Description=Homelab Dashboard
+After=dashboard-network.service
+Requires=dashboard-network.service
+
+[Container]
+ContainerName=dashboard
+Image=docker.io/library/nginx:stable-alpine
+PublishPort=8090:80
+Network=dashboard.network
+Volume=dashboard.volume:/usr/share/nginx/html:Z,ro
+Volume=dashboard-config.volume:/etc/nginx/conf.d:Z,ro
+AutoUpdate=registry
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=60
+
+[Install]
+WantedBy=default.target

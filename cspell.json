@@ -15,6 +15,7 @@
     "mongod",
     "mongosh",
     "mountpoint",
+    "muted",
     "mydb",
     "myproject",
     "ollama",

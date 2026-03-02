@@ -70,6 +70,7 @@ sudo ufw allow from 10.0.0.0/24 to any port 8080 proto tcp   # Nginx
 sudo ufw allow from 10.0.0.0/24 to any port 8000 proto tcp   # JupyterHub
 sudo ufw allow from 10.0.0.0/24 to any port 8100 proto tcp   # Python Backend
 sudo ufw allow from 10.0.0.0/24 to any port 11434 proto tcp  # Ollama API
+sudo ufw allow from 10.0.0.0/24 to any port 8090 proto tcp   # Dashboard
 ```
 
 For database ports, consider whether you really need them open on the LAN:
@@ -99,6 +100,7 @@ Replace `your-server-ip` with each server's actual IP. If using multiple servers
 | Python Backend | http://your-server-ip:8100 |
 | JupyterHub | http://your-server-ip:8000 |
 | Ollama API | http://your-server-ip:11434 |
+| Dashboard | http://your-server-ip:8090 |
 | PostgreSQL | `psql -h your-server-ip -p 5432 -U postgres` |
 | MongoDB | `mongosh mongodb://admin:password@your-server-ip:27017` |
 

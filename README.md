@@ -27,6 +27,12 @@ Container infrastructure for a home server using **Podman Quadlets** on Ubuntu 2
 │  │  ollama      │  │  jupyterhub  │             │
 │  │  :11434      │  │  :8000       │             │
 │  └──────────────┘  └──────────────┘             │
+│                                                  │
+│  ┌──────────────┐                               │
+│  │ Dashboard    │                               │
+│  │  dashboard   │                               │
+│  │  :8090       │                               │
+│  └──────────────┘                               │
 └─────────────────────────────────────────────────┘
 ```
 
@@ -40,6 +46,7 @@ Container infrastructure for a home server using **Podman Quadlets** on Ubuntu 2
 | **Web Server** | nginx, node       | 8080       | Nginx reverse proxy + Node.js backend                                   |
 | **Python**     | python            | 8100       | Python backend (FastAPI/Flask/Django) — [guide](docs/PYTHON-BACKEND.md) |
 | **JupyterHub** | jupyterhub        | 8000       | Multi-user notebooks (Python + R)                                       |
+| **Dashboard**  | dashboard         | 8090       | Web dashboard with service health, config, and docs                     |
 
 ## Prerequisites
 
@@ -220,11 +227,13 @@ systemctl --user status podman.socket
 │   ├── mongodb/
 │   ├── ollama/
 │   ├── jupyterhub/
-│   └── python/
+│   ├── python/
+│   └── dashboard/
 └── configs/                  # Configuration files
     ├── nginx/
     ├── jupyterhub/
-    └── mongodb/
+    ├── mongodb/
+    └── dashboard/
 ```
 
 ## License

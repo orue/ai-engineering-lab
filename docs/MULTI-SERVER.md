@@ -99,6 +99,7 @@ sudo ufw allow from 10.0.0.0/24 to any port 11434 proto tcp  # Ollama API
 sudo ufw allow from 10.0.0.0/24 to any port 8080 proto tcp   # Nginx
 sudo ufw allow from 10.0.0.0/24 to any port 8100 proto tcp   # Python Backend
 sudo ufw allow from 10.0.0.0/24 to any port 8000 proto tcp   # JupyterHub
+sudo ufw allow from 10.0.0.0/24 to any port 8090 proto tcp   # Dashboard
 ```
 
 Adjust the subnet (`10.0.0.0/24`) to match your network.
@@ -143,6 +144,7 @@ curl http://your-server-ip:8000    # JupyterHub
 | Nginx | 8080 | HTTP |
 | Python Backend | 8100 | HTTP |
 | JupyterHub | 8000 | HTTP |
+| Dashboard | 8090 | HTTP |
 
 ## Related Docs
 
