@@ -152,9 +152,11 @@ Back up container volumes to an external drive:
 
 See the script for per-container and full backup options.
 
-## Remote Access
+## Networking
 
-See [docs/REMOTE-ACCESS.md](docs/REMOTE-ACCESS.md) for connecting from a macOS workstation via SSH tunnels or VPN.
+- **Same LAN** — access services directly from your Mac: [docs/LAN-ACCESS.md](docs/LAN-ACCESS.md)
+- **Remote access** — SSH tunnels or VPN from outside your network: [docs/REMOTE-ACCESS.md](docs/REMOTE-ACCESS.md)
+- **Container networking** — how containers talk to each other within and across stacks: [docs/CONTAINER-NETWORKING.md](docs/CONTAINER-NETWORKING.md)
 
 ## Troubleshooting
 
@@ -196,7 +198,9 @@ systemctl --user status podman.socket
 ├── README.md                 # This file
 ├── .env.example              # Template for environment variables
 ├── docs/
+│   ├── CONTAINER-NETWORKING.md # Container-to-container networking
 │   ├── INSTALL-PODMAN.md     # Podman installation guide
+│   ├── LAN-ACCESS.md         # LAN access from macOS
 │   ├── PYTHON-BACKEND.md     # Python backend guide
 │   └── REMOTE-ACCESS.md      # Remote access setup
 ├── examples/
