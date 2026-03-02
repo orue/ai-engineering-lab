@@ -198,12 +198,11 @@ echo "  Mode: $DEPLOYMENT_MODE"
 echo "  This server: $THIS_SERVER"
 echo
 
-local_i=0
-for (( local_i=1; local_i<=SERVER_COUNT; local_i++ )); do
-    local name_var="SERVER_${local_i}_NAME"
-    local ip_var="SERVER_${local_i}_IP"
-    local stacks_var="SERVER_${local_i}_STACKS"
-    local marker=""
+for (( _i=1; _i<=SERVER_COUNT; _i++ )); do
+    name_var="SERVER_${_i}_NAME"
+    ip_var="SERVER_${_i}_IP"
+    stacks_var="SERVER_${_i}_STACKS"
+    marker=""
     if [ "${!name_var}" = "$THIS_SERVER" ]; then
         marker=" ← this machine"
     fi
