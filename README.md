@@ -32,14 +32,14 @@ Container infrastructure for a home server using **Podman Quadlets** on Ubuntu 2
 
 ## Container Stacks
 
-| Stack          | Containers        | Ports      | Description                                                          |
-|----------------|-------------------|------------|----------------------------------------------------------------------|
-| **PostgreSQL** | postgres, pgadmin | 5432, 5050 | Relational database with web admin                                   |
-| **MongoDB**    | mongo             | 27017      | Document database with auth                                          |
-| **Ollama**     | ollama            | 11434      | Local LLM inference (CPU or GPU)                                     |
-| **Web Server** | nginx, node       | 8080       | Nginx reverse proxy + Node.js backend                                |
+| Stack          | Containers        | Ports      | Description                                                             |
+|----------------|-------------------|------------|-------------------------------------------------------------------------|
+| **PostgreSQL** | postgres, pgadmin | 5432, 5050 | Relational database with web admin                                      |
+| **MongoDB**    | mongo             | 27017      | Document database with auth                                             |
+| **Ollama**     | ollama            | 11434      | Local LLM inference (CPU or GPU)                                        |
+| **Web Server** | nginx, node       | 8080       | Nginx reverse proxy + Node.js backend                                   |
 | **Python**     | python            | 8100       | Python backend (FastAPI/Flask/Django) — [guide](docs/PYTHON-BACKEND.md) |
-| **JupyterHub** | jupyterhub        | 8000       | Multi-user notebooks (Python + R)                                    |
+| **JupyterHub** | jupyterhub        | 8000       | Multi-user notebooks (Python + R)                                       |
 
 ## Prerequisites
 
