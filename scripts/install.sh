@@ -302,18 +302,35 @@ quick_architecture() {
         echo "  1) $SERVER_1_NAME ($SERVER_1_IP)"
         echo "  2) $SERVER_2_NAME ($SERVER_2_IP)"
         read -rp "Choice [1-2]: " this_choice
+        local other_name
         case "$this_choice" in
-            1) THIS_SERVER="$SERVER_1_NAME" ;;
-            2) THIS_SERVER="$SERVER_2_NAME" ;;
+            1) THIS_SERVER="$SERVER_1_NAME"; other_name="$SERVER_2_NAME" ;;
+            2) THIS_SERVER="$SERVER_2_NAME"; other_name="$SERVER_1_NAME" ;;
             *) echo "Invalid choice."; return ;;
         esac
 
         echo
         echo "Available stacks: $ALL_STACKS"
-        echo "Assign stacks to each server (comma-separated, e.g., postgresql,mongodb,ollama):"
+        echo "Which stacks should run on the OTHER server ($other_name)?"
+        echo "The rest will stay on this machine ($THIS_SERVER)."
         echo
-        read -rp "  $SERVER_1_NAME stacks: " SERVER_1_STACKS
-        read -rp "  $SERVER_2_NAME stacks: " SERVER_2_STACKS
+        read -rp "  $other_name stacks (comma-separated): " other_stacks
+
+        # Assign: other server gets what the user typed, this server gets everything else
+        local this_stacks=""
+        for s in ${ALL_STACKS}; do
+            if ! echo ",$other_stacks," | grep -q ",$s,"; then
+                this_stacks="${this_stacks:+$this_stacks,}$s"
+            fi
+        done
+
+        if [ "$this_choice" = "1" ]; then
+            SERVER_1_STACKS="$this_stacks"
+            SERVER_2_STACKS="$other_stacks"
+        else
+            SERVER_1_STACKS="$other_stacks"
+            SERVER_2_STACKS="$this_stacks"
+        fi
 
         DEPLOYMENT_MODE="multi"
         SERVER_COUNT=2
