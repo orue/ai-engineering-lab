@@ -19,6 +19,7 @@ declare -A SERVICES=(
     [mongodb]="27017/tcp"
     [ollama]="11434/tcp"
     [jupyterhub]="8000/tcp"
+    [python]="8100/tcp"
 )
 
 show_status() {

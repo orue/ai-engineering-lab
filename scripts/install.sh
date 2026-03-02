@@ -102,6 +102,7 @@ show_status() {
     printf "  %-20s %s\n" "MongoDB" "$(service_status mongodb.service)"
     printf "  %-20s %s\n" "Ollama" "$(service_status ollama.service)"
     printf "  %-20s %s\n" "JupyterHub" "$(service_status jupyterhub.service)"
+    printf "  %-20s %s\n" "Python" "$(service_status python.service)"
     echo
 }
 
@@ -135,6 +136,9 @@ uninstall_stack() {
         "JupyterHub")
             rm -f "$QUADLET_DIR"/{jupyterhub.container,jupyterhub.volume,jupyterhub.network}
             ;;
+        "Python Backend")
+            rm -f "$QUADLET_DIR"/{python.container,python.volume,python.network}
+            ;;
     esac
 
     systemctl --user daemon-reload
@@ -154,7 +158,8 @@ main_menu() {
         echo "  3) Install MongoDB"
         echo "  4) Install Ollama"
         echo "  5) Install JupyterHub"
-        echo "  6) Install ALL stacks"
+        echo "  6) Install Python Backend (FastAPI/Flask/Django)"
+        echo "  7) Install ALL stacks"
         echo
         echo "  u) Uninstall a stack"
         echo "  s) Show service status"
@@ -170,12 +175,14 @@ main_menu() {
             3) "$SCRIPT_DIR/install-mongodb.sh" ;;
             4) "$SCRIPT_DIR/install-ollama.sh" ;;
             5) "$SCRIPT_DIR/install-jupyterhub.sh" ;;
-            6)
+            6) "$SCRIPT_DIR/install-python.sh" ;;
+            7)
                 "$SCRIPT_DIR/install-postgresql.sh"
                 "$SCRIPT_DIR/install-webserver.sh"
                 "$SCRIPT_DIR/install-mongodb.sh"
                 "$SCRIPT_DIR/install-ollama.sh"
                 "$SCRIPT_DIR/install-jupyterhub.sh"
+                "$SCRIPT_DIR/install-python.sh"
                 ;;
             u|U)
                 echo
@@ -185,6 +192,7 @@ main_menu() {
                 echo "  3) MongoDB"
                 echo "  4) Ollama"
                 echo "  5) JupyterHub"
+                echo "  6) Python Backend"
                 echo "  b) Back"
                 read -rp "Choice: " uchoice
                 case "$uchoice" in
@@ -193,6 +201,7 @@ main_menu() {
                     3) uninstall_stack "MongoDB" mongodb.service ;;
                     4) uninstall_stack "Ollama" ollama.service ;;
                     5) uninstall_stack "JupyterHub" jupyterhub.service ;;
+                    6) uninstall_stack "Python Backend" python.service ;;
                     b|B) ;;
                     *) echo "Invalid choice." ;;
                 esac

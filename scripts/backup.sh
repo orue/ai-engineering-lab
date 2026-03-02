@@ -13,6 +13,7 @@ declare -A VOLUMES=(
     [mongodb]="mongodb-data"
     [ollama]="ollama-data"
     [jupyterhub]="jupyterhub-data"
+    [python]="python-app"
 )
 
 echo "=== Homelab Containers Backup ==="
@@ -90,6 +91,7 @@ echo "  3) Web Server (Nginx + Node)"
 echo "  4) MongoDB"
 echo "  5) Ollama"
 echo "  6) JupyterHub"
+echo "  7) Python Backend"
 echo "  q) Quit"
 echo
 read -rp "Choice: " choice
@@ -106,6 +108,7 @@ case "$choice" in
     4) backup_stack "mongodb" ;;
     5) backup_stack "ollama" ;;
     6) backup_stack "jupyterhub" ;;
+    7) backup_stack "python" ;;
     q|Q) echo "Bye."; exit 0 ;;
     *) echo "Invalid choice."; exit 1 ;;
 esac

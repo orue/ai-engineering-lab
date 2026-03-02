@@ -1,0 +1,28 @@
+[Unit]
+Description=Python Backend Application Server
+After=python-network.service
+Requires=python-network.service
+
+[Container]
+ContainerName=python
+Image=docker.io/library/python:3.13-slim
+Network=python.network
+PublishPort=8100:8000
+Volume=python.volume:/app:Z
+WorkingDir=/app
+# Default: install requirements if present and run with uvicorn/gunicorn/manage.py, or start a simple HTTP server
+Exec=sh -c "\
+  if [ -f /app/requirements.txt ]; then pip install --quiet -r /app/requirements.txt; fi; \
+  if [ -f /app/main.py ]; then pip install --quiet uvicorn fastapi 2>/dev/null; uvicorn main:app --host 0.0.0.0 --port 8000; \
+  elif [ -f /app/app.py ]; then pip install --quiet flask 2>/dev/null; flask --app app run --host 0.0.0.0 --port 8000; \
+  elif [ -f /app/manage.py ]; then python manage.py runserver 0.0.0.0:8000; \
+  else python -m http.server 8000; fi"
+AutoUpdate=registry
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=120
+
+[Install]
+WantedBy=default.target

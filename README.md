@@ -26,8 +26,14 @@ Container infrastructure for a home server using **Podman Quadlets** on Ubuntu 2
 │  │  │jupyterhub │  │                       │  ollama.network │  │
 │  │  │  :8000    │  │                       └─────────────────┘  │
 │  │  └───────────┘  │                                            │
-│  │ jupyterhub.net  │                                            │
-│  └─────────────────┘                                            │
+│  │ jupyterhub.net  │  ┌─────────────────┐                       │
+│  └─────────────────┘  │  Python Backend │                       │
+│                       │  ┌───────────┐  │                       │
+│                       │  │  python   │  │                       │
+│                       │  │  :8100    │  │                       │
+│                       │  └───────────┘  │                       │
+│                       │  python.network │                       │
+│                       └─────────────────┘                       │
 └──────────────────────────────────────────────────────────────────┘
 ```
 
@@ -40,6 +46,7 @@ Container infrastructure for a home server using **Podman Quadlets** on Ubuntu 2
 | **MongoDB** | mongo | 27017 | Document database with auth |
 | **Ollama** | ollama | 11434 | Local LLM inference (CPU or GPU) |
 | **JupyterHub** | jupyterhub | 8000 | Multi-user notebooks (Python + R) |
+| **Python** | python | 8100 | Python backend (FastAPI/Flask/Django) |
 
 ## Prerequisites
 
@@ -76,6 +83,7 @@ Container infrastructure for a home server using **Podman Quadlets** on Ubuntu 2
    ./scripts/install-mongodb.sh
    ./scripts/install-ollama.sh
    ./scripts/install-jupyterhub.sh
+   ./scripts/install-python.sh
    ```
 
 ## How It Works
@@ -200,7 +208,8 @@ systemctl --user status podman.socket
 │   ├── webserver/
 │   ├── mongodb/
 │   ├── ollama/
-│   └── jupyterhub/
+│   ├── jupyterhub/
+│   └── python/
 └── configs/                  # Configuration files
     ├── nginx/
     ├── jupyterhub/
