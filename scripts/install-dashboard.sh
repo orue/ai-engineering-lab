@@ -83,12 +83,11 @@ if load_config 2>/dev/null; then
 
         # Build servers array
         printf '  "servers": [\n'
-        local_i=0
-        for (( local_i=1; local_i<=SERVER_COUNT; local_i++ )); do
-            local name_var="SERVER_${local_i}_NAME"
-            local ip_var="SERVER_${local_i}_IP"
-            local stacks_var="SERVER_${local_i}_STACKS"
-            if [ "$local_i" -gt 1 ]; then printf ',\n'; fi
+        for (( _i=1; _i<=SERVER_COUNT; _i++ )); do
+            name_var="SERVER_${_i}_NAME"
+            ip_var="SERVER_${_i}_IP"
+            stacks_var="SERVER_${_i}_STACKS"
+            if [ "$_i" -gt 1 ]; then printf ',\n'; fi
             printf '    {"name": "%s", "ip": "%s", "stacks": "%s"}' \
                 "${!name_var}" "${!ip_var}" "${!stacks_var}"
         done
