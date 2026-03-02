@@ -240,6 +240,7 @@ main_menu() {
         echo "  b) Backup volumes"
         echo "  t) Update containers"
         echo "  d) Destroy containers"
+        echo "  m) Migrate stack"
         echo "  p) Setup Podman"
         echo "  q) Quit"
         echo
@@ -270,6 +271,7 @@ main_menu() {
             b|B) "$SCRIPT_DIR/backup.sh" ;;
             t|T) "$SCRIPT_DIR/update.sh" ;;
             d|D) "$SCRIPT_DIR/destroy.sh" ;;
+            m|M) "$SCRIPT_DIR/migrate.sh" ;;
             p|P) "$SCRIPT_DIR/setup-podman.sh" ;;
             q|Q) echo "Bye."; exit 0 ;;
             *) echo "Invalid choice." ;;
