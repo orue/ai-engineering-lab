@@ -221,32 +221,45 @@ check_prerequisites() {
 }
 
 # --- Service status ---
+is_service_installed() {
+    local service="$1"
+    systemctl --user is-active "$service" &>/dev/null && return 0
+    systemctl --user is-enabled "$service" &>/dev/null 2>&1 && return 0
+    return 1
+}
+
 service_status() {
     local service="$1"
     if systemctl --user is-active "$service" &>/dev/null; then
         echo -e "${GREEN}●${NC}"
-    elif systemctl --user is-enabled "$service" &>/dev/null 2>&1; then
-        echo -e "${YELLOW}●${NC}"
     else
-        echo -e "${DIM}○${NC}"
+        echo -e "${YELLOW}●${NC}"
     fi
 }
 
 show_status() {
-    echo -e "  ${BOLD}Services${NC}  ${DIM}${GREEN}●${NC}${DIM}=running ${YELLOW}●${NC}${DIM}=stopped ${DIM}○=n/a${NC}"
-    echo
-
-    # Build array of "indicator label" pairs
+    # Build array of installed services only
     local items=()
     for entry in "${STATUS_LINES[@]}"; do
         local label="${entry%%=*}"
         local svc="${entry#*=}"
-        local indicator
-        indicator="$(service_status "$svc")"
-        items+=("${indicator} ${label}")
+        if is_service_installed "$svc"; then
+            local indicator
+            indicator="$(service_status "$svc")"
+            items+=("${indicator} ${label}")
+        fi
     done
 
-    # Print in 3 columns, padded to 18 chars each
+    if [ ${#items[@]} -eq 0 ]; then
+        echo -e "  ${BOLD}Services${NC}  ${DIM}no stacks installed${NC}"
+        echo
+        return
+    fi
+
+    echo -e "  ${BOLD}Services${NC}  ${DIM}${GREEN}●${NC}${DIM}=running ${YELLOW}●${NC}${DIM}=stopped${NC}"
+    echo
+
+    # Print in 3 columns, padded to 14 chars each
     local total=${#items[@]}
     local i=0
     while [ $i -lt $total ]; do
@@ -255,9 +268,8 @@ show_status() {
         for col in 0 1 2; do
             local idx=$((i + col))
             if [ $idx -lt $total ]; then
-                # printf can't handle ANSI widths, so pad the label manually
                 local item="${items[$idx]}"
-                local label_only="${item#* }"  # text after first space
+                local label_only="${item#* }"
                 local pad=$((14 - ${#label_only}))
                 local spaces=""
                 [ $pad -gt 0 ] && printf -v spaces '%*s' "$pad" ''
@@ -268,6 +280,61 @@ show_status() {
         (( i += 3 ))
     done
     echo
+}
+
+# --- Restart services ---
+restart_menu() {
+    # Collect installed services
+    local svc_names=()
+    local svc_units=()
+    for entry in "${STATUS_LINES[@]}"; do
+        local label="${entry%%=*}"
+        local svc="${entry#*=}"
+        if is_service_installed "$svc"; then
+            svc_names+=("$label")
+            svc_units+=("$svc")
+        fi
+    done
+
+    if [ ${#svc_names[@]} -eq 0 ]; then
+        echo -e "  ${YELLOW}No services installed to restart.${NC}"
+        return
+    fi
+
+    echo
+    echo -e "  ${BOLD}Restart which service?${NC}"
+    echo
+    local j=1
+    for name in "${svc_names[@]}"; do
+        echo -e "    ${CYAN}$j${NC}) $name"
+        (( j++ ))
+    done
+    echo -e "    ${CYAN}a${NC}) Restart ${BOLD}ALL${NC} services"
+    echo -e "    ${DIM}b) Back${NC}"
+    echo
+    read -rp "  Choose: " rchoice
+
+    case "$rchoice" in
+        a|A)
+            echo
+            for (( k=0; k<${#svc_units[@]}; k++ )); do
+                echo -e "  Restarting ${svc_names[$k]}..."
+                systemctl --user restart "${svc_units[$k]}" 2>/dev/null || true
+            done
+            echo -e "  ${GREEN}All services restarted.${NC}"
+            ;;
+        b|B) return ;;
+        *)
+            if [[ "$rchoice" =~ ^[0-9]+$ ]] && [ "$rchoice" -ge 1 ] && [ "$rchoice" -le ${#svc_units[@]} ]; then
+                local idx=$((rchoice - 1))
+                echo -e "  Restarting ${svc_names[$idx]}..."
+                systemctl --user restart "${svc_units[$idx]}" 2>/dev/null || true
+                echo -e "  ${GREEN}${svc_names[$idx]} restarted.${NC}"
+            else
+                echo "  Invalid choice."
+            fi
+            ;;
+    esac
 }
 
 # --- Uninstall ---
@@ -423,6 +490,7 @@ main_menu() {
         echo -e "    ${CYAN}u${NC}) Uninstall a stack"
         echo
         echo -e "  ${BOLD}Tools${NC}"
+        echo -e "    ${CYAN}r${NC}) Restart a service"
         echo -e "    ${CYAN}s${NC}) Show service status"
         echo -e "    ${CYAN}e${NC}) Edit .env file"
         echo -e "    ${CYAN}c${NC}) Configure servers"
@@ -468,6 +536,7 @@ main_menu() {
                         ;;
                 esac
                 ;;
+            r|R) restart_menu ;;
             s|S) show_status ;;
             e|E)
                 local env_file="$QUADLET_DIR/.env"
