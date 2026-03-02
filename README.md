@@ -4,7 +4,7 @@ Container infrastructure for a home server using **Podman Quadlets** on Ubuntu 2
 
 ## Architecture
 
-```
+```text
 ┌─────────────────────────────────────────────────┐
 │  Your Server · Ubuntu 24.04 LTS · Podman 5.8+   │
 │                                                  │
@@ -32,14 +32,14 @@ Container infrastructure for a home server using **Podman Quadlets** on Ubuntu 2
 
 ## Container Stacks
 
-| Stack | Containers | Ports | Description |
-|-------|-----------|-------|-------------|
-| **PostgreSQL** | postgres, pgadmin | 5432, 5050 | Relational database with web admin |
-| **MongoDB** | mongo | 27017 | Document database with auth |
-| **Ollama** | ollama | 11434 | Local LLM inference (CPU or GPU) |
-| **Web Server** | nginx, node | 8080 | Nginx reverse proxy + Node.js backend |
-| **Python** | python | 8100 | Python backend (FastAPI/Flask/Django) — [guide](docs/PYTHON-BACKEND.md) |
-| **JupyterHub** | jupyterhub | 8000 | Multi-user notebooks (Python + R) |
+| Stack          | Containers        | Ports      | Description                                                          |
+|----------------|-------------------|------------|----------------------------------------------------------------------|
+| **PostgreSQL** | postgres, pgadmin | 5432, 5050 | Relational database with web admin                                   |
+| **MongoDB**    | mongo             | 27017      | Document database with auth                                          |
+| **Ollama**     | ollama            | 11434      | Local LLM inference (CPU or GPU)                                     |
+| **Web Server** | nginx, node       | 8080       | Nginx reverse proxy + Node.js backend                                |
+| **Python**     | python            | 8100       | Python backend (FastAPI/Flask/Django) — [guide](docs/PYTHON-BACKEND.md) |
+| **JupyterHub** | jupyterhub        | 8000       | Multi-user notebooks (Python + R)                                    |
 
 ## Prerequisites
 
@@ -53,21 +53,25 @@ Container infrastructure for a home server using **Podman Quadlets** on Ubuntu 2
 1. **Install Podman** — follow [docs/INSTALL-PODMAN.md](docs/INSTALL-PODMAN.md)
 
 2. **Clone this repo:**
+
    ```bash
    git clone https://github.com/orue/homelab-containers.git
    cd homelab-containers
    ```
 
 3. **Copy and edit the environment file:**
+
    ```bash
    cp .env.example ~/.config/containers/systemd/.env
    # Edit with your passwords and settings
    ```
 
 4. **Run the interactive installer:**
+
    ```bash
    ./scripts/install.sh
    ```
+
    On first run, the setup wizard asks whether you're using a single server or multiple. Pick your stacks and go. The same installer handles both — no separate steps needed.
 
 ### Multi-Server Deployments
@@ -85,6 +89,7 @@ Quadlets are systemd generator files that let you define containers as systemd u
 - `.network` — defines a Podman network
 
 After placing quadlet files, reload and start:
+
 ```bash
 systemctl --user daemon-reload
 systemctl --user start postgresql.service
@@ -127,6 +132,7 @@ systemctl --user list-units 'podman-*' --all
 ## Firewall
 
 Open ports for remote access using the UFW helper:
+
 ```bash
 ./scripts/ufw-setup.sh
 ```
@@ -134,6 +140,7 @@ Open ports for remote access using the UFW helper:
 ## Backup
 
 Back up container volumes to an external drive:
+
 ```bash
 ./scripts/backup.sh
 ```
@@ -150,6 +157,7 @@ See the script for per-container and full backup options.
 ## Troubleshooting
 
 ### Container won't start
+
 ```bash
 # Check systemd generator output
 systemctl --user status <service>
@@ -160,6 +168,7 @@ journalctl --user -u <service> --no-pager -n 50
 ```
 
 ### Permission denied errors
+
 ```bash
 # Ensure lingering is enabled
 loginctl show-user $USER | grep Linger
@@ -170,12 +179,14 @@ grep $USER /etc/subuid /etc/subgid
 ```
 
 ### Port already in use
+
 ```bash
 # Find what's using the port
 ss -tlnp | grep <port>
 ```
 
 ### Podman socket not available
+
 ```bash
 systemctl --user enable --now podman.socket
 systemctl --user status podman.socket
@@ -183,7 +194,7 @@ systemctl --user status podman.socket
 
 ## Project Structure
 
-```
+```text
 ├── README.md                 # This file
 ├── .env.example              # Template for environment variables
 ├── cspell.json               # Spell-check word list
