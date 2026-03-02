@@ -28,6 +28,9 @@ ssh -N -L 11434:localhost:11434 user@homelab
 
 # JupyterHub
 ssh -N -L 8000:localhost:8000 user@homelab
+
+# Python Backend
+ssh -N -L 8100:localhost:8100 user@homelab
 ```
 
 Then open `http://localhost:<port>` in your browser (or connect with your database client on the forwarded port).
@@ -42,6 +45,7 @@ ssh -N \
   -L 27017:localhost:27017 \
   -L 11434:localhost:11434 \
   -L 8000:localhost:8000 \
+  -L 8100:localhost:8100 \
   user@homelab
 ```
 
@@ -65,6 +69,8 @@ Host homelab
     LocalForward 11434 localhost:11434
     # JupyterHub
     LocalForward 8000 localhost:8000
+    # Python Backend
+    LocalForward 8100 localhost:8100
     # Keep connection alive
     ServerAliveInterval 60
     ServerAliveCountMax 3
@@ -123,3 +129,4 @@ Once tunnels (or VPN) are active, access services at:
 | Ollama API | http://localhost:11434 |
 | PostgreSQL | `psql -h localhost -p 5432 -U postgres` |
 | MongoDB | `mongosh mongodb://localhost:27017` |
+| Python Backend | http://localhost:8100 |

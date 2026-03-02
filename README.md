@@ -46,7 +46,7 @@ Container infrastructure for a home server using **Podman Quadlets** on Ubuntu 2
 | **MongoDB** | mongo | 27017 | Document database with auth |
 | **Ollama** | ollama | 11434 | Local LLM inference (CPU or GPU) |
 | **JupyterHub** | jupyterhub | 8000 | Multi-user notebooks (Python + R) |
-| **Python** | python | 8100 | Python backend (FastAPI/Flask/Django) |
+| **Python** | python | 8100 | Python backend (FastAPI/Flask/Django) — [guide](docs/PYTHON-BACKEND.md) |
 
 ## Prerequisites
 
@@ -197,7 +197,10 @@ systemctl --user status podman.socket
 ├── .env.example              # Template for environment variables
 ├── docs/
 │   ├── INSTALL-PODMAN.md     # Podman installation guide
+│   ├── PYTHON-BACKEND.md     # Python backend guide
 │   └── REMOTE-ACCESS.md      # Remote access setup
+├── examples/
+│   └── python-fastapi/       # Sample FastAPI app
 ├── scripts/
 │   ├── install.sh            # Interactive installer
 │   ├── ufw-setup.sh          # Firewall management
