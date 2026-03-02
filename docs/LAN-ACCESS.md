@@ -20,7 +20,7 @@ Direct LAN access is the simplest option when your Mac and server share the same
 
 ```bash
 ip addr show | grep 'inet '
-# Look for the address on your LAN interface (e.g., 192.168.1.100)
+# Look for the address on your LAN interface (e.g., 10.0.0.x)
 ```
 
 Or more specifically:
@@ -31,7 +31,7 @@ hostname -I | awk '{print $1}'
 
 ### From your router
 
-Check your router's DHCP leases page (usually at `192.168.1.1` or `192.168.0.1`). Look for the server's hostname.
+Check your router's DHCP leases page (usually at `10.0.0.1` or `192.168.0.1`). Look for the server's hostname.
 
 ### Set a static IP (recommended)
 
@@ -45,10 +45,10 @@ network:
     enp0s3:          # your interface name
       dhcp4: false
       addresses:
-        - 192.168.1.100/24
+        - 10.0.0.x/24
       routes:
         - to: default
-          via: 192.168.1.1
+          via: 10.0.0.1
       nameservers:
         addresses: [1.1.1.1, 8.8.8.8]
 ```
@@ -65,19 +65,19 @@ By default, rootless Podman publishes ports on all interfaces — but UFW may bl
 
 ```bash
 # Allow from your local subnet only (adjust the subnet to match yours)
-sudo ufw allow from 192.168.1.0/24 to any port 5050 proto tcp   # pgAdmin
-sudo ufw allow from 192.168.1.0/24 to any port 8080 proto tcp   # Nginx
-sudo ufw allow from 192.168.1.0/24 to any port 8000 proto tcp   # JupyterHub
-sudo ufw allow from 192.168.1.0/24 to any port 8100 proto tcp   # Python Backend
-sudo ufw allow from 192.168.1.0/24 to any port 11434 proto tcp  # Ollama API
+sudo ufw allow from 10.0.0.0/24 to any port 5050 proto tcp   # pgAdmin
+sudo ufw allow from 10.0.0.0/24 to any port 8080 proto tcp   # Nginx
+sudo ufw allow from 10.0.0.0/24 to any port 8000 proto tcp   # JupyterHub
+sudo ufw allow from 10.0.0.0/24 to any port 8100 proto tcp   # Python Backend
+sudo ufw allow from 10.0.0.0/24 to any port 11434 proto tcp  # Ollama API
 ```
 
 For database ports, consider whether you really need them open on the LAN:
 
 ```bash
 # Only if you need direct database access from your Mac
-sudo ufw allow from 192.168.1.0/24 to any port 5432 proto tcp   # PostgreSQL
-sudo ufw allow from 192.168.1.0/24 to any port 27017 proto tcp  # MongoDB
+sudo ufw allow from 10.0.0.0/24 to any port 5432 proto tcp   # PostgreSQL
+sudo ufw allow from 10.0.0.0/24 to any port 27017 proto tcp  # MongoDB
 ```
 
 Verify with:
@@ -90,17 +90,24 @@ sudo ufw status numbered
 
 ## Service URLs
 
-Replace `192.168.1.100` with your server's actual IP.
+Replace `10.0.0.x` with each server's actual IP. See [MULTI-SERVER.md](MULTI-SERVER.md) for the full layout.
+
+### Server 1 (Data / Compute)
 
 | Service | URL |
 |---------|-----|
-| pgAdmin | http://192.168.1.100:5050 |
-| Nginx | http://192.168.1.100:8080 |
-| JupyterHub | http://192.168.1.100:8000 |
-| Python Backend | http://192.168.1.100:8100 |
-| Ollama API | http://192.168.1.100:11434 |
-| PostgreSQL | `psql -h 192.168.1.100 -p 5432 -U postgres` |
-| MongoDB | `mongosh mongodb://admin:password@192.168.1.100:27017` |
+| pgAdmin | http://10.0.0.x:5050 |
+| Ollama API | http://10.0.0.x:11434 |
+| PostgreSQL | `psql -h 10.0.0.x -p 5432 -U postgres` |
+| MongoDB | `mongosh mongodb://admin:password@10.0.0.x:27017` |
+
+### Server 2 (Applications)
+
+| Service | URL |
+|---------|-----|
+| Nginx | http://10.0.0.x:8080 |
+| Python Backend | http://10.0.0.x:8100 |
+| JupyterHub | http://10.0.0.x:8000 |
 
 ## macOS Tips
 
@@ -139,18 +146,18 @@ From your Mac terminal:
 
 ```bash
 # Ping the server
-ping 192.168.1.100
+ping 10.0.0.x
 
 # Check if a port is open
-nc -zv 192.168.1.100 8080
+nc -zv 10.0.0.x 8080
 
 # Or using curl
-curl http://192.168.1.100:8080
+curl http://10.0.0.x:8080
 ```
 
 ## Security Considerations
 
-**LAN-only firewall rules are preferable to opening ports to all interfaces.** The `ufw allow from 192.168.1.0/24` rules above restrict access to devices on your local network, which is a reasonable trust boundary for a homelab.
+**LAN-only firewall rules are preferable to opening ports to all interfaces.** The `ufw allow from 10.0.0.0/24` rules above restrict access to devices on your local network, which is a reasonable trust boundary for a homelab.
 
 However, keep in mind:
 

@@ -64,6 +64,8 @@ echo "=== Web Server installed ==="
 echo "  Nginx: http://localhost:8080"
 echo "  Node.js runs on the internal webserver network"
 echo
+echo "  LAN access: replace 'localhost' with this server's IP (see docs/LAN-ACCESS.md)"
+echo
 echo "Check status:"
 echo "  systemctl --user status nginx.service"
 echo "  systemctl --user status node.service"

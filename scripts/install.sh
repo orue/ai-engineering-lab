@@ -19,6 +19,11 @@ print_header() {
     echo -e "${BLUE}║     Podman Quadlets on Ubuntu 24.04       ║${NC}"
     echo -e "${BLUE}╚═══════════════════════════════════════════╝${NC}"
     echo
+    echo -e "${YELLOW}Multi-server note:${NC} Only install stacks assigned to this server."
+    echo "  Server 1 (data/compute): PostgreSQL, MongoDB, Ollama"
+    echo "  Server 2 (apps):         Web Server, Python, JupyterHub"
+    echo "  See docs/MULTI-SERVER.md for details."
+    echo
 }
 
 # --- Prerequisite checks ---

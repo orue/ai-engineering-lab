@@ -44,6 +44,12 @@ echo
 echo "=== Python Backend installed ==="
 echo "  Python app: http://localhost:8100"
 echo
+echo "  LAN access: replace 'localhost' with this server's IP (see docs/LAN-ACCESS.md)"
+echo
+echo "  Cross-server: To connect to databases on another server, set"
+echo "  POSTGRES_HOST, MONGO_HOST, OLLAMA_HOST in your .env file."
+echo "  See docs/MULTI-SERVER.md for details."
+echo
 echo "Mount your project into the volume:"
 echo "  podman volume inspect python-app --format '{{.Mountpoint}}'"
 echo "  # Copy your FastAPI/Flask/Django project there"

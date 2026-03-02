@@ -76,6 +76,8 @@ systemctl --user enable ollama.service
 echo
 echo "=== Ollama installed ==="
 echo "  API: http://localhost:11434"
+echo
+echo "  LAN access: replace 'localhost' with this server's IP (see docs/LAN-ACCESS.md)"
 if [ "$USE_GPU" = true ]; then
     echo "  Mode: GPU-accelerated"
 else

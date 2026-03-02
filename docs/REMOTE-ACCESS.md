@@ -11,29 +11,19 @@ SSH tunnels are the simplest and most secure way to access services. No firewall
 
 ### Quick Tunnel Commands
 
-Forward a single service port:
+Forward a single service port. Replace `10.0.0.x` with the actual server IP.
 
 ```bash
-# PostgreSQL
-ssh -N -L 5432:localhost:5432 user@homelab
+# Server 1 — Data / Compute
+ssh -N -L 5432:localhost:5432 user@10.0.0.x    # PostgreSQL
+ssh -N -L 5050:localhost:5050 user@10.0.0.x    # pgAdmin
+ssh -N -L 27017:localhost:27017 user@10.0.0.x  # MongoDB
+ssh -N -L 11434:localhost:11434 user@10.0.0.x  # Ollama
 
-# pgAdmin
-ssh -N -L 5050:localhost:5050 user@homelab
-
-# Web Server (Nginx)
-ssh -N -L 8080:localhost:8080 user@homelab
-
-# MongoDB
-ssh -N -L 27017:localhost:27017 user@homelab
-
-# Ollama
-ssh -N -L 11434:localhost:11434 user@homelab
-
-# JupyterHub
-ssh -N -L 8000:localhost:8000 user@homelab
-
-# Python Backend
-ssh -N -L 8100:localhost:8100 user@homelab
+# Server 2 — Applications
+ssh -N -L 8080:localhost:8080 user@10.0.0.x    # Nginx
+ssh -N -L 8000:localhost:8000 user@10.0.0.x    # JupyterHub
+ssh -N -L 8100:localhost:8100 user@10.0.0.x    # Python Backend
 ```
 
 Then open `http://localhost:<port>` in your browser (or connect with your database client on the forwarded port).
@@ -41,35 +31,49 @@ Then open `http://localhost:<port>` in your browser (or connect with your databa
 ### Forward Multiple Ports
 
 ```bash
+# Server 1
 ssh -N \
   -L 5432:localhost:5432 \
   -L 5050:localhost:5050 \
-  -L 8080:localhost:8080 \
   -L 27017:localhost:27017 \
   -L 11434:localhost:11434 \
+  user@10.0.0.x
+
+# Server 2
+ssh -N \
+  -L 8080:localhost:8080 \
   -L 8000:localhost:8000 \
   -L 8100:localhost:8100 \
-  user@homelab
+  user@10.0.0.x
 ```
 
 ### Persistent SSH Config
 
-Add this to `~/.ssh/config` on your Mac:
+Add this to `~/.ssh/config` on your Mac. With two servers, create a host entry for each:
 
 ```
-Host homelab
-    HostName 192.168.1.100
+# Server 1 — Data / Compute (PostgreSQL, MongoDB, Ollama)
+Host homelab1
+    HostName 10.0.0.x
     User your-username
     # PostgreSQL
     LocalForward 5432 localhost:5432
     # pgAdmin
     LocalForward 5050 localhost:5050
-    # Nginx
-    LocalForward 8080 localhost:8080
     # MongoDB
     LocalForward 27017 localhost:27017
     # Ollama
     LocalForward 11434 localhost:11434
+    # Keep connection alive
+    ServerAliveInterval 60
+    ServerAliveCountMax 3
+
+# Server 2 — Applications (Web Server, Python, JupyterHub)
+Host homelab2
+    HostName 10.0.0.x
+    User your-username
+    # Nginx
+    LocalForward 8080 localhost:8080
     # JupyterHub
     LocalForward 8000 localhost:8000
     # Python Backend
@@ -79,14 +83,17 @@ Host homelab
     ServerAliveCountMax 3
 ```
 
-Then connect with:
+Replace `10.0.0.x` with each server's actual IP. Then connect with:
 ```bash
-ssh -N homelab
+# Tunnel to both servers (run in separate terminals)
+ssh -N homelab1
+ssh -N homelab2
 ```
 
 Or to get a shell and tunnels simultaneously:
 ```bash
-ssh homelab
+ssh homelab1
+ssh homelab2
 ```
 
 ## VPN-Based Access (Alternative)

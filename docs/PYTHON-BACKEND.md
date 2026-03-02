@@ -127,13 +127,19 @@ Set `ALLOWED_HOSTS = ["*"]` in `settings.py` for development, or restrict to you
 
 ## Connecting to Other Stacks
 
-The Python container runs on its own Podman network (`python`). To reach databases running in other stacks, connect through the host-published ports using `host.containers.internal` or `localhost` (from the host side).
+The Python container runs on its own Podman network (`python`). To reach databases running in other stacks, connect through the host-published ports.
+
+> **Same server vs cross-server:** `host.containers.internal` only resolves to the **same host**. If your databases run on a different server (the default two-server layout), use the `POSTGRES_HOST`, `MONGO_HOST`, and `OLLAMA_HOST` environment variables from your `.env` file. See [MULTI-SERVER.md](MULTI-SERVER.md) for the full setup.
 
 ### PostgreSQL
 
 ```python
-# In your Python app
-DATABASE_URL = "postgresql://postgres:yourpassword@host.containers.internal:5432/mydb"
+import os
+
+# Same server: host.containers.internal
+# Cross-server: uses POSTGRES_HOST from .env (e.g., 10.0.0.x)
+db_host = os.environ.get("POSTGRES_HOST", "host.containers.internal")
+DATABASE_URL = f"postgresql://postgres:yourpassword@{db_host}:5432/mydb"
 ```
 
 Add `psycopg2-binary` (or `asyncpg`) to your `requirements.txt`.
@@ -141,7 +147,10 @@ Add `psycopg2-binary` (or `asyncpg`) to your `requirements.txt`.
 ### MongoDB
 
 ```python
-MONGO_URL = "mongodb://admin:yourpassword@host.containers.internal:27017/"
+import os
+
+mongo_host = os.environ.get("MONGO_HOST", "host.containers.internal")
+MONGO_URL = f"mongodb://admin:yourpassword@{mongo_host}:27017/"
 ```
 
 Add `pymongo` (or `motor` for async) to your `requirements.txt`.
@@ -149,10 +158,12 @@ Add `pymongo` (or `motor` for async) to your `requirements.txt`.
 ### Ollama (LLM)
 
 ```python
+import os
 import requests
 
+ollama_host = os.environ.get("OLLAMA_HOST", "host.containers.internal")
 response = requests.post(
-    "http://host.containers.internal:11434/api/generate",
+    f"http://{ollama_host}:11434/api/generate",
     json={"model": "llama3", "prompt": "Hello!"},
 )
 ```

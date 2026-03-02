@@ -5,48 +5,52 @@ Container infrastructure for a home server using **Podman Quadlets** on Ubuntu 2
 ## Architecture
 
 ```
-┌──────────────────────────────────────────────────────────────────┐
-│  Ubuntu 24.04 LTS Server — Rootless Podman 5.8+                  │
-│                                                                  │
-│  ┌─────────────────┐  ┌─────────────────┐  ┌─────────────────┐  │
-│  │  PostgreSQL      │  │  Web Server     │  │  MongoDB        │  │
-│  │  ┌───────────┐  │  │  ┌───────────┐  │  │  ┌───────────┐  │  │
-│  │  │ postgres  │  │  │  │   nginx   │  │  │  │  mongod   │  │  │
-│  │  │  :5432    │  │  │  │   :8080   │  │  │  │  :27017   │  │  │
-│  │  ├───────────┤  │  │  ├───────────┤  │  │  └───────────┘  │  │
-│  │  │  pgadmin  │  │  │  │  node.js  │  │  │  mongodb.network│  │
-│  │  │  :5050    │  │  │  │ (internal)│  │  └─────────────────┘  │
-│  │  └───────────┘  │  │  └───────────┘  │                       │
-│  │ postgresql.net  │  │ webserver.net   │  ┌─────────────────┐  │
-│  └─────────────────┘  └─────────────────┘  │  Ollama (LLM)   │  │
-│                                            │  ┌───────────┐  │  │
-│  ┌─────────────────┐                       │  │  ollama   │  │  │
-│  │  JupyterHub     │                       │  │  :11434   │  │  │
-│  │  ┌───────────┐  │                       │  └───────────┘  │  │
-│  │  │jupyterhub │  │                       │  ollama.network │  │
-│  │  │  :8000    │  │                       └─────────────────┘  │
-│  │  └───────────┘  │                                            │
-│  │ jupyterhub.net  │  ┌─────────────────┐                       │
-│  └─────────────────┘  │  Python Backend │                       │
-│                       │  ┌───────────┐  │                       │
-│                       │  │  python   │  │                       │
-│                       │  │  :8100    │  │                       │
-│                       │  └───────────┘  │                       │
-│                       │  python.network │                       │
-│                       └─────────────────┘                       │
-└──────────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────┐       ┌─────────────────────────────────────┐
+│  Server 1 (10.0.0.x) — Data/Compute│       │  Server 2 (10.0.0.x) — Apps         │
+│  Ubuntu 24.04 LTS · Podman 5.8+    │       │  Ubuntu 24.04 LTS · Podman 5.8+     │
+│                                     │       │                                     │
+│  ┌─────────────────┐               │       │  ┌─────────────────┐               │
+│  │  PostgreSQL      │               │       │  │  Web Server     │               │
+│  │  ┌───────────┐  │               │       │  │  ┌───────────┐  │               │
+│  │  │ postgres  │  │               │       │  │  │   nginx   │  │               │
+│  │  │  :5432    │  │               │       │  │  │   :8080   │  │               │
+│  │  ├───────────┤  │               │       │  │  ├───────────┤  │               │
+│  │  │  pgadmin  │  │               │       │  │  │  node.js  │  │               │
+│  │  │  :5050    │  │               │       │  │  │ (internal)│  │               │
+│  │  └───────────┘  │               │       │  │  └───────────┘  │               │
+│  │ postgresql.net  │               │       │  │ webserver.net   │               │
+│  └─────────────────┘               │       │  └─────────────────┘               │
+│                                     │       │                                     │
+│  ┌─────────────────┐               │       │  ┌─────────────────┐               │
+│  │  MongoDB        │               │  LAN  │  │  Python Backend │               │
+│  │  ┌───────────┐  │               │       │  │  ┌───────────┐  │               │
+│  │  │  mongod   │  │               │◄─────►│  │  │  python   │  │               │
+│  │  │  :27017   │  │               │       │  │  │  :8100    │  │               │
+│  │  └───────────┘  │               │10.0.0 │  │  └───────────┘  │               │
+│  │  mongodb.network│               │.0/24  │  │  python.network │               │
+│  └─────────────────┘               │       │  └─────────────────┘               │
+│                                     │       │                                     │
+│  ┌─────────────────┐               │       │  ┌─────────────────┐               │
+│  │  Ollama (LLM)   │               │       │  │  JupyterHub     │               │
+│  │  ┌───────────┐  │               │       │  │  ┌───────────┐  │               │
+│  │  │  ollama   │  │               │       │  │  │jupyterhub │  │               │
+│  │  │  :11434   │  │               │       │  │  │  :8000    │  │               │
+│  │  └───────────┘  │               │       │  │  └───────────┘  │               │
+│  │  ollama.network │               │       │  │ jupyterhub.net  │               │
+│  └─────────────────┘               │       │  └─────────────────┘               │
+└─────────────────────────────────────┘       └─────────────────────────────────────┘
 ```
 
 ## Container Stacks
 
-| Stack | Containers | Ports | Description |
-|-------|-----------|-------|-------------|
-| **PostgreSQL** | postgres, pgadmin | 5432, 5050 | Relational database with web admin |
-| **Web Server** | nginx, node | 8080 | Nginx reverse proxy + Node.js backend |
-| **MongoDB** | mongo | 27017 | Document database with auth |
-| **Ollama** | ollama | 11434 | Local LLM inference (CPU or GPU) |
-| **JupyterHub** | jupyterhub | 8000 | Multi-user notebooks (Python + R) |
-| **Python** | python | 8100 | Python backend (FastAPI/Flask/Django) — [guide](docs/PYTHON-BACKEND.md) |
+| Stack | Server | Containers | Ports | Description |
+|-------|--------|-----------|-------|-------------|
+| **PostgreSQL** | 1 | postgres, pgadmin | 5432, 5050 | Relational database with web admin |
+| **MongoDB** | 1 | mongo | 27017 | Document database with auth |
+| **Ollama** | 1 | ollama | 11434 | Local LLM inference (CPU or GPU) |
+| **Web Server** | 2 | nginx, node | 8080 | Nginx reverse proxy + Node.js backend |
+| **Python** | 2 | python | 8100 | Python backend (FastAPI/Flask/Django) — [guide](docs/PYTHON-BACKEND.md) |
+| **JupyterHub** | 2 | jupyterhub | 8000 | Multi-user notebooks (Python + R) |
 
 ## Prerequisites
 
@@ -71,20 +75,25 @@ Container infrastructure for a home server using **Podman Quadlets** on Ubuntu 2
    # Edit with your passwords and settings
    ```
 
-4. **Run the interactive installer:**
+4. **Run the interactive installer on each server:**
+   ```bash
+   # On Server 1 — install data/compute stacks
+   ./scripts/install-postgresql.sh
+   ./scripts/install-mongodb.sh
+   ./scripts/install-ollama.sh
+
+   # On Server 2 — install app stacks
+   ./scripts/install-webserver.sh
+   ./scripts/install-python.sh
+   ./scripts/install-jupyterhub.sh
+   ```
+
+   Or use the interactive installer (install only the stacks relevant to each server):
    ```bash
    ./scripts/install.sh
    ```
 
-5. **Or install individual stacks:**
-   ```bash
-   ./scripts/install-postgresql.sh
-   ./scripts/install-webserver.sh
-   ./scripts/install-mongodb.sh
-   ./scripts/install-ollama.sh
-   ./scripts/install-jupyterhub.sh
-   ./scripts/install-python.sh
-   ```
+   For multi-server deployment details, see [docs/MULTI-SERVER.md](docs/MULTI-SERVER.md).
 
 ## How It Works
 
@@ -154,6 +163,7 @@ See the script for per-container and full backup options.
 
 ## Networking
 
+- **Multi-server deployment** — two-server layout, cross-server setup, and verification: [docs/MULTI-SERVER.md](docs/MULTI-SERVER.md)
 - **Same LAN** — access services directly from your Mac: [docs/LAN-ACCESS.md](docs/LAN-ACCESS.md)
 - **Remote access** — SSH tunnels or VPN from outside your network: [docs/REMOTE-ACCESS.md](docs/REMOTE-ACCESS.md)
 - **Container networking** — how containers talk to each other within and across stacks: [docs/CONTAINER-NETWORKING.md](docs/CONTAINER-NETWORKING.md)
@@ -201,6 +211,7 @@ systemctl --user status podman.socket
 │   ├── CONTAINER-NETWORKING.md # Container-to-container networking
 │   ├── INSTALL-PODMAN.md     # Podman installation guide
 │   ├── LAN-ACCESS.md         # LAN access from macOS
+│   ├── MULTI-SERVER.md       # Multi-server deployment guide
 │   ├── PYTHON-BACKEND.md     # Python backend guide
 │   └── REMOTE-ACCESS.md      # Remote access setup
 ├── examples/

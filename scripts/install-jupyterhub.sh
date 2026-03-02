@@ -64,5 +64,11 @@ echo "=== JupyterHub installed ==="
 echo "  URL: http://localhost:8000"
 echo "  Kernels: Python 3.14, R 4.5.2"
 echo
+echo "  LAN access: replace 'localhost' with this server's IP (see docs/LAN-ACCESS.md)"
+echo
+echo "  Cross-server: To connect to databases on another server, set"
+echo "  POSTGRES_HOST, MONGO_HOST, OLLAMA_HOST in your .env file."
+echo "  See docs/MULTI-SERVER.md for details."
+echo
 echo "Check status:"
 echo "  systemctl --user status jupyterhub.service"

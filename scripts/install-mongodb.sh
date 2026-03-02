@@ -63,6 +63,8 @@ echo
 echo "=== MongoDB installed ==="
 echo "  MongoDB: localhost:27017"
 echo
+echo "  LAN access: replace 'localhost' with this server's IP (see docs/LAN-ACCESS.md)"
+echo
 echo "Connect with:"
 echo "  mongosh mongodb://\$MONGO_INITDB_ROOT_USERNAME:\$MONGO_INITDB_ROOT_PASSWORD@localhost:27017"
 echo

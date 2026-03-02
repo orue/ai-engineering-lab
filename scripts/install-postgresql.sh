@@ -63,6 +63,8 @@ echo "=== PostgreSQL + pgAdmin installed ==="
 echo "  PostgreSQL: localhost:5432"
 echo "  pgAdmin:    http://localhost:5050"
 echo
+echo "  LAN access: replace 'localhost' with this server's IP (see docs/LAN-ACCESS.md)"
+echo
 echo "Check status:"
 echo "  systemctl --user status postgresql.service"
 echo "  systemctl --user status pgadmin.service"
