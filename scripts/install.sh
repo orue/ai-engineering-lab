@@ -7,6 +7,63 @@ QUADLET_DIR="$HOME/.config/containers/systemd"
 
 source "$SCRIPT_DIR/lib-homelab.sh"
 
+# --- Stack data ---
+
+STACK_ORDER=("postgresql" "webserver" "mongodb" "ollama" "jupyterhub" "python" "dashboard")
+
+declare -A STACK_NAMES=(
+    [postgresql]="PostgreSQL + pgAdmin"
+    [webserver]="Web Server (Nginx + Node.js)"
+    [mongodb]="MongoDB"
+    [ollama]="Ollama"
+    [jupyterhub]="JupyterHub"
+    [python]="Python Backend"
+    [dashboard]="Dashboard"
+)
+
+declare -A STACK_SCRIPTS=(
+    [postgresql]="install-postgresql.sh"
+    [webserver]="install-webserver.sh"
+    [mongodb]="install-mongodb.sh"
+    [ollama]="install-ollama.sh"
+    [jupyterhub]="install-jupyterhub.sh"
+    [python]="install-python.sh"
+    [dashboard]="install-dashboard.sh"
+)
+
+declare -A STACK_SERVICES=(
+    [postgresql]="postgresql.service,pgadmin.service"
+    [webserver]="nginx.service,node.service"
+    [mongodb]="mongodb.service"
+    [ollama]="ollama.service"
+    [jupyterhub]="jupyterhub.service"
+    [python]="python.service"
+    [dashboard]="dashboard.service"
+)
+
+declare -A STACK_QUADLETS=(
+    [postgresql]="postgresql.container,pgadmin.container,postgresql.volume,pgadmin.volume,postgresql.network"
+    [webserver]="nginx.container,node.container,nginx.volume,node.volume,webserver.network"
+    [mongodb]="mongodb.container,mongodb.volume,mongodb.network"
+    [ollama]="ollama.container,ollama.volume,ollama.network"
+    [jupyterhub]="jupyterhub.container,jupyterhub.volume,jupyterhub.network"
+    [python]="python.container,python.volume,python.network"
+    [dashboard]="dashboard.container,dashboard.volume,dashboard-config.volume,dashboard.network"
+)
+
+# Display name → service name mapping for status display
+declare -a STATUS_LINES=(
+    "PostgreSQL=postgresql.service"
+    "pgAdmin=pgadmin.service"
+    "Nginx=nginx.service"
+    "Node.js=node.service"
+    "MongoDB=mongodb.service"
+    "Ollama=ollama.service"
+    "JupyterHub=jupyterhub.service"
+    "Python=python.service"
+    "Dashboard=dashboard.service"
+)
+
 # --- Header ---
 print_header() {
     echo
@@ -113,23 +170,22 @@ service_status() {
 show_status() {
     echo "Service Status:"
     echo
-    printf "  %-20s %s\n" "PostgreSQL" "$(service_status postgresql.service)"
-    printf "  %-20s %s\n" "pgAdmin" "$(service_status pgadmin.service)"
-    printf "  %-20s %s\n" "Nginx" "$(service_status nginx.service)"
-    printf "  %-20s %s\n" "Node.js" "$(service_status node.service)"
-    printf "  %-20s %s\n" "MongoDB" "$(service_status mongodb.service)"
-    printf "  %-20s %s\n" "Ollama" "$(service_status ollama.service)"
-    printf "  %-20s %s\n" "JupyterHub" "$(service_status jupyterhub.service)"
-    printf "  %-20s %s\n" "Python" "$(service_status python.service)"
-    printf "  %-20s %s\n" "Dashboard" "$(service_status dashboard.service)"
+    for entry in "${STATUS_LINES[@]}"; do
+        local label="${entry%%=*}"
+        local svc="${entry#*=}"
+        printf "  %-20s %s\n" "$label" "$(service_status "$svc")"
+    done
     echo
 }
 
 # --- Uninstall ---
 uninstall_stack() {
-    local name="$1"
-    shift
-    local services=("$@")
+    local key="$1"
+    local name="${STACK_NAMES[$key]}"
+    local IFS=','
+    local -a services=(${STACK_SERVICES[$key]})
+    local -a quadlet_files=(${STACK_QUADLETS[$key]})
+    unset IFS
 
     echo "Uninstalling $name..."
     for svc in "${services[@]}"; do
@@ -138,30 +194,9 @@ uninstall_stack() {
         systemctl --user disable "$svc" 2>/dev/null || true
     done
 
-    # Remove quadlet files for this stack
-    case "$name" in
-        "PostgreSQL + pgAdmin")
-            rm -f "$QUADLET_DIR"/{postgresql.container,pgadmin.container,postgresql.volume,pgadmin.volume,postgresql.network}
-            ;;
-        "Web Server")
-            rm -f "$QUADLET_DIR"/{nginx.container,node.container,nginx.volume,node.volume,webserver.network}
-            ;;
-        "MongoDB")
-            rm -f "$QUADLET_DIR"/{mongodb.container,mongodb.volume,mongodb.network}
-            ;;
-        "Ollama")
-            rm -f "$QUADLET_DIR"/{ollama.container,ollama.volume,ollama.network}
-            ;;
-        "JupyterHub")
-            rm -f "$QUADLET_DIR"/{jupyterhub.container,jupyterhub.volume,jupyterhub.network}
-            ;;
-        "Python Backend")
-            rm -f "$QUADLET_DIR"/{python.container,python.volume,python.network}
-            ;;
-        "Dashboard")
-            rm -f "$QUADLET_DIR"/{dashboard.container,dashboard.volume,dashboard-config.volume,dashboard.network}
-            ;;
-    esac
+    for f in "${quadlet_files[@]}"; do
+        rm -f "$QUADLET_DIR/$f"
+    done
 
     systemctl --user daemon-reload
     echo "  $name uninstalled (volumes preserved)."
@@ -170,25 +205,18 @@ uninstall_stack() {
 
 # --- Install ALL (multi-server aware) ---
 install_all() {
-    local stacks=("postgresql" "webserver" "mongodb" "ollama" "jupyterhub" "python" "dashboard")
-    local scripts=("install-postgresql.sh" "install-webserver.sh" "install-mongodb.sh" "install-ollama.sh" "install-jupyterhub.sh" "install-python.sh" "install-dashboard.sh")
-
     load_config 2>/dev/null || true
 
     if [ "${DEPLOYMENT_MODE:-single}" = "multi" ]; then
         echo -e "${CYAN}Installing stacks assigned to this server (${THIS_SERVER})...${NC}"
         echo
-        local i
-        for (( i=0; i<${#stacks[@]}; i++ )); do
-            if is_local_stack "${stacks[$i]}"; then
-                "$SCRIPT_DIR/${scripts[$i]}"
-            fi
-        done
-    else
-        for script in "${scripts[@]}"; do
-            "$SCRIPT_DIR/$script"
-        done
     fi
+
+    for stack in "${STACK_ORDER[@]}"; do
+        if [ "${DEPLOYMENT_MODE:-single}" != "multi" ] || is_local_stack "$stack"; then
+            "$SCRIPT_DIR/${STACK_SCRIPTS[$stack]}"
+        fi
+    done
 }
 
 # --- Main menu ---
@@ -198,13 +226,11 @@ main_menu() {
         echo "=== Main Menu ==="
         echo
         show_status
-        echo -e "  1) Install PostgreSQL + pgAdmin$(stack_marker postgresql)"
-        echo -e "  2) Install Web Server (Nginx + Node.js)$(stack_marker webserver)"
-        echo -e "  3) Install MongoDB$(stack_marker mongodb)"
-        echo -e "  4) Install Ollama$(stack_marker ollama)"
-        echo -e "  5) Install JupyterHub$(stack_marker jupyterhub)"
-        echo -e "  6) Install Python Backend (FastAPI/Flask/Django)$(stack_marker python)"
-        echo -e "  7) Install Dashboard$(stack_marker dashboard)"
+        local i=1
+        for stack in "${STACK_ORDER[@]}"; do
+            echo -e "  $i) Install ${STACK_NAMES[$stack]}$(stack_marker "$stack")"
+            (( i++ ))
+        done
         echo "  8) Install ALL stacks"
         echo
         echo "  u) Uninstall a stack"
@@ -219,34 +245,20 @@ main_menu() {
         read -rp "Choice: " choice
 
         case "$choice" in
-            1) "$SCRIPT_DIR/install-postgresql.sh" ;;
-            2) "$SCRIPT_DIR/install-webserver.sh" ;;
-            3) "$SCRIPT_DIR/install-mongodb.sh" ;;
-            4) "$SCRIPT_DIR/install-ollama.sh" ;;
-            5) "$SCRIPT_DIR/install-jupyterhub.sh" ;;
-            6) "$SCRIPT_DIR/install-python.sh" ;;
-            7) "$SCRIPT_DIR/install-dashboard.sh" ;;
+            [1-7]) "$SCRIPT_DIR/${STACK_SCRIPTS[${STACK_ORDER[$((choice - 1))]}]}" ;;
             8) install_all ;;
             u|U)
                 echo
                 echo "Uninstall which stack?"
-                echo "  1) PostgreSQL + pgAdmin"
-                echo "  2) Web Server"
-                echo "  3) MongoDB"
-                echo "  4) Ollama"
-                echo "  5) JupyterHub"
-                echo "  6) Python Backend"
-                echo "  7) Dashboard"
+                local j=1
+                for stack in "${STACK_ORDER[@]}"; do
+                    echo "  $j) ${STACK_NAMES[$stack]}"
+                    (( j++ ))
+                done
                 echo "  b) Back"
                 read -rp "Choice: " uchoice
                 case "$uchoice" in
-                    1) uninstall_stack "PostgreSQL + pgAdmin" postgresql.service pgadmin.service ;;
-                    2) uninstall_stack "Web Server" nginx.service node.service ;;
-                    3) uninstall_stack "MongoDB" mongodb.service ;;
-                    4) uninstall_stack "Ollama" ollama.service ;;
-                    5) uninstall_stack "JupyterHub" jupyterhub.service ;;
-                    6) uninstall_stack "Python Backend" python.service ;;
-                    7) uninstall_stack "Dashboard" dashboard.service ;;
+                    [1-7]) uninstall_stack "${STACK_ORDER[$((uchoice - 1))]}" ;;
                     b|B) ;;
                     *) echo "Invalid choice." ;;
                 esac
