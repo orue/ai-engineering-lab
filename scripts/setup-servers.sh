@@ -135,17 +135,7 @@ setup_multi() {
         echo
     done
 
-    echo "Available stacks: $ALL_STACKS"
-    echo "Assign stacks to each server (comma-separated, e.g., postgresql,mongodb,ollama):"
-    echo
-
-    for (( i=1; i<=SERVER_COUNT; i++ )); do
-        local name_var="SERVER_${i}_NAME"
-        read -rp "  ${!name_var} stacks: " "SERVER_${i}_STACKS"
-    done
-
-    # Identify this machine
-    echo
+    # Identify this machine first
     echo "Which server is THIS machine?"
     for (( i=1; i<=SERVER_COUNT; i++ )); do
         local name_var="SERVER_${i}_NAME"
@@ -153,8 +143,46 @@ setup_multi() {
         echo "  $i) ${!name_var} (${!ip_var})"
     done
     read -rp "Choice [1-$SERVER_COUNT]: " this_choice
+    if ! [[ "$this_choice" =~ ^[0-9]+$ ]] || [ "$this_choice" -lt 1 ] || [ "$this_choice" -gt "$SERVER_COUNT" ]; then
+        echo "Invalid choice."
+        exit 1
+    fi
     local this_name_var="SERVER_${this_choice}_NAME"
     THIS_SERVER="${!this_name_var}"
+
+    echo
+    echo "Available stacks: $ALL_STACKS"
+    echo "Assign stacks to each OTHER server (comma-separated, e.g., postgresql,mongodb,ollama)."
+    echo "The rest will stay on this machine ($THIS_SERVER)."
+    echo
+
+    for (( i=1; i<=SERVER_COUNT; i++ )); do
+        if [ "$i" = "$this_choice" ]; then
+            continue
+        fi
+        local name_var="SERVER_${i}_NAME"
+        read -rp "  ${!name_var} stacks: " "SERVER_${i}_STACKS"
+    done
+
+    # This machine gets everything not assigned elsewhere
+    local this_stacks=""
+    for s in $ALL_STACKS; do
+        local found=false
+        for (( i=1; i<=SERVER_COUNT; i++ )); do
+            if [ "$i" = "$this_choice" ]; then
+                continue
+            fi
+            local stacks_var="SERVER_${i}_STACKS"
+            if echo ",${!stacks_var}," | grep -q ",$s,"; then
+                found=true
+                break
+            fi
+        done
+        if [ "$found" = false ]; then
+            this_stacks="${this_stacks:+$this_stacks,}$s"
+        fi
+    done
+    printf -v "SERVER_${this_choice}_STACKS" '%s' "$this_stacks"
 }
 
 # --- Main ---
