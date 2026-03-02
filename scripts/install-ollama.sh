@@ -32,11 +32,12 @@ if command -v nvidia-smi &>/dev/null; then
         if [[ ! "$answer" =~ ^[Nn] ]]; then
             echo
             echo "  Generating CDI spec..."
-            echo -e "  ${DIM}sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml${NC}"
+            echo -e "  ${DIM}sudo nvidia-ctk cdi generate --output=/var/run/cdi/nvidia.yaml${NC}"
             echo
             read -rp "  Run this now? (Y/n) " cdi_answer
             if [[ ! "$cdi_answer" =~ ^[Nn] ]]; then
-                sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml
+                sudo mkdir -p /var/run/cdi
+                sudo nvidia-ctk cdi generate --output=/var/run/cdi/nvidia.yaml
                 echo -e "  ${GREEN}CDI configured.${NC}"
                 USE_GPU=true
             else
@@ -47,14 +48,23 @@ if command -v nvidia-smi &>/dev/null; then
         echo -e "  ${RED}●${NC} nvidia-container-toolkit not installed"
         echo
         echo "  GPU passthrough requires nvidia-container-toolkit + CDI."
-        echo "  Install it first:"
+        echo "  Install it with these commands:"
         echo
-        echo -e "  ${DIM}curl -fsSL https://nvidia.github.io/libnvidia-container/gpgkey \\"
+        echo -e "  ${DIM}# 1. Add the NVIDIA container toolkit repo"
+        echo "  curl -fsSL https://nvidia.github.io/libnvidia-container/gpgkey \\"
         echo "    | sudo gpg --dearmor -o /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg"
         echo "  curl -s -L https://nvidia.github.io/libnvidia-container/stable/deb/nvidia-container-toolkit.list \\"
         echo "    | sed 's#deb https://#deb [signed-by=/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg] https://#g' \\"
         echo "    | sudo tee /etc/apt/sources.list.d/nvidia-container-toolkit.list"
-        echo -e "  sudo apt update && sudo apt install -y nvidia-container-toolkit${NC}"
+        echo ""
+        echo "  # 2. Install the toolkit"
+        echo "  sudo apt-get update && sudo apt-get install -y nvidia-container-toolkit"
+        echo ""
+        echo "  # 3. Generate the CDI spec"
+        echo "  sudo mkdir -p /var/run/cdi"
+        echo -e "  sudo nvidia-ctk cdi generate --output=/var/run/cdi/nvidia.yaml${NC}"
+        echo
+        echo "  See: https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html"
         echo
         read -rp "Continue with CPU-only? (Y/n) " answer
         if [[ "$answer" =~ ^[Nn] ]]; then
