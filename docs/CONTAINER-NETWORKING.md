@@ -89,37 +89,32 @@ DATABASE_URL = "postgresql://postgres:password@postgresql:5432/mydb"
 
 **Caveat:** Shared networks increase coupling between stacks. If you restart the PostgreSQL network, it may affect the Python container too.
 
-## Cross-Server (Two-Server Layout)
+## Cross-Server
 
-The default deployment uses two servers on the `10.0.0.0/24` network:
+If you spread stacks across multiple servers, containers on one host reach services on another through **LAN IP and published ports**. There is no automatic container DNS across hosts.
 
-- **Server 1** (`10.0.0.x`): PostgreSQL, MongoDB, Ollama (data/compute)
-- **Server 2** (`10.0.0.x`): Web Server, Python Backend, JupyterHub (apps)
-
-For the full deployment guide, see [MULTI-SERVER.md](MULTI-SERVER.md).
+For the full deployment guide, see [MULTI-SERVER.md](MULTI-SERVER.md). Run `./scripts/install.sh --setup` to configure your server layout.
 
 ### Server-to-Server Communication
-
-Containers on Server 2 reach services on Server 1 through **Server 1's LAN IP and published ports**. There is no automatic container DNS across hosts.
 
 > **Important:** `host.containers.internal` only resolves to the **same host**. For cross-server connections, you must use the remote server's LAN IP.
 
 ```
-Server 2 (python) → 10.0.0.x:5432 → Server 1 (postgres)
+server-a (python) → 10.0.0.x:5432 → server-b (postgres)
 ```
 
-**Example:** Python backend on Server 2 connecting to PostgreSQL on Server 1:
+**Example:** Python backend connecting to PostgreSQL on a different server:
 
 ```python
 import os
 
-# Use POSTGRES_HOST env var (set to Server 1's IP in .env)
+# Use POSTGRES_HOST env var (set to the remote server's IP in .env)
 db_host = os.environ.get("POSTGRES_HOST", "host.containers.internal")
 DATABASE_URL = f"postgresql://postgres:password@{db_host}:5432/mydb"
 ```
 
 This requires:
-- Server 1's firewall allows the connection (see [LAN-ACCESS.md](LAN-ACCESS.md#firewall-setup))
+- The remote server's firewall allows the connection (see [LAN-ACCESS.md](LAN-ACCESS.md#firewall-setup))
 - The target service publishes the port on all interfaces (the default for Podman's `PublishPort`)
 - Both servers are on the same network (or routable to each other)
 

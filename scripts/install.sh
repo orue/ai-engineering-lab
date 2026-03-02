@@ -5,13 +5,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 QUADLET_DIR="$HOME/.config/containers/systemd"
 
-# --- Colors ---
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-BLUE='\033[0;34m'
-NC='\033[0m' # No Color
+source "$SCRIPT_DIR/lib-homelab.sh"
 
+# --- Header ---
 print_header() {
     echo
     echo -e "${BLUE}╔═══════════════════════════════════════════╗${NC}"
@@ -19,10 +15,27 @@ print_header() {
     echo -e "${BLUE}║     Podman Quadlets on Ubuntu 24.04       ║${NC}"
     echo -e "${BLUE}╚═══════════════════════════════════════════╝${NC}"
     echo
-    echo -e "${YELLOW}Multi-server note:${NC} Only install stacks assigned to this server."
-    echo "  Server 1 (data/compute): PostgreSQL, MongoDB, Ollama"
-    echo "  Server 2 (apps):         Web Server, Python, JupyterHub"
-    echo "  See docs/MULTI-SERVER.md for details."
+
+    if load_config 2>/dev/null; then
+        if [ "${DEPLOYMENT_MODE:-single}" = "single" ]; then
+            echo -e "  Mode: ${GREEN}single server${NC} (all stacks on this machine)"
+        else
+            echo -e "  Mode: ${CYAN}multi-server${NC}  |  This machine: ${GREEN}${THIS_SERVER}${NC}"
+            local i
+            for (( i=1; i<=SERVER_COUNT; i++ )); do
+                local name_var="SERVER_${i}_NAME"
+                local ip_var="SERVER_${i}_IP"
+                local stacks_var="SERVER_${i}_STACKS"
+                local marker=""
+                if [ "${!name_var}" = "$THIS_SERVER" ]; then
+                    marker=" ${GREEN}←${NC}"
+                fi
+                echo -e "    ${!name_var} (${!ip_var}): ${!stacks_var}${marker}"
+            done
+        fi
+    else
+        echo -e "  ${YELLOW}No server configuration found.${NC}"
+    fi
     echo
 }
 
@@ -151,6 +164,29 @@ uninstall_stack() {
     echo
 }
 
+# --- Install ALL (multi-server aware) ---
+install_all() {
+    local stacks=("postgresql" "webserver" "mongodb" "ollama" "jupyterhub" "python")
+    local scripts=("install-postgresql.sh" "install-webserver.sh" "install-mongodb.sh" "install-ollama.sh" "install-jupyterhub.sh" "install-python.sh")
+
+    load_config 2>/dev/null || true
+
+    if [ "${DEPLOYMENT_MODE:-single}" = "multi" ]; then
+        echo -e "${CYAN}Installing stacks assigned to this server (${THIS_SERVER})...${NC}"
+        echo
+        local i
+        for (( i=0; i<${#stacks[@]}; i++ )); do
+            if is_local_stack "${stacks[$i]}"; then
+                "$SCRIPT_DIR/${scripts[$i]}"
+            fi
+        done
+    else
+        for script in "${scripts[@]}"; do
+            "$SCRIPT_DIR/$script"
+        done
+    fi
+}
+
 # --- Main menu ---
 main_menu() {
     while true; do
@@ -158,16 +194,17 @@ main_menu() {
         echo "=== Main Menu ==="
         echo
         show_status
-        echo "  1) Install PostgreSQL + pgAdmin"
-        echo "  2) Install Web Server (Nginx + Node.js)"
-        echo "  3) Install MongoDB"
-        echo "  4) Install Ollama"
-        echo "  5) Install JupyterHub"
-        echo "  6) Install Python Backend (FastAPI/Flask/Django)"
+        echo -e "  1) Install PostgreSQL + pgAdmin$(stack_marker postgresql)"
+        echo -e "  2) Install Web Server (Nginx + Node.js)$(stack_marker webserver)"
+        echo -e "  3) Install MongoDB$(stack_marker mongodb)"
+        echo -e "  4) Install Ollama$(stack_marker ollama)"
+        echo -e "  5) Install JupyterHub$(stack_marker jupyterhub)"
+        echo -e "  6) Install Python Backend (FastAPI/Flask/Django)$(stack_marker python)"
         echo "  7) Install ALL stacks"
         echo
         echo "  u) Uninstall a stack"
         echo "  s) Show service status"
+        echo "  c) Configure servers"
         echo "  f) Configure firewall (UFW)"
         echo "  b) Backup volumes"
         echo "  q) Quit"
@@ -181,14 +218,7 @@ main_menu() {
             4) "$SCRIPT_DIR/install-ollama.sh" ;;
             5) "$SCRIPT_DIR/install-jupyterhub.sh" ;;
             6) "$SCRIPT_DIR/install-python.sh" ;;
-            7)
-                "$SCRIPT_DIR/install-postgresql.sh"
-                "$SCRIPT_DIR/install-webserver.sh"
-                "$SCRIPT_DIR/install-mongodb.sh"
-                "$SCRIPT_DIR/install-ollama.sh"
-                "$SCRIPT_DIR/install-jupyterhub.sh"
-                "$SCRIPT_DIR/install-python.sh"
-                ;;
+            7) install_all ;;
             u|U)
                 echo
                 echo "Uninstall which stack?"
@@ -212,6 +242,7 @@ main_menu() {
                 esac
                 ;;
             s|S) show_status ;;
+            c|C) "$SCRIPT_DIR/setup-servers.sh" ;;
             f|F) "$SCRIPT_DIR/ufw-setup.sh" ;;
             b|B) "$SCRIPT_DIR/backup.sh" ;;
             q|Q) echo "Bye."; exit 0 ;;
@@ -221,6 +252,20 @@ main_menu() {
 }
 
 # --- Entry point ---
+
+# Handle --setup flag
+if [[ "${1:-}" == "--setup" ]]; then
+    "$SCRIPT_DIR/setup-servers.sh"
+    exit 0
+fi
+
+# First-run: if no config exists, run setup wizard
+if [ ! -f "$HOMELAB_CONF" ]; then
+    echo -e "${YELLOW}No server configuration found. Running setup wizard...${NC}"
+    echo
+    "$SCRIPT_DIR/setup-servers.sh"
+fi
+
 print_header
 
 if check_prerequisites; then

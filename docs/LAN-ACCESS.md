@@ -90,24 +90,17 @@ sudo ufw status numbered
 
 ## Service URLs
 
-Replace `10.0.0.x` with each server's actual IP. See [MULTI-SERVER.md](MULTI-SERVER.md) for the full layout.
-
-### Server 1 (Data / Compute)
+Replace `your-server-ip` with each server's actual IP. If using multiple servers, see [MULTI-SERVER.md](MULTI-SERVER.md) for setup.
 
 | Service | URL |
 |---------|-----|
-| pgAdmin | http://10.0.0.x:5050 |
-| Ollama API | http://10.0.0.x:11434 |
-| PostgreSQL | `psql -h 10.0.0.x -p 5432 -U postgres` |
-| MongoDB | `mongosh mongodb://admin:password@10.0.0.x:27017` |
-
-### Server 2 (Applications)
-
-| Service | URL |
-|---------|-----|
-| Nginx | http://10.0.0.x:8080 |
-| Python Backend | http://10.0.0.x:8100 |
-| JupyterHub | http://10.0.0.x:8000 |
+| pgAdmin | http://your-server-ip:5050 |
+| Nginx | http://your-server-ip:8080 |
+| Python Backend | http://your-server-ip:8100 |
+| JupyterHub | http://your-server-ip:8000 |
+| Ollama API | http://your-server-ip:11434 |
+| PostgreSQL | `psql -h your-server-ip -p 5432 -U postgres` |
+| MongoDB | `mongosh mongodb://admin:password@your-server-ip:27017` |
 
 ## macOS Tips
 

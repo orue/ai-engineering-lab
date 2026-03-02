@@ -5,52 +5,41 @@ Container infrastructure for a home server using **Podman Quadlets** on Ubuntu 2
 ## Architecture
 
 ```
-┌─────────────────────────────────────┐       ┌─────────────────────────────────────┐
-│  Server 1 (10.0.0.x) — Data/Compute│       │  Server 2 (10.0.0.x) — Apps         │
-│  Ubuntu 24.04 LTS · Podman 5.8+    │       │  Ubuntu 24.04 LTS · Podman 5.8+     │
-│                                     │       │                                     │
-│  ┌─────────────────┐               │       │  ┌─────────────────┐               │
-│  │  PostgreSQL      │               │       │  │  Web Server     │               │
-│  │  ┌───────────┐  │               │       │  │  ┌───────────┐  │               │
-│  │  │ postgres  │  │               │       │  │  │   nginx   │  │               │
-│  │  │  :5432    │  │               │       │  │  │   :8080   │  │               │
-│  │  ├───────────┤  │               │       │  │  ├───────────┤  │               │
-│  │  │  pgadmin  │  │               │       │  │  │  node.js  │  │               │
-│  │  │  :5050    │  │               │       │  │  │ (internal)│  │               │
-│  │  └───────────┘  │               │       │  │  └───────────┘  │               │
-│  │ postgresql.net  │               │       │  │ webserver.net   │               │
-│  └─────────────────┘               │       │  └─────────────────┘               │
-│                                     │       │                                     │
-│  ┌─────────────────┐               │       │  ┌─────────────────┐               │
-│  │  MongoDB        │               │  LAN  │  │  Python Backend │               │
-│  │  ┌───────────┐  │               │       │  │  ┌───────────┐  │               │
-│  │  │  mongod   │  │               │◄─────►│  │  │  python   │  │               │
-│  │  │  :27017   │  │               │       │  │  │  :8100    │  │               │
-│  │  └───────────┘  │               │10.0.0 │  │  └───────────┘  │               │
-│  │  mongodb.network│               │.0/24  │  │  python.network │               │
-│  └─────────────────┘               │       │  └─────────────────┘               │
-│                                     │       │                                     │
-│  ┌─────────────────┐               │       │  ┌─────────────────┐               │
-│  │  Ollama (LLM)   │               │       │  │  JupyterHub     │               │
-│  │  ┌───────────┐  │               │       │  │  ┌───────────┐  │               │
-│  │  │  ollama   │  │               │       │  │  │jupyterhub │  │               │
-│  │  │  :11434   │  │               │       │  │  │  :8000    │  │               │
-│  │  └───────────┘  │               │       │  │  └───────────┘  │               │
-│  │  ollama.network │               │       │  │ jupyterhub.net  │               │
-│  └─────────────────┘               │       │  └─────────────────┘               │
-└─────────────────────────────────────┘       └─────────────────────────────────────┘
+┌─────────────────────────────────────────────────┐
+│  Your Server · Ubuntu 24.04 LTS · Podman 5.8+   │
+│                                                  │
+│  ┌──────────────┐  ┌──────────────┐             │
+│  │ PostgreSQL   │  │ Web Server   │             │
+│  │  postgres    │  │  nginx :8080 │             │
+│  │  :5432       │  │  node.js     │             │
+│  │  pgadmin     │  │              │             │
+│  │  :5050       │  │              │             │
+│  └──────────────┘  └──────────────┘             │
+│                                                  │
+│  ┌──────────────┐  ┌──────────────┐             │
+│  │ MongoDB      │  │ Python       │             │
+│  │  mongod      │  │  python      │             │
+│  │  :27017      │  │  :8100       │             │
+│  └──────────────┘  └──────────────┘             │
+│                                                  │
+│  ┌──────────────┐  ┌──────────────┐             │
+│  │ Ollama (LLM) │  │ JupyterHub   │             │
+│  │  ollama      │  │  jupyterhub  │             │
+│  │  :11434      │  │  :8000       │             │
+│  └──────────────┘  └──────────────┘             │
+└─────────────────────────────────────────────────┘
 ```
 
 ## Container Stacks
 
-| Stack | Server | Containers | Ports | Description |
-|-------|--------|-----------|-------|-------------|
-| **PostgreSQL** | 1 | postgres, pgadmin | 5432, 5050 | Relational database with web admin |
-| **MongoDB** | 1 | mongo | 27017 | Document database with auth |
-| **Ollama** | 1 | ollama | 11434 | Local LLM inference (CPU or GPU) |
-| **Web Server** | 2 | nginx, node | 8080 | Nginx reverse proxy + Node.js backend |
-| **Python** | 2 | python | 8100 | Python backend (FastAPI/Flask/Django) — [guide](docs/PYTHON-BACKEND.md) |
-| **JupyterHub** | 2 | jupyterhub | 8000 | Multi-user notebooks (Python + R) |
+| Stack | Containers | Ports | Description |
+|-------|-----------|-------|-------------|
+| **PostgreSQL** | postgres, pgadmin | 5432, 5050 | Relational database with web admin |
+| **MongoDB** | mongo | 27017 | Document database with auth |
+| **Ollama** | ollama | 11434 | Local LLM inference (CPU or GPU) |
+| **Web Server** | nginx, node | 8080 | Nginx reverse proxy + Node.js backend |
+| **Python** | python | 8100 | Python backend (FastAPI/Flask/Django) — [guide](docs/PYTHON-BACKEND.md) |
+| **JupyterHub** | jupyterhub | 8000 | Multi-user notebooks (Python + R) |
 
 ## Prerequisites
 
@@ -75,25 +64,15 @@ Container infrastructure for a home server using **Podman Quadlets** on Ubuntu 2
    # Edit with your passwords and settings
    ```
 
-4. **Run the interactive installer on each server:**
-   ```bash
-   # On Server 1 — install data/compute stacks
-   ./scripts/install-postgresql.sh
-   ./scripts/install-mongodb.sh
-   ./scripts/install-ollama.sh
-
-   # On Server 2 — install app stacks
-   ./scripts/install-webserver.sh
-   ./scripts/install-python.sh
-   ./scripts/install-jupyterhub.sh
-   ```
-
-   Or use the interactive installer (install only the stacks relevant to each server):
+4. **Run the interactive installer:**
    ```bash
    ./scripts/install.sh
    ```
+   On first run, the setup wizard asks whether you're using a single server or multiple. Pick your stacks and go. The same installer handles both — no separate steps needed.
 
-   For multi-server deployment details, see [docs/MULTI-SERVER.md](docs/MULTI-SERVER.md).
+### Multi-Server Deployments
+
+The installer has built-in support for spreading stacks across multiple servers. During setup, choose "Multi-server" to define your servers and assign stacks to each one. The menu then shows which stacks belong to the current machine, and "Install ALL" only installs what's assigned here. You can reconfigure at any time with `./scripts/install.sh --setup`. See [docs/MULTI-SERVER.md](docs/MULTI-SERVER.md) for details.
 
 ## How It Works
 
@@ -163,7 +142,7 @@ See the script for per-container and full backup options.
 
 ## Networking
 
-- **Multi-server deployment** — two-server layout, cross-server setup, and verification: [docs/MULTI-SERVER.md](docs/MULTI-SERVER.md)
+- **Multi-server deployment** — spread stacks across servers, cross-server setup: [docs/MULTI-SERVER.md](docs/MULTI-SERVER.md)
 - **Same LAN** — access services directly from your Mac: [docs/LAN-ACCESS.md](docs/LAN-ACCESS.md)
 - **Remote access** — SSH tunnels or VPN from outside your network: [docs/REMOTE-ACCESS.md](docs/REMOTE-ACCESS.md)
 - **Container networking** — how containers talk to each other within and across stacks: [docs/CONTAINER-NETWORKING.md](docs/CONTAINER-NETWORKING.md)
@@ -217,7 +196,9 @@ systemctl --user status podman.socket
 ├── examples/
 │   └── python-fastapi/       # Sample FastAPI app
 ├── scripts/
-│   ├── install.sh            # Interactive installer
+│   ├── install.sh            # Interactive installer (runs setup wizard on first use)
+│   ├── setup-servers.sh      # Server configuration wizard
+│   ├── lib-homelab.sh        # Shared helper functions
 │   ├── ufw-setup.sh          # Firewall management
 │   ├── backup.sh             # Volume backup tool
 │   └── install-*.sh          # Per-stack installers

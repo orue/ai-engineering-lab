@@ -5,6 +5,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 QUADLET_DIR="$HOME/.config/containers/systemd"
 
+source "$SCRIPT_DIR/lib-homelab.sh" 2>/dev/null || true
+check_server_hint "jupyterhub"
+
 echo "=== JupyterHub Installer ==="
 echo
 

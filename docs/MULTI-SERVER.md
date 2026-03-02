@@ -1,21 +1,28 @@
 # Multi-Server Deployment
 
-This guide covers deploying homelab containers across two servers on a `10.0.0.0/24` LAN.
+This guide covers deploying homelab containers across multiple servers on your LAN.
 
-> **Single-server setup?** You can run everything on one machine — just skip the cross-server configuration. Use `host.containers.internal` for inter-stack connections.
+> **Single-server setup?** You can run everything on one machine — just run `./scripts/install.sh` and choose "Single server" during setup.
 
-## Server Layout
+## Setup
 
-| Server | Role | IP | Stacks |
-|--------|------|-----|--------|
-| **Server 1** | Data / Compute | `10.0.0.x` | PostgreSQL, MongoDB, Ollama |
-| **Server 2** | Applications | `10.0.0.x` | Web Server (Nginx + Node), Python Backend, JupyterHub |
+The easiest way to configure a multi-server deployment is through the setup wizard:
 
-Replace `10.0.0.x` with your actual server IPs throughout this guide.
+```bash
+./scripts/install.sh --setup
+```
+
+The wizard will ask you to:
+1. Choose multi-server mode
+2. Define your servers (name and IP for each)
+3. Assign stacks to each server (any stack can go on any server)
+4. Identify which server you're currently on
+
+It saves the config to `~/.config/containers/systemd/.homelab.conf` and updates your `.env` with cross-server host variables. Run it again any time to reconfigure.
 
 ## Per-Server Install Steps
 
-### Both servers
+### All servers
 
 1. Install Podman — follow [INSTALL-PODMAN.md](INSTALL-PODMAN.md)
 2. Clone the repo:
@@ -26,43 +33,37 @@ Replace `10.0.0.x` with your actual server IPs throughout this guide.
 3. Copy and edit the environment file:
    ```bash
    cp .env.example ~/.config/containers/systemd/.env
-   # Fill in passwords and set SERVER_1_IP / SERVER_2_IP to actual IPs
-   # On Server 2, set POSTGRES_HOST, MONGO_HOST, OLLAMA_HOST to Server 1's IP
+   # Fill in passwords
+   ```
+4. Run the setup wizard:
+   ```bash
+   ./scripts/install.sh --setup
+   ```
+5. Install stacks — the installer shows which stacks belong to this server:
+   ```bash
+   ./scripts/install.sh
+   # Option 7 ("Install ALL") only installs stacks assigned to this server
    ```
 
-### Server 1 — Data / Compute
-
-```bash
-./scripts/install-postgresql.sh
-./scripts/install-mongodb.sh
-./scripts/install-ollama.sh
-```
-
-### Server 2 — Applications
-
-```bash
-./scripts/install-webserver.sh
-./scripts/install-python.sh
-./scripts/install-jupyterhub.sh
-```
+Repeat on each server, selecting the correct "this machine" during setup.
 
 ## Cross-Server Communication
 
-Apps on Server 2 reach data services on Server 1 through **Server 1's LAN IP and published ports**.
+Apps on one server reach services on another through **LAN IP and published ports**. The setup wizard sets `POSTGRES_HOST`, `MONGO_HOST`, and `OLLAMA_HOST` in your `.env` automatically.
 
-> **Important:** `host.containers.internal` only resolves to the **same host**. For cross-server connections, use the remote server's LAN IP or the `POSTGRES_HOST` / `MONGO_HOST` / `OLLAMA_HOST` environment variables.
+> **Important:** `host.containers.internal` only resolves to the **same host**. For cross-server connections, use the remote server's LAN IP or the environment variables from `.env`.
 
-### Example: Python on Server 2 → PostgreSQL on Server 1
+### Example: Python → PostgreSQL (different server)
 
 ```python
 import os
 
-# Uses POSTGRES_HOST from .env (Server 1's LAN IP)
+# Uses POSTGRES_HOST from .env (set by the setup wizard)
 db_host = os.environ.get("POSTGRES_HOST", "host.containers.internal")
 DATABASE_URL = f"postgresql://postgres:password@{db_host}:5432/mydb"
 ```
 
-### Example: Python on Server 2 → MongoDB on Server 1
+### Example: Python → MongoDB (different server)
 
 ```python
 import os
@@ -71,7 +72,7 @@ mongo_host = os.environ.get("MONGO_HOST", "host.containers.internal")
 MONGO_URL = f"mongodb://admin:password@{mongo_host}:27017/"
 ```
 
-### Example: Python on Server 2 → Ollama on Server 1
+### Example: Python → Ollama (different server)
 
 ```python
 import os
@@ -85,70 +86,63 @@ response = requests.post(
 
 ## Firewall Rules
 
-Open the required ports on each server for LAN access.
-
-### Server 1 (Data / Compute)
+Open the required ports on each server for LAN access. Only open ports for the stacks that server hosts:
 
 ```bash
-# Allow Server 2 (and LAN) to reach data services
+# Database / compute stacks
 sudo ufw allow from 10.0.0.0/24 to any port 5432 proto tcp   # PostgreSQL
 sudo ufw allow from 10.0.0.0/24 to any port 5050 proto tcp   # pgAdmin
 sudo ufw allow from 10.0.0.0/24 to any port 27017 proto tcp  # MongoDB
 sudo ufw allow from 10.0.0.0/24 to any port 11434 proto tcp  # Ollama API
-```
 
-### Server 2 (Applications)
-
-```bash
-# Allow LAN access to app services
+# Application stacks
 sudo ufw allow from 10.0.0.0/24 to any port 8080 proto tcp   # Nginx
 sudo ufw allow from 10.0.0.0/24 to any port 8100 proto tcp   # Python Backend
 sudo ufw allow from 10.0.0.0/24 to any port 8000 proto tcp   # JupyterHub
 ```
 
+Adjust the subnet (`10.0.0.0/24`) to match your network.
+
 ## Verification
 
-### From Server 2 — check connectivity to Server 1
+### From one server — check connectivity to another
 
 ```bash
-# Replace 10.0.0.x with Server 1's actual IP
+# Replace your-server-ip with the remote server's actual IP
 
 # PostgreSQL
-pg_isready -h 10.0.0.x -p 5432
+pg_isready -h your-server-ip -p 5432
 # or
-nc -zv 10.0.0.x 5432
+nc -zv your-server-ip 5432
 
 # MongoDB
-nc -zv 10.0.0.x 27017
+nc -zv your-server-ip 27017
 
 # Ollama
-curl http://10.0.0.x:11434/api/tags
+curl http://your-server-ip:11434/api/tags
 ```
 
-### From your Mac — check both servers
+### From your Mac — check any server
 
 ```bash
-# Server 1
-curl http://10.0.0.x:5050    # pgAdmin
-curl http://10.0.0.x:11434   # Ollama
-
-# Server 2
-curl http://10.0.0.x:8080    # Nginx
-curl http://10.0.0.x:8100    # Python Backend
-curl http://10.0.0.x:8000    # JupyterHub
+curl http://your-server-ip:5050    # pgAdmin
+curl http://your-server-ip:11434   # Ollama
+curl http://your-server-ip:8080    # Nginx
+curl http://your-server-ip:8100    # Python Backend
+curl http://your-server-ip:8000    # JupyterHub
 ```
 
 ## Service Reference
 
-| Service | Server | IP | Port | Protocol |
-|---------|--------|-----|------|----------|
-| PostgreSQL | 1 | `10.0.0.x` | 5432 | TCP |
-| pgAdmin | 1 | `10.0.0.x` | 5050 | HTTP |
-| MongoDB | 1 | `10.0.0.x` | 27017 | TCP |
-| Ollama API | 1 | `10.0.0.x` | 11434 | HTTP |
-| Nginx | 2 | `10.0.0.x` | 8080 | HTTP |
-| Python Backend | 2 | `10.0.0.x` | 8100 | HTTP |
-| JupyterHub | 2 | `10.0.0.x` | 8000 | HTTP |
+| Service | Port | Protocol |
+|---------|------|----------|
+| PostgreSQL | 5432 | TCP |
+| pgAdmin | 5050 | HTTP |
+| MongoDB | 27017 | TCP |
+| Ollama API | 11434 | HTTP |
+| Nginx | 8080 | HTTP |
+| Python Backend | 8100 | HTTP |
+| JupyterHub | 8000 | HTTP |
 
 ## Related Docs
 

@@ -129,7 +129,7 @@ Set `ALLOWED_HOSTS = ["*"]` in `settings.py` for development, or restrict to you
 
 The Python container runs on its own Podman network (`python`). To reach databases running in other stacks, connect through the host-published ports.
 
-> **Same server vs cross-server:** `host.containers.internal` only resolves to the **same host**. If your databases run on a different server (the default two-server layout), use the `POSTGRES_HOST`, `MONGO_HOST`, and `OLLAMA_HOST` environment variables from your `.env` file. See [MULTI-SERVER.md](MULTI-SERVER.md) for the full setup.
+> **Same server vs cross-server:** `host.containers.internal` only resolves to the **same host**. If your databases run on a different server, use the `POSTGRES_HOST`, `MONGO_HOST`, and `OLLAMA_HOST` environment variables from your `.env` file. The setup wizard (`./scripts/install.sh --setup`) configures these automatically. See [MULTI-SERVER.md](MULTI-SERVER.md) for details.
 
 ### PostgreSQL
 
