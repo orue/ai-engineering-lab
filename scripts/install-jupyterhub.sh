@@ -55,12 +55,9 @@ cp "$PROJECT_DIR/quadlets/jupyterhub/jupyterhub.container" "$QUADLET_DIR/"
 echo "Reloading systemd..."
 systemctl --user daemon-reload
 
-# Start services
+# Start services (quadlet units are auto-enabled on boot)
 echo "Starting JupyterHub..."
 systemctl --user start jupyterhub.service
-
-# Enable on boot
-systemctl --user enable jupyterhub.service
 
 echo
 echo "=== JupyterHub installed ==="

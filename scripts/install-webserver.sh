@@ -52,15 +52,12 @@ echo "Reloading systemd..."
 systemctl --user daemon-reload
 
 # Start services
+# Start services (quadlet units are auto-enabled on boot)
 echo "Starting Node.js backend..."
 systemctl --user start node.service
 
 echo "Starting Nginx reverse proxy..."
 systemctl --user start nginx.service
-
-# Enable on boot
-systemctl --user enable node.service
-systemctl --user enable nginx.service
 
 echo
 echo "=== Web Server installed ==="

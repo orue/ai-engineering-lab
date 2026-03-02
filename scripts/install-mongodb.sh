@@ -55,12 +55,9 @@ podman volume inspect mongodb-data &>/dev/null || podman volume create mongodb-d
 echo "Reloading systemd..."
 systemctl --user daemon-reload
 
-# Start services
+# Start services (quadlet units are auto-enabled on boot)
 echo "Starting MongoDB..."
 systemctl --user start mongodb.service
-
-# Enable on boot
-systemctl --user enable mongodb.service
 
 echo
 echo "=== MongoDB installed ==="

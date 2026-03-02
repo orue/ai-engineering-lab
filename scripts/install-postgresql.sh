@@ -51,15 +51,12 @@ echo "Reloading systemd..."
 systemctl --user daemon-reload
 
 # Start services
+# Start services (quadlet units are auto-enabled on boot)
 echo "Starting PostgreSQL..."
 systemctl --user start postgresql.service
 
 echo "Starting pgAdmin..."
 systemctl --user start pgadmin.service
-
-# Enable on boot
-systemctl --user enable postgresql.service
-systemctl --user enable pgadmin.service
 
 echo
 echo "=== PostgreSQL + pgAdmin installed ==="

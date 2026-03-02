@@ -146,12 +146,9 @@ rm -f "$NGINX_CONF" "$CONFIG_JSON"
 echo "Reloading systemd..."
 systemctl --user daemon-reload
 
-# Start services
+# Start services (quadlet units are auto-enabled on boot)
 echo "Starting Dashboard..."
 systemctl --user start dashboard.service
-
-# Enable on boot
-systemctl --user enable dashboard.service
 
 echo
 echo "=== Dashboard installed ==="

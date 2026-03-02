@@ -110,9 +110,9 @@ fi
 echo "Reloading systemd..."
 systemctl --user daemon-reload
 
+# Start services (quadlet units are auto-enabled on boot)
 echo "Starting Ollama..."
 systemctl --user start ollama.service
-systemctl --user enable ollama.service
 
 echo
 echo -e "${GREEN}=== Ollama installed ===${NC}"

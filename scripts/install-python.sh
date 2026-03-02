@@ -37,11 +37,9 @@ echo "Reloading systemd..."
 systemctl --user daemon-reload
 
 # Start services
+# Start services (quadlet units are auto-enabled on boot)
 echo "Starting Python backend..."
 systemctl --user start python.service
-
-# Enable on boot
-systemctl --user enable python.service
 
 echo
 echo "=== Python Backend installed ==="
