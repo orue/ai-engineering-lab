@@ -223,20 +223,18 @@ verify_ssh() {
     echo
     echo -e "Testing SSH connection to ${CYAN}${SSH_TARGET}${NC}..."
 
-    if ssh -o ConnectTimeout=5 -o BatchMode=yes "$SSH_TARGET" true 2>/dev/null; then
+    # Single SSH call: if the repo check succeeds, connectivity is proven too
+    if ssh -o ConnectTimeout=5 -o BatchMode=yes "$SSH_TARGET" "test -d '${REMOTE_PROJECT_DIR}/scripts'" 2>/dev/null; then
         echo -e "  ${GREEN}✓${NC} SSH connection successful"
+        echo -e "  ${GREEN}✓${NC} Repository found on destination"
+    elif ssh -o ConnectTimeout=5 -o BatchMode=yes "$SSH_TARGET" true 2>/dev/null; then
+        echo -e "  ${GREEN}✓${NC} SSH connection successful"
+        echo -e "  ${RED}✗${NC} Repository not found at ${REMOTE_PROJECT_DIR} on ${DEST_SERVER_NAME}"
+        echo "    Clone the repo on the destination first."
+        exit 1
     else
         echo -e "  ${RED}✗${NC} Cannot connect to ${SSH_TARGET}"
         echo "    Make sure SSH key-based auth is set up."
-        exit 1
-    fi
-
-    # Check repo exists on destination
-    if ssh -o ConnectTimeout=5 "$SSH_TARGET" "test -d ${REMOTE_PROJECT_DIR}/scripts" 2>/dev/null; then
-        echo -e "  ${GREEN}✓${NC} Repository found on destination"
-    else
-        echo -e "  ${RED}✗${NC} Repository not found at ${REMOTE_PROJECT_DIR} on ${DEST_SERVER_NAME}"
-        echo "    Clone the repo on the destination first."
         exit 1
     fi
 
@@ -296,22 +294,17 @@ transfer_volumes() {
     unset IFS
 
     for vol in "${volumes[@]}"; do
-        # Get local mount path
-        if ! podman volume inspect "$vol" &>/dev/null; then
+        # Get local mount path (single call — skip if volume doesn't exist)
+        local local_path
+        if ! local_path=$(podman volume inspect "$vol" --format '{{.Mountpoint}}' 2>/dev/null); then
             echo -e "  ${YELLOW}Skipping $vol (volume not found locally)${NC}"
             continue
         fi
 
-        local local_path
-        local_path=$(podman volume inspect "$vol" --format '{{.Mountpoint}}')
-
-        # Create volume on destination if needed
-        echo "  Creating volume $vol on destination..."
-        ssh "$SSH_TARGET" "podman volume create $vol" 2>/dev/null || true
-
-        # Get remote mount path
+        # Create volume on destination (if needed) and get its mount path in one SSH call
+        echo "  Preparing volume $vol on destination..."
         local remote_path
-        remote_path=$(ssh "$SSH_TARGET" "podman volume inspect $vol --format '{{.Mountpoint}}'")
+        remote_path=$(ssh "$SSH_TARGET" "podman volume create '$vol' >/dev/null 2>&1 || true; podman volume inspect '$vol' --format '{{.Mountpoint}}'")
 
         echo "  Syncing $vol..."
         echo "    ${local_path}/ → ${SSH_TARGET}:${remote_path}/"
@@ -330,7 +323,7 @@ install_on_destination() {
 
     local install_script="${STACK_SCRIPTS[$SELECTED_STACK]}"
 
-    ssh "$SSH_TARGET" "cd ${REMOTE_PROJECT_DIR} && ./scripts/${install_script}"
+    ssh "$SSH_TARGET" "cd '${REMOTE_PROJECT_DIR}' && ./scripts/${install_script}"
 
     echo -e "  ${GREEN}Stack installed on ${DEST_SERVER_NAME}.${NC}"
     echo
@@ -382,17 +375,16 @@ update_configs() {
     write_local_config
     update_env_hosts
 
-    # Write config on destination
+    # Write config on destination and update env hosts in a single SSH call.
+    # Generate with THIS_SERVER set to destination name so no sed fixup is needed.
     echo "  Updating config on ${DEST_SERVER_NAME}..."
-    local remote_conf
-    remote_conf=$(ssh "$SSH_TARGET" "echo \$HOME/.config/containers/systemd/.homelab.conf")
-    generate_config | ssh "$SSH_TARGET" "mkdir -p \$(dirname ${remote_conf}) && cat > ${remote_conf}"
-
-    # Update THIS_SERVER on destination to the destination's name
-    ssh "$SSH_TARGET" "sed -i 's/^THIS_SERVER=.*/THIS_SERVER=${DEST_SERVER_NAME}/' ${remote_conf}"
-
-    # Run update_env_hosts on destination by re-running the relevant part of setup-servers.sh logic
-    ssh "$SSH_TARGET" "cd ${REMOTE_PROJECT_DIR} && bash -c '
+    local saved_this_server="$THIS_SERVER"
+    THIS_SERVER="$DEST_SERVER_NAME"
+    generate_config | ssh "$SSH_TARGET" "
+        conf=\$HOME/.config/containers/systemd/.homelab.conf
+        mkdir -p \"\$(dirname \"\$conf\")\"
+        cat > \"\$conf\"
+        cd '${REMOTE_PROJECT_DIR}'
         source scripts/lib-homelab.sh
         load_config
         QUADLET_DIR=\$HOME/.config/containers/systemd
@@ -409,7 +401,8 @@ update_configs() {
                 fi
             done
         fi
-    '" 2>/dev/null || true
+    " 2>/dev/null || true
+    THIS_SERVER="$saved_this_server"
 
     echo -e "  ${GREEN}Configuration updated on both servers.${NC}"
     echo
