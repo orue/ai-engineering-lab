@@ -424,6 +424,7 @@ main_menu() {
         echo
         echo -e "  ${BOLD}Tools${NC}"
         echo -e "    ${CYAN}s${NC}) Show service status"
+        echo -e "    ${CYAN}e${NC}) Edit .env file"
         echo -e "    ${CYAN}c${NC}) Configure servers"
         echo -e "    ${CYAN}f${NC}) Configure firewall ${DIM}(UFW)${NC}"
         echo -e "    ${CYAN}b${NC}) Backup volumes"
@@ -468,6 +469,17 @@ main_menu() {
                 esac
                 ;;
             s|S) show_status ;;
+            e|E)
+                local env_file="$QUADLET_DIR/.env"
+                if [ ! -f "$env_file" ]; then
+                    echo -e "  ${YELLOW}No .env file found.${NC} Creating from template..."
+                    cp "$PROJECT_DIR/.env.example" "$env_file" 2>/dev/null || {
+                        echo -e "  ${RED}No .env.example found.${NC}"
+                        continue
+                    }
+                fi
+                vim "$env_file"
+                ;;
             c|C) "$SCRIPT_DIR/setup-servers.sh" ;;
             f|F) "$SCRIPT_DIR/ufw-setup.sh" ;;
             b|B) "$SCRIPT_DIR/backup.sh" ;;
