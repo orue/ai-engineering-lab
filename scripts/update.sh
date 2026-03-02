@@ -16,6 +16,26 @@ if ! command -v podman &>/dev/null; then
     exit 1
 fi
 
+# --- Stack data (image=service pairs, comma-separated) ---
+
+declare -A STACK_NAMES=(
+    [postgresql]="PostgreSQL + pgAdmin"
+    [webserver]="Web Server (Nginx + Node.js)"
+    [mongodb]="MongoDB"
+    [ollama]="Ollama"
+    [jupyterhub]="JupyterHub"
+    [python]="Python Backend"
+    [dashboard]="Dashboard"
+)
+
+declare -A STACK_PULL=(
+    [postgresql]="docker.io/library/postgres:17=postgresql.service,docker.io/dpage/pgadmin4:9.12=pgadmin.service"
+    [webserver]="docker.io/library/nginx:stable-alpine=nginx.service,docker.io/library/node:24-alpine=node.service"
+    [mongodb]="docker.io/library/mongo:8.0=mongodb.service"
+    [ollama]="docker.io/ollama/ollama:latest=ollama.service"
+    [python]="docker.io/library/python:3.13-slim=python.service"
+)
+
 # --- Core helpers ---
 
 # Pull an image and optionally restart service(s).
@@ -46,33 +66,25 @@ pull_and_restart() {
     done
 }
 
-# --- Per-stack update functions ---
+# Data-driven update for simple stacks (pull image, restart service).
+# Usage: update_stack <stack_key>
+update_stack() {
+    local key="$1"
+    echo "Updating ${STACK_NAMES[$key]}..."
 
-update_postgresql() {
-    echo "Updating PostgreSQL + pgAdmin..."
-    pull_and_restart "docker.io/library/postgres:17" "postgresql.service"
-    pull_and_restart "docker.io/dpage/pgadmin4:9.12" "pgadmin.service"
+    local IFS=','
+    local -a pairs=(${STACK_PULL[$key]})
+    unset IFS
+
+    for pair in "${pairs[@]}"; do
+        local image="${pair%%=*}"
+        local service="${pair#*=}"
+        pull_and_restart "$image" "$service"
+    done
     echo
 }
 
-update_webserver() {
-    echo "Updating Web Server (Nginx + Node.js)..."
-    pull_and_restart "docker.io/library/nginx:stable-alpine" "nginx.service"
-    pull_and_restart "docker.io/library/node:24-alpine" "node.service"
-    echo
-}
-
-update_mongodb() {
-    echo "Updating MongoDB..."
-    pull_and_restart "docker.io/library/mongo:8.0" "mongodb.service"
-    echo
-}
-
-update_ollama() {
-    echo "Updating Ollama..."
-    pull_and_restart "docker.io/ollama/ollama:latest" "ollama.service"
-    echo
-}
+# --- Custom update functions (non-trivial logic) ---
 
 update_jupyterhub() {
     echo "Updating JupyterHub (rebuilding local image)..."
@@ -81,12 +93,6 @@ update_jupyterhub() {
     echo "  Restarting jupyterhub.service..."
     systemctl --user restart jupyterhub.service
     echo -e "  ${GREEN}jupyterhub.service restarted${NC}"
-    echo
-}
-
-update_python() {
-    echo "Updating Python Backend..."
-    pull_and_restart "docker.io/library/python:3.13-slim" "python.service"
     echo
 }
 
@@ -226,7 +232,11 @@ update_all() {
     local stack
     for stack in "${stacks[@]}"; do
         if [ "${DEPLOYMENT_MODE:-single}" != "multi" ] || is_local_stack "$stack"; then
-            "update_$stack"
+            if [ -n "${STACK_PULL[$stack]:-}" ]; then
+                update_stack "$stack"
+            else
+                "update_$stack"
+            fi
         fi
     done
 }
@@ -248,12 +258,12 @@ read -rp "Choice: " choice
 
 case "$choice" in
     1) update_all ;;
-    2) update_postgresql ;;
-    3) update_webserver ;;
-    4) update_mongodb ;;
-    5) update_ollama ;;
+    2) update_stack postgresql ;;
+    3) update_stack webserver ;;
+    4) update_stack mongodb ;;
+    5) update_stack ollama ;;
     6) update_jupyterhub ;;
-    7) update_python ;;
+    7) update_stack python ;;
     8) update_dashboard ;;
     q|Q) echo "Bye."; exit 0 ;;
     *) echo "Invalid choice."; exit 1 ;;
