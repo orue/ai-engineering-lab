@@ -27,6 +27,8 @@ c.JupyterHub.db_url = "sqlite:////srv/jupyterhub/data/jupyterhub.sqlite"
 
 # --- Security ---
 c.JupyterHub.cookie_secret_file = "/srv/jupyterhub/data/cookie_secret"
+# Trust LAN traffic — suppresses the "unsecured HTTP" warning
+c.JupyterHub.trusted_downstream_ips = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]
 
 # --- Idle culling ---
 c.JupyterHub.services = [
