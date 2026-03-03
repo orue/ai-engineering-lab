@@ -1,18 +1,22 @@
-"""JupyterHub configuration for homelab deployment — no authentication."""
+"""JupyterHub configuration for homelab deployment — no real authentication."""
 
 c = get_config()  # noqa: F821
 
 # --- Authenticator ---
-# No authentication required (suitable for LAN-only homelab)
-# NullAuthenticator skips the login page entirely
-c.JupyterHub.authenticator_class = "null"
-# JupyterHub 5+ requires explicit allow — permit every auto-authenticated user
+# DummyAuthenticator accepts any username/password (no validation)
+# Suitable for LAN-only homelab environments
+c.JupyterHub.authenticator_class = "dummy"
+# Allow all users to login
 c.Authenticator.allow_all = True
+# Auto-create users if they don't exist
+c.DummyAuthenticator.auto_login = True
 
 # --- Spawner ---
 c.JupyterHub.spawner_class = "simple"
 c.Spawner.default_url = "/lab"
 c.Spawner.notebook_dir = "~"
+# Create users dynamically as needed by the spawner
+c.LocalProcessSpawner.make_default_user = True
 
 # --- Networking ---
 c.JupyterHub.ip = "0.0.0.0"
