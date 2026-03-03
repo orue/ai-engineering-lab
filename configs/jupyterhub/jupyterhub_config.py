@@ -23,7 +23,6 @@ c.JupyterHub.port = 8000
 c.JupyterHub.bind_url = "http://0.0.0.0:8000"
 
 # --- Data persistence ---
-c.JupyterHub.data_files_path = "/srv/jupyterhub/data"
 c.JupyterHub.db_url = "sqlite:////srv/jupyterhub/data/jupyterhub.sqlite"
 
 # --- Security ---
