@@ -43,6 +43,7 @@
         { file: "REMOTE-ACCESS.md",        label: "Remote Access" },
         { file: "CONTAINER-NETWORKING.md", label: "Networking" },
         { file: "PYTHON-BACKEND.md",       label: "Python Backend" },
+        { file: "OLLAMA.md",              label: "Ollama" },
         { file: "INSTALL-PODMAN.md",       label: "Install Podman" }
     ];
 
