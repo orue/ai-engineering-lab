@@ -3,15 +3,29 @@
 (function () {
     "use strict";
 
+    // --- SVG icons (inline, 20x20) ---
+    var ICONS = {
+        postgresql: '<svg viewBox="0 0 25.6 25.6" width="20" height="20"><g fill="none" stroke="currentColor" stroke-width="1.4"><path d="M18.983 18.636c.163-1.357.114-1.555 1.124-1.336l.257.023c.777.035 1.793-.125 2.4-.587 1.264-.96.46-2.572-.494-2.502-.953.07-1.395-.107-1.746-.705-.592-1.01.058-3.27.054-5.1-.002-1.03-.143-1.96-.637-2.376-.479-.404-1.31-.186-1.856-.186 0 0 .158-1.097-.187-1.782-.345-.685-.834-1.232-1.554-1.782C15.06 1.244 13.035.958 12.194 1.01c-.666.04-2.233-.07-3.6.738C7.803.943 6.516 1.3 6.086 1.432c-.44.135-1.242.678-1.74 1.56-.332.585-.51 1.18-.55 2.137-.04.932.343 2.82.698 4.12l.059.212c.2.672.396 1.248.678 1.76.327.593.6.855.925 1.037.392.22.688.098 1.09-.06.338-.131.633-.454.854-.782.022-.033.044-.059.064-.068.022-.01.05-.006.093.018.14.087.115.38.088.564-.028.187-.175 1.16-.073 1.755.082.476.518 1.487 1.603 1.775 1.022.272 1.63-.112 1.86-.292.23-.18.45-.46.59-.727 0 0-.007.64.023 1.047.03.41.03 1.4.172 1.92.14.52.35.88.73 1.245.215.205.466.373.776.506.328.14.93.24 1.42.14.42-.084.742-.244 1.062-.582.32-.338.49-.556.66-1.16.261-.918.39-2.103.416-3.2.015-.62-.007-.588.3-.588l.073.003c.39.024.7-.02 1.037-.14.337-.12.715-.354.912-.644.18-.266.355-.712.402-1.09z"/><path d="M17.168 18.46c-.07 1.266-.1 2.457-.286 3.098-.186.642-.377 1.108-.815 1.48"/><path d="M12.84 22.015c.096.53.306 1.06.512 1.32.206.26.7.636 1.432.636.73 0 1.06-.212 1.362-.53.302-.32.502-.838.558-1.306" stroke-width="1.2"/></g></svg>',
+        pgadmin: '<svg viewBox="0 0 24 24" width="20" height="20"><path d="M4 5c0-1.1.9-2 2-2h12a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V5z" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 10h8M8 14h5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="16" cy="14" r="1.5" fill="currentColor"/></svg>',
+        mongodb: '<svg viewBox="0 0 24 24" width="20" height="20"><path d="M12 2C9.243 2 7 6.477 7 12s2.243 10 5 10 5-4.477 5-10S14.757 2 12 2z" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M12 2v20" stroke="currentColor" stroke-width="1.4"/><path d="M11.5 18h1v3h-1z" fill="currentColor" opacity="0.5"/></svg>',
+        webserver: '<svg viewBox="0 0 24 24" width="20" height="20"><path d="M12 2L3 7v10l9 5 9-5V7l-9-5z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M12 22V12M3 7l9 5 9-5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>',
+        python: '<svg viewBox="0 0 24 24" width="20" height="20"><path d="M12 2c-1.7 0-3.2.2-4.3.6C5.4 3.4 5 4.5 5 5.8V8h7v1H4.6C3.2 9 2 10.2 2 12.3c0 2 1.2 3.4 2.6 3.4H7v-2.7c0-1.6 1.4-3 3-3h6c1.3 0 2.3-1.1 2.3-2.3V5.8C18.3 4.2 16.4 2 12 2zm-3.3 2.3a1 1 0 110 2 1 1 0 010-2z" fill="currentColor"/><path d="M12 22c1.7 0 3.2-.2 4.3-.6 2.3-.8 2.7-1.9 2.7-3.2V16h-7v-1h7.4c1.4 0 2.6-1.2 2.6-3.3 0-2-1.2-3.4-2.6-3.4H17v2.7c0 1.6-1.4 3-3 3h-6c-1.3 0-2.3 1.1-2.3 2.3v1.9c0 1.6 1.9 3.8 6.3 3.8zm3.3-2.3a1 1 0 110-2 1 1 0 010 2z" fill="currentColor" opacity="0.6"/></svg>',
+        jupyterhub: '<svg viewBox="0 0 24 24" width="20" height="20"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="12" cy="5" r="1.5" fill="currentColor"/><circle cx="12" cy="19" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><path d="M8 8.5c2.5 1 5.5 1 8 0M8 15.5c2.5-1 5.5-1 8 0" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>',
+        ollama: '<svg viewBox="0 0 24 24" width="20" height="20"><ellipse cx="12" cy="14" rx="8" ry="6" fill="none" stroke="currentColor" stroke-width="1.4"/><ellipse cx="12" cy="10" rx="5" ry="4" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="10" cy="10" r="0.8" fill="currentColor"/><circle cx="14" cy="10" r="0.8" fill="currentColor"/><path d="M10.5 12c.8.6 2.2.6 3 0" stroke="currentColor" stroke-width="1" stroke-linecap="round" fill="none"/></svg>'
+    };
+
     // --- Service definitions ---
-    var SERVICES = [
-        { id: "postgresql", name: "PostgreSQL",     port: 5432,  protocol: "tcp",  healthEndpoint: null,                    icon: "\uD83D\uDDC4" },
-        { id: "pgadmin",    name: "pgAdmin",        port: 5050,  protocol: "http", healthEndpoint: "/api/health/pgadmin",    icon: "\uD83D\uDCCA" },
-        { id: "mongodb",    name: "MongoDB",        port: 27017, protocol: "tcp",  healthEndpoint: null,                    icon: "\uD83C\uDF43" },
-        { id: "webserver",  name: "Web Server",     port: 8080,  protocol: "http", healthEndpoint: "/api/health/webserver",  icon: "\uD83C\uDF10" },
-        { id: "python",     name: "Python",         port: 8100,  protocol: "http", healthEndpoint: "/api/health/python",     icon: "\uD83D\uDC0D" },
-        { id: "jupyterhub", name: "JupyterHub",     port: 8000,  protocol: "http", healthEndpoint: "/api/health/jupyterhub", icon: "\uD83D\uDCD3" },
-        { id: "ollama",     name: "Ollama",         port: 11434, protocol: "http", healthEndpoint: "/api/health/ollama",     icon: "\uD83E\uDD99" }
+    var HTTP_SERVICES = [
+        { id: "pgadmin",    name: "pgAdmin",        port: 5050,  healthEndpoint: "/api/health/pgadmin" },
+        { id: "webserver",  name: "Node.js",        port: 8080,  healthEndpoint: "/api/health/webserver" },
+        { id: "python",     name: "Python",         port: 8100,  healthEndpoint: "/api/health/python" },
+        { id: "jupyterhub", name: "JupyterHub",     port: 8000,  healthEndpoint: "/api/health/jupyterhub" },
+        { id: "ollama",     name: "Ollama",         port: 11434, healthEndpoint: "/api/health/ollama" }
+    ];
+
+    var TCP_SERVICES = [
+        { id: "postgresql", name: "PostgreSQL", port: 5432 },
+        { id: "mongodb",    name: "MongoDB",    port: 27017 }
     ];
 
     // --- Documentation files ---
@@ -27,7 +41,7 @@
 
     var config = {};
     var refreshTimer = null;
-    var healthCounts = { up: 0, down: 0, unknown: 0 };
+    var healthCounts = { up: 0, down: 0 };
 
     // --- Helpers ---
 
@@ -57,20 +71,17 @@
 
         var html = '<div class="server-grid">';
 
-        // Server name
         html += '<div class="server-card">' +
             '<span class="server-label">Hostname</span>' +
             '<span class="server-value accent">' + escapeHtml(serverName) + '</span>' +
             '</div>';
 
-        // Dashboard URL
         html += '<div class="server-card">' +
             '<span class="server-label">Dashboard</span>' +
             '<span class="server-value">' + escapeHtml(hostname) + '</span>' +
             '<span class="server-detail">Port 8090</span>' +
             '</div>';
 
-        // Mode
         var modeClass = mode === "multi" ? "multi" : "single";
         var modeLabel = mode === "multi" ? "Multi-Server" : "Single Server";
         html += '<div class="server-card">' +
@@ -81,8 +92,7 @@
             '</span>' +
             '</div>';
 
-        // Service count
-        var totalServices = SERVICES.length;
+        var totalServices = HTTP_SERVICES.length + TCP_SERVICES.length;
         html += '<div class="server-card">' +
             '<span class="server-label">Services</span>' +
             '<span class="server-value">' + totalServices + ' configured</span>' +
@@ -90,7 +100,6 @@
 
         html += '</div>';
 
-        // Multi-server nodes
         if (mode === "multi" && data.servers && data.servers.length > 0) {
             html += '<div class="server-nodes">';
             data.servers.forEach(function (s) {
@@ -122,28 +131,41 @@
 
     function renderServiceCards() {
         var grid = el("services-grid");
-        grid.innerHTML = SERVICES.map(function (svc) {
+        grid.innerHTML = HTTP_SERVICES.map(function (svc) {
             var host = getServiceHost(svc.id);
-            var url = svc.protocol === "http"
-                ? "http://" + host + ":" + svc.port
-                : null;
-
-            var linkHtml = url
-                ? '<a class="card-link" href="' + escapeHtml(url) + '" target="_blank">' + escapeHtml(host + ":" + svc.port) + '</a>'
-                : '<span class="card-detail">Port ' + svc.port + '</span>';
-
-            var statusClass = svc.healthEndpoint ? "checking" : "tcp";
-            var statusText = svc.healthEndpoint ? "Checking..." : "TCP only";
+            var url = "http://" + host + ":" + svc.port;
 
             return '<div class="service-card" data-service="' + svc.id + '">' +
                 '<div class="card-header">' +
-                    '<h3><span class="card-icon">' + svc.icon + '</span>' + escapeHtml(svc.name) + '</h3>' +
-                    '<span class="status-badge ' + statusClass + '">' +
-                        '<span class="status-dot ' + statusClass + '"></span>' +
-                        statusText +
+                    '<div class="card-title">' +
+                        '<span class="card-icon">' + ICONS[svc.id] + '</span>' +
+                        '<h3>' + escapeHtml(svc.name) + '</h3>' +
+                    '</div>' +
+                    '<span class="status-badge checking">' +
+                        '<span class="status-dot checking"></span>' +
+                        'Checking...' +
                     '</span>' +
                 '</div>' +
-                linkHtml +
+                '<a class="card-link" href="' + escapeHtml(url) + '" target="_blank">' + escapeHtml(host + ":" + svc.port) + '</a>' +
+                '</div>';
+        }).join("");
+
+        var dbGrid = el("databases-grid");
+        dbGrid.innerHTML = TCP_SERVICES.map(function (svc) {
+            var host = getServiceHost(svc.id);
+
+            return '<div class="service-card tcp" data-service="' + svc.id + '">' +
+                '<div class="card-header">' +
+                    '<div class="card-title">' +
+                        '<span class="card-icon">' + ICONS[svc.id] + '</span>' +
+                        '<h3>' + escapeHtml(svc.name) + '</h3>' +
+                    '</div>' +
+                    '<span class="status-badge tcp">' +
+                        '<span class="status-dot tcp"></span>' +
+                        'TCP' +
+                    '</span>' +
+                '</div>' +
+                '<span class="card-detail">' + escapeHtml(host) + ':' + svc.port + '</span>' +
                 '</div>';
         }).join("");
     }
@@ -165,11 +187,10 @@
         var indicator = el("refresh-indicator");
         indicator.classList.add("fetching");
 
-        healthCounts = { up: 0, down: 0, unknown: 0 };
+        healthCounts = { up: 0, down: 0 };
         var pending = 0;
 
-        SERVICES.forEach(function (svc) {
-            if (!svc.healthEndpoint) return;
+        HTTP_SERVICES.forEach(function (svc) {
             pending++;
 
             var controller = new AbortController();

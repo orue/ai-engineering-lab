@@ -366,9 +366,23 @@ main {
     font-weight: 600;
 }
 
+.service-card .card-title {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+}
+
 .service-card .card-icon {
-    font-size: 1.125rem;
-    margin-right: 0.5rem;
+    flex-shrink: 0;
+    color: var(--overlay2);
+    display: flex;
+    align-items: center;
+}
+
+.service-card .card-icon svg {
+    width: 20px;
+    height: 20px;
 }
 
 .status-badge {
@@ -427,7 +441,7 @@ main {
 }
 
 .service-card .card-link a {
-    color: var(--sapphire);
+    color: var(--sky);
     text-decoration: none;
     font-family: "SF Mono", "Fira Code", "Fira Mono", Menlo, monospace;
     font-size: 0.75rem;
@@ -435,7 +449,7 @@ main {
 }
 
 .service-card .card-link a:hover {
-    color: var(--sky);
+    color: var(--rosewater);
     text-decoration: underline;
 }
 
@@ -597,13 +611,13 @@ main {
 }
 
 .docs-viewer a {
-    color: var(--sapphire);
+    color: var(--sky);
     text-decoration: none;
 }
 
 .docs-viewer a:hover {
     text-decoration: underline;
-    color: var(--sky);
+    color: var(--rosewater);
 }
 
 .docs-viewer strong {
@@ -624,7 +638,7 @@ footer {
 }
 
 footer a {
-    color: var(--overlay1);
+    color: var(--subtext0);
     text-decoration: none;
     transition: color 0.15s;
 }
