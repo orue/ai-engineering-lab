@@ -16,6 +16,7 @@ c.Authenticator.admin_users = {admin_user}
 c.JupyterHub.spawner_class = "simple"
 c.Spawner.default_url = "/lab"
 c.Spawner.notebook_dir = "~"
+c.LocalProcessSpawner.make_default_user = True
 
 # --- Networking ---
 c.JupyterHub.ip = "0.0.0.0"
