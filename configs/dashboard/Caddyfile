@@ -1,14 +1,4 @@
 :80 {
-	root * /srv
-	file_server
-
-	# SPA routing — fall back to index.html
-	try_files {path} /index.html
-
-	# Serve raw markdown files
-	@docs path /docs/*
-	header @docs Content-Type text/plain
-
 	# Health check for the dashboard itself
 	handle /health {
 		respond "ok" 200
@@ -60,5 +50,14 @@
 				response_header_timeout 3s
 			}
 		}
+	}
+
+	# SPA file server — must come last so API routes take priority
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		@docs path /docs/*
+		header @docs Content-Type text/plain
+		file_server
 	}
 }
