@@ -14,6 +14,7 @@ c.Authenticator.admin_users = {admin_user}
 
 # --- Spawner ---
 c.JupyterHub.spawner_class = "simple"
+c.Spawner.cmd = ["/srv/venv/bin/jupyterhub-singleuser"]
 c.Spawner.default_url = "/lab"
 c.Spawner.notebook_dir = "~"
 c.LocalProcessSpawner.make_default_user = True
