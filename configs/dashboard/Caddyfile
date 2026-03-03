@@ -10,9 +10,8 @@
 	header @docs Content-Type text/plain
 
 	# Health check for the dashboard itself
-	respond /health 200 {
-		body "ok"
-		close
+	handle /health {
+		respond "ok" 200
 	}
 
 	# Service health proxies (3s timeout)
@@ -42,7 +41,6 @@
 				dial_timeout 3s
 				response_header_timeout 3s
 			}
-			header_up Host {upstream_hostport}
 		}
 	}
 
