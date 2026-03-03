@@ -30,7 +30,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN pip install --no-cache-dir \
     jupyterlab \
     notebook \
-    jupyterhub-nativeauthenticator \
     catppuccin-jupyterlab
 
 # Clean up
