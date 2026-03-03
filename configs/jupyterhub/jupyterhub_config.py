@@ -8,8 +8,6 @@ c = get_config()  # noqa: F821
 c.JupyterHub.authenticator_class = "dummy"
 # Allow all users to login
 c.Authenticator.allow_all = True
-# Auto-create users if they don't exist
-c.DummyAuthenticator.auto_login = True
 
 # --- Spawner ---
 c.JupyterHub.spawner_class = "simple"
