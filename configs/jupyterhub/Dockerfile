@@ -1,44 +1,24 @@
-FROM docker.io/jupyterhub/jupyterhub:5
+FROM docker.io/library/python:3.14-slim
 
-# Install Python 3.14 from source
+# Install system dependencies (Node.js for configurable-http-proxy)
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    libssl-dev \
-    zlib1g-dev \
-    libbz2-dev \
-    libreadline-dev \
-    libsqlite3-dev \
-    libncursesw5-dev \
-    libxml2-dev \
-    libxmlsec1-dev \
-    libffi-dev \
-    liblzma-dev \
-    wget \
-    ca-certificates \
-    && wget https://www.python.org/ftp/python/3.14.0/Python-3.14.0a4.tgz \
-    && tar xzf Python-3.14.0a4.tgz \
-    && cd Python-3.14.0a4 \
-    && ./configure --enable-optimizations --prefix=/opt/python3.14 \
-    && make -j$(nproc) \
-    && make install \
-    && cd / && rm -rf Python-3.14.0a4* \
-    && /opt/python3.14/bin/python3.14 -m ensurepip \
-    && /opt/python3.14/bin/pip3.14 install ipykernel \
-    && /opt/python3.14/bin/python3.14 -m ipykernel install --name python3.14 --display-name "Python 3.14"
+    nodejs \
+    npm \
+    && rm -rf /var/lib/apt/lists/*
 
-# Install JupyterLab, notebook, idle culler, and Catppuccin theme
-# Use the venv pip that JupyterHub 5 base image uses
-RUN /srv/venv/bin/pip install --no-cache-dir \
+# Install configurable-http-proxy (required by JupyterHub)
+RUN npm install -g configurable-http-proxy
+
+# Install JupyterHub, JupyterLab, and extensions
+RUN pip install --no-cache-dir \
+    jupyterhub \
     jupyterlab \
     notebook \
     jupyterhub-idle-culler \
     catppuccin-jupyterlab
 
-# Clean up
-RUN apt-get clean && rm -rf /var/lib/apt/lists/*
-
-# Set Catppuccin Macchiato as default JupyterLab theme
-RUN LABDIR=$(/srv/venv/bin/python3 -c "import jupyterlab; import os; print(os.path.dirname(jupyterlab.__file__))") && \
+# Set Catppuccin Macchiato as the default JupyterLab theme
+RUN LABDIR=$(python3 -c "import jupyterlab; import os; print(os.path.dirname(jupyterlab.__file__))") && \
     mkdir -p "$LABDIR/static/lab" && \
     echo '{ "@jupyterlab/apputils-extension:themes": { "theme": "Catppuccin Macchiato" } }' \
     > "$LABDIR/static/lab/overrides.json"

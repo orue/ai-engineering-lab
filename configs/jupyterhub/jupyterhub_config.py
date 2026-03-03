@@ -1,23 +1,16 @@
-"""JupyterHub configuration for homelab deployment."""
-
-import os
+"""JupyterHub configuration for homelab deployment — no authentication."""
 
 c = get_config()  # noqa: F821
 
 # --- Authenticator ---
-# DummyAuthenticator: accepts any password (suitable for LAN-only homelab)
-c.JupyterHub.authenticator_class = "dummy"
-
-# Admin user from environment variable
-admin_user = os.environ.get("JUPYTERHUB_ADMIN_USER", "admin")
-c.Authenticator.admin_users = {admin_user}
+# No authentication required (suitable for LAN-only homelab)
+# NullAuthenticator skips the login page entirely
+c.JupyterHub.authenticator_class = "null"
 
 # --- Spawner ---
 c.JupyterHub.spawner_class = "simple"
-c.Spawner.cmd = ["/srv/venv/bin/jupyterhub-singleuser"]
 c.Spawner.default_url = "/lab"
 c.Spawner.notebook_dir = "~"
-c.LocalProcessSpawner.make_default_user = True
 
 # --- Networking ---
 c.JupyterHub.ip = "0.0.0.0"
