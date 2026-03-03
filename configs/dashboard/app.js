@@ -5,13 +5,13 @@
 
     // --- Service definitions ---
     var SERVICES = [
-        { id: "pgadmin",    name: "pgAdmin",        port: 5050,  protocol: "http", healthEndpoint: "/api/health/pgadmin" },
-        { id: "webserver",  name: "Web Server",     port: 8080,  protocol: "http", healthEndpoint: "/api/health/webserver" },
-        { id: "python",     name: "Python Backend", port: 8100,  protocol: "http", healthEndpoint: "/api/health/python" },
-        { id: "jupyterhub", name: "JupyterHub",     port: 8000,  protocol: "http", healthEndpoint: "/api/health/jupyterhub" },
-        { id: "ollama",     name: "Ollama",         port: 11434, protocol: "http", healthEndpoint: "/api/health/ollama" },
-        { id: "postgresql", name: "PostgreSQL",     port: 5432,  protocol: "tcp",  healthEndpoint: null },
-        { id: "mongodb",    name: "MongoDB",        port: 27017, protocol: "tcp",  healthEndpoint: null }
+        { id: "postgresql", name: "PostgreSQL",     port: 5432,  protocol: "tcp",  healthEndpoint: null,                    icon: "\uD83D\uDDC4" },
+        { id: "pgadmin",    name: "pgAdmin",        port: 5050,  protocol: "http", healthEndpoint: "/api/health/pgadmin",    icon: "\uD83D\uDCCA" },
+        { id: "mongodb",    name: "MongoDB",        port: 27017, protocol: "tcp",  healthEndpoint: null,                    icon: "\uD83C\uDF43" },
+        { id: "webserver",  name: "Web Server",     port: 8080,  protocol: "http", healthEndpoint: "/api/health/webserver",  icon: "\uD83C\uDF10" },
+        { id: "python",     name: "Python",         port: 8100,  protocol: "http", healthEndpoint: "/api/health/python",     icon: "\uD83D\uDC0D" },
+        { id: "jupyterhub", name: "JupyterHub",     port: 8000,  protocol: "http", healthEndpoint: "/api/health/jupyterhub", icon: "\uD83D\uDCD3" },
+        { id: "ollama",     name: "Ollama",         port: 11434, protocol: "http", healthEndpoint: "/api/health/ollama",     icon: "\uD83E\uDD99" }
     ];
 
     // --- Documentation files ---
@@ -27,13 +27,13 @@
 
     var config = {};
     var refreshTimer = null;
+    var healthCounts = { up: 0, down: 0, unknown: 0 };
 
     // --- Helpers ---
 
     function el(id) { return document.getElementById(id); }
 
     function getServiceHost(serviceId) {
-        // Try host from config.json, fall back to page hostname
         if (config.hosts && config.hosts[serviceId]) {
             var h = config.hosts[serviceId];
             if (h !== "localhost" && h !== "127.0.0.1") return h;
@@ -41,29 +41,81 @@
         return window.location.hostname;
     }
 
-    // --- Config panel ---
-
-    function renderConfig(data) {
-        var container = el("config-content");
-        var items = [];
-
-        items.push(configItem("Mode", data.deployment_mode || "single"));
-        items.push(configItem("Server", data.this_server || "localhost"));
-
-        if (data.servers) {
-            data.servers.forEach(function (s) {
-                items.push(configItem(s.name, s.ip + " — " + s.stacks));
-            });
-        }
-
-        container.innerHTML = items.join("");
+    function escapeHtml(str) {
+        var div = document.createElement("div");
+        div.appendChild(document.createTextNode(str));
+        return div.innerHTML;
     }
 
-    function configItem(label, value) {
-        return '<div class="config-item">' +
-            '<span class="label">' + escapeHtml(label) + '</span>' +
-            '<span class="value">' + escapeHtml(value) + '</span>' +
+    // --- Server panel ---
+
+    function renderServerInfo(data) {
+        var container = el("server-content");
+        var mode = data.deployment_mode || "single";
+        var serverName = data.this_server || "localhost";
+        var hostname = window.location.hostname;
+
+        var html = '<div class="server-grid">';
+
+        // Server name
+        html += '<div class="server-card">' +
+            '<span class="server-label">Hostname</span>' +
+            '<span class="server-value accent">' + escapeHtml(serverName) + '</span>' +
             '</div>';
+
+        // Dashboard URL
+        html += '<div class="server-card">' +
+            '<span class="server-label">Dashboard</span>' +
+            '<span class="server-value">' + escapeHtml(hostname) + '</span>' +
+            '<span class="server-detail">Port 8090</span>' +
+            '</div>';
+
+        // Mode
+        var modeClass = mode === "multi" ? "multi" : "single";
+        var modeLabel = mode === "multi" ? "Multi-Server" : "Single Server";
+        html += '<div class="server-card">' +
+            '<span class="server-label">Architecture</span>' +
+            '<span class="mode-badge ' + modeClass + '">' +
+            '<span class="status-dot up"></span>' +
+            escapeHtml(modeLabel) +
+            '</span>' +
+            '</div>';
+
+        // Service count
+        var totalServices = SERVICES.length;
+        html += '<div class="server-card">' +
+            '<span class="server-label">Services</span>' +
+            '<span class="server-value">' + totalServices + ' configured</span>' +
+            '</div>';
+
+        html += '</div>';
+
+        // Multi-server nodes
+        if (mode === "multi" && data.servers && data.servers.length > 0) {
+            html += '<div class="server-nodes">';
+            data.servers.forEach(function (s) {
+                var isCurrent = s.name === serverName;
+                html += '<div class="server-node' + (isCurrent ? ' current' : '') + '">';
+                html += '<div class="server-node-header">';
+                html += '<span class="server-node-name">' + escapeHtml(s.name) + '</span>';
+                if (isCurrent) {
+                    html += '<span class="server-node-badge">this machine</span>';
+                }
+                html += '</div>';
+                html += '<div class="server-node-ip">' + escapeHtml(s.ip) + '</div>';
+                if (s.stacks) {
+                    html += '<div class="server-node-stacks">';
+                    s.stacks.split(",").forEach(function (stack) {
+                        html += '<span class="stack-chip">' + escapeHtml(stack.trim()) + '</span>';
+                    });
+                    html += '</div>';
+                }
+                html += '</div>';
+            });
+            html += '</div>';
+        }
+
+        container.innerHTML = html;
     }
 
     // --- Service cards ---
@@ -75,30 +127,45 @@
             var url = svc.protocol === "http"
                 ? "http://" + host + ":" + svc.port
                 : null;
+
             var linkHtml = url
-                ? '<div class="card-link"><a href="' + escapeHtml(url) + '" target="_blank">' + escapeHtml(url) + '</a></div>'
-                : '<div class="card-detail">Port ' + svc.port + '</div>';
+                ? '<a class="card-link" href="' + escapeHtml(url) + '" target="_blank">' + escapeHtml(host + ":" + svc.port) + '</a>'
+                : '<span class="card-detail">Port ' + svc.port + '</span>';
 
             var statusClass = svc.healthEndpoint ? "checking" : "tcp";
-            var statusText = svc.healthEndpoint ? "Checking..." : "TCP — check via CLI";
+            var statusText = svc.healthEndpoint ? "Checking..." : "TCP only";
 
             return '<div class="service-card" data-service="' + svc.id + '">' +
                 '<div class="card-header">' +
-                    '<h3>' + escapeHtml(svc.name) + '</h3>' +
-                    '<span class="status-dot ' + statusClass + '"></span>' +
+                    '<h3><span class="card-icon">' + svc.icon + '</span>' + escapeHtml(svc.name) + '</h3>' +
+                    '<span class="status-badge ' + statusClass + '">' +
+                        '<span class="status-dot ' + statusClass + '"></span>' +
+                        statusText +
+                    '</span>' +
                 '</div>' +
                 linkHtml +
-                '<div class="card-status-text">' + statusText + '</div>' +
                 '</div>';
         }).join("");
     }
 
     // --- Health checks ---
 
+    function updateSummary() {
+        var summary = el("service-summary");
+        if (!summary) return;
+        var parts = [];
+        if (healthCounts.up > 0)
+            parts.push('<span class="summary-item"><span class="summary-dot up"></span>' + healthCounts.up + ' healthy</span>');
+        if (healthCounts.down > 0)
+            parts.push('<span class="summary-item"><span class="summary-dot down"></span>' + healthCounts.down + ' down</span>');
+        summary.innerHTML = parts.join("");
+    }
+
     function checkHealth() {
         var indicator = el("refresh-indicator");
         indicator.classList.add("fetching");
 
+        healthCounts = { up: 0, down: 0, unknown: 0 };
         var pending = 0;
 
         SERVICES.forEach(function (svc) {
@@ -111,28 +178,38 @@
             fetch(svc.healthEndpoint, { signal: controller.signal })
                 .then(function (res) {
                     clearTimeout(timeout);
-                    setServiceStatus(svc.id, res.ok ? "up" : "down");
+                    var status = res.ok ? "up" : "down";
+                    setServiceStatus(svc.id, status);
+                    healthCounts[status]++;
                 })
                 .catch(function () {
                     clearTimeout(timeout);
                     setServiceStatus(svc.id, "down");
+                    healthCounts.down++;
                 })
                 .finally(function () {
                     pending--;
-                    if (pending === 0) indicator.classList.remove("fetching");
+                    if (pending === 0) {
+                        indicator.classList.remove("fetching");
+                        updateSummary();
+                    }
                 });
         });
 
-        if (pending === 0) indicator.classList.remove("fetching");
+        if (pending === 0) {
+            indicator.classList.remove("fetching");
+            updateSummary();
+        }
     }
 
     function setServiceStatus(serviceId, status) {
         var card = document.querySelector('.service-card[data-service="' + serviceId + '"]');
         if (!card) return;
-        var dot = card.querySelector(".status-dot");
-        var text = card.querySelector(".card-status-text");
+        var badge = card.querySelector(".status-badge");
+        var dot = badge.querySelector(".status-dot");
+        badge.className = "status-badge " + status;
         dot.className = "status-dot " + status;
-        text.textContent = status === "up" ? "Healthy" : "Unreachable";
+        badge.childNodes[1].textContent = status === "up" ? "Healthy" : "Unreachable";
     }
 
     // --- Docs viewer ---
@@ -172,36 +249,25 @@
             });
     }
 
-    // --- Utility ---
-
-    function escapeHtml(str) {
-        var div = document.createElement("div");
-        div.appendChild(document.createTextNode(str));
-        return div.innerHTML;
-    }
-
     // --- Init ---
 
     function init() {
         renderServiceCards();
         renderDocsTabs();
 
-        // Load config
         fetch("/config.json")
             .then(function (res) { return res.json(); })
             .then(function (data) {
                 config = data;
-                renderConfig(data);
-                // Re-render cards now that we have host info
+                renderServerInfo(data);
                 renderServiceCards();
                 checkHealth();
             })
             .catch(function () {
-                el("config-content").innerHTML = '<p class="muted">No configuration found.</p>';
+                renderServerInfo({});
                 checkHealth();
             });
 
-        // Auto-refresh health every 30 seconds
         refreshTimer = setInterval(checkHealth, 30000);
     }
 
