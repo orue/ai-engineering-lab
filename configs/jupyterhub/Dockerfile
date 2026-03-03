@@ -26,17 +26,19 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && /opt/python3.14/bin/pip3.14 install ipykernel \
     && /opt/python3.14/bin/python3.14 -m ipykernel install --name python3.14 --display-name "Python 3.14"
 
-# Install JupyterLab, notebook, and Catppuccin theme
-RUN pip install --no-cache-dir \
+# Install JupyterLab, notebook, idle culler, and Catppuccin theme
+# Use the venv pip that JupyterHub 5 base image uses
+RUN /srv/venv/bin/pip install --no-cache-dir \
     jupyterlab \
     notebook \
+    jupyterhub-idle-culler \
     catppuccin-jupyterlab
 
 # Clean up
 RUN apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # Set Catppuccin Macchiato as default JupyterLab theme
-RUN LABDIR=$(python3 -c "import jupyterlab; import os; print(os.path.dirname(jupyterlab.__file__))") && \
+RUN LABDIR=$(/srv/venv/bin/python3 -c "import jupyterlab; import os; print(os.path.dirname(jupyterlab.__file__))") && \
     mkdir -p "$LABDIR/static/lab" && \
     echo '{ "@jupyterlab/apputils-extension:themes": { "theme": "Catppuccin Macchiato" } }' \
     > "$LABDIR/static/lab/overrides.json"
