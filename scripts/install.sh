@@ -431,18 +431,10 @@ install_stack_menu() {
     local available=()
     local j=1
     for stack in "${STACK_ORDER[@]}"; do
-        if [ "${DEPLOYMENT_MODE:-single}" != "multi" ] || is_local_stack "$stack"; then
-            available+=("$stack")
-            echo -e "    ${CYAN}$j${NC}) ${STACK_NAMES[$stack]}$(stack_marker "$stack")"
-            (( j++ ))
-        fi
+        available+=("$stack")
+        echo -e "    ${CYAN}$j${NC}) ${STACK_NAMES[$stack]}$(stack_marker "$stack")"
+        (( j++ ))
     done
-
-    if [ ${#available[@]} -eq 0 ]; then
-        echo -e "    ${YELLOW}No stacks assigned to this server.${NC}"
-        echo
-        return
-    fi
 
     echo -e "    ${DIM}b) Back${NC}"
     echo
@@ -462,17 +454,8 @@ install_stack_menu() {
 
 # --- Install ALL (multi-server aware) ---
 install_all() {
-    load_config 2>/dev/null || true
-
-    if [ "${DEPLOYMENT_MODE:-single}" = "multi" ]; then
-        echo -e "${CYAN}Installing stacks assigned to this server (${THIS_SERVER})...${NC}"
-        echo
-    fi
-
     for stack in "${STACK_ORDER[@]}"; do
-        if [ "${DEPLOYMENT_MODE:-single}" != "multi" ] || is_local_stack "$stack"; then
-            "$SCRIPT_DIR/${STACK_SCRIPTS[$stack]}"
-        fi
+        "$SCRIPT_DIR/${STACK_SCRIPTS[$stack]}"
     done
 }
 
