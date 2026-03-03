@@ -44,14 +44,21 @@ RUN apt-get install -y --no-install-recommends \
     R -e "IRkernel::installspec(user = FALSE)"; \
     }
 
-# Install JupyterLab and notebook
+# Install JupyterLab, notebook, and Catppuccin theme
 RUN pip install --no-cache-dir \
     jupyterlab \
     notebook \
-    jupyterhub-nativeauthenticator
+    jupyterhub-nativeauthenticator \
+    catppuccin-jupyterlab
 
 # Clean up
 RUN apt-get clean && rm -rf /var/lib/apt/lists/*
+
+# Set Catppuccin Macchiato as default JupyterLab theme
+RUN LABDIR=$(python3 -c "import jupyterlab; import os; print(os.path.dirname(jupyterlab.__file__))") && \
+    mkdir -p "$LABDIR/static/lab" && \
+    echo '{ "@jupyterlab/apputils-extension:themes": { "theme": "Catppuccin Macchiato" } }' \
+    > "$LABDIR/static/lab/overrides.json"
 
 # Copy JupyterHub config
 COPY jupyterhub_config.py /srv/jupyterhub/jupyterhub_config.py
