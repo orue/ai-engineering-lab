@@ -45,11 +45,12 @@ podman build -t jupyterhub-homelab:latest "$PROJECT_DIR/configs/jupyterhub/"
 # Create quadlet directory
 mkdir -p "$QUADLET_DIR"
 
-# Copy quadlet files
+# Copy quadlet files and config
 echo "Copying quadlet files..."
 cp "$PROJECT_DIR/quadlets/jupyterhub/jupyterhub.network" "$QUADLET_DIR/"
 cp "$PROJECT_DIR/quadlets/jupyterhub/jupyterhub.volume" "$QUADLET_DIR/"
 cp "$PROJECT_DIR/quadlets/jupyterhub/jupyterhub.container" "$QUADLET_DIR/"
+cp "$PROJECT_DIR/configs/jupyterhub/jupyterhub_config.py" "$QUADLET_DIR/"
 
 # Reload systemd
 echo "Reloading systemd..."

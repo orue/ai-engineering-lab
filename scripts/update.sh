@@ -90,6 +90,8 @@ update_jupyterhub() {
     echo "Updating JupyterHub (rebuilding local image)..."
     echo "  Building jupyterhub-homelab:latest..."
     podman build -t jupyterhub-homelab:latest "$PROJECT_DIR/configs/jupyterhub/"
+    echo "  Updating config..."
+    cp "$PROJECT_DIR/configs/jupyterhub/jupyterhub_config.py" "$QUADLET_DIR/"
     echo "  Restarting jupyterhub.service..."
     systemctl --user restart jupyterhub.service
     echo -e "  ${GREEN}jupyterhub.service restarted${NC}"

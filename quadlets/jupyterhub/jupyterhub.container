@@ -9,6 +9,7 @@ Image=localhost/jupyterhub-homelab:latest
 PublishPort=8000:8000
 Network=jupyterhub.network
 Volume=jupyterhub.volume:/srv/jupyterhub/data:Z
+Volume=%h/.config/containers/systemd/jupyterhub_config.py:/srv/jupyterhub/jupyterhub_config.py:ro,Z
 EnvironmentFile=%h/.config/containers/systemd/.env
 AutoUpdate=local
 

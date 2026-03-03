@@ -43,9 +43,6 @@ RUN LABDIR=$(/srv/venv/bin/python3 -c "import jupyterlab; import os; print(os.pa
     echo '{ "@jupyterlab/apputils-extension:themes": { "theme": "Catppuccin Macchiato" } }' \
     > "$LABDIR/static/lab/overrides.json"
 
-# Copy JupyterHub config
-COPY jupyterhub_config.py /srv/jupyterhub/jupyterhub_config.py
-
 WORKDIR /srv/jupyterhub
 EXPOSE 8000
 
