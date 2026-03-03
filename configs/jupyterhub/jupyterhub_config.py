@@ -1,12 +1,16 @@
 """JupyterHub configuration for homelab deployment."""
 
 import os
+import nativeauthenticator
 
 c = get_config()  # noqa: F821
 
 # --- Authenticator ---
 # Use Native Authenticator (allows self-registration)
 c.JupyterHub.authenticator_class = "nativeauthenticator.NativeAuthenticator"
+c.JupyterHub.template_paths = [
+    os.path.join(os.path.dirname(nativeauthenticator.__file__), "templates"),
+]
 c.NativeAuthenticator.minimum_password_length = 8
 c.NativeAuthenticator.open_signup = False
 
