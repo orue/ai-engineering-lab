@@ -6,6 +6,8 @@ c = get_config()  # noqa: F821
 # No authentication required (suitable for LAN-only homelab)
 # NullAuthenticator skips the login page entirely
 c.JupyterHub.authenticator_class = "null"
+# JupyterHub 5+ requires explicit allow — permit every auto-authenticated user
+c.Authenticator.allow_all = True
 
 # --- Spawner ---
 c.JupyterHub.spawner_class = "simple"
