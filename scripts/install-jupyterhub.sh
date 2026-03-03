@@ -38,7 +38,7 @@ fi
 
 # Build custom image
 echo "Building JupyterHub image (this may take several minutes)..."
-echo "  Includes: Python 3.14 + R 4.5.2 + IRkernel"
+echo "  Includes: Python 3.14 + Catppuccin theme"
 echo
 podman build -t jupyterhub-homelab:latest "$PROJECT_DIR/configs/jupyterhub/"
 
@@ -62,7 +62,7 @@ systemctl --user start jupyterhub.service
 echo
 echo "=== JupyterHub installed ==="
 echo "  URL: http://localhost:8000"
-echo "  Kernels: Python 3.14, R 4.5.2"
+echo "  Kernel: Python 3.14"
 echo
 echo "  LAN access: replace 'localhost' with this server's IP (see docs/LAN-ACCESS.md)"
 echo

@@ -26,24 +26,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && /opt/python3.14/bin/pip3.14 install ipykernel \
     && /opt/python3.14/bin/python3.14 -m ipykernel install --name python3.14 --display-name "Python 3.14"
 
-# Install R 4.5.2 and IRkernel
-RUN apt-get install -y --no-install-recommends \
-    r-base=4.5* \
-    r-base-dev=4.5* \
-    libcurl4-openssl-dev \
-    libzmq3-dev \
-    && R -e "install.packages(c('IRkernel'), repos='https://cran.r-project.org')" \
-    && R -e "IRkernel::installspec(user = FALSE)" \
-    || { \
-    # Fallback: add CRAN repo for R 4.5 if not in default repos
-    wget -qO- https://cloud.r-project.org/bin/linux/ubuntu/marutter_pubkey.asc | tee /etc/apt/trusted.gpg.d/cran_ubuntu_key.asc && \
-    echo "deb https://cloud.r-project.org/bin/linux/ubuntu noble-cran40/" > /etc/apt/sources.list.d/cran.list && \
-    apt-get update && \
-    apt-get install -y --no-install-recommends r-base r-base-dev && \
-    R -e "install.packages(c('IRkernel'), repos='https://cran.r-project.org')" && \
-    R -e "IRkernel::installspec(user = FALSE)"; \
-    }
-
 # Install JupyterLab, notebook, and Catppuccin theme
 RUN pip install --no-cache-dir \
     jupyterlab \
