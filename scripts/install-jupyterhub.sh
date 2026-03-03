@@ -8,7 +8,7 @@ QUADLET_DIR="$HOME/.config/containers/systemd"
 source "$SCRIPT_DIR/lib-homelab.sh" 2>/dev/null || true
 check_server_hint "jupyterhub"
 
-echo "=== JupyterHub Installer ==="
+echo "=== JupyterLab Installer ==="
 echo
 
 # Check prerequisites
@@ -24,7 +24,7 @@ if ! loginctl show-user "$USER" 2>/dev/null | grep -q "Linger=yes"; then
 fi
 
 # Build custom image
-echo "Building JupyterHub image (this may take several minutes)..."
+echo "Building JupyterLab image..."
 echo "  Includes: Python 3.14 + Catppuccin Macchiato theme"
 echo
 podman build -t jupyterhub-homelab:latest "$PROJECT_DIR/configs/jupyterhub/"
@@ -37,28 +37,26 @@ echo "Copying quadlet files..."
 cp "$PROJECT_DIR/quadlets/jupyterhub/jupyterhub.network" "$QUADLET_DIR/"
 cp "$PROJECT_DIR/quadlets/jupyterhub/jupyterhub.volume" "$QUADLET_DIR/"
 cp "$PROJECT_DIR/quadlets/jupyterhub/jupyterhub.container" "$QUADLET_DIR/"
-cp "$PROJECT_DIR/configs/jupyterhub/jupyterhub_config.py" "$QUADLET_DIR/"
+cp "$PROJECT_DIR/configs/jupyterhub/jupyterhub_config.py" "$QUADLET_DIR/jupyterlab_config.py"
 
 # Reload systemd
 echo "Reloading systemd..."
 systemctl --user daemon-reload
 
 # Start services
-echo "Starting JupyterHub..."
+echo "Starting JupyterLab..."
 systemctl --user start jupyterhub.service
 
 echo
-echo "=== JupyterHub installed ==="
-echo "  URL:    http://localhost:8000"
-echo "  Auth:   None (open access — no login required)"
-echo "  Python: 3.14"
-echo "  Theme:  Catppuccin Macchiato"
+echo "=== JupyterLab installed ==="
+echo "  URL:   http://localhost:8000"
+echo "  Auth:  None (direct access, LAN-only)"
+echo "  Theme: Catppuccin Macchiato"
+echo "  Data:  /workspace (shared volume)"
 echo
-echo "  LAN access: replace 'localhost' with this server's IP (see docs/LAN-ACCESS.md)"
-echo
-echo "  Cross-server: To connect to databases on another server, set"
-echo "  POSTGRES_HOST, MONGO_HOST, OLLAMA_HOST in your .env file."
-echo "  See docs/MULTI-SERVER.md for details."
+echo "  LAN access: replace 'localhost' with this server's IP"
+echo "  See docs/LAN-ACCESS.md for details"
 echo
 echo "Check status:"
 echo "  systemctl --user status jupyterhub.service"
+echo "  journalctl --user -f -u jupyterhub.service"
