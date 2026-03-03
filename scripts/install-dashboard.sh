@@ -49,16 +49,16 @@ for var in pgadmin_host ollama_host webserver_host python_host jupyterhub_host; 
     fi
 done
 
-# --- Prepare Nginx config with resolved hosts ---
-echo "Setting up Nginx configuration..."
-NGINX_CONF=$(mktemp)
-cp "$PROJECT_DIR/configs/dashboard/default.conf" "$NGINX_CONF"
-sed -i.bak "s|__PGADMIN_HOST__|${pgadmin_host}|g" "$NGINX_CONF"
-sed -i.bak "s|__OLLAMA_HOST__|${ollama_host}|g" "$NGINX_CONF"
-sed -i.bak "s|__WEBSERVER_HOST__|${webserver_host}|g" "$NGINX_CONF"
-sed -i.bak "s|__PYTHON_HOST__|${python_host}|g" "$NGINX_CONF"
-sed -i.bak "s|__JUPYTERHUB_HOST__|${jupyterhub_host}|g" "$NGINX_CONF"
-rm -f "${NGINX_CONF}.bak"
+# --- Prepare Caddyfile with resolved hosts ---
+echo "Setting up Caddy configuration..."
+CADDYFILE=$(mktemp)
+cp "$PROJECT_DIR/configs/dashboard/Caddyfile" "$CADDYFILE"
+sed -i.bak "s|__PGADMIN_HOST__|${pgadmin_host}|g" "$CADDYFILE"
+sed -i.bak "s|__OLLAMA_HOST__|${ollama_host}|g" "$CADDYFILE"
+sed -i.bak "s|__WEBSERVER_HOST__|${webserver_host}|g" "$CADDYFILE"
+sed -i.bak "s|__PYTHON_HOST__|${python_host}|g" "$CADDYFILE"
+sed -i.bak "s|__JUPYTERHUB_HOST__|${jupyterhub_host}|g" "$CADDYFILE"
+rm -f "${CADDYFILE}.bak"
 
 # --- Generate config.json from .homelab.conf ---
 echo "Generating config.json..."
@@ -113,12 +113,12 @@ systemctl --user daemon-reload
 podman volume inspect dashboard-config &>/dev/null || podman volume create dashboard-config
 podman volume inspect dashboard-app &>/dev/null || podman volume create dashboard-app
 
-# Copy Nginx config into dashboard-config volume
+# Copy Caddyfile into dashboard-config volume
 podman run --rm \
     -v dashboard-config:/data:Z \
-    -v "$NGINX_CONF:/src/default.conf:ro" \
+    -v "$CADDYFILE:/src/Caddyfile:ro" \
     docker.io/library/alpine:latest \
-    cp /src/default.conf /data/default.conf
+    cp /src/Caddyfile /data/Caddyfile
 
 # Copy app assets + config.json + docs into dashboard-app volume
 podman run --rm \
@@ -140,7 +140,7 @@ podman run --rm \
     '
 
 # Clean up temp files
-rm -f "$NGINX_CONF" "$CONFIG_JSON"
+rm -f "$CADDYFILE" "$CONFIG_JSON"
 
 # Reload systemd
 echo "Reloading systemd..."

@@ -5,12 +5,12 @@ Requires=dashboard-network.service
 
 [Container]
 ContainerName=dashboard
-Image=docker.io/library/nginx:stable-alpine
+Image=docker.io/library/caddy:alpine
 PublishPort=8090:80
 Network=dashboard.network
 AddHost=host.containers.internal:host-gateway
-Volume=dashboard.volume:/usr/share/nginx/html:Z,ro
-Volume=dashboard-config.volume:/etc/nginx/conf.d:Z,ro
+Volume=dashboard.volume:/srv:Z,ro
+Volume=dashboard-config.volume:/etc/caddy:Z,ro
 AutoUpdate=registry
 
 [Service]

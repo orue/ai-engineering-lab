@@ -65,7 +65,7 @@ declare -A STACK_IMAGES=(
     [ollama]="docker.io/ollama/ollama:latest"
     [jupyterhub]="localhost/jupyterhub-homelab:latest"
     [python]="docker.io/library/python:3.13-slim"
-    [dashboard]="docker.io/library/nginx:stable-alpine"
+    [dashboard]="docker.io/library/caddy:alpine"
 )
 
 # --- Core function ---

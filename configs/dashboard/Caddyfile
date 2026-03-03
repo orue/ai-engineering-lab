@@ -1,0 +1,66 @@
+:80 {
+	root * /srv
+	file_server
+
+	# SPA routing — fall back to index.html
+	try_files {path} /index.html
+
+	# Serve raw markdown files
+	@docs path /docs/*
+	header @docs Content-Type text/plain
+
+	# Health check for the dashboard itself
+	respond /health 200 {
+		body "ok"
+		close
+	}
+
+	# Service health proxies (3s timeout)
+	# Caddy handles missing upstreams gracefully — no crash on DNS failure
+
+	handle_path /api/health/pgadmin {
+		reverse_proxy __PGADMIN_HOST__:5050 {
+			transport http {
+				dial_timeout 3s
+				response_header_timeout 3s
+			}
+		}
+	}
+
+	handle_path /api/health/ollama {
+		reverse_proxy __OLLAMA_HOST__:11434 {
+			transport http {
+				dial_timeout 3s
+				response_header_timeout 3s
+			}
+		}
+	}
+
+	handle_path /api/health/webserver {
+		reverse_proxy __WEBSERVER_HOST__:8080 {
+			transport http {
+				dial_timeout 3s
+				response_header_timeout 3s
+			}
+			header_up Host {upstream_hostport}
+		}
+	}
+
+	handle_path /api/health/python {
+		reverse_proxy __PYTHON_HOST__:8100 {
+			transport http {
+				dial_timeout 3s
+				response_header_timeout 3s
+			}
+		}
+	}
+
+	handle_path /api/health/jupyterhub {
+		reverse_proxy __JUPYTERHUB_HOST__:8000 {
+			transport http {
+				dial_timeout 3s
+				response_header_timeout 3s
+			}
+		}
+	}
+}
