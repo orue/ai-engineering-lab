@@ -39,17 +39,12 @@ fi
 # Create quadlet directory
 mkdir -p "$QUADLET_DIR"
 
-# Copy quadlet files
+# Copy quadlet files and config
 echo "Copying quadlet files..."
 cp "$PROJECT_DIR/quadlets/mongodb/mongodb.network" "$QUADLET_DIR/"
 cp "$PROJECT_DIR/quadlets/mongodb/mongodb.volume" "$QUADLET_DIR/"
 cp "$PROJECT_DIR/quadlets/mongodb/mongodb.container" "$QUADLET_DIR/"
-
-# Copy MongoDB config into the volume
-echo "Setting up MongoDB configuration..."
-podman volume inspect mongodb-data &>/dev/null || podman volume create mongodb-data
-# Ensure the log directory exists inside the container on first run
-# The mongod.conf will be bind-mounted separately
+cp "$PROJECT_DIR/configs/mongodb/mongod.conf" "$QUADLET_DIR/"
 
 # Reload systemd
 echo "Reloading systemd..."
