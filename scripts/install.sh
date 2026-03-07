@@ -474,6 +474,7 @@ main_menu() {
         echo -e "    ${CYAN}u${NC}) Uninstall a stack"
         echo
         echo -e "  ${BOLD}Tools${NC}"
+        echo -e "    ${CYAN}h${NC}) Health check"
         echo -e "    ${CYAN}r${NC}) Restart a service"
         echo -e "    ${CYAN}s${NC}) Show service status"
         echo -e "    ${CYAN}e${NC}) Edit .env file"
@@ -520,6 +521,7 @@ main_menu() {
                         ;;
                 esac
                 ;;
+            h|H) "$SCRIPT_DIR/health.sh" ;;
             r|R) restart_menu ;;
             s|S) show_status ;;
             e|E)
