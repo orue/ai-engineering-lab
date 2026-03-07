@@ -51,7 +51,8 @@ done
 
 # --- Prepare Caddyfile with resolved hosts ---
 echo "Setting up Caddy configuration..."
-CADDYFILE=$(mktemp)
+CADDYFILE=$(mktemp) || { echo "Error: failed to create temp file"; exit 1; }
+trap 'rm -f "$CADDYFILE" "$CONFIG_JSON"' EXIT
 cp "$PROJECT_DIR/configs/dashboard/Caddyfile" "$CADDYFILE"
 sed -i.bak "s|__PGADMIN_HOST__|${pgadmin_host}|g" "$CADDYFILE"
 sed -i.bak "s|__OLLAMA_HOST__|${ollama_host}|g" "$CADDYFILE"
@@ -62,7 +63,7 @@ rm -f "${CADDYFILE}.bak"
 
 # --- Generate config.json from .homelab.conf ---
 echo "Generating config.json..."
-CONFIG_JSON=$(mktemp)
+CONFIG_JSON=$(mktemp) || { echo "Error: failed to create temp file"; exit 1; }
 
 if load_config 2>/dev/null; then
     {
@@ -140,8 +141,7 @@ podman run --rm \
         cp /src-docs/*.md /data/docs/ 2>/dev/null || true
     '
 
-# Clean up temp files
-rm -f "$CADDYFILE" "$CONFIG_JSON"
+# Temp files cleaned up by EXIT trap
 
 # Reload systemd
 echo "Reloading systemd..."

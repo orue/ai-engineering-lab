@@ -131,7 +131,7 @@ update_dashboard() {
 
     # Prepare Nginx config with resolved hosts
     local NGINX_CONF
-    NGINX_CONF=$(mktemp)
+    NGINX_CONF=$(mktemp) || { echo "Error: failed to create temp file"; return 1; }
     cp "$PROJECT_DIR/configs/dashboard/default.conf" "$NGINX_CONF"
     sed -i.bak "s|__PGADMIN_HOST__|${pgadmin_proxy}|g" "$NGINX_CONF"
     sed -i.bak "s|__OLLAMA_HOST__|${ollama_proxy}|g" "$NGINX_CONF"
@@ -142,7 +142,7 @@ update_dashboard() {
 
     # Generate config.json
     local CONFIG_JSON
-    CONFIG_JSON=$(mktemp)
+    CONFIG_JSON=$(mktemp) || { echo "Error: failed to create temp file"; rm -f "$NGINX_CONF"; return 1; }
 
     if [ "$has_config" = true ]; then
         {
