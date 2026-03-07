@@ -12,6 +12,10 @@ Volume=mongodb.volume:/data/db:Z
 Volume=%h/.config/containers/systemd/mongod.conf:/etc/mongod.conf:ro,Z
 EnvironmentFile=%h/.config/containers/systemd/.env
 Exec=mongod --config /etc/mongod.conf
+HealthCmd=mongosh --eval "db.runCommand('ping').ok" --quiet
+HealthInterval=30s
+HealthTimeout=10s
+HealthRetries=5
 AutoUpdate=registry
 
 [Service]

@@ -11,6 +11,10 @@ Network=dashboard.network
 PodmanArgs=--add-host=host.containers.internal:host-gateway
 Volume=dashboard.volume:/srv:Z,ro
 Volume=dashboard-config.volume:/etc/caddy:Z,ro
+HealthCmd=wget -qO /dev/null http://localhost:80/ || exit 1
+HealthInterval=30s
+HealthTimeout=10s
+HealthRetries=5
 AutoUpdate=registry
 
 [Service]

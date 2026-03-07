@@ -10,6 +10,10 @@ PublishPort=11434:11434
 Network=ollama.network
 Volume=ollama.volume:/root/.ollama:Z
 Environment=OLLAMA_HOST=0.0.0.0
+HealthCmd=curl -sf http://localhost:11434/api/tags || exit 1
+HealthInterval=30s
+HealthTimeout=10s
+HealthRetries=5
 AutoUpdate=registry
 
 [Service]

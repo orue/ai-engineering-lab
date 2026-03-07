@@ -9,6 +9,10 @@ Image=docker.io/library/nginx:stable-alpine
 PublishPort=8080:80
 Network=webserver.network
 Volume=nginx.volume:/etc/nginx/conf.d:Z
+HealthCmd=wget -qO /dev/null http://localhost:80/ || exit 1
+HealthInterval=30s
+HealthTimeout=10s
+HealthRetries=5
 AutoUpdate=registry
 
 [Service]

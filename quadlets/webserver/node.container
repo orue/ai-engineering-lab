@@ -11,6 +11,10 @@ Volume=node.volume:/app:Z
 WorkingDir=/app
 # Default: run a simple HTTP server if no app is mounted
 Exec=sh -c "if [ -f /app/package.json ]; then npm start; else node -e \"require('http').createServer((req,res)=>{res.writeHead(200);res.end('Node.js is running')}).listen(3000)\" ; fi"
+HealthCmd=wget -qO /dev/null http://localhost:3000/ || exit 1
+HealthInterval=30s
+HealthTimeout=10s
+HealthRetries=5
 AutoUpdate=registry
 
 [Service]
