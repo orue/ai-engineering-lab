@@ -3,6 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
+QUADLET_DIR="$HOME/.config/containers/systemd"
 
 source "$SCRIPT_DIR/lib-homelab.sh"
 
@@ -15,6 +16,96 @@ if ! command -v podman &>/dev/null; then
     echo "Error: podman is not installed."
     exit 1
 fi
+
+# --- Sync repo and quadlet files ---
+
+# Quadlet and config files to copy per stack
+declare -A STACK_QUADLET_FILES=(
+    [postgresql]="quadlets/postgresql/postgresql.network quadlets/postgresql/postgresql.volume quadlets/postgresql/pgadmin.volume quadlets/postgresql/postgresql.container quadlets/postgresql/pgadmin.container"
+    [webserver]="quadlets/webserver/webserver.network quadlets/webserver/nginx.volume quadlets/webserver/node.volume quadlets/webserver/nginx.container quadlets/webserver/node.container"
+    [mongodb]="quadlets/mongodb/mongodb.network quadlets/mongodb/mongodb.volume quadlets/mongodb/mongodb.container"
+    [ollama]="quadlets/ollama/ollama.network quadlets/ollama/ollama.volume"
+    [jupyterhub]="quadlets/jupyterhub/jupyterhub.network quadlets/jupyterhub/jupyterhub.volume quadlets/jupyterhub/jupyterhub.container"
+    [python]="quadlets/python/python.network quadlets/python/python.volume quadlets/python/python.container"
+    [dashboard]="quadlets/dashboard/dashboard.network quadlets/dashboard/dashboard.volume quadlets/dashboard/dashboard-config.volume quadlets/dashboard/dashboard.container"
+)
+
+# Extra config files that need special handling (source=destination)
+declare -A STACK_CONFIG_FILES=(
+    [mongodb]="configs/mongodb/mongod.conf=mongod.conf"
+    [jupyterhub]="configs/jupyterhub/jupyterhub_config.py=jupyterlab_config.py"
+)
+
+is_stack_installed() {
+    local stack="$1"
+    case "$stack" in
+        postgresql) systemctl --user is-enabled postgresql.service &>/dev/null 2>&1 ;;
+        webserver)  systemctl --user is-enabled nginx.service &>/dev/null 2>&1 ;;
+        mongodb)    systemctl --user is-enabled mongodb.service &>/dev/null 2>&1 ;;
+        ollama)     systemctl --user is-enabled ollama.service &>/dev/null 2>&1 ;;
+        jupyterhub) systemctl --user is-enabled jupyterhub.service &>/dev/null 2>&1 ;;
+        python)     systemctl --user is-enabled python.service &>/dev/null 2>&1 ;;
+        dashboard)  systemctl --user is-enabled dashboard.service &>/dev/null 2>&1 ;;
+        *) return 1 ;;
+    esac
+}
+
+sync_repo() {
+    echo "Pulling latest changes from git..."
+    if git -C "$PROJECT_DIR" pull --ff-only; then
+        echo -e "  ${GREEN}Repository updated${NC}"
+    else
+        echo -e "  ${YELLOW}Git pull failed — continuing with local files${NC}"
+    fi
+    echo
+
+    echo "Syncing quadlet and config files for installed stacks..."
+    local synced=0
+
+    local stack
+    for stack in postgresql webserver mongodb ollama jupyterhub python dashboard; do
+        if ! is_stack_installed "$stack"; then
+            continue
+        fi
+
+        # Copy quadlet files
+        for file in ${STACK_QUADLET_FILES[$stack]}; do  # word splitting intentional
+            cp "$PROJECT_DIR/$file" "$QUADLET_DIR/"
+        done
+
+        # Handle ollama GPU vs CPU container
+        if [ "$stack" = "ollama" ]; then
+            if podman inspect ollama 2>/dev/null | grep -q "nvidia"; then
+                cp "$PROJECT_DIR/quadlets/ollama/ollama-gpu.container" "$QUADLET_DIR/ollama.container"
+            else
+                cp "$PROJECT_DIR/quadlets/ollama/ollama.container" "$QUADLET_DIR/"
+            fi
+        fi
+
+        # Copy extra config files
+        if [ -n "${STACK_CONFIG_FILES[$stack]:-}" ]; then
+            local IFS=','
+            local -a pairs=(${STACK_CONFIG_FILES[$stack]})
+            unset IFS
+            for pair in "${pairs[@]}"; do
+                local src="${pair%%=*}"
+                local dst="${pair#*=}"
+                cp "$PROJECT_DIR/$src" "$QUADLET_DIR/$dst"
+            done
+        fi
+
+        echo -e "  ${GREEN}✓${NC} $stack"
+        synced=$((synced + 1))
+    done
+
+    if [ "$synced" -eq 0 ]; then
+        echo -e "  ${YELLOW}No installed stacks found to sync${NC}"
+    fi
+
+    # Reload systemd to pick up quadlet changes
+    systemctl --user daemon-reload
+    echo
+}
 
 # --- Stack data (image=service pairs, comma-separated) ---
 
@@ -222,6 +313,8 @@ ENDJSON
 
 # --- Update all (multi-server aware) ---
 update_all() {
+    sync_repo
+
     local stacks=("postgresql" "webserver" "mongodb" "ollama" "jupyterhub" "python" "dashboard")
 
     load_config 2>/dev/null || true
@@ -246,27 +339,29 @@ update_all() {
 # --- Main menu ---
 echo "What would you like to update?"
 echo
-echo "  1) Update All"
-echo "  2) PostgreSQL + pgAdmin"
-echo "  3) Web Server (Nginx + Node.js)"
-echo "  4) MongoDB"
-echo "  5) Ollama"
-echo "  6) JupyterHub"
-echo "  7) Python Backend"
-echo "  8) Dashboard"
+echo "  1) Update All (git pull + sync configs + pull images + restart)"
+echo "  2) Sync only (git pull + copy quadlet/config files, no image pull)"
+echo "  3) PostgreSQL + pgAdmin"
+echo "  4) Web Server (Nginx + Node.js)"
+echo "  5) MongoDB"
+echo "  6) Ollama"
+echo "  7) JupyterHub"
+echo "  8) Python Backend"
+echo "  9) Dashboard"
 echo "  q) Quit"
 echo
 read -rp "Choice: " choice
 
 case "$choice" in
     1) update_all ;;
-    2) update_stack postgresql ;;
-    3) update_stack webserver ;;
-    4) update_stack mongodb ;;
-    5) update_stack ollama ;;
-    6) update_jupyterhub ;;
-    7) update_stack python ;;
-    8) update_dashboard ;;
+    2) sync_repo ;;
+    3) update_stack postgresql ;;
+    4) update_stack webserver ;;
+    5) update_stack mongodb ;;
+    6) update_stack ollama ;;
+    7) update_jupyterhub ;;
+    8) update_stack python ;;
+    9) update_dashboard ;;
     q|Q) echo "Bye."; exit 0 ;;
     *) echo "Invalid choice."; exit 1 ;;
 esac
