@@ -114,6 +114,10 @@ All persistent data is stored in named Podman volumes. Volume data lives under P
 
 With `loginctl enable-linger $USER` and `WantedBy=default.target` in each quadlet, all containers start automatically when the server boots — no root login or cron required.
 
+### Auto-Update
+
+Container images can be automatically updated using `podman auto-update`. See [docs/AUTO-UPDATE.md](docs/AUTO-UPDATE.md) for setup and configuration.
+
 ## Service Management
 
 ```bash
@@ -206,6 +210,7 @@ systemctl --user status podman.socket
 ├── .env.example              # Template for environment variables
 ├── cspell.json               # Spell-check word list
 ├── docs/
+│   ├── AUTO-UPDATE.md        # Container auto-update setup
 │   ├── CONTAINER-NETWORKING.md # Container-to-container networking
 │   ├── INSTALL-PODMAN.md     # Podman installation guide
 │   ├── LAN-ACCESS.md         # LAN access from macOS
@@ -220,6 +225,9 @@ systemctl --user status podman.socket
 │   ├── lib-homelab.sh        # Shared helper functions
 │   ├── ufw-setup.sh          # Firewall management
 │   ├── backup.sh             # Volume backup tool
+│   ├── restore.sh            # Volume restore tool
+│   ├── health.sh             # CLI health checker
+│   ├── update.sh             # Update containers and configs
 │   └── install-*.sh          # Per-stack installers
 ├── quadlets/                 # Podman quadlet definitions
 │   ├── postgresql/
