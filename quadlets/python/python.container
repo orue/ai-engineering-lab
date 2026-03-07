@@ -21,6 +21,7 @@ HealthCmd=python -c "import urllib.request; urllib.request.urlopen('http://local
 HealthInterval=30s
 HealthTimeout=10s
 HealthRetries=5
+PodmanArgs=--memory=1g
 AutoUpdate=registry
 
 [Service]

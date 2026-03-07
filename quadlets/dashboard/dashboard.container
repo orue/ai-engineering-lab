@@ -9,6 +9,7 @@ Image=docker.io/library/caddy:alpine
 PublishPort=8090:80
 Network=dashboard.network
 PodmanArgs=--add-host=host.containers.internal:host-gateway
+PodmanArgs=--memory=256m
 Volume=dashboard.volume:/srv:Z,ro
 Volume=dashboard-config.volume:/etc/caddy:Z,ro
 HealthCmd=wget -qO /dev/null http://localhost:80/ || exit 1

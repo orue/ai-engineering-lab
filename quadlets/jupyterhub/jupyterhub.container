@@ -11,6 +11,7 @@ Network=jupyterhub.network
 Volume=jupyterhub.volume:/workspace:Z
 Volume=%h/.config/containers/systemd/jupyterlab_config.py:/root/.jupyter/jupyter_lab_config.py:ro,Z
 EnvironmentFile=%h/.config/containers/systemd/.env
+PodmanArgs=--memory=4g
 AutoUpdate=local
 
 [Service]

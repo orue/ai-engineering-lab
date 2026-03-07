@@ -13,6 +13,7 @@ HealthCmd=wget -qO /dev/null http://localhost:80/ || exit 1
 HealthInterval=30s
 HealthTimeout=10s
 HealthRetries=5
+PodmanArgs=--memory=256m
 AutoUpdate=registry
 
 [Service]

@@ -16,6 +16,7 @@ HealthCmd=mongosh --eval "db.runCommand('ping').ok" --quiet
 HealthInterval=30s
 HealthTimeout=10s
 HealthRetries=5
+PodmanArgs=--memory=2g
 AutoUpdate=registry
 
 [Service]

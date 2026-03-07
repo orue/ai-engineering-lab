@@ -12,6 +12,7 @@ Volume=pgadmin.volume:/var/lib/pgadmin:Z
 EnvironmentFile=%h/.config/containers/systemd/.env
 Environment=PGADMIN_CONFIG_SERVER_MODE=True
 Environment=PGADMIN_CONFIG_MASTER_PASSWORD_REQUIRED=False
+PodmanArgs=--memory=512m
 AutoUpdate=registry
 
 [Service]
