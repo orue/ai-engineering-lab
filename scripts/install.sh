@@ -481,6 +481,7 @@ main_menu() {
         echo -e "    ${CYAN}c${NC}) Configure servers"
         echo -e "    ${CYAN}f${NC}) Configure firewall ${DIM}(UFW)${NC}"
         echo -e "    ${CYAN}b${NC}) Backup volumes"
+        echo -e "    ${CYAN}x${NC}) Restore from backup"
         echo -e "    ${CYAN}t${NC}) Update containers"
         echo -e "    ${CYAN}d${NC}) Destroy containers"
         echo -e "    ${CYAN}m${NC}) Migrate stack"
@@ -538,6 +539,7 @@ main_menu() {
             c|C) "$SCRIPT_DIR/setup-servers.sh" ;;
             f|F) "$SCRIPT_DIR/ufw-setup.sh" ;;
             b|B) "$SCRIPT_DIR/backup.sh" ;;
+            x|X) "$SCRIPT_DIR/restore.sh" ;;
             t|T) "$SCRIPT_DIR/update.sh" ;;
             d|D) "$SCRIPT_DIR/destroy.sh" ;;
             m|M) "$SCRIPT_DIR/migrate.sh" ;;
