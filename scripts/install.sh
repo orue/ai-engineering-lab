@@ -207,6 +207,7 @@ check_prerequisites() {
     # Environment file
     if [ -f "$QUADLET_DIR/.env" ]; then
         echo -e "  ${GREEN}✓${NC} Environment file found"
+        validate_env "$QUADLET_DIR/.env"
     else
         echo -e "  ${YELLOW}!${NC} No .env file — some services need credentials"
         echo "    cp .env.example $QUADLET_DIR/.env"

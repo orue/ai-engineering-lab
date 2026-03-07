@@ -83,6 +83,37 @@ check_server_hint() {
     fi
 }
 
+# Validate the .env file: check required vars exist and warn about default passwords
+validate_env() {
+    local env_file="${1:-$HOME/.config/containers/systemd/.env}"
+    [ -f "$env_file" ] || return 0  # no .env file = nothing to validate
+
+    # shellcheck disable=SC1090
+    source "$env_file"
+
+    local warnings=0
+
+    # Check required vars are set and non-empty
+    local required_vars="POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB PGADMIN_DEFAULT_EMAIL PGADMIN_DEFAULT_PASSWORD MONGO_INITDB_ROOT_USERNAME MONGO_INITDB_ROOT_PASSWORD JUPYTER_TOKEN"
+    for var in $required_vars; do
+        if [ -z "${!var:-}" ]; then
+            echo -e "  ${YELLOW}!${NC} $var is not set in .env"
+            warnings=$((warnings + 1))
+        fi
+    done
+
+    # Warn if passwords still use default changeme_ values
+    local password_vars="POSTGRES_PASSWORD PGADMIN_DEFAULT_PASSWORD MONGO_INITDB_ROOT_PASSWORD JUPYTER_TOKEN"
+    for var in $password_vars; do
+        if [[ "${!var:-}" == changeme_* ]]; then
+            echo -e "  ${YELLOW}!${NC} $var still uses the default placeholder — change it before production use"
+            warnings=$((warnings + 1))
+        fi
+    done
+
+    return 0
+}
+
 # Return a colored tag for menu display: [this server] or [servername]
 stack_marker() {
     local stack="$1"
