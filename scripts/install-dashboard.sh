@@ -133,6 +133,7 @@ podman run --rm \
         cp /src/style.css /data/
         cp /src/app.js /data/
         cp /src/marked.min.js /data/
+        cp /src/purify.min.js /data/
         cp /src-config/config.json /data/
         mkdir -p /data/docs
         cp /src-readme/README.md /data/docs/

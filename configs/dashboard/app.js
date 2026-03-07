@@ -268,7 +268,8 @@
             })
             .then(function (md) {
                 if (typeof marked !== "undefined" && marked.parse) {
-                    viewer.innerHTML = marked.parse(md);
+                    var html = marked.parse(md);
+                    viewer.innerHTML = typeof DOMPurify !== "undefined" ? DOMPurify.sanitize(html) : html;
                 } else {
                     viewer.innerHTML = "<pre>" + escapeHtml(md) + "</pre>";
                 }
