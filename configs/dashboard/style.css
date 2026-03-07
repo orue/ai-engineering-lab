@@ -440,17 +440,6 @@ main {
     font-size: 0.8125rem;
 }
 
-.service-card .card-link a {
-    color: var(--lavender);
-    text-decoration: none;
-    font-family: "SF Mono", "Fira Code", "Fira Mono", Menlo, monospace;
-    font-size: 0.75rem;
-    transition: color 0.15s;
-}
-
-.service-card .card-link a:visited {
-    color: var(--pink);
-}
 
 .service-card .card-link a:hover,
 .service-card .card-link a:visited:hover {

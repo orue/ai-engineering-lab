@@ -61,7 +61,7 @@ backup_volume() {
 backup_stack() {
     local stack="$1"
     echo "Backing up $stack..."
-    for vol in ${VOLUMES[$stack]}; do
+    for vol in ${VOLUMES[$stack]}; do  # word splitting intentional
         backup_volume "$vol"
     done
 }
