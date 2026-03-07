@@ -196,6 +196,10 @@ grep $USER /etc/subuid /etc/subgid
 ss -tlnp | grep <port>
 ```
 
+### Logs growing too large
+
+See [docs/LOG-MANAGEMENT.md](docs/LOG-MANAGEMENT.md) for viewing, cleaning, and limiting journal log growth.
+
 ### Podman socket not available
 
 ```bash
@@ -214,6 +218,7 @@ systemctl --user status podman.socket
 │   ├── CONTAINER-NETWORKING.md # Container-to-container networking
 │   ├── INSTALL-PODMAN.md     # Podman installation guide
 │   ├── LAN-ACCESS.md         # LAN access from macOS
+│   ├── LOG-MANAGEMENT.md     # Log viewing and cleanup
 │   ├── MULTI-SERVER.md       # Multi-server deployment guide
 │   ├── PYTHON-BACKEND.md     # Python backend guide
 │   └── REMOTE-ACCESS.md      # Remote access setup
