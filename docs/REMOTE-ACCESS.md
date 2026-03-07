@@ -120,3 +120,4 @@ Once tunnels (or VPN) are active, access services at:
 | PostgreSQL | `psql -h localhost -p 5432 -U postgres` |
 | MongoDB | `mongosh mongodb://localhost:27017` |
 | Python Backend | http://localhost:8100 |
+| Dashboard | http://localhost:8090 |

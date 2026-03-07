@@ -164,7 +164,7 @@ import requests
 ollama_host = os.environ.get("OLLAMA_HOST", "host.containers.internal")
 response = requests.post(
     f"http://{ollama_host}:11434/api/generate",
-    json={"model": "llama3", "prompt": "Hello!"},
+    json={"model": "llama3.2", "prompt": "Hello!"},
 )
 ```
 
