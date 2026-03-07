@@ -5,7 +5,7 @@ Requires=webserver-network.service
 
 [Container]
 ContainerName=nginx
-Image=docker.io/library/nginx:stable-alpine
+Image=docker.io/library/nginx:1.28.2-alpine
 PublishPort=8080:80
 Network=webserver.network
 Volume=nginx.volume:/etc/nginx/conf.d:Z

@@ -104,7 +104,7 @@ podman run --rm docker.io/library/hello-world
 
 Test a rootless container with port mapping:
 ```bash
-podman run --rm -d -p 8080:80 --name test-nginx docker.io/library/nginx:stable-alpine
+podman run --rm -d -p 8080:80 --name test-nginx docker.io/library/nginx:1.28.2-alpine
 curl http://localhost:8080
 podman stop test-nginx
 ```

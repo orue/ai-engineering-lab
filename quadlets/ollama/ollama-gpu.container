@@ -5,7 +5,7 @@ Requires=ollama-network.service
 
 [Container]
 ContainerName=ollama
-Image=docker.io/ollama/ollama:latest
+Image=docker.io/ollama/ollama:0.17.7
 PublishPort=11434:11434
 Network=ollama.network
 Volume=ollama.volume:/root/.ollama:Z

@@ -30,10 +30,10 @@ declare -A STACK_NAMES=(
 
 declare -A STACK_PULL=(
     [postgresql]="docker.io/library/postgres:17=postgresql.service,docker.io/dpage/pgadmin4:9.12=pgadmin.service"
-    [webserver]="docker.io/library/nginx:stable-alpine=nginx.service,docker.io/library/node:24-alpine=node.service"
+    [webserver]="docker.io/library/nginx:1.28.2-alpine=nginx.service,docker.io/library/node:24-alpine3.23=node.service"
     [mongodb]="docker.io/library/mongo:8.0=mongodb.service"
-    [ollama]="docker.io/ollama/ollama:latest=ollama.service"
-    [python]="docker.io/library/python:3.13-slim=python.service"
+    [ollama]="docker.io/ollama/ollama:0.17.7=ollama.service"
+    [python]="docker.io/library/python:3.13.12-slim=python.service"
 )
 
 # --- Core helpers ---
@@ -101,8 +101,8 @@ update_jupyterhub() {
 update_dashboard() {
     echo "Updating Dashboard..."
 
-    # Pull newer Nginx image (no restart yet — re-seed volumes first)
-    pull_and_restart "docker.io/library/nginx:stable-alpine"
+    # Pull newer Caddy image (no restart yet — re-seed volumes first)
+    pull_and_restart "docker.io/library/caddy:2.11.2-alpine"
 
     # --- Re-seed volumes (same logic as install-dashboard.sh) ---
     echo "  Re-seeding dashboard volumes..."

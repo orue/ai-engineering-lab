@@ -60,12 +60,12 @@ declare -A STACK_QUADLETS=(
 
 declare -A STACK_IMAGES=(
     [postgresql]="docker.io/library/postgres:17,docker.io/dpage/pgadmin4:9.12"
-    [webserver]="docker.io/library/nginx:stable-alpine,docker.io/library/node:24-alpine"
+    [webserver]="docker.io/library/nginx:1.28.2-alpine,docker.io/library/node:24-alpine3.23"
     [mongodb]="docker.io/library/mongo:8.0"
-    [ollama]="docker.io/ollama/ollama:latest"
+    [ollama]="docker.io/ollama/ollama:0.17.7"
     [jupyterhub]="localhost/jupyterhub-homelab:latest"
-    [python]="docker.io/library/python:3.13-slim"
-    [dashboard]="docker.io/library/caddy:alpine"
+    [python]="docker.io/library/python:3.13.12-slim"
+    [dashboard]="docker.io/library/caddy:2.11.2-alpine"
 )
 
 # --- Core function ---
