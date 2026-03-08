@@ -26,6 +26,7 @@ declare -A STACK_NAMES=(
     [jupyterhub]="JupyterHub"
     [python]="Python Backend"
     [dashboard]="Dashboard"
+    [caddy-proxy]="Caddy Proxy (TLS)"
 )
 
 declare -A STACK_SERVICES=(
@@ -36,6 +37,7 @@ declare -A STACK_SERVICES=(
     [jupyterhub]="jupyterhub.service"
     [python]="python.service"
     [dashboard]="dashboard.service"
+    [caddy-proxy]="caddy-proxy.service"
 )
 
 declare -A STACK_VOLUMES=(
@@ -46,6 +48,7 @@ declare -A STACK_VOLUMES=(
     [jupyterhub]="jupyterhub-data"
     [python]="python-app"
     [dashboard]="dashboard-app,dashboard-config"
+    [caddy-proxy]="caddy-proxy-data,caddy-proxy-config"
 )
 
 declare -A STACK_QUADLETS=(
@@ -56,6 +59,7 @@ declare -A STACK_QUADLETS=(
     [jupyterhub]="jupyterhub.container,jupyterhub.volume,jupyterhub.network"
     [python]="python.container,python.volume,python.network"
     [dashboard]="dashboard.container,dashboard.volume,dashboard-config.volume,dashboard.network"
+    [caddy-proxy]="caddy-proxy.container,caddy-proxy-data.volume,caddy-proxy-config.volume,caddy-proxy.network"
 )
 
 declare -A STACK_IMAGES=(
@@ -66,6 +70,7 @@ declare -A STACK_IMAGES=(
     [jupyterhub]="localhost/jupyterhub-homelab:latest"
     [python]="docker.io/library/python:3.13.12-slim"
     [dashboard]="docker.io/library/caddy:2.11.2-alpine"
+    [caddy-proxy]="docker.io/library/caddy:2.11.2-alpine"
 )
 
 # --- Core function ---
@@ -136,7 +141,7 @@ destroy_stack() {
 # --- Destroy all (multi-server aware) ---
 
 destroy_all() {
-    local stacks=("postgresql" "webserver" "mongodb" "ollama" "jupyterhub" "python" "dashboard")
+    local stacks=("postgresql" "webserver" "mongodb" "ollama" "jupyterhub" "python" "dashboard" "caddy-proxy")
 
     load_config 2>/dev/null || true
 
@@ -187,7 +192,7 @@ is_stack_installed() {
 }
 
 # --- Main menu ---
-STACK_ORDER=("postgresql" "webserver" "mongodb" "ollama" "jupyterhub" "python" "dashboard")
+STACK_ORDER=("postgresql" "webserver" "mongodb" "ollama" "jupyterhub" "python" "dashboard" "caddy-proxy")
 
 # Build list of installed stacks
 installed=()

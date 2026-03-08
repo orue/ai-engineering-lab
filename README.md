@@ -28,11 +28,11 @@ Container infrastructure for a home server using **Podman Quadlets** on Ubuntu 2
 │  │  :11434      │  │  :8000       │             │
 │  └──────────────┘  └──────────────┘             │
 │                                                  │
-│  ┌──────────────┐                               │
-│  │ Dashboard    │                               │
-│  │  dashboard   │                               │
-│  │  :8090       │                               │
-│  └──────────────┘                               │
+│  ┌──────────────┐  ┌──────────────┐             │
+│  │ Dashboard    │  │ Caddy Proxy  │             │
+│  │  dashboard   │  │  caddy-proxy │             │
+│  │  :8090       │  │  :8443 (TLS) │             │
+│  └──────────────┘  └──────────────┘             │
 └─────────────────────────────────────────────────┘
 ```
 
@@ -47,6 +47,7 @@ Container infrastructure for a home server using **Podman Quadlets** on Ubuntu 2
 | **Python**     | python            | 8100       | Python backend (FastAPI/Flask/Django) — [guide](docs/PYTHON-BACKEND.md) |
 | **JupyterHub** | jupyterhub        | 8000       | Multi-user notebooks (Python + R)                                       |
 | **Dashboard**  | dashboard         | 8090       | Web dashboard with service health, config, and docs                     |
+| **Caddy Proxy** | caddy-proxy      | 8443       | TLS reverse proxy for all services — [guide](docs/HTTPS-SETUP.md)      |
 
 ## Prerequisites
 
@@ -164,6 +165,7 @@ See the script for per-container and full backup options.
 - **Same LAN** — access services directly from your Mac: [docs/LAN-ACCESS.md](docs/LAN-ACCESS.md)
 - **Remote access** — SSH tunnels or VPN from outside your network: [docs/REMOTE-ACCESS.md](docs/REMOTE-ACCESS.md)
 - **Container networking** — how containers talk to each other within and across stacks: [docs/CONTAINER-NETWORKING.md](docs/CONTAINER-NETWORKING.md)
+- **HTTPS/TLS** — Caddy reverse proxy with internal CA: [docs/HTTPS-SETUP.md](docs/HTTPS-SETUP.md)
 
 ## Troubleshooting
 
@@ -216,6 +218,7 @@ systemctl --user status podman.socket
 ├── docs/
 │   ├── AUTO-UPDATE.md        # Container auto-update setup
 │   ├── CONTAINER-NETWORKING.md # Container-to-container networking
+│   ├── HTTPS-SETUP.md        # TLS reverse proxy setup
 │   ├── INSTALL-PODMAN.md     # Podman installation guide
 │   ├── LAN-ACCESS.md         # LAN access from macOS
 │   ├── LOG-MANAGEMENT.md     # Log viewing and cleanup
@@ -241,12 +244,14 @@ systemctl --user status podman.socket
 │   ├── ollama/
 │   ├── jupyterhub/
 │   ├── python/
-│   └── dashboard/
+│   ├── dashboard/
+│   └── caddy-proxy/
 └── configs/                  # Configuration files
     ├── webserver/
     ├── jupyterhub/
     ├── mongodb/
-    └── dashboard/
+    ├── dashboard/
+    └── caddy-proxy/
 ```
 
 ## License

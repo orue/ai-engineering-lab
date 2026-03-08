@@ -16,6 +16,7 @@ declare -A VOLUMES=(
     [jupyterhub]="jupyterhub-data"
     [python]="python-app"
     [dashboard]="dashboard-app dashboard-config"
+    [caddy-proxy]="caddy-proxy-data caddy-proxy-config"
 )
 
 declare -A STACK_NAMES=(
@@ -26,6 +27,7 @@ declare -A STACK_NAMES=(
     [jupyterhub]="JupyterHub"
     [python]="Python Backend"
     [dashboard]="Dashboard"
+    [caddy-proxy]="Caddy Proxy (TLS)"
 )
 
 declare -A STACK_SERVICES=(
@@ -36,6 +38,7 @@ declare -A STACK_SERVICES=(
     [jupyterhub]="jupyterhub.service"
     [python]="python.service"
     [dashboard]="dashboard.service"
+    [caddy-proxy]="caddy-proxy.service"
 )
 
 echo
@@ -217,11 +220,12 @@ echo "  5) Ollama"
 echo "  6) JupyterHub"
 echo "  7) Python Backend"
 echo "  8) Dashboard"
+echo "  9) Caddy Proxy (TLS)"
 echo "  q) Quit"
 echo
 read -rp "Choice: " choice
 
-STACK_KEYS=("postgresql" "webserver" "mongodb" "ollama" "jupyterhub" "python" "dashboard")
+STACK_KEYS=("postgresql" "webserver" "mongodb" "ollama" "jupyterhub" "python" "dashboard" "caddy-proxy")
 
 case "$choice" in
     1)
@@ -236,7 +240,7 @@ case "$choice" in
             restore_stack "$stack" "$SELECTED_BACKUP"
         done
         ;;
-    [2-8])
+    [2-9])
         local_stack="${STACK_KEYS[$((choice - 2))]}"
         echo
         echo -e "${YELLOW}This will overwrite ${STACK_NAMES[$local_stack]} volume data with the backup.${NC}"

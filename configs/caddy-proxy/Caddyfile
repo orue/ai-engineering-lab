@@ -1,0 +1,36 @@
+{
+	# Use Caddy's built-in CA for TLS certificates
+	local_certs
+	https_port 443
+	# No HTTP-to-HTTPS redirect (no HTTP port published)
+	auto_https disable_redirects
+}
+
+# Health check endpoint (internal only, not published to host)
+:2080 {
+	respond /health "ok" 200
+}
+
+pgadmin.__DOMAIN__ {
+	reverse_proxy __PGADMIN_HOST__:5050
+}
+
+jupyter.__DOMAIN__ {
+	reverse_proxy __JUPYTERHUB_HOST__:8000
+}
+
+web.__DOMAIN__ {
+	reverse_proxy __WEBSERVER_HOST__:8080
+}
+
+ollama.__DOMAIN__ {
+	reverse_proxy __OLLAMA_HOST__:11434
+}
+
+python.__DOMAIN__ {
+	reverse_proxy __PYTHON_HOST__:8100
+}
+
+dashboard.__DOMAIN__ {
+	reverse_proxy __DASHBOARD_HOST__:8090
+}

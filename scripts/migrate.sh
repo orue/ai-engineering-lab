@@ -13,7 +13,7 @@ echo
 
 # --- Stack data (same as destroy.sh) ---
 
-STACK_ORDER=("postgresql" "webserver" "mongodb" "ollama" "jupyterhub" "python" "dashboard")
+STACK_ORDER=("postgresql" "webserver" "mongodb" "ollama" "jupyterhub" "python" "dashboard" "caddy-proxy")
 
 declare -A STACK_NAMES=(
     [postgresql]="PostgreSQL + pgAdmin"
@@ -23,6 +23,7 @@ declare -A STACK_NAMES=(
     [jupyterhub]="JupyterHub"
     [python]="Python Backend"
     [dashboard]="Dashboard"
+    [caddy-proxy]="Caddy Proxy (TLS)"
 )
 
 declare -A STACK_SERVICES=(
@@ -33,6 +34,7 @@ declare -A STACK_SERVICES=(
     [jupyterhub]="jupyterhub.service"
     [python]="python.service"
     [dashboard]="dashboard.service"
+    [caddy-proxy]="caddy-proxy.service"
 )
 
 declare -A STACK_VOLUMES=(
@@ -43,6 +45,7 @@ declare -A STACK_VOLUMES=(
     [jupyterhub]="jupyterhub-data"
     [python]="python-app"
     [dashboard]="dashboard-app,dashboard-config"
+    [caddy-proxy]="caddy-proxy-data,caddy-proxy-config"
 )
 
 declare -A STACK_SCRIPTS=(
@@ -53,6 +56,7 @@ declare -A STACK_SCRIPTS=(
     [jupyterhub]="install-jupyterhub.sh"
     [python]="install-python.sh"
     [dashboard]="install-dashboard.sh"
+    [caddy-proxy]="install-caddy-proxy.sh"
 )
 
 # --- Prerequisite checks ---

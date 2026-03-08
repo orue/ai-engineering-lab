@@ -15,6 +15,7 @@ declare -A VOLUMES=(
     [jupyterhub]="jupyterhub-data"
     [python]="python-app"
     [dashboard]="dashboard-app dashboard-config"
+    [caddy-proxy]="caddy-proxy-data caddy-proxy-config"
 )
 
 echo "=== Homelab Containers Backup ==="
@@ -94,6 +95,7 @@ echo "  5) Ollama"
 echo "  6) JupyterHub"
 echo "  7) Python Backend"
 echo "  8) Dashboard"
+echo "  9) Caddy Proxy (TLS)"
 echo "  q) Quit"
 echo
 read -rp "Choice: " choice
@@ -112,6 +114,7 @@ case "$choice" in
     6) backup_stack "jupyterhub" ;;
     7) backup_stack "python" ;;
     8) backup_stack "dashboard" ;;
+    9) backup_stack "caddy-proxy" ;;
     q|Q) echo "Bye."; exit 0 ;;
     *) echo "Invalid choice."; exit 1 ;;
 esac

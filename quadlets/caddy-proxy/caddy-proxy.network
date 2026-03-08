@@ -1,0 +1,5 @@
+[Network]
+NetworkName=caddy-proxy
+
+[Install]
+WantedBy=default.target

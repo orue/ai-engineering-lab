@@ -28,6 +28,7 @@ declare -A STACK_QUADLET_FILES=(
     [jupyterhub]="quadlets/jupyterhub/jupyterhub.network quadlets/jupyterhub/jupyterhub.volume quadlets/jupyterhub/jupyterhub.container"
     [python]="quadlets/python/python.network quadlets/python/python.volume quadlets/python/python.container"
     [dashboard]="quadlets/dashboard/dashboard.network quadlets/dashboard/dashboard.volume quadlets/dashboard/dashboard-config.volume quadlets/dashboard/dashboard.container"
+    [caddy-proxy]="quadlets/caddy-proxy/caddy-proxy.network quadlets/caddy-proxy/caddy-proxy-data.volume quadlets/caddy-proxy/caddy-proxy-config.volume quadlets/caddy-proxy/caddy-proxy.container"
 )
 
 # Extra config files that need special handling (source=destination)
@@ -43,9 +44,10 @@ is_stack_installed() {
         webserver)  systemctl --user is-enabled caddy.service &>/dev/null 2>&1 ;;
         mongodb)    systemctl --user is-enabled mongodb.service &>/dev/null 2>&1 ;;
         ollama)     systemctl --user is-enabled ollama.service &>/dev/null 2>&1 ;;
-        jupyterhub) systemctl --user is-enabled jupyterhub.service &>/dev/null 2>&1 ;;
-        python)     systemctl --user is-enabled python.service &>/dev/null 2>&1 ;;
-        dashboard)  systemctl --user is-enabled dashboard.service &>/dev/null 2>&1 ;;
+        jupyterhub)  systemctl --user is-enabled jupyterhub.service &>/dev/null 2>&1 ;;
+        python)      systemctl --user is-enabled python.service &>/dev/null 2>&1 ;;
+        dashboard)   systemctl --user is-enabled dashboard.service &>/dev/null 2>&1 ;;
+        caddy-proxy) systemctl --user is-enabled caddy-proxy.service &>/dev/null 2>&1 ;;
         *) return 1 ;;
     esac
 }
@@ -63,7 +65,7 @@ sync_repo() {
     local synced=0
 
     local stack
-    for stack in postgresql webserver mongodb ollama jupyterhub python dashboard; do
+    for stack in postgresql webserver mongodb ollama jupyterhub python dashboard caddy-proxy; do
         if ! is_stack_installed "$stack"; then
             continue
         fi
@@ -117,6 +119,7 @@ declare -A STACK_NAMES=(
     [jupyterhub]="JupyterHub"
     [python]="Python Backend"
     [dashboard]="Dashboard"
+    [caddy-proxy]="Caddy Proxy (TLS)"
 )
 
 declare -A STACK_PULL=(
@@ -125,6 +128,7 @@ declare -A STACK_PULL=(
     [mongodb]="docker.io/library/mongo:8.0=mongodb.service"
     [ollama]="docker.io/ollama/ollama:0.17.7=ollama.service"
     [python]="docker.io/library/python:3.13.12-slim=python.service"
+    [caddy-proxy]="docker.io/library/caddy:2.11.2-alpine=caddy-proxy.service"
 )
 
 # --- Core helpers ---
@@ -318,7 +322,7 @@ ENDJSON
 update_all() {
     sync_repo
 
-    local stacks=("postgresql" "webserver" "mongodb" "ollama" "jupyterhub" "python" "dashboard")
+    local stacks=("postgresql" "webserver" "mongodb" "ollama" "jupyterhub" "python" "dashboard" "caddy-proxy")
 
     load_config 2>/dev/null || true
 
@@ -351,6 +355,7 @@ echo "  6) Ollama"
 echo "  7) JupyterHub"
 echo "  8) Python Backend"
 echo "  9) Dashboard"
+echo " 10) Caddy Proxy (TLS)"
 echo "  q) Quit"
 echo
 read -rp "Choice: " choice
@@ -365,6 +370,7 @@ case "$choice" in
     7) update_jupyterhub ;;
     8) update_stack python ;;
     9) update_dashboard ;;
+    10) update_stack caddy-proxy ;;
     q|Q) echo "Bye."; exit 0 ;;
     *) echo "Invalid choice."; exit 1 ;;
 esac

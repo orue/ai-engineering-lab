@@ -16,6 +16,7 @@ declare -a ALL_SERVICES=(
     "jupyterhub:jupyterhub.service:8000:http"
     "python:python.service:8100:http"
     "dashboard:dashboard.service:8090:http"
+    "caddy-proxy:caddy-proxy.service:8443:tcp"
 )
 
 # Map services to their stack
@@ -25,6 +26,7 @@ declare -A SERVICE_STACK=(
     [mongodb]=mongodb [ollama]=ollama
     [jupyterhub]=jupyterhub [python]=python
     [dashboard]=dashboard
+    [caddy-proxy]=caddy-proxy
 )
 
 # --- Helpers ---

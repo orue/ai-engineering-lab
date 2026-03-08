@@ -21,6 +21,7 @@ declare -A SERVICES=(
     [jupyterhub]="8000/tcp"
     [python]="8100/tcp"
     [dashboard]="8090/tcp"
+    [caddy-proxy]="8443/tcp"
 )
 
 show_status() {
