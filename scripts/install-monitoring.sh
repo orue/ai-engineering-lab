@@ -61,6 +61,23 @@ cp "$PROJECT_DIR/quadlets/monitoring/grafana.container" "$QUADLET_DIR/"
 echo "Copying configuration files..."
 cp "$PROJECT_DIR/configs/monitoring/prometheus.yml" "$QUADLET_DIR/prometheus.yml"
 cp "$PROJECT_DIR/configs/monitoring/grafana-datasource.yml" "$QUADLET_DIR/grafana-datasource.yml"
+cp "$PROJECT_DIR/configs/monitoring/grafana-dashboards.yml" "$QUADLET_DIR/grafana-dashboards.yml"
+
+# Download and provision Grafana dashboards
+echo "Downloading Grafana dashboards..."
+podman volume inspect grafana-data &>/dev/null || podman volume create grafana-data
+DASHBOARDS_DIR=$(podman volume inspect grafana-data --format '{{.Mountpoint}}')/dashboards
+mkdir -p "$DASHBOARDS_DIR"
+
+# Node Exporter Full (ID 1860)
+if curl -sfL "https://grafana.com/api/dashboards/1860/revisions/latest/download" \
+    | sed 's/${DS_PROMETHEUS}/Prometheus/g' \
+    > "$DASHBOARDS_DIR/node-exporter-full.json" 2>/dev/null; then
+    echo -e "  ${GREEN}✓${NC} Node Exporter Full dashboard provisioned"
+else
+    echo -e "  ${YELLOW}!${NC} Could not download dashboard (no internet?) — import manually from Grafana UI (ID 1860)"
+    rm -f "$DASHBOARDS_DIR/node-exporter-full.json"
+fi
 
 # Reload systemd
 echo "Reloading systemd..."
@@ -85,9 +102,8 @@ echo "  IMPORTANT: Grafana sets the admin password on first boot only."
 echo "  If you change it in .env later, reset it with:"
 echo "    podman exec grafana grafana cli admin reset-admin-password NEW_PASSWORD"
 echo
-echo "  Recommended Grafana dashboards (import by ID):"
-echo "    1860  — Node Exporter Full"
-echo "   13946  — Node Exporter Quickstart"
+echo "  Pre-installed dashboard: Node Exporter Full (Homelab folder)"
+echo "  More dashboards at: https://grafana.com/grafana/dashboards/"
 echo
 echo "Check status:"
 echo "  systemctl --user status prometheus.service"
