@@ -13,9 +13,9 @@ RUN pip install --no-cache-dir \
 
 # Apply default settings (theme, adaptive theme, etc.)
 COPY overrides.json /tmp/overrides.json
-RUN LABDIR=$(python3 -c "import jupyterlab; import os; print(os.path.dirname(jupyterlab.__file__))") && \
-    mkdir -p "$LABDIR/static/lab" && \
-    mv /tmp/overrides.json "$LABDIR/static/lab/overrides.json"
+RUN SETTINGS_DIR=$(python3 -c "import sysconfig; print(sysconfig.get_path('data'))")/share/jupyter/lab/settings && \
+    mkdir -p "$SETTINGS_DIR" && \
+    mv /tmp/overrides.json "$SETTINGS_DIR/overrides.json"
 
 # Create workspace directory
 RUN mkdir -p /workspace && chmod 777 /workspace
