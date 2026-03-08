@@ -183,8 +183,10 @@ update_jupyterhub() {
     podman build -t jupyterhub-homelab:latest "$PROJECT_DIR/configs/jupyterhub/"
     echo "  Updating config..."
     cp "$PROJECT_DIR/configs/jupyterhub/jupyterhub_config.py" "$QUADLET_DIR/"
-    echo "  Restarting jupyterhub.service..."
-    systemctl --user restart jupyterhub.service
+    echo "  Recreating container from new image..."
+    systemctl --user stop jupyterhub.service 2>/dev/null || true
+    podman rm -f jupyterhub 2>/dev/null || true
+    systemctl --user start jupyterhub.service
     echo -e "  ${GREEN}jupyterhub.service restarted${NC}"
     echo
 }
