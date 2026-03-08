@@ -1,25 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/lib-homelab.sh"
+
 BACKUP_DEST="${BACKUP_DEST:-/mnt/backup}"
 BACKUP_DIR="$BACKUP_DEST/homelab-containers"
 TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
 MAX_BACKUPS="${MAX_BACKUPS:-7}"
 
-# Container stacks and their volume names
-declare -A VOLUMES=(
-    [postgresql]="postgresql-data pgadmin-data"
-    [webserver]="caddy-config node-app"
-    [mongodb]="mongodb-data"
-    [ollama]="ollama-data"
-    [jupyterhub]="jupyterhub-data"
-    [python]="python-app"
-    [dashboard]="dashboard-app dashboard-config"
-    [caddy-proxy]="caddy-proxy-data caddy-proxy-config"
-    [monitoring]="prometheus-data grafana-data"
-)
+# Stack data (STACK_VOLUMES, STACK_NAMES, STACK_ORDER) defined in lib-homelab.sh
 
-echo "=== Homelab Containers Backup ==="
+echo
+echo -e "${BLUE}=== Homelab Containers — Backup ===${NC}"
 echo
 
 # Check prerequisites
@@ -62,8 +55,9 @@ backup_volume() {
 
 backup_stack() {
     local stack="$1"
-    echo "Backing up $stack..."
-    for vol in ${VOLUMES[$stack]}; do  # word splitting intentional
+    echo -e "Backing up ${BOLD}${STACK_NAMES[$stack]}${NC}..."
+    IFS=',' read -ra vols <<< "${STACK_VOLUMES[$stack]}"
+    for vol in "${vols[@]}"; do
         backup_volume "$vol"
     done
 }
@@ -86,44 +80,37 @@ cleanup_old_backups() {
 }
 
 # Main menu
-echo "What would you like to back up?"
+echo -e "${BOLD}What would you like to back up?${NC}"
 echo
-echo "  1) All containers"
-echo "  2) PostgreSQL + pgAdmin"
-echo "  3) Web Server (Caddy + Node)"
-echo "  4) MongoDB"
-echo "  5) Ollama"
-echo "  6) JupyterHub"
-echo "  7) Python Backend"
-echo "  8) Dashboard"
-echo "  9) Caddy Proxy (TLS)"
-echo " 10) Monitoring (Prometheus + Grafana)"
-echo "  q) Quit"
+echo -e "  ${CYAN}1${NC}) All stacks"
+j=2
+for stack in "${STACK_ORDER[@]}"; do
+    printf "  ${CYAN}%2d${NC}) %s\n" "$j" "${STACK_NAMES[$stack]}"
+    (( j++ ))
+done
+echo -e "  ${DIM}q) Quit${NC}"
 echo
-read -rp "Choice: " choice
+read -rp "  Choose: " choice
 
 case "$choice" in
     1)
         mkdir -p "$BACKUP_DIR/$TIMESTAMP"
-        for stack in "${!VOLUMES[@]}"; do
+        for stack in "${STACK_ORDER[@]}"; do
             backup_stack "$stack"
         done
         ;;
-    2) backup_stack "postgresql" ;;
-    3) backup_stack "webserver" ;;
-    4) backup_stack "mongodb" ;;
-    5) backup_stack "ollama" ;;
-    6) backup_stack "jupyterhub" ;;
-    7) backup_stack "python" ;;
-    8) backup_stack "dashboard" ;;
-    9) backup_stack "caddy-proxy" ;;
-    10) backup_stack "monitoring" ;;
     q|Q) echo "Bye."; exit 0 ;;
-    *) echo "Invalid choice."; exit 1 ;;
+    *)
+        if [[ "$choice" =~ ^[0-9]+$ ]] && [ "$choice" -ge 2 ] && [ "$choice" -le $(( ${#STACK_ORDER[@]} + 1 )) ]; then
+            backup_stack "${STACK_ORDER[$((choice - 2))]}"
+        else
+            echo "Invalid choice."; exit 1
+        fi
+        ;;
 esac
 
 cleanup_old_backups
 
 echo
-echo "=== Backup complete ==="
+echo -e "${GREEN}=== Backup complete ===${NC}"
 echo "Location: $BACKUP_DIR/$TIMESTAMP"

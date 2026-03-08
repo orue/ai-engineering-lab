@@ -4,35 +4,20 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib-homelab.sh"
 
-# --- Service definitions ---
-
-declare -a ALL_SERVICES=(
-    "postgresql:postgresql.service:5432:tcp"
-    "pgadmin:pgadmin.service:5050:http"
-    "caddy:caddy.service:8080:http"
-    "node:node.service::none"
-    "mongodb:mongodb.service:27017:tcp"
-    "ollama:ollama.service:11434:http"
-    "jupyterhub:jupyterhub.service:8000:http"
-    "python:python.service:8100:http"
-    "dashboard:dashboard.service:8090:http"
-    "caddy-proxy:caddy-proxy.service:8443:tcp"
-    "prometheus:prometheus.service:9090:http"
-    "grafana:grafana.service:3000:http"
-    "node-exporter:node-exporter.service::none"
-    "podman-exporter:podman-exporter.service::none"
-)
-
-# Map services to their stack
-declare -A SERVICE_STACK=(
-    [postgresql]=postgresql [pgadmin]=postgresql
-    [caddy]=webserver [node]=webserver
-    [mongodb]=mongodb [ollama]=ollama
-    [jupyterhub]=jupyterhub [python]=python
-    [dashboard]=dashboard
-    [caddy-proxy]=caddy-proxy
-    [prometheus]=monitoring [grafana]=monitoring [node-exporter]=monitoring [podman-exporter]=monitoring
-)
+# Service data (SERVICE_INFO, STACK_SERVICES, etc.) defined in lib-homelab.sh
+# Build ALL_SERVICES array from shared data: "name:unit:port:protocol"
+declare -a ALL_SERVICES=()
+for _stack in "${STACK_ORDER[@]}"; do
+    IFS=',' read -ra _svcs <<< "${STACK_SERVICES[$_stack]}"
+    for _svc in "${_svcs[@]}"; do
+        _info="${SERVICE_INFO[$_svc]:-}"
+        _name="${_svc%.service}"
+        _port="$(service_port "$_svc")"
+        _proto="$(service_protocol "$_svc")"
+        ALL_SERVICES+=("${_name}:${_svc}:${_port}:${_proto}")
+    done
+done
+unset _stack _svcs _svc _info _name _port _proto
 
 # --- Helpers ---
 
@@ -156,7 +141,7 @@ echo -e "  ${DIM}─────────────────────
 found=0
 for entry in "${ALL_SERVICES[@]}"; do
     IFS=':' read -r name unit port proto <<< "$entry"
-    stack="${SERVICE_STACK[$name]}"
+    stack="$(service_to_stack "$unit")"
 
     # Filter by stack if specified
     if [ -n "$filter_stack" ] && [ "$stack" != "$filter_stack" ]; then

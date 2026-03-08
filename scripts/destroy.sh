@@ -16,67 +16,7 @@ if ! command -v podman &>/dev/null; then
     exit 1
 fi
 
-# --- Stack data (defined once) ---
-
-declare -A STACK_NAMES=(
-    [postgresql]="PostgreSQL + pgAdmin"
-    [webserver]="Web Server (Caddy + Node.js)"
-    [mongodb]="MongoDB"
-    [ollama]="Ollama"
-    [jupyterhub]="JupyterHub"
-    [python]="Python Backend"
-    [dashboard]="Dashboard"
-    [caddy-proxy]="Caddy Proxy (TLS)"
-    [monitoring]="Monitoring (Prometheus + Grafana)"
-)
-
-declare -A STACK_SERVICES=(
-    [postgresql]="postgresql.service,pgadmin.service"
-    [webserver]="caddy.service,node.service"
-    [mongodb]="mongodb.service"
-    [ollama]="ollama.service"
-    [jupyterhub]="jupyterhub.service"
-    [python]="python.service"
-    [dashboard]="dashboard.service"
-    [caddy-proxy]="caddy-proxy.service"
-    [monitoring]="prometheus.service,grafana.service,node-exporter.service,podman-exporter.service"
-)
-
-declare -A STACK_VOLUMES=(
-    [postgresql]="postgresql-data,pgadmin-data"
-    [webserver]="caddy-config,node-app"
-    [mongodb]="mongodb-data"
-    [ollama]="ollama-data"
-    [jupyterhub]="jupyterhub-data"
-    [python]="python-app"
-    [dashboard]="dashboard-app,dashboard-config"
-    [caddy-proxy]="caddy-proxy-data,caddy-proxy-config"
-    [monitoring]="prometheus-data,grafana-data"
-)
-
-declare -A STACK_QUADLETS=(
-    [postgresql]="postgresql.container,pgadmin.container,postgresql.volume,pgadmin.volume,postgresql.network"
-    [webserver]="caddy.container,node.container,caddy.volume,node.volume,webserver.network"
-    [mongodb]="mongodb.container,mongodb.volume,mongodb.network"
-    [ollama]="ollama.container,ollama.volume,ollama.network"
-    [jupyterhub]="jupyterhub.container,jupyterhub.volume,jupyterhub.network"
-    [python]="python.container,python.volume,python.network"
-    [dashboard]="dashboard.container,dashboard.volume,dashboard-config.volume,dashboard.network"
-    [caddy-proxy]="caddy-proxy.container,caddy-proxy-data.volume,caddy-proxy-config.volume,caddy-proxy.network"
-    [monitoring]="prometheus.container,node-exporter.container,podman-exporter.container,grafana.container,prometheus-data.volume,grafana-data.volume,monitoring.network"
-)
-
-declare -A STACK_IMAGES=(
-    [postgresql]="docker.io/library/postgres:17,docker.io/dpage/pgadmin4:9.12"
-    [webserver]="docker.io/library/caddy:2.11.2-alpine,docker.io/library/node:24-alpine3.23"
-    [mongodb]="docker.io/library/mongo:8.0"
-    [ollama]="docker.io/ollama/ollama:0.17.7"
-    [jupyterhub]="localhost/jupyterhub-homelab:latest"
-    [python]="docker.io/library/python:3.13.12-slim"
-    [dashboard]="docker.io/library/caddy:2.11.2-alpine"
-    [caddy-proxy]="docker.io/library/caddy:2.11.2-alpine"
-    [monitoring]="docker.io/prom/prometheus:v3.3.0,docker.io/prom/node-exporter:v1.9.0,quay.io/navidys/prometheus-podman-exporter:v1.14.1,docker.io/grafana/grafana:11.6.0"
-)
+# Stack data is defined in lib-homelab.sh (single source of truth)
 
 # --- Core function ---
 
@@ -146,8 +86,6 @@ destroy_stack() {
 # --- Destroy all (multi-server aware) ---
 
 destroy_all() {
-    local stacks=("postgresql" "webserver" "mongodb" "ollama" "jupyterhub" "python" "dashboard" "caddy-proxy" "monitoring")
-
     load_config 2>/dev/null || true
 
     if [ "${DEPLOYMENT_MODE:-single}" = "multi" ]; then
@@ -156,7 +94,7 @@ destroy_all() {
     fi
 
     local to_destroy=()
-    for stack in "${stacks[@]}"; do
+    for stack in "${STACK_ORDER[@]}"; do
         if [ "${DEPLOYMENT_MODE:-single}" != "multi" ] || is_local_stack "$stack"; then
             to_destroy+=("$stack")
         fi
@@ -182,22 +120,7 @@ destroy_all() {
     done
 }
 
-# --- Helper: check if a stack has any installed service ---
-is_stack_installed() {
-    local key="$1"
-    local IFS=','
-    local -a services=(${STACK_SERVICES[$key]})
-    unset IFS
-    for svc in "${services[@]}"; do
-        if systemctl --user is-active "$svc" &>/dev/null || systemctl --user is-enabled "$svc" &>/dev/null 2>&1; then
-            return 0
-        fi
-    done
-    return 1
-}
-
 # --- Main menu ---
-STACK_ORDER=("postgresql" "webserver" "mongodb" "ollama" "jupyterhub" "python" "dashboard" "caddy-proxy" "monitoring")
 
 # Build list of installed stacks
 installed=()

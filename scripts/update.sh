@@ -39,21 +39,7 @@ declare -A STACK_CONFIG_FILES=(
     [monitoring]="configs/monitoring/prometheus.yml=prometheus.yml,configs/monitoring/grafana-datasource.yml=grafana-datasource.yml"
 )
 
-is_stack_installed() {
-    local stack="$1"
-    case "$stack" in
-        postgresql) systemctl --user is-enabled postgresql.service &>/dev/null 2>&1 ;;
-        webserver)  systemctl --user is-enabled caddy.service &>/dev/null 2>&1 ;;
-        mongodb)    systemctl --user is-enabled mongodb.service &>/dev/null 2>&1 ;;
-        ollama)     systemctl --user is-enabled ollama.service &>/dev/null 2>&1 ;;
-        jupyterhub)  systemctl --user is-enabled jupyterhub.service &>/dev/null 2>&1 ;;
-        python)      systemctl --user is-enabled python.service &>/dev/null 2>&1 ;;
-        dashboard)   systemctl --user is-enabled dashboard.service &>/dev/null 2>&1 ;;
-        caddy-proxy) systemctl --user is-enabled caddy-proxy.service &>/dev/null 2>&1 ;;
-        monitoring)  systemctl --user is-enabled prometheus.service &>/dev/null 2>&1 ;;
-        *) return 1 ;;
-    esac
-}
+# is_stack_installed is defined in lib-homelab.sh
 
 sync_repo() {
     echo "Pulling latest changes from git..."
@@ -68,7 +54,7 @@ sync_repo() {
     local synced=0
 
     local stack
-    for stack in postgresql webserver mongodb ollama jupyterhub python dashboard caddy-proxy monitoring; do
+    for stack in "${STACK_ORDER[@]}"; do
         if ! is_stack_installed "$stack"; then
             continue
         fi
@@ -112,20 +98,9 @@ sync_repo() {
     echo
 }
 
-# --- Stack data (image=service pairs, comma-separated) ---
+# STACK_NAMES, STACK_SERVICES, etc. are defined in lib-homelab.sh
 
-declare -A STACK_NAMES=(
-    [postgresql]="PostgreSQL + pgAdmin"
-    [webserver]="Web Server (Caddy + Node.js)"
-    [mongodb]="MongoDB"
-    [ollama]="Ollama"
-    [jupyterhub]="JupyterHub"
-    [python]="Python Backend"
-    [dashboard]="Dashboard"
-    [caddy-proxy]="Caddy Proxy (TLS)"
-    [monitoring]="Monitoring (Prometheus + Grafana)"
-)
-
+# Image=service pairs for pull-and-restart (unique to update.sh)
 declare -A STACK_PULL=(
     [postgresql]="docker.io/library/postgres:17=postgresql.service,docker.io/dpage/pgadmin4:9.12=pgadmin.service"
     [webserver]="docker.io/library/caddy:2.11.2-alpine=caddy.service,docker.io/library/node:24-alpine3.23=node.service"
@@ -327,8 +302,6 @@ ENDJSON
 update_all() {
     sync_repo
 
-    local stacks=("postgresql" "webserver" "mongodb" "ollama" "jupyterhub" "python" "dashboard" "caddy-proxy" "monitoring")
-
     load_config 2>/dev/null || true
 
     if [ "${DEPLOYMENT_MODE:-single}" = "multi" ]; then
@@ -337,7 +310,7 @@ update_all() {
     fi
 
     local stack
-    for stack in "${stacks[@]}"; do
+    for stack in "${STACK_ORDER[@]}"; do
         if [ "${DEPLOYMENT_MODE:-single}" != "multi" ] || is_local_stack "$stack"; then
             if [ -n "${STACK_PULL[$stack]:-}" ]; then
                 update_stack "$stack"
@@ -348,38 +321,47 @@ update_all() {
     done
 }
 
+# --- Custom update handlers ---
+# Stacks with special update logic (function name must be "update_<key>")
+# jupyterhub and dashboard have custom handlers defined above.
+
+run_stack_update() {
+    local stack="$1"
+    # Check for custom update function
+    if declare -f "update_$stack" &>/dev/null; then
+        "update_$stack"
+    elif [ -n "${STACK_PULL[$stack]:-}" ]; then
+        update_stack "$stack"
+    else
+        echo -e "  ${YELLOW}No update handler for $stack${NC}"
+    fi
+}
+
 # --- Main menu ---
-echo "What would you like to update?"
+echo -e "${BOLD}What would you like to update?${NC}"
 echo
-echo "  1) Update All (git pull + sync configs + pull images + restart)"
-echo "  2) Sync only (git pull + copy quadlet/config files, no image pull)"
-echo "  3) PostgreSQL + pgAdmin"
-echo "  4) Web Server (Caddy + Node.js)"
-echo "  5) MongoDB"
-echo "  6) Ollama"
-echo "  7) JupyterHub"
-echo "  8) Python Backend"
-echo "  9) Dashboard"
-echo " 10) Caddy Proxy (TLS)"
-echo " 11) Monitoring (Prometheus + Grafana)"
-echo "  q) Quit"
+echo -e "  ${CYAN}1${NC}) Update All ${DIM}(git pull + sync + pull images + restart)${NC}"
+echo -e "  ${CYAN}2${NC}) Sync only ${DIM}(git pull + copy quadlet/config files)${NC}"
+j=3
+for stack in "${STACK_ORDER[@]}"; do
+    printf "  ${CYAN}%2d${NC}) %s\n" "$j" "${STACK_NAMES[$stack]}"
+    (( j++ ))
+done
+echo -e "  ${DIM}q) Quit${NC}"
 echo
-read -rp "Choice: " choice
+read -rp "  Choose: " choice
 
 case "$choice" in
     1) update_all ;;
     2) sync_repo ;;
-    3) update_stack postgresql ;;
-    4) update_stack webserver ;;
-    5) update_stack mongodb ;;
-    6) update_stack ollama ;;
-    7) update_jupyterhub ;;
-    8) update_stack python ;;
-    9) update_dashboard ;;
-    10) update_stack caddy-proxy ;;
-    11) update_stack monitoring ;;
     q|Q) echo "Bye."; exit 0 ;;
-    *) echo "Invalid choice."; exit 1 ;;
+    *)
+        if [[ "$choice" =~ ^[0-9]+$ ]] && [ "$choice" -ge 3 ] && [ "$choice" -le $(( ${#STACK_ORDER[@]} + 2 )) ]; then
+            run_stack_update "${STACK_ORDER[$((choice - 3))]}"
+        else
+            echo "Invalid choice."; exit 1
+        fi
+        ;;
 esac
 
 echo -e "${GREEN}=== Update complete ===${NC}"

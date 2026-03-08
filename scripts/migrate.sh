@@ -11,57 +11,7 @@ echo
 echo -e "${BLUE}=== Homelab Containers — Migrate ===${NC}"
 echo
 
-# --- Stack data (same as destroy.sh) ---
-
-STACK_ORDER=("postgresql" "webserver" "mongodb" "ollama" "jupyterhub" "python" "dashboard" "caddy-proxy" "monitoring")
-
-declare -A STACK_NAMES=(
-    [postgresql]="PostgreSQL + pgAdmin"
-    [webserver]="Web Server (Caddy + Node.js)"
-    [mongodb]="MongoDB"
-    [ollama]="Ollama"
-    [jupyterhub]="JupyterHub"
-    [python]="Python Backend"
-    [dashboard]="Dashboard"
-    [caddy-proxy]="Caddy Proxy (TLS)"
-    [monitoring]="Monitoring (Prometheus + Grafana)"
-)
-
-declare -A STACK_SERVICES=(
-    [postgresql]="postgresql.service,pgadmin.service"
-    [webserver]="caddy.service,node.service"
-    [mongodb]="mongodb.service"
-    [ollama]="ollama.service"
-    [jupyterhub]="jupyterhub.service"
-    [python]="python.service"
-    [dashboard]="dashboard.service"
-    [caddy-proxy]="caddy-proxy.service"
-    [monitoring]="prometheus.service,grafana.service,node-exporter.service,podman-exporter.service"
-)
-
-declare -A STACK_VOLUMES=(
-    [postgresql]="postgresql-data,pgadmin-data"
-    [webserver]="caddy-config,node-app"
-    [mongodb]="mongodb-data"
-    [ollama]="ollama-data"
-    [jupyterhub]="jupyterhub-data"
-    [python]="python-app"
-    [dashboard]="dashboard-app,dashboard-config"
-    [caddy-proxy]="caddy-proxy-data,caddy-proxy-config"
-    [monitoring]="prometheus-data,grafana-data"
-)
-
-declare -A STACK_SCRIPTS=(
-    [postgresql]="install-postgresql.sh"
-    [webserver]="install-webserver.sh"
-    [mongodb]="install-mongodb.sh"
-    [ollama]="install-ollama.sh"
-    [jupyterhub]="install-jupyterhub.sh"
-    [python]="install-python.sh"
-    [dashboard]="install-dashboard.sh"
-    [caddy-proxy]="install-caddy-proxy.sh"
-    [monitoring]="install-monitoring.sh"
-)
+# Stack data is defined in lib-homelab.sh (single source of truth)
 
 # --- Prerequisite checks ---
 

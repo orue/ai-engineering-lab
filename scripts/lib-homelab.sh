@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# lib-homelab.sh — Shared helper functions for homelab-containers
-# Source this file from install.sh, setup-servers.sh, and install-*.sh scripts.
+# lib-homelab.sh — Shared helper functions and stack data for homelab-containers
+# Source this file from all scripts in scripts/.
 
 HOMELAB_CONF="${HOMELAB_CONF:-$HOME/.config/containers/systemd/.homelab.conf}"
 
@@ -15,6 +15,186 @@ HOMELAB_CONF="${HOMELAB_CONF:-$HOME/.config/containers/systemd/.homelab.conf}"
 : "${DIM:=\033[2m}"
 : "${BOLD:=\033[1m}"
 : "${NC:=\033[0m}"
+
+# ──────────────────────────────────────────────────────────────
+# Stack data — single source of truth
+# All comma-separated. Use IFS=',' to split when needed.
+# ──────────────────────────────────────────────────────────────
+
+STACK_ORDER=("postgresql" "webserver" "mongodb" "ollama" "jupyterhub" "python" "dashboard" "caddy-proxy" "monitoring")
+
+declare -A STACK_NAMES=(
+    [postgresql]="PostgreSQL + pgAdmin"
+    [webserver]="Web Server (Caddy + Node.js)"
+    [mongodb]="MongoDB"
+    [ollama]="Ollama"
+    [jupyterhub]="JupyterHub"
+    [python]="Python Backend"
+    [dashboard]="Dashboard"
+    [caddy-proxy]="Caddy Proxy (TLS)"
+    [monitoring]="Monitoring (Prometheus + Grafana)"
+)
+
+declare -A STACK_DESCRIPTIONS=(
+    [postgresql]="Database + admin UI"
+    [webserver]="Reverse proxy + Node.js app"
+    [mongodb]="Document database"
+    [ollama]="Local LLM inference"
+    [jupyterhub]="Jupyter notebooks"
+    [python]="FastAPI/Flask/Django backend"
+    [dashboard]="Service overview page"
+    [caddy-proxy]="TLS reverse proxy"
+    [monitoring]="Metrics + dashboards"
+)
+
+declare -A STACK_SERVICES=(
+    [postgresql]="postgresql.service,pgadmin.service"
+    [webserver]="caddy.service,node.service"
+    [mongodb]="mongodb.service"
+    [ollama]="ollama.service"
+    [jupyterhub]="jupyterhub.service"
+    [python]="python.service"
+    [dashboard]="dashboard.service"
+    [caddy-proxy]="caddy-proxy.service"
+    [monitoring]="prometheus.service,grafana.service,node-exporter.service,podman-exporter.service"
+)
+
+declare -A STACK_QUADLETS=(
+    [postgresql]="postgresql.container,pgadmin.container,postgresql.volume,pgadmin.volume,postgresql.network"
+    [webserver]="caddy.container,node.container,caddy.volume,node.volume,webserver.network"
+    [mongodb]="mongodb.container,mongodb.volume,mongodb.network"
+    [ollama]="ollama.container,ollama.volume,ollama.network"
+    [jupyterhub]="jupyterhub.container,jupyterhub.volume,jupyterhub.network"
+    [python]="python.container,python.volume,python.network"
+    [dashboard]="dashboard.container,dashboard.volume,dashboard-config.volume,dashboard.network"
+    [caddy-proxy]="caddy-proxy.container,caddy-proxy-data.volume,caddy-proxy-config.volume,caddy-proxy.network"
+    [monitoring]="prometheus.container,node-exporter.container,podman-exporter.container,grafana.container,prometheus-data.volume,grafana-data.volume,monitoring.network"
+)
+
+declare -A STACK_VOLUMES=(
+    [postgresql]="postgresql-data,pgadmin-data"
+    [webserver]="caddy-config,node-app"
+    [mongodb]="mongodb-data"
+    [ollama]="ollama-data"
+    [jupyterhub]="jupyterhub-data"
+    [python]="python-app"
+    [dashboard]="dashboard-app,dashboard-config"
+    [caddy-proxy]="caddy-proxy-data,caddy-proxy-config"
+    [monitoring]="prometheus-data,grafana-data"
+)
+
+declare -A STACK_IMAGES=(
+    [postgresql]="docker.io/library/postgres:17,docker.io/dpage/pgadmin4:9.12"
+    [webserver]="docker.io/library/caddy:2.11.2-alpine,docker.io/library/node:24-alpine3.23"
+    [mongodb]="docker.io/library/mongo:8.0"
+    [ollama]="docker.io/ollama/ollama:0.17.7"
+    [jupyterhub]="localhost/jupyterhub-homelab:latest"
+    [python]="docker.io/library/python:3.13.12-slim"
+    [dashboard]="docker.io/library/caddy:2.11.2-alpine"
+    [caddy-proxy]="docker.io/library/caddy:2.11.2-alpine"
+    [monitoring]="docker.io/prom/prometheus:v3.3.0,docker.io/prom/node-exporter:v1.9.0,quay.io/navidys/prometheus-podman-exporter:v1.14.1,docker.io/grafana/grafana:11.6.0"
+)
+
+declare -A STACK_SCRIPTS=(
+    [postgresql]="install-postgresql.sh"
+    [webserver]="install-webserver.sh"
+    [mongodb]="install-mongodb.sh"
+    [ollama]="install-ollama.sh"
+    [jupyterhub]="install-jupyterhub.sh"
+    [python]="install-python.sh"
+    [dashboard]="install-dashboard.sh"
+    [caddy-proxy]="install-caddy-proxy.sh"
+    [monitoring]="install-monitoring.sh"
+)
+
+# Service-level data: display name, port, protocol per service
+# Format: "DisplayName:port:protocol" (port empty = internal only)
+declare -A SERVICE_INFO=(
+    [postgresql.service]="PostgreSQL:5432:tcp"
+    [pgadmin.service]="pgAdmin:5050:http"
+    [caddy.service]="Caddy:8080:http"
+    [node.service]="Node.js::none"
+    [mongodb.service]="MongoDB:27017:tcp"
+    [ollama.service]="Ollama:11434:http"
+    [jupyterhub.service]="JupyterHub:8000:http"
+    [python.service]="Python:8100:http"
+    [dashboard.service]="Dashboard:8090:http"
+    [caddy-proxy.service]="Caddy Proxy:8443:tcp"
+    [prometheus.service]="Prometheus:9090:http"
+    [grafana.service]="Grafana:3000:http"
+    [node-exporter.service]="Node Exporter::none"
+    [podman-exporter.service]="Podman Exporter::none"
+)
+
+# UFW port rules per service
+declare -A SERVICE_UFW_PORTS=(
+    [postgresql.service]="5432/tcp"
+    [pgadmin.service]="5050/tcp"
+    [caddy.service]="8080/tcp"
+    [mongodb.service]="27017/tcp"
+    [ollama.service]="11434/tcp"
+    [jupyterhub.service]="8000/tcp"
+    [python.service]="8100/tcp"
+    [dashboard.service]="8090/tcp"
+    [caddy-proxy.service]="8443/tcp"
+    [grafana.service]="3000/tcp"
+    [prometheus.service]="9090/tcp"
+)
+
+# ──────────────────────────────────────────────────────────────
+# Helper: iterate comma-separated values
+# Usage: csv_split "a,b,c" and iterate with: for item in "${CSV_RESULT[@]}"
+# Or inline: IFS=',' read -ra items <<< "a,b,c"
+# ──────────────────────────────────────────────────────────────
+
+# Get display name for a service unit
+service_display_name() {
+    local svc="$1"
+    local info="${SERVICE_INFO[$svc]:-}"
+    echo "${info%%:*}"
+}
+
+# Get port for a service unit (empty if internal)
+service_port() {
+    local svc="$1"
+    local info="${SERVICE_INFO[$svc]:-}"
+    local rest="${info#*:}"
+    echo "${rest%%:*}"
+}
+
+# Get protocol for a service unit
+service_protocol() {
+    local svc="$1"
+    local info="${SERVICE_INFO[$svc]:-}"
+    echo "${info##*:}"
+}
+
+# Map a service unit back to its stack key
+service_to_stack() {
+    local svc="$1"
+    for stack in "${STACK_ORDER[@]}"; do
+        if echo ",${STACK_SERVICES[$stack]}," | grep -q ",$svc,"; then
+            echo "$stack"
+            return
+        fi
+    done
+}
+
+# Check if a stack has any installed service
+is_stack_installed() {
+    local key="$1"
+    IFS=',' read -ra services <<< "${STACK_SERVICES[$key]}"
+    for svc in "${services[@]}"; do
+        if systemctl --user is-active "$svc" &>/dev/null || systemctl --user is-enabled "$svc" &>/dev/null 2>&1; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+# ──────────────────────────────────────────────────────────────
+# Server/deployment helpers
+# ──────────────────────────────────────────────────────────────
 
 # Load the homelab config file into the current shell
 load_config() {
@@ -82,6 +262,10 @@ check_server_hint() {
         echo
     fi
 }
+
+# ──────────────────────────────────────────────────────────────
+# Validation helpers
+# ──────────────────────────────────────────────────────────────
 
 # Validate the .env file: check required vars exist and warn about default passwords
 validate_env() {

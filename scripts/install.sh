@@ -7,75 +7,7 @@ QUADLET_DIR="$HOME/.config/containers/systemd"
 
 source "$SCRIPT_DIR/lib-homelab.sh"
 
-# --- Stack data ---
-
-STACK_ORDER=("postgresql" "webserver" "mongodb" "ollama" "jupyterhub" "python" "dashboard" "caddy-proxy" "monitoring")
-
-declare -A STACK_NAMES=(
-    [postgresql]="PostgreSQL + pgAdmin"
-    [webserver]="Web Server (Caddy + Node.js)"
-    [mongodb]="MongoDB"
-    [ollama]="Ollama"
-    [jupyterhub]="JupyterHub"
-    [python]="Python Backend"
-    [dashboard]="Dashboard"
-    [caddy-proxy]="Caddy Proxy (TLS)"
-    [monitoring]="Monitoring (Prometheus + Grafana)"
-)
-
-declare -A STACK_SCRIPTS=(
-    [postgresql]="install-postgresql.sh"
-    [webserver]="install-webserver.sh"
-    [mongodb]="install-mongodb.sh"
-    [ollama]="install-ollama.sh"
-    [jupyterhub]="install-jupyterhub.sh"
-    [python]="install-python.sh"
-    [dashboard]="install-dashboard.sh"
-    [caddy-proxy]="install-caddy-proxy.sh"
-    [monitoring]="install-monitoring.sh"
-)
-
-declare -A STACK_SERVICES=(
-    [postgresql]="postgresql.service,pgadmin.service"
-    [webserver]="caddy.service,node.service"
-    [mongodb]="mongodb.service"
-    [ollama]="ollama.service"
-    [jupyterhub]="jupyterhub.service"
-    [python]="python.service"
-    [dashboard]="dashboard.service"
-    [caddy-proxy]="caddy-proxy.service"
-    [monitoring]="prometheus.service,grafana.service,node-exporter.service,podman-exporter.service"
-)
-
-declare -A STACK_QUADLETS=(
-    [postgresql]="postgresql.container,pgadmin.container,postgresql.volume,pgadmin.volume,postgresql.network"
-    [webserver]="caddy.container,node.container,caddy.volume,node.volume,webserver.network"
-    [mongodb]="mongodb.container,mongodb.volume,mongodb.network"
-    [ollama]="ollama.container,ollama.volume,ollama.network"
-    [jupyterhub]="jupyterhub.container,jupyterhub.volume,jupyterhub.network"
-    [python]="python.container,python.volume,python.network"
-    [dashboard]="dashboard.container,dashboard.volume,dashboard-config.volume,dashboard.network"
-    [caddy-proxy]="caddy-proxy.container,caddy-proxy-data.volume,caddy-proxy-config.volume,caddy-proxy.network"
-    [monitoring]="prometheus.container,node-exporter.container,podman-exporter.container,grafana.container,prometheus-data.volume,grafana-data.volume,monitoring.network"
-)
-
-# Display name → service name mapping for status display
-declare -a STATUS_LINES=(
-    "PostgreSQL=postgresql.service"
-    "pgAdmin=pgadmin.service"
-    "Caddy=caddy.service"
-    "Node.js=node.service"
-    "MongoDB=mongodb.service"
-    "Ollama=ollama.service"
-    "JupyterHub=jupyterhub.service"
-    "Python=python.service"
-    "Dashboard=dashboard.service"
-    "Caddy Proxy=caddy-proxy.service"
-    "Prometheus=prometheus.service"
-    "Grafana=grafana.service"
-    "Node Exporter=node-exporter.service"
-    "Podman Exporter=podman-exporter.service"
-)
+# Stack data is defined in lib-homelab.sh (single source of truth)
 
 # --- Config helpers (inline to avoid sourcing setup-servers.sh side effects) ---
 
@@ -247,14 +179,8 @@ check_prerequisites() {
 }
 
 # --- Service status ---
-is_service_installed() {
-    local service="$1"
-    systemctl --user is-active "$service" &>/dev/null && return 0
-    systemctl --user is-enabled "$service" &>/dev/null 2>&1 && return 0
-    return 1
-}
 
-service_status() {
+service_status_icon() {
     local service="$1"
     if systemctl --user is-active "$service" &>/dev/null; then
         echo -e "${GREEN}●${NC}"
@@ -263,18 +189,28 @@ service_status() {
     fi
 }
 
+# Build list of all service units in stack order
+all_service_units() {
+    for stack in "${STACK_ORDER[@]}"; do
+        IFS=',' read -ra svcs <<< "${STACK_SERVICES[$stack]}"
+        for svc in "${svcs[@]}"; do
+            echo "$svc"
+        done
+    done
+}
+
 show_status() {
     # Build array of installed services only
     local items=()
-    for entry in "${STATUS_LINES[@]}"; do
-        local label="${entry%%=*}"
-        local svc="${entry#*=}"
-        if is_service_installed "$svc"; then
+    while IFS= read -r svc; do
+        if is_stack_installed "$(service_to_stack "$svc")" 2>/dev/null; then
+            local label
+            label="$(service_display_name "$svc")"
             local indicator
-            indicator="$(service_status "$svc")"
+            indicator="$(service_status_icon "$svc")"
             items+=("${indicator} ${label}")
         fi
-    done
+    done < <(all_service_units)
 
     if [ ${#items[@]} -eq 0 ]; then
         echo -e "  ${BOLD}Services${NC}  ${DIM}no stacks installed${NC}"
@@ -285,7 +221,7 @@ show_status() {
     echo -e "  ${BOLD}Services${NC}  ${DIM}${GREEN}●${NC}${DIM}=running ${YELLOW}●${NC}${DIM}=stopped${NC}"
     echo
 
-    # Print in 3 columns, padded to 14 chars each
+    # Print in 3 columns, padded to 16 chars each
     local total=${#items[@]}
     local i=0
     while [ $i -lt $total ]; do
@@ -296,7 +232,7 @@ show_status() {
             if [ $idx -lt $total ]; then
                 local item="${items[$idx]}"
                 local label_only="${item#* }"
-                local pad=$((14 - ${#label_only}))
+                local pad=$((16 - ${#label_only}))
                 local spaces=""
                 [ $pad -gt 0 ] && printf -v spaces '%*s' "$pad" ''
                 row+=" ${item}${spaces}"
@@ -313,14 +249,12 @@ restart_menu() {
     # Collect installed services
     local svc_names=()
     local svc_units=()
-    for entry in "${STATUS_LINES[@]}"; do
-        local label="${entry%%=*}"
-        local svc="${entry#*=}"
-        if is_service_installed "$svc"; then
-            svc_names+=("$label")
+    while IFS= read -r svc; do
+        if systemctl --user is-active "$svc" &>/dev/null || systemctl --user is-enabled "$svc" &>/dev/null 2>&1; then
+            svc_names+=("$(service_display_name "$svc")")
             svc_units+=("$svc")
         fi
-    done
+    done < <(all_service_units)
 
     if [ ${#svc_names[@]} -eq 0 ]; then
         echo -e "  ${YELLOW}No services installed to restart.${NC}"

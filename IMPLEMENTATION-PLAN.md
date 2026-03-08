@@ -366,7 +366,7 @@ Improve all scripts for consistency, visual appeal, and usability using [Gum](ht
 
 | Step | Phase | Description | Status |
 |------|-------|-------------|--------|
-| 1 | Foundation | Centralize stack data in lib-homelab.sh | Pending |
+| 1 | Foundation | Centralize stack data in lib-homelab.sh | Done |
 | 2 | Foundation | Add gum integration + Catppuccin theme + bash fallback | Pending |
 | 3 | Foundation | Source lib-homelab.sh in backup.sh and ufw-setup.sh | Pending |
 | 4 | Menu | Redesign header and status display | Pending |
