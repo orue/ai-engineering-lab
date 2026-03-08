@@ -80,8 +80,10 @@ Container infrastructure for a home server using **Podman Quadlets** on Ubuntu 2
 
    ```bash
    cp .env.example ~/.config/containers/systemd/.env
-   # Edit with your passwords and settings
+   vim ~/.config/containers/systemd/.env   # set your real passwords
    ```
+
+   > **Important:** Containers read ONLY from `~/.config/containers/systemd/.env`. The `.env.example` in the project root is just a template — editing it has no effect on running services. When new variables are added to the template (after a `git pull`), add them to your copy manually.
 
 4. **Run the interactive installer:**
 

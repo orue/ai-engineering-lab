@@ -103,13 +103,25 @@ validate_env() {
     done
 
     # Warn if passwords still use default changeme_ values
-    local password_vars="POSTGRES_PASSWORD PGADMIN_DEFAULT_PASSWORD MONGO_INITDB_ROOT_PASSWORD JUPYTER_TOKEN"
+    local password_vars="POSTGRES_PASSWORD PGADMIN_DEFAULT_PASSWORD MONGO_INITDB_ROOT_PASSWORD JUPYTER_TOKEN GF_SECURITY_ADMIN_PASSWORD"
     for var in $password_vars; do
         if [[ "${!var:-}" == changeme_* ]]; then
             echo -e "  ${YELLOW}!${NC} $var still uses the default placeholder — change it before production use"
             warnings=$((warnings + 1))
         fi
     done
+
+    # Warn if a .env exists in the project root (common mistake)
+    local script_dir
+    script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    local project_root
+    project_root="$(dirname "$script_dir")"
+    if [ -f "$project_root/.env" ]; then
+        echo -e "  ${YELLOW}!${NC} Found .env in project root ($project_root/.env)"
+        echo -e "    ${DIM}Containers only read from ~/.config/containers/systemd/.env${NC}"
+        echo -e "    ${DIM}The project root .env has no effect — edit the copy in the systemd directory${NC}"
+        warnings=$((warnings + 1))
+    fi
 
     return 0
 }
