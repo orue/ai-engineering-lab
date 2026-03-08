@@ -357,7 +357,7 @@ ui_choose() {
     if [ "$HAS_GUM" = true ]; then
         printf '%s\n' "${options[@]}" | gum filter --header="$header" --header.foreground="111" --limit=1
     else
-        # Fallback: numbered menu
+        # Fallback: numbered menu (read from /dev/tty so it works inside $(...))
         echo -e "  ${BOLD}${header}${NC}" >&2
         echo >&2
         local j=1
@@ -373,7 +373,7 @@ ui_choose() {
         echo -e "    ${DIM}q) Cancel${NC}" >&2
         echo >&2
         local choice
-        read -rp "  Choose: " choice >&2
+        read -rp "  Choose: " choice </dev/tty
         case "$choice" in
             q|Q) return 1 ;;
             *)
@@ -443,10 +443,10 @@ ui_input() {
     else
         local result
         if [ -n "$default" ]; then
-            read -rp "  $prompt [$default]: " result >&2
+            read -rp "  $prompt [$default]: " result </dev/tty
             echo "${result:-$default}"
         else
-            read -rp "  $prompt: " result >&2
+            read -rp "  $prompt: " result </dev/tty
             echo "$result"
         fi
     fi
