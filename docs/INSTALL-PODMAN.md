@@ -102,7 +102,23 @@ podman auto-update --dry-run   # preview what would update
 podman auto-update              # apply updates
 ```
 
-## 6. Configure Container Storage (Optional)
+## 6. Install Gum (Optional)
+
+[Gum](https://github.com/charmbracelet/gum) provides enhanced terminal UI components (fuzzy-search menus, styled output, spinners, confirmations) used by the homelab scripts. All scripts work without it — gum just makes the UI nicer.
+
+```bash
+sudo mkdir -p /etc/apt/keyrings
+curl -fsSL https://repo.charm.sh/apt/gpg.key | sudo gpg --dearmor -o /etc/apt/keyrings/charm.gpg
+echo "deb [signed-by=/etc/apt/keyrings/charm.gpg] https://repo.charm.sh/apt/ * *" | sudo tee /etc/apt/sources.list.d/charm.list
+sudo apt update && sudo apt install gum
+```
+
+Verify:
+```bash
+gum --version
+```
+
+## 7. Configure Container Storage (Optional)
 
 By default, rootless Podman stores images and volumes in `~/.local/share/containers/`. To customize:
 
@@ -114,7 +130,7 @@ driver = "overlay"
 EOF
 ```
 
-## 7. Test Your Installation
+## 8. Test Your Installation
 
 Run a quick test:
 ```bash

@@ -14,7 +14,7 @@ echo
 
 # --- Step 1: Check OS ---
 
-echo -e "${CYAN}[1/8] Checking OS...${NC}"
+echo -e "${CYAN}[1/9] Checking OS...${NC}"
 
 if [ -f /etc/os-release ]; then
     # shellcheck disable=SC1091
@@ -34,7 +34,7 @@ echo
 
 # --- Step 2: Install Podman ---
 
-echo -e "${CYAN}[2/8] Installing Podman...${NC}"
+echo -e "${CYAN}[2/9] Installing Podman...${NC}"
 
 if command -v podman &>/dev/null; then
     ver=$(podman --version | awk '{print $3}')
@@ -50,7 +50,7 @@ echo
 
 # --- Step 3: Enable rootless mode ---
 
-echo -e "${CYAN}[3/8] Configuring rootless mode...${NC}"
+echo -e "${CYAN}[3/9] Configuring rootless mode...${NC}"
 
 subuid_ok=true
 subgid_ok=true
@@ -76,7 +76,7 @@ echo
 
 # --- Step 4: Enable lingering ---
 
-echo -e "${CYAN}[4/8] Enabling user lingering...${NC}"
+echo -e "${CYAN}[4/9] Enabling user lingering...${NC}"
 
 if loginctl show-user "$USER" 2>/dev/null | grep -q "Linger=yes"; then
     echo -e "  ${GREEN}✓${NC} Lingering already enabled"
@@ -88,7 +88,7 @@ echo
 
 # --- Step 5: Enable Podman socket ---
 
-echo -e "${CYAN}[5/8] Enabling Podman socket...${NC}"
+echo -e "${CYAN}[5/9] Enabling Podman socket...${NC}"
 
 if systemctl --user is-active podman.socket &>/dev/null; then
     echo -e "  ${GREEN}✓${NC} Podman socket already active"
@@ -100,7 +100,7 @@ echo
 
 # --- Step 6: Verify Quadlet support ---
 
-echo -e "${CYAN}[6/8] Verifying Quadlet support...${NC}"
+echo -e "${CYAN}[6/9] Verifying Quadlet support...${NC}"
 
 quadlet_path="/usr/libexec/podman/quadlet"
 if [ -x "$quadlet_path" ]; then
@@ -122,7 +122,7 @@ echo
 
 # --- Step 7: Enable auto-update timer ---
 
-echo -e "${CYAN}[7/8] Enabling auto-update timer...${NC}"
+echo -e "${CYAN}[7/9] Enabling auto-update timer...${NC}"
 
 if systemctl --user is-active podman-auto-update.timer &>/dev/null; then
     echo -e "  ${GREEN}✓${NC} Auto-update timer already active"
@@ -133,9 +133,33 @@ fi
 echo -e "  ${DIM}Containers with AutoUpdate=registry will be checked daily${NC}"
 echo
 
-# --- Step 8: Test installation ---
+# --- Step 8: Install gum (optional) ---
 
-echo -e "${CYAN}[8/8] Testing installation...${NC}"
+echo -e "${CYAN}[8/9] Installing gum (optional UI enhancement)...${NC}"
+
+if command -v gum &>/dev/null; then
+    ver=$(gum --version 2>/dev/null || echo "unknown")
+    echo -e "  ${GREEN}✓${NC} gum $ver already installed"
+else
+    echo -e "  ${DIM}gum provides enhanced menus, spinners, and styled output${NC}"
+    read -rp "  Install gum? (y/N) " install_gum
+    if [[ "$install_gum" =~ ^[Yy] ]]; then
+        echo "  Adding Charm repository..."
+        sudo mkdir -p /etc/apt/keyrings
+        curl -fsSL https://repo.charm.sh/apt/gpg.key | sudo gpg --dearmor -o /etc/apt/keyrings/charm.gpg 2>/dev/null
+        echo "deb [signed-by=/etc/apt/keyrings/charm.gpg] https://repo.charm.sh/apt/ * *" | sudo tee /etc/apt/sources.list.d/charm.list >/dev/null
+        sudo apt update -qq
+        sudo apt install -y gum
+        echo -e "  ${GREEN}✓${NC} gum installed"
+    else
+        echo -e "  ${DIM}Skipped — scripts will use standard bash menus${NC}"
+    fi
+fi
+echo
+
+# --- Step 9: Test installation ---
+
+echo -e "${CYAN}[9/9] Testing installation...${NC}"
 echo "  Running: podman run --rm docker.io/library/hello-world"
 echo
 

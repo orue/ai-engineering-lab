@@ -4,17 +4,49 @@
 
 HOMELAB_CONF="${HOMELAB_CONF:-$HOME/.config/containers/systemd/.homelab.conf}"
 
-# Colors (only define if not already set)
-: "${RED:=\033[0;31m}"
-: "${GREEN:=\033[0;32m}"
-: "${YELLOW:=\033[1;33m}"
-: "${BLUE:=\033[0;34m}"
-: "${MAGENTA:=\033[0;35m}"
-: "${CYAN:=\033[0;36m}"
-: "${WHITE:=\033[1;37m}"
-: "${DIM:=\033[2m}"
+# ──────────────────────────────────────────────────────────────
+# Colors — Catppuccin Macchiato palette (256-color approximations)
+# ──────────────────────────────────────────────────────────────
+
+: "${RED:=\033[38;5;211m}"        # Catppuccin Red (#ed8796)
+: "${GREEN:=\033[38;5;150m}"      # Catppuccin Green (#a6da95)
+: "${YELLOW:=\033[38;5;222m}"     # Catppuccin Yellow (#eed49f)
+: "${BLUE:=\033[38;5;111m}"       # Catppuccin Blue (#8aadf4)
+: "${MAUVE:=\033[38;5;183m}"      # Catppuccin Mauve (#c6a0f6)
+: "${CYAN:=\033[38;5;116m}"       # Catppuccin Teal (#8bd5ca)
+: "${MAGENTA:=\033[38;5;183m}"    # Alias for Mauve
+: "${LAVENDER:=\033[38;5;147m}"   # Catppuccin Lavender (#b7bdf8)
+: "${WHITE:=\033[38;5;252m}"      # Catppuccin Text (#cad3f5)
+: "${DIM:=\033[38;5;243m}"        # Catppuccin Overlay0 (#6e738d)
 : "${BOLD:=\033[1m}"
 : "${NC:=\033[0m}"
+
+# ──────────────────────────────────────────────────────────────
+# Gum detection and Catppuccin Macchiato theme
+# ──────────────────────────────────────────────────────────────
+
+HAS_GUM=false
+command -v gum &>/dev/null && HAS_GUM=true
+
+if [ "$HAS_GUM" = true ]; then
+    # Catppuccin Macchiato theme for gum components
+    export GUM_CHOOSE_CURSOR_FOREGROUND="183"       # Mauve
+    export GUM_CHOOSE_SELECTED_FOREGROUND="150"      # Green
+    export GUM_CHOOSE_HEADER_FOREGROUND="111"        # Blue
+    export GUM_CONFIRM_PROMPT_FOREGROUND="252"       # Text
+    export GUM_CONFIRM_SELECTED_FOREGROUND="0"       # Base (dark bg text)
+    export GUM_CONFIRM_SELECTED_BACKGROUND="150"     # Green bg
+    export GUM_CONFIRM_UNSELECTED_FOREGROUND="243"   # Overlay0
+    export GUM_SPIN_SPINNER_FOREGROUND="183"         # Mauve
+    export GUM_SPIN_TITLE_FOREGROUND="252"           # Text
+    export GUM_INPUT_CURSOR_FOREGROUND="183"         # Mauve
+    export GUM_INPUT_PROMPT_FOREGROUND="111"         # Blue
+    export GUM_INPUT_PLACEHOLDER_FOREGROUND="243"    # Overlay0
+    export GUM_FILTER_INDICATOR_FOREGROUND="183"     # Mauve
+    export GUM_FILTER_MATCH_FOREGROUND="150"         # Green
+    export GUM_FILTER_HEADER_FOREGROUND="111"        # Blue
+    export GUM_FILTER_PROMPT_FOREGROUND="183"        # Mauve
+fi
 
 # ──────────────────────────────────────────────────────────────
 # Stack data — single source of truth
@@ -309,6 +341,152 @@ validate_env() {
 
     return 0
 }
+
+# ──────────────────────────────────────────────────────────────
+# UI wrapper functions — use gum when available, bash fallback
+# ──────────────────────────────────────────────────────────────
+
+# Choose from a list of options. Returns the selected option on stdout.
+# Usage: result=$(ui_choose "Header text" "Option 1" "Option 2" ...)
+# Separator items containing only "─" are displayed but not selectable (gum only).
+ui_choose() {
+    local header="$1"
+    shift
+    local options=("$@")
+
+    if [ "$HAS_GUM" = true ]; then
+        printf '%s\n' "${options[@]}" | gum filter --header="$header" --header.foreground="111" --limit=1
+    else
+        # Fallback: numbered menu
+        echo -e "  ${BOLD}${header}${NC}" >&2
+        echo >&2
+        local j=1
+        local valid_options=()
+        for opt in "${options[@]}"; do
+            if [[ "$opt" == *─* ]]; then
+                continue  # skip separators
+            fi
+            echo -e "    ${CYAN}$j${NC}) $opt" >&2
+            valid_options+=("$opt")
+            (( j++ ))
+        done
+        echo -e "    ${DIM}q) Cancel${NC}" >&2
+        echo >&2
+        local choice
+        read -rp "  Choose: " choice >&2
+        case "$choice" in
+            q|Q) return 1 ;;
+            *)
+                if [[ "$choice" =~ ^[0-9]+$ ]] && [ "$choice" -ge 1 ] && [ "$choice" -le ${#valid_options[@]} ]; then
+                    echo "${valid_options[$((choice - 1))]}"
+                else
+                    echo "Invalid choice." >&2
+                    return 1
+                fi
+                ;;
+        esac
+    fi
+}
+
+# Confirm yes/no. Returns 0 for yes, 1 for no.
+# Usage: if ui_confirm "Delete everything?"; then ...
+ui_confirm() {
+    local prompt="$1"
+    local default="${2:-No}"  # "Yes" or "No"
+
+    if [ "$HAS_GUM" = true ]; then
+        if [ "$default" = "Yes" ]; then
+            gum confirm "$prompt" --default=yes
+        else
+            gum confirm "$prompt" --default=no
+        fi
+    else
+        local yn_hint="(y/N)"
+        [ "$default" = "Yes" ] && yn_hint="(Y/n)"
+        local answer
+        read -rp "  $prompt $yn_hint " answer >&2
+        case "$answer" in
+            [Yy]*) return 0 ;;
+            [Nn]*) return 1 ;;
+            "") [ "$default" = "Yes" ] && return 0 || return 1 ;;
+            *) return 1 ;;
+        esac
+    fi
+}
+
+# Show a spinner while running a command.
+# Usage: ui_spin "Pulling images..." podman pull grafana/grafana:11.6.0
+ui_spin() {
+    local title="$1"
+    shift
+
+    if [ "$HAS_GUM" = true ]; then
+        gum spin --spinner dot --title "$title" -- "$@"
+    else
+        echo -e "  ${DIM}${title}${NC}" >&2
+        "$@"
+    fi
+}
+
+# Text input with prompt and optional default/placeholder.
+# Usage: result=$(ui_input "Server name" "localhost")
+ui_input() {
+    local prompt="$1"
+    local default="${2:-}"
+
+    if [ "$HAS_GUM" = true ]; then
+        if [ -n "$default" ]; then
+            gum input --prompt="$prompt: " --value="$default"
+        else
+            gum input --prompt="$prompt: "
+        fi
+    else
+        local result
+        if [ -n "$default" ]; then
+            read -rp "  $prompt [$default]: " result >&2
+            echo "${result:-$default}"
+        else
+            read -rp "  $prompt: " result >&2
+            echo "$result"
+        fi
+    fi
+}
+
+# Styled header box.
+# Usage: ui_header "Homelab Containers — Backup"
+ui_header() {
+    local title="$1"
+
+    if [ "$HAS_GUM" = true ]; then
+        gum style --border rounded --border-foreground "111" --foreground "252" \
+            --padding "0 2" --margin "1 0" "$title"
+    else
+        echo
+        echo -e "  ${BLUE}=== ${title} ===${NC}"
+        echo
+    fi
+}
+
+# Styled separator line.
+ui_separator() {
+    if [ "$HAS_GUM" = true ]; then
+        gum style --foreground "111" "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    else
+        echo -e "  ${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+    fi
+}
+
+# Print success message.
+ui_success() { echo -e "  ${GREEN}✓${NC} $1"; }
+
+# Print warning message.
+ui_warning() { echo -e "  ${YELLOW}!${NC} $1"; }
+
+# Print error message.
+ui_error() { echo -e "  ${RED}✗${NC} $1"; }
+
+# Print a section header.
+ui_section() { echo -e "  ${BOLD}$1${NC}"; }
 
 # Return a colored tag for menu display: [this server] or [servername]
 stack_marker() {
