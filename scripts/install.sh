@@ -208,6 +208,18 @@ check_prerequisites() {
         echo "    Run: systemctl --user enable --now podman.socket"
     fi
 
+    # Auto-update timer
+    if systemctl --user is-enabled podman-auto-update.timer &>/dev/null 2>&1; then
+        echo -e "  ${GREEN}✓${NC} Auto-update timer enabled"
+    else
+        echo -e "  ${YELLOW}!${NC} Auto-update timer not enabled"
+        echo "    Enabling now..."
+        systemctl --user enable --now podman-auto-update.timer 2>/dev/null || {
+            echo -e "    ${YELLOW}Could not enable timer — enable manually:${NC}"
+            echo "    systemctl --user enable --now podman-auto-update.timer"
+        }
+    fi
+
     # Quadlet directory
     if [ -d "$QUADLET_DIR" ]; then
         echo -e "  ${GREEN}✓${NC} Quadlet directory exists"

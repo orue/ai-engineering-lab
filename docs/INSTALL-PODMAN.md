@@ -83,7 +83,26 @@ Test the generator:
 /usr/libexec/podman/quadlet --dryrun --user
 ```
 
-## 5. Configure Container Storage (Optional)
+## 5. Enable Auto-Update Timer
+
+Podman can automatically check for newer versions of container images and restart services when updates are available. Containers must have `AutoUpdate=registry` in their Quadlet file (all homelab containers include this).
+
+```bash
+systemctl --user enable --now podman-auto-update.timer
+```
+
+Verify:
+```bash
+systemctl --user status podman-auto-update.timer
+```
+
+To manually trigger an update check:
+```bash
+podman auto-update --dry-run   # preview what would update
+podman auto-update              # apply updates
+```
+
+## 6. Configure Container Storage (Optional)
 
 By default, rootless Podman stores images and volumes in `~/.local/share/containers/`. To customize:
 
@@ -95,7 +114,7 @@ driver = "overlay"
 EOF
 ```
 
-## 6. Test Your Installation
+## 7. Test Your Installation
 
 Run a quick test:
 ```bash
