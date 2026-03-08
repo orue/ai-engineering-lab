@@ -84,30 +84,38 @@ system_info_line() {
     hn=$(hostname -s 2>/dev/null || echo "localhost")
     parts+=("$hn")
 
-    # IP address
+    # IP address (hostname -I is Linux-only)
     local ip
-    ip=$(hostname -I 2>/dev/null | awk '{print $1}')
+    ip=$(hostname -I 2>/dev/null || true)
+    ip=$(echo "$ip" | awk '{print $1}')
     [ -n "$ip" ] && parts+=("$ip")
 
     # Podman version
     if command -v podman &>/dev/null; then
         local ver
-        ver=$(podman --version 2>/dev/null | awk '{print $3}')
+        ver=$(podman --version 2>/dev/null || true)
+        ver=$(echo "$ver" | awk '{print $3}')
         [ -n "$ver" ] && parts+=("Podman $ver")
     fi
 
     # Container count
-    local ccount
-    ccount=$(podman ps -q 2>/dev/null | wc -l | tr -d ' ')
-    parts+=("${ccount} containers")
+    if command -v podman &>/dev/null; then
+        local ccount
+        ccount=$(podman ps -q 2>/dev/null | wc -l | tr -d ' ' || echo "0")
+        parts+=("${ccount:-0} containers")
+    fi
 
     # System uptime (compact)
-    local up
-    up=$(uptime -p 2>/dev/null | sed 's/^up //' || uptime | sed 's/.*up *//' | sed 's/,.*//')
+    local up=""
+    up=$(uptime -p 2>/dev/null || true)
+    if [ -n "$up" ]; then
+        up="${up#up }"
+    else
+        up=$(uptime 2>/dev/null | sed 's/.*up *//' | sed 's/,.*//' || true)
+    fi
     [ -n "$up" ] && parts+=("up $up")
 
     # Join with bullet separator
-    local IFS
     local line=""
     for (( idx=0; idx<${#parts[@]}; idx++ )); do
         [ $idx -gt 0 ] && line+="  •  "
@@ -312,7 +320,7 @@ show_status() {
                 local item="${items[$idx]}"
                 # Strip ANSI codes to measure visible length
                 local visible
-                visible=$(echo -e "$item" | sed 's/\x1b\[[0-9;]*m//g')
+                visible=$(echo -e "$item" | sed $'s/\033\\[[0-9;]*m//g')
                 local pad=$((22 - ${#visible} + 2))
                 local spaces=""
                 [ $pad -gt 0 ] && printf -v spaces '%*s' "$pad" ''
