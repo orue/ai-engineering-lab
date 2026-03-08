@@ -8,28 +8,25 @@ BACKUP_DEST="${BACKUP_DEST:-/mnt/backup}"
 BACKUP_DIR="$BACKUP_DEST/homelab-containers"
 
 # Stack data is defined in lib-homelab.sh (single source of truth)
-# STACK_NAMES, STACK_SERVICES, STACK_VOLUMES are all available via lib-homelab.sh
 
-echo
-echo -e "${BLUE}=== Homelab Containers — Restore ===${NC}"
-echo
+ui_header "Homelab Containers — Restore"
 
 # --- Prerequisites ---
 
 if ! command -v podman &>/dev/null; then
-    echo "Error: podman is not installed."
+    ui_error "podman is not installed."
     exit 1
 fi
 
 if ! command -v rsync &>/dev/null; then
-    echo "Error: rsync is not installed."
-    echo "Install with: sudo apt install rsync"
+    ui_error "rsync is not installed."
+    echo "  Install with: sudo apt install rsync"
     exit 1
 fi
 
 if [ ! -d "$BACKUP_DIR" ]; then
-    echo "Error: Backup directory $BACKUP_DIR does not exist."
-    echo "Mount your backup drive or set BACKUP_DEST environment variable."
+    ui_error "Backup directory $BACKUP_DIR does not exist."
+    echo "  Mount your backup drive or set BACKUP_DEST environment variable."
     echo "  BACKUP_DEST=/path/to/backup ./scripts/restore.sh"
     exit 1
 fi
@@ -42,43 +39,34 @@ list_backups() {
 
 select_backup() {
     local backups=()
+    local backup_labels=()
     while IFS= read -r dir; do
         backups+=("$dir")
+        local name
+        name=$(basename "$dir")
+        local vols
+        vols=$(find "$dir" -maxdepth 1 -mindepth 1 -type d -printf '%f ' 2>/dev/null || ls -1 "$dir" | tr '\n' ' ')
+        backup_labels+=("$name  ${vols}")
     done < <(list_backups)
 
     if [ ${#backups[@]} -eq 0 ]; then
-        echo -e "${YELLOW}No backups found in $BACKUP_DIR${NC}"
+        ui_warning "No backups found in $BACKUP_DIR"
         exit 1
     fi
 
-    echo "Available backups:"
-    echo
-    local i=1
-    for dir in "${backups[@]}"; do
-        local name
-        name=$(basename "$dir")
-        # Show which volumes are in this backup
-        local vols
-        vols=$(find "$dir" -maxdepth 1 -mindepth 1 -type d -printf '%f ' 2>/dev/null || ls -1 "$dir" | tr '\n' ' ')
-        echo -e "  ${CYAN}$i${NC}) $name"
-        echo -e "     ${DIM}Volumes: ${vols}${NC}"
-        (( i++ ))
-    done
-    echo -e "  ${DIM}q) Quit${NC}"
-    echo
-    read -rp "Select backup: " bchoice
+    local selected
+    selected=$(ui_choose "Select a backup" "${backup_labels[@]}") || { echo "Cancelled."; exit 0; }
 
-    case "$bchoice" in
-        q|Q) echo "Cancelled."; exit 0 ;;
-        *)
-            if [[ "$bchoice" =~ ^[0-9]+$ ]] && [ "$bchoice" -ge 1 ] && [ "$bchoice" -le ${#backups[@]} ]; then
-                SELECTED_BACKUP="${backups[$((bchoice - 1))]}"
-            else
-                echo "Invalid choice."
-                exit 1
-            fi
-            ;;
-    esac
+    # Find matching backup by label
+    local i
+    for (( i=0; i<${#backup_labels[@]}; i++ )); do
+        if [ "${backup_labels[$i]}" = "$selected" ]; then
+            SELECTED_BACKUP="${backups[$i]}"
+            return
+        fi
+    done
+    echo "Invalid selection."
+    exit 1
 }
 
 # --- Restore functions ---
@@ -88,7 +76,7 @@ stop_stack_services() {
     IFS=',' read -ra svcs <<< "${STACK_SERVICES[$stack]}"
     for svc in "${svcs[@]}"; do
         if systemctl --user is-active "$svc" &>/dev/null; then
-            echo "  Stopping $svc..."
+            echo -e "  ${DIM}Stopping $svc...${NC}"
             systemctl --user stop "$svc"
         fi
     done
@@ -99,7 +87,7 @@ start_stack_services() {
     IFS=',' read -ra svcs <<< "${STACK_SERVICES[$stack]}"
     for svc in "${svcs[@]}"; do
         if systemctl --user is-enabled "$svc" &>/dev/null 2>&1; then
-            echo "  Starting $svc..."
+            echo -e "  ${DIM}Starting $svc...${NC}"
             systemctl --user start "$svc"
         fi
     done
@@ -110,22 +98,22 @@ restore_volume() {
     local backup_path="$2"
 
     if [ ! -d "$backup_path" ]; then
-        echo -e "  ${YELLOW}Skipping $vol_name (not in this backup)${NC}"
+        ui_warning "Skipping $vol_name (not in this backup)"
         return 1
     fi
 
     # Ensure volume exists
     if ! podman volume inspect "$vol_name" &>/dev/null; then
-        echo "  Creating volume $vol_name..."
+        echo -e "  ${DIM}Creating volume $vol_name...${NC}"
         podman volume create "$vol_name"
     fi
 
     local vol_path
     vol_path=$(podman volume inspect "$vol_name" --format '{{.Mountpoint}}')
 
-    echo "  Restoring $vol_name..."
+    echo -e "  ${DIM}Restoring $vol_name...${NC}"
     rsync -a --delete --info=progress2 "$backup_path/" "$vol_path/"
-    echo -e "  ${GREEN}✓${NC} $vol_name restored"
+    ui_success "$vol_name restored"
 }
 
 restore_stack() {
@@ -133,7 +121,7 @@ restore_stack() {
     local backup_path="$2"
 
     echo
-    echo -e "Restoring ${BOLD}${STACK_NAMES[$stack]}${NC}..."
+    echo -e "  Restoring ${BOLD}${STACK_NAMES[$stack]}${NC}..."
 
     # Check if any volumes from this stack exist in the backup
     IFS=',' read -ra vols <<< "${STACK_VOLUMES[$stack]}"
@@ -146,7 +134,7 @@ restore_stack() {
     done
 
     if [ "$has_volumes" = false ]; then
-        echo -e "  ${YELLOW}No volumes for $stack found in this backup${NC}"
+        ui_warning "No volumes for ${STACK_NAMES[$stack]} found in this backup"
         return
     fi
 
@@ -155,11 +143,10 @@ restore_stack() {
 
     # Remove containers so volumes aren't in use
     for vol in "${vols[@]}"; do
-        # Find and remove any containers using this volume
         local containers
         containers=$(podman ps -a --filter "volume=$vol" --format '{{.Names}}' 2>/dev/null || true)
         for ctr in $containers; do
-            echo "  Removing container $ctr..."
+            echo -e "  ${DIM}Removing container $ctr...${NC}"
             podman rm -f "$ctr" 2>/dev/null || true
         done
     done
@@ -172,58 +159,49 @@ restore_stack() {
     # Restart services
     start_stack_services "$stack"
 
-    echo -e "  ${GREEN}${STACK_NAMES[$stack]} restored and restarted${NC}"
+    ui_success "${STACK_NAMES[$stack]} restored and restarted"
 }
 
 # --- Main ---
 
 select_backup
 echo
-echo -e "Selected backup: ${GREEN}$(basename "$SELECTED_BACKUP")${NC}"
+echo -e "  Selected: ${GREEN}$(basename "$SELECTED_BACKUP")${NC}"
 echo
 
-echo -e "${BOLD}What would you like to restore?${NC}"
-echo
-echo -e "  ${CYAN}1${NC}) All stacks"
-local j=2
+# Build restore menu options
+restore_options=("All stacks")
 for stack in "${STACK_ORDER[@]}"; do
-    printf "  ${CYAN}%2d${NC}) %s\n" "$j" "${STACK_NAMES[$stack]}"
-    (( j++ ))
+    restore_options+=("${STACK_NAMES[$stack]}")
 done
-echo -e "  ${DIM}q) Quit${NC}"
-echo
-read -rp "  Choose: " choice
 
-case "$choice" in
-    1)
-        echo
-        echo -e "${YELLOW}This will overwrite ALL current volume data with the backup.${NC}"
-        read -rp "Are you sure? (y/N) " confirm
-        if [[ ! "$confirm" =~ ^[Yy] ]]; then
+selected=$(ui_choose "Restore which stack?" "${restore_options[@]}") || { echo "Cancelled."; exit 0; }
+
+case "$selected" in
+    "All stacks")
+        if ui_confirm "This will overwrite ALL current volume data. Continue?"; then
+            for stack in "${STACK_ORDER[@]}"; do
+                restore_stack "$stack" "$SELECTED_BACKUP"
+            done
+        else
             echo "Cancelled."
             exit 0
         fi
-        for stack in "${STACK_ORDER[@]}"; do
-            restore_stack "$stack" "$SELECTED_BACKUP"
-        done
         ;;
-    q|Q) echo "Cancelled."; exit 0 ;;
     *)
-        if [[ "$choice" =~ ^[0-9]+$ ]] && [ "$choice" -ge 2 ] && [ "$choice" -le $(( ${#STACK_ORDER[@]} + 1 )) ]; then
-            local_stack="${STACK_ORDER[$((choice - 2))]}"
-            echo
-            echo -e "${YELLOW}This will overwrite ${STACK_NAMES[$local_stack]} volume data with the backup.${NC}"
-            read -rp "Are you sure? (y/N) " confirm
-            if [[ ! "$confirm" =~ ^[Yy] ]]; then
-                echo "Cancelled."
-                exit 0
+        for stack in "${STACK_ORDER[@]}"; do
+            if [ "${STACK_NAMES[$stack]}" = "$selected" ]; then
+                if ui_confirm "This will overwrite ${STACK_NAMES[$stack]} volume data. Continue?"; then
+                    restore_stack "$stack" "$SELECTED_BACKUP"
+                else
+                    echo "Cancelled."
+                    exit 0
+                fi
+                break
             fi
-            restore_stack "$local_stack" "$SELECTED_BACKUP"
-        else
-            echo "Invalid choice."; exit 1
-        fi
+        done
         ;;
 esac
 
 echo
-echo -e "${GREEN}=== Restore complete ===${NC}"
+ui_success "Restore complete"
