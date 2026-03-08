@@ -29,12 +29,14 @@ declare -A STACK_QUADLET_FILES=(
     [python]="quadlets/python/python.network quadlets/python/python.volume quadlets/python/python.container"
     [dashboard]="quadlets/dashboard/dashboard.network quadlets/dashboard/dashboard.volume quadlets/dashboard/dashboard-config.volume quadlets/dashboard/dashboard.container"
     [caddy-proxy]="quadlets/caddy-proxy/caddy-proxy.network quadlets/caddy-proxy/caddy-proxy-data.volume quadlets/caddy-proxy/caddy-proxy-config.volume quadlets/caddy-proxy/caddy-proxy.container"
+    [monitoring]="quadlets/monitoring/monitoring.network quadlets/monitoring/prometheus-data.volume quadlets/monitoring/grafana-data.volume quadlets/monitoring/prometheus.container quadlets/monitoring/node-exporter.container quadlets/monitoring/grafana.container"
 )
 
 # Extra config files that need special handling (source=destination)
 declare -A STACK_CONFIG_FILES=(
     [mongodb]="configs/mongodb/mongod.conf=mongod.conf"
     [jupyterhub]="configs/jupyterhub/jupyterhub_config.py=jupyterlab_config.py"
+    [monitoring]="configs/monitoring/prometheus.yml=prometheus.yml,configs/monitoring/grafana-datasource.yml=grafana-datasource.yml"
 )
 
 is_stack_installed() {
@@ -48,6 +50,7 @@ is_stack_installed() {
         python)      systemctl --user is-enabled python.service &>/dev/null 2>&1 ;;
         dashboard)   systemctl --user is-enabled dashboard.service &>/dev/null 2>&1 ;;
         caddy-proxy) systemctl --user is-enabled caddy-proxy.service &>/dev/null 2>&1 ;;
+        monitoring)  systemctl --user is-enabled prometheus.service &>/dev/null 2>&1 ;;
         *) return 1 ;;
     esac
 }
@@ -65,7 +68,7 @@ sync_repo() {
     local synced=0
 
     local stack
-    for stack in postgresql webserver mongodb ollama jupyterhub python dashboard caddy-proxy; do
+    for stack in postgresql webserver mongodb ollama jupyterhub python dashboard caddy-proxy monitoring; do
         if ! is_stack_installed "$stack"; then
             continue
         fi
@@ -120,6 +123,7 @@ declare -A STACK_NAMES=(
     [python]="Python Backend"
     [dashboard]="Dashboard"
     [caddy-proxy]="Caddy Proxy (TLS)"
+    [monitoring]="Monitoring (Prometheus + Grafana)"
 )
 
 declare -A STACK_PULL=(
@@ -129,6 +133,7 @@ declare -A STACK_PULL=(
     [ollama]="docker.io/ollama/ollama:0.17.7=ollama.service"
     [python]="docker.io/library/python:3.13.12-slim=python.service"
     [caddy-proxy]="docker.io/library/caddy:2.11.2-alpine=caddy-proxy.service"
+    [monitoring]="docker.io/prom/prometheus:v3.3.0=prometheus.service,docker.io/prom/node-exporter:v1.9.0=node-exporter.service,docker.io/grafana/grafana:11.6.0=grafana.service"
 )
 
 # --- Core helpers ---
@@ -322,7 +327,7 @@ ENDJSON
 update_all() {
     sync_repo
 
-    local stacks=("postgresql" "webserver" "mongodb" "ollama" "jupyterhub" "python" "dashboard" "caddy-proxy")
+    local stacks=("postgresql" "webserver" "mongodb" "ollama" "jupyterhub" "python" "dashboard" "caddy-proxy" "monitoring")
 
     load_config 2>/dev/null || true
 
@@ -356,6 +361,7 @@ echo "  7) JupyterHub"
 echo "  8) Python Backend"
 echo "  9) Dashboard"
 echo " 10) Caddy Proxy (TLS)"
+echo " 11) Monitoring (Prometheus + Grafana)"
 echo "  q) Quit"
 echo
 read -rp "Choice: " choice
@@ -371,6 +377,7 @@ case "$choice" in
     8) update_stack python ;;
     9) update_dashboard ;;
     10) update_stack caddy-proxy ;;
+    11) update_stack monitoring ;;
     q|Q) echo "Bye."; exit 0 ;;
     *) echo "Invalid choice."; exit 1 ;;
 esac

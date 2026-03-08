@@ -27,6 +27,7 @@ declare -A STACK_NAMES=(
     [python]="Python Backend"
     [dashboard]="Dashboard"
     [caddy-proxy]="Caddy Proxy (TLS)"
+    [monitoring]="Monitoring (Prometheus + Grafana)"
 )
 
 declare -A STACK_SERVICES=(
@@ -38,6 +39,7 @@ declare -A STACK_SERVICES=(
     [python]="python.service"
     [dashboard]="dashboard.service"
     [caddy-proxy]="caddy-proxy.service"
+    [monitoring]="prometheus.service,grafana.service,node-exporter.service"
 )
 
 declare -A STACK_VOLUMES=(
@@ -49,6 +51,7 @@ declare -A STACK_VOLUMES=(
     [python]="python-app"
     [dashboard]="dashboard-app,dashboard-config"
     [caddy-proxy]="caddy-proxy-data,caddy-proxy-config"
+    [monitoring]="prometheus-data,grafana-data"
 )
 
 declare -A STACK_QUADLETS=(
@@ -60,6 +63,7 @@ declare -A STACK_QUADLETS=(
     [python]="python.container,python.volume,python.network"
     [dashboard]="dashboard.container,dashboard.volume,dashboard-config.volume,dashboard.network"
     [caddy-proxy]="caddy-proxy.container,caddy-proxy-data.volume,caddy-proxy-config.volume,caddy-proxy.network"
+    [monitoring]="prometheus.container,node-exporter.container,grafana.container,prometheus-data.volume,grafana-data.volume,monitoring.network"
 )
 
 declare -A STACK_IMAGES=(
@@ -71,6 +75,7 @@ declare -A STACK_IMAGES=(
     [python]="docker.io/library/python:3.13.12-slim"
     [dashboard]="docker.io/library/caddy:2.11.2-alpine"
     [caddy-proxy]="docker.io/library/caddy:2.11.2-alpine"
+    [monitoring]="docker.io/prom/prometheus:v3.3.0,docker.io/prom/node-exporter:v1.9.0,docker.io/grafana/grafana:11.6.0"
 )
 
 # --- Core function ---
@@ -141,7 +146,7 @@ destroy_stack() {
 # --- Destroy all (multi-server aware) ---
 
 destroy_all() {
-    local stacks=("postgresql" "webserver" "mongodb" "ollama" "jupyterhub" "python" "dashboard" "caddy-proxy")
+    local stacks=("postgresql" "webserver" "mongodb" "ollama" "jupyterhub" "python" "dashboard" "caddy-proxy" "monitoring")
 
     load_config 2>/dev/null || true
 
@@ -192,7 +197,7 @@ is_stack_installed() {
 }
 
 # --- Main menu ---
-STACK_ORDER=("postgresql" "webserver" "mongodb" "ollama" "jupyterhub" "python" "dashboard" "caddy-proxy")
+STACK_ORDER=("postgresql" "webserver" "mongodb" "ollama" "jupyterhub" "python" "dashboard" "caddy-proxy" "monitoring")
 
 # Build list of installed stacks
 installed=()

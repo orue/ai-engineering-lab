@@ -34,3 +34,11 @@ python.__DOMAIN__ {
 dashboard.__DOMAIN__ {
 	reverse_proxy __DASHBOARD_HOST__:8090
 }
+
+grafana.__DOMAIN__ {
+	reverse_proxy __GRAFANA_HOST__:3000
+}
+
+prometheus.__DOMAIN__ {
+	reverse_proxy __PROMETHEUS_HOST__:9090
+}

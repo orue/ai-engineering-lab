@@ -1,0 +1,5 @@
+[Network]
+NetworkName=monitoring
+
+[Install]
+WantedBy=default.target

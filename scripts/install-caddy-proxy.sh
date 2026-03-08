@@ -48,9 +48,11 @@ webserver_host=$(get_stack_host "webserver")
 python_host=$(get_stack_host "python")
 jupyterhub_host=$(get_stack_host "jupyterhub")
 dashboard_host=$(get_stack_host "dashboard")
+grafana_host=$(get_stack_host "monitoring")
+prometheus_host=$(get_stack_host "monitoring")
 
 # Replace localhost with host.containers.internal (reachable from inside the container)
-for var in pgadmin_host ollama_host webserver_host python_host jupyterhub_host dashboard_host; do
+for var in pgadmin_host ollama_host webserver_host python_host jupyterhub_host dashboard_host grafana_host prometheus_host; do
     if [ "${!var}" = "localhost" ] || [ "${!var}" = "127.0.0.1" ]; then
         declare "$var=host.containers.internal"
     fi
@@ -68,6 +70,8 @@ sed -i.bak "s|__WEBSERVER_HOST__|${webserver_host}|g" "$CADDYFILE"
 sed -i.bak "s|__PYTHON_HOST__|${python_host}|g" "$CADDYFILE"
 sed -i.bak "s|__JUPYTERHUB_HOST__|${jupyterhub_host}|g" "$CADDYFILE"
 sed -i.bak "s|__DASHBOARD_HOST__|${dashboard_host}|g" "$CADDYFILE"
+sed -i.bak "s|__GRAFANA_HOST__|${grafana_host}|g" "$CADDYFILE"
+sed -i.bak "s|__PROMETHEUS_HOST__|${prometheus_host}|g" "$CADDYFILE"
 rm -f "${CADDYFILE}.bak"
 
 # --- Seed volumes ---

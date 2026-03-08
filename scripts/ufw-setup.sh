@@ -22,6 +22,8 @@ declare -A SERVICES=(
     [python]="8100/tcp"
     [dashboard]="8090/tcp"
     [caddy-proxy]="8443/tcp"
+    [grafana]="3000/tcp"
+    [prometheus]="9090/tcp"
 )
 
 show_status() {

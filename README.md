@@ -33,6 +33,14 @@ Container infrastructure for a home server using **Podman Quadlets** on Ubuntu 2
 │  │  dashboard   │  │  caddy-proxy │             │
 │  │  :8090       │  │  :8443 (TLS) │             │
 │  └──────────────┘  └──────────────┘             │
+│                                                  │
+│  ┌──────────────┐                               │
+│  │ Monitoring   │                               │
+│  │  prometheus  │                               │
+│  │  :9090       │                               │
+│  │  grafana     │                               │
+│  │  :3000       │                               │
+│  └──────────────┘                               │
 └─────────────────────────────────────────────────┘
 ```
 
@@ -48,6 +56,7 @@ Container infrastructure for a home server using **Podman Quadlets** on Ubuntu 2
 | **JupyterHub** | jupyterhub        | 8000       | Multi-user notebooks (Python + R)                                       |
 | **Dashboard**  | dashboard         | 8090       | Web dashboard with service health, config, and docs                     |
 | **Caddy Proxy** | caddy-proxy      | 8443       | TLS reverse proxy for all services — [guide](docs/HTTPS-SETUP.md)      |
+| **Monitoring** | prometheus, grafana, node-exporter | 9090, 3000 | Metrics collection and dashboards               |
 
 ## Prerequisites
 
@@ -245,13 +254,15 @@ systemctl --user status podman.socket
 │   ├── jupyterhub/
 │   ├── python/
 │   ├── dashboard/
-│   └── caddy-proxy/
+│   ├── caddy-proxy/
+│   └── monitoring/
 └── configs/                  # Configuration files
     ├── webserver/
     ├── jupyterhub/
     ├── mongodb/
     ├── dashboard/
-    └── caddy-proxy/
+    ├── caddy-proxy/
+    └── monitoring/
 ```
 
 ## License

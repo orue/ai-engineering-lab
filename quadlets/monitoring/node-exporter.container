@@ -1,0 +1,22 @@
+[Unit]
+Description=Prometheus Node Exporter
+After=monitoring-network.service
+Requires=monitoring-network.service
+
+[Container]
+ContainerName=node-exporter
+Image=docker.io/prom/node-exporter:v1.9.0
+Network=monitoring.network
+PodmanArgs=--memory=128m
+Volume=/proc:/host/proc:ro
+Volume=/sys:/host/sys:ro
+Exec=--path.procfs=/host/proc --path.sysfs=/host/sys --collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)
+AutoUpdate=registry
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=60
+
+[Install]
+WantedBy=default.target

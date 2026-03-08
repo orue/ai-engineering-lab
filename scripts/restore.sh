@@ -17,6 +17,7 @@ declare -A VOLUMES=(
     [python]="python-app"
     [dashboard]="dashboard-app dashboard-config"
     [caddy-proxy]="caddy-proxy-data caddy-proxy-config"
+    [monitoring]="prometheus-data grafana-data"
 )
 
 declare -A STACK_NAMES=(
@@ -28,6 +29,7 @@ declare -A STACK_NAMES=(
     [python]="Python Backend"
     [dashboard]="Dashboard"
     [caddy-proxy]="Caddy Proxy (TLS)"
+    [monitoring]="Monitoring (Prometheus + Grafana)"
 )
 
 declare -A STACK_SERVICES=(
@@ -39,6 +41,7 @@ declare -A STACK_SERVICES=(
     [python]="python.service"
     [dashboard]="dashboard.service"
     [caddy-proxy]="caddy-proxy.service"
+    [monitoring]="prometheus.service grafana.service node-exporter.service"
 )
 
 echo
@@ -221,11 +224,12 @@ echo "  6) JupyterHub"
 echo "  7) Python Backend"
 echo "  8) Dashboard"
 echo "  9) Caddy Proxy (TLS)"
+echo " 10) Monitoring (Prometheus + Grafana)"
 echo "  q) Quit"
 echo
 read -rp "Choice: " choice
 
-STACK_KEYS=("postgresql" "webserver" "mongodb" "ollama" "jupyterhub" "python" "dashboard" "caddy-proxy")
+STACK_KEYS=("postgresql" "webserver" "mongodb" "ollama" "jupyterhub" "python" "dashboard" "caddy-proxy" "monitoring")
 
 case "$choice" in
     1)
@@ -240,7 +244,7 @@ case "$choice" in
             restore_stack "$stack" "$SELECTED_BACKUP"
         done
         ;;
-    [2-9])
+    [2-9]|10)
         local_stack="${STACK_KEYS[$((choice - 2))]}"
         echo
         echo -e "${YELLOW}This will overwrite ${STACK_NAMES[$local_stack]} volume data with the backup.${NC}"

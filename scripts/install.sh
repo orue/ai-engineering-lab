@@ -9,7 +9,7 @@ source "$SCRIPT_DIR/lib-homelab.sh"
 
 # --- Stack data ---
 
-STACK_ORDER=("postgresql" "webserver" "mongodb" "ollama" "jupyterhub" "python" "dashboard" "caddy-proxy")
+STACK_ORDER=("postgresql" "webserver" "mongodb" "ollama" "jupyterhub" "python" "dashboard" "caddy-proxy" "monitoring")
 
 declare -A STACK_NAMES=(
     [postgresql]="PostgreSQL + pgAdmin"
@@ -20,6 +20,7 @@ declare -A STACK_NAMES=(
     [python]="Python Backend"
     [dashboard]="Dashboard"
     [caddy-proxy]="Caddy Proxy (TLS)"
+    [monitoring]="Monitoring (Prometheus + Grafana)"
 )
 
 declare -A STACK_SCRIPTS=(
@@ -31,6 +32,7 @@ declare -A STACK_SCRIPTS=(
     [python]="install-python.sh"
     [dashboard]="install-dashboard.sh"
     [caddy-proxy]="install-caddy-proxy.sh"
+    [monitoring]="install-monitoring.sh"
 )
 
 declare -A STACK_SERVICES=(
@@ -42,6 +44,7 @@ declare -A STACK_SERVICES=(
     [python]="python.service"
     [dashboard]="dashboard.service"
     [caddy-proxy]="caddy-proxy.service"
+    [monitoring]="prometheus.service,grafana.service,node-exporter.service"
 )
 
 declare -A STACK_QUADLETS=(
@@ -53,6 +56,7 @@ declare -A STACK_QUADLETS=(
     [python]="python.container,python.volume,python.network"
     [dashboard]="dashboard.container,dashboard.volume,dashboard-config.volume,dashboard.network"
     [caddy-proxy]="caddy-proxy.container,caddy-proxy-data.volume,caddy-proxy-config.volume,caddy-proxy.network"
+    [monitoring]="prometheus.container,node-exporter.container,grafana.container,prometheus-data.volume,grafana-data.volume,monitoring.network"
 )
 
 # Display name → service name mapping for status display
@@ -67,6 +71,9 @@ declare -a STATUS_LINES=(
     "Python=python.service"
     "Dashboard=dashboard.service"
     "Caddy Proxy=caddy-proxy.service"
+    "Prometheus=prometheus.service"
+    "Grafana=grafana.service"
+    "Node Exporter=node-exporter.service"
 )
 
 # --- Config helpers (inline to avoid sourcing setup-servers.sh side effects) ---
