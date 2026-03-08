@@ -461,6 +461,28 @@ quick_architecture() {
     echo
 }
 
+# --- Uninstall menu ---
+uninstall_menu() {
+    local options=()
+    for stack in "${STACK_ORDER[@]}"; do
+        options+=("${STACK_NAMES[$stack]}")
+    done
+
+    local selected
+    selected=$(ui_choose "Uninstall which stack?" "${options[@]}") || return
+
+    for stack in "${STACK_ORDER[@]}"; do
+        if [ "${STACK_NAMES[$stack]}" = "$selected" ]; then
+            if ui_confirm "Uninstall ${STACK_NAMES[$stack]}? Volumes will be preserved."; then
+                uninstall_stack "$stack"
+            else
+                echo "  Cancelled."
+            fi
+            return
+        fi
+    done
+}
+
 # --- Install stack sub-menu ---
 install_stack_menu() {
     load_config 2>/dev/null || true
@@ -504,65 +526,40 @@ install_all() {
 main_menu() {
     while true; do
         echo
-        echo -e "  ${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+        ui_separator
         echo
         show_status
-        echo -e "  ${BOLD}Stacks${NC}"
-        echo -e "    ${CYAN}a${NC}) Architecture: ${GREEN}$(architecture_label)${NC}"
-        echo -e "    ${CYAN}i${NC}) Install a stack"
-        echo -e "    ${CYAN}8${NC}) Install ${BOLD}ALL${NC} stacks"
-        echo -e "    ${CYAN}u${NC}) Uninstall a stack"
-        echo
-        echo -e "  ${BOLD}Tools${NC}"
-        echo -e "    ${CYAN}h${NC}) Health check"
-        echo -e "    ${CYAN}r${NC}) Restart a service"
-        echo -e "    ${CYAN}e${NC}) Edit .env file ${DIM}(~/.config/containers/systemd/.env)${NC}"
-        echo -e "    ${CYAN}c${NC}) Configure servers"
-        echo -e "    ${CYAN}f${NC}) Configure firewall ${DIM}(UFW)${NC}"
-        echo -e "    ${CYAN}b${NC}) Backup volumes"
-        echo -e "    ${CYAN}x${NC}) Restore from backup"
-        echo -e "    ${CYAN}t${NC}) Update containers"
-        echo -e "    ${CYAN}d${NC}) Destroy containers"
-        echo -e "    ${CYAN}m${NC}) Migrate stack"
-        echo
-        echo -e "  ${BOLD}System${NC}"
-        echo -e "    ${CYAN}p${NC}) Setup Podman"
-        echo -e "    ${DIM}q) Quit${NC}"
-        echo
-        echo -e "  ${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
-        echo
-        read -rp "  Choose: " choice
 
-        case "$choice" in
-            a|A) quick_architecture ;;
-            i|I) install_stack_menu ;;
-            8) install_all ;;
-            u|U)
-                echo
-                echo -e "  ${BOLD}Uninstall which stack?${NC}"
-                echo
-                local j=1
-                for stack in "${STACK_ORDER[@]}"; do
-                    echo -e "    ${CYAN}$j${NC}) ${STACK_NAMES[$stack]}"
-                    (( j++ ))
-                done
-                echo -e "    ${DIM}b) Back${NC}"
-                echo
-                read -rp "  Choose: " uchoice
-                case "$uchoice" in
-                    b|B) ;;
-                    *)
-                        if [[ "$uchoice" =~ ^[0-9]+$ ]] && [ "$uchoice" -ge 1 ] && [ "$uchoice" -le ${#STACK_ORDER[@]} ]; then
-                            uninstall_stack "${STACK_ORDER[$((uchoice - 1))]}"
-                        else
-                            echo "Invalid choice."
-                        fi
-                        ;;
-                esac
-                ;;
-            h|H) "$SCRIPT_DIR/health.sh" ;;
-            r|R) restart_menu ;;
-            e|E)
+        local action
+        action=$(ui_choose "What would you like to do?" \
+            "Install a stack" \
+            "Uninstall a stack" \
+            "Install ALL stacks" \
+            "─────────────────" \
+            "Health check" \
+            "Restart a service" \
+            "Edit .env" \
+            "─────────────────" \
+            "Update containers" \
+            "Backup volumes" \
+            "Restore from backup" \
+            "Destroy containers" \
+            "Migrate stack" \
+            "─────────────────" \
+            "Architecture: $(architecture_label)" \
+            "Configure servers" \
+            "Firewall (UFW)" \
+            "Setup Podman" \
+            "─────────────────" \
+            "Quit") || continue
+
+        case "$action" in
+            "Install a stack") install_stack_menu ;;
+            "Uninstall a stack") uninstall_menu ;;
+            "Install ALL stacks") install_all ;;
+            "Health check") "$SCRIPT_DIR/health.sh" ;;
+            "Restart a service") restart_menu ;;
+            "Edit .env")
                 local env_file="$QUADLET_DIR/.env"
                 if [ ! -f "$env_file" ]; then
                     echo -e "  ${YELLOW}No .env file found at ${env_file}${NC}"
@@ -578,22 +575,22 @@ main_menu() {
                 echo -e "  ${DIM}Editing: ${env_file}${NC}"
                 "${EDITOR:-vim}" "$env_file"
                 ;;
-            c|C) "$SCRIPT_DIR/setup-servers.sh" ;;
-            f|F) "$SCRIPT_DIR/ufw-setup.sh" ;;
-            b|B) "$SCRIPT_DIR/backup.sh" ;;
-            x|X) "$SCRIPT_DIR/restore.sh" ;;
-            t|T) "$SCRIPT_DIR/update.sh" ;;
-            d|D) "$SCRIPT_DIR/destroy.sh" ;;
-            m|M) "$SCRIPT_DIR/migrate.sh" ;;
-            p|P)
+            "Update containers") "$SCRIPT_DIR/update.sh" ;;
+            "Backup volumes") "$SCRIPT_DIR/backup.sh" ;;
+            "Restore from backup") "$SCRIPT_DIR/restore.sh" ;;
+            "Destroy containers") "$SCRIPT_DIR/destroy.sh" ;;
+            "Migrate stack") "$SCRIPT_DIR/migrate.sh" ;;
+            "Architecture:"*) quick_architecture ;;
+            "Configure servers") "$SCRIPT_DIR/setup-servers.sh" ;;
+            "Firewall (UFW)") "$SCRIPT_DIR/ufw-setup.sh" ;;
+            "Setup Podman")
                 check_prerequisites || true
                 echo
                 if ui_confirm "Run full Podman setup script?"; then
                     "$SCRIPT_DIR/setup-podman.sh"
                 fi
                 ;;
-            q|Q) echo "Bye."; exit 0 ;;
-            *) echo "Invalid choice." ;;
+            "Quit") echo "Bye."; exit 0 ;;
         esac
     done
 }
