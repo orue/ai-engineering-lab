@@ -463,18 +463,28 @@ quick_architecture() {
 
 # --- Uninstall menu ---
 uninstall_menu() {
+    # Only show installed stacks
     local options=()
+    local keys=()
     for stack in "${STACK_ORDER[@]}"; do
-        options+=("${STACK_NAMES[$stack]}")
+        if is_stack_installed "$stack" 2>/dev/null; then
+            options+=("${STACK_NAMES[$stack]}")
+            keys+=("$stack")
+        fi
     done
+
+    if [ ${#options[@]} -eq 0 ]; then
+        ui_warning "No stacks are currently installed."
+        return
+    fi
 
     local selected
     selected=$(ui_choose "Uninstall which stack?" "${options[@]}") || return
 
-    for stack in "${STACK_ORDER[@]}"; do
-        if [ "${STACK_NAMES[$stack]}" = "$selected" ]; then
-            if ui_confirm "Uninstall ${STACK_NAMES[$stack]}? Volumes will be preserved."; then
-                uninstall_stack "$stack"
+    for (( i=0; i<${#options[@]}; i++ )); do
+        if [ "${options[$i]}" = "$selected" ]; then
+            if ui_confirm "Uninstall ${options[$i]}? Volumes will be preserved."; then
+                uninstall_stack "${keys[$i]}"
             else
                 echo "  Cancelled."
             fi
@@ -487,39 +497,48 @@ uninstall_menu() {
 install_stack_menu() {
     load_config 2>/dev/null || true
 
-    echo
-    echo -e "  ${BOLD}Install which stack?${NC}"
-    echo
-
-    local available=()
-    local j=1
+    # Build labels with descriptions and installed markers
+    local options=()
+    local keys=()
     for stack in "${STACK_ORDER[@]}"; do
-        available+=("$stack")
-        echo -e "    ${CYAN}$j${NC}) ${STACK_NAMES[$stack]}$(stack_marker "$stack")"
-        (( j++ ))
+        local label="${STACK_NAMES[$stack]}"
+        local desc="${STACK_DESCRIPTIONS[$stack]:-}"
+        local marker=""
+        if is_stack_installed "$stack" 2>/dev/null; then
+            marker=" ✓"
+        fi
+        # Pad name to align descriptions
+        local pad=$((32 - ${#label}))
+        local spaces=""
+        [ $pad -gt 0 ] && printf -v spaces '%*s' "$pad" ''
+        options+=("${label}${spaces}${desc}${marker}")
+        keys+=("$stack")
     done
 
-    echo -e "    ${DIM}b) Back${NC}"
-    echo
-    read -rp "  Choose: " ichoice
+    local selected
+    selected=$(ui_choose "Install which stack?" "${options[@]}") || return
 
-    case "$ichoice" in
-        b|B) return ;;
-        *)
-            if [[ "$ichoice" =~ ^[0-9]+$ ]] && [ "$ichoice" -ge 1 ] && [ "$ichoice" -le ${#available[@]} ]; then
-                "$SCRIPT_DIR/${STACK_SCRIPTS[${available[$((ichoice - 1))]}]}"
-            else
-                echo "Invalid choice."
-            fi
-            ;;
-    esac
+    # Match selection back to stack key
+    for (( i=0; i<${#options[@]}; i++ )); do
+        if [ "${options[$i]}" = "$selected" ]; then
+            "$SCRIPT_DIR/${STACK_SCRIPTS[${keys[$i]}]}"
+            return
+        fi
+    done
 }
 
 # --- Install ALL (multi-server aware) ---
 install_all() {
+    if ! ui_confirm "Install all ${#STACK_ORDER[@]} stacks?"; then
+        echo "  Cancelled."
+        return
+    fi
+    echo
     for stack in "${STACK_ORDER[@]}"; do
-        "$SCRIPT_DIR/${STACK_SCRIPTS[$stack]}"
+        echo -e "  ${BOLD}Installing ${STACK_NAMES[$stack]}...${NC}"
+        ui_spin "Installing ${STACK_NAMES[$stack]}..." "$SCRIPT_DIR/${STACK_SCRIPTS[$stack]}"
     done
+    ui_success "All stacks installed"
 }
 
 # --- Main menu ---
