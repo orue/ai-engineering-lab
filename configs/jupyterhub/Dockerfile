@@ -11,11 +11,11 @@ RUN pip install --no-cache-dir \
     jupyterlab \
     catppuccin-jupyterlab
 
-# Set Catppuccin Macchiato theme as default
+# Apply default settings (theme, adaptive theme, etc.)
+COPY overrides.json /tmp/overrides.json
 RUN LABDIR=$(python3 -c "import jupyterlab; import os; print(os.path.dirname(jupyterlab.__file__))") && \
     mkdir -p "$LABDIR/static/lab" && \
-    echo '{ "@jupyterlab/apputils-extension:themes": { "theme": "Catppuccin Macchiato" } }' \
-    > "$LABDIR/static/lab/overrides.json"
+    mv /tmp/overrides.json "$LABDIR/static/lab/overrides.json"
 
 # Create workspace directory
 RUN mkdir -p /workspace && chmod 777 /workspace
