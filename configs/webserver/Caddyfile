@@ -1,0 +1,8 @@
+:80 {
+	reverse_proxy node:3000
+
+	# Health check endpoint
+	handle /health {
+		respond "ok" 200
+	}
+}

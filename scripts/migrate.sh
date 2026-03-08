@@ -17,7 +17,7 @@ STACK_ORDER=("postgresql" "webserver" "mongodb" "ollama" "jupyterhub" "python" "
 
 declare -A STACK_NAMES=(
     [postgresql]="PostgreSQL + pgAdmin"
-    [webserver]="Web Server (Nginx + Node.js)"
+    [webserver]="Web Server (Caddy + Node.js)"
     [mongodb]="MongoDB"
     [ollama]="Ollama"
     [jupyterhub]="JupyterHub"
@@ -27,7 +27,7 @@ declare -A STACK_NAMES=(
 
 declare -A STACK_SERVICES=(
     [postgresql]="postgresql.service,pgadmin.service"
-    [webserver]="nginx.service,node.service"
+    [webserver]="caddy.service,node.service"
     [mongodb]="mongodb.service"
     [ollama]="ollama.service"
     [jupyterhub]="jupyterhub.service"
@@ -37,7 +37,7 @@ declare -A STACK_SERVICES=(
 
 declare -A STACK_VOLUMES=(
     [postgresql]="postgresql-data,pgadmin-data"
-    [webserver]="nginx-config,node-app"
+    [webserver]="caddy-config,node-app"
     [mongodb]="mongodb-data"
     [ollama]="ollama-data"
     [jupyterhub]="jupyterhub-data"

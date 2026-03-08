@@ -9,7 +9,7 @@ MAX_BACKUPS="${MAX_BACKUPS:-7}"
 # Container stacks and their volume names
 declare -A VOLUMES=(
     [postgresql]="postgresql-data pgadmin-data"
-    [webserver]="nginx-config node-app"
+    [webserver]="caddy-config node-app"
     [mongodb]="mongodb-data"
     [ollama]="ollama-data"
     [jupyterhub]="jupyterhub-data"
@@ -88,7 +88,7 @@ echo "What would you like to back up?"
 echo
 echo "  1) All containers"
 echo "  2) PostgreSQL + pgAdmin"
-echo "  3) Web Server (Nginx + Node)"
+echo "  3) Web Server (Caddy + Node)"
 echo "  4) MongoDB"
 echo "  5) Ollama"
 echo "  6) JupyterHub"

@@ -18,7 +18,7 @@ ssh -N -L 5432:localhost:5432 user@your-server-ip    # PostgreSQL
 ssh -N -L 5050:localhost:5050 user@your-server-ip    # pgAdmin
 ssh -N -L 27017:localhost:27017 user@your-server-ip  # MongoDB
 ssh -N -L 11434:localhost:11434 user@your-server-ip  # Ollama
-ssh -N -L 8080:localhost:8080 user@your-server-ip    # Nginx
+ssh -N -L 8080:localhost:8080 user@your-server-ip    # Caddy
 ssh -N -L 8000:localhost:8000 user@your-server-ip    # JupyterHub
 ssh -N -L 8100:localhost:8100 user@your-server-ip    # Python Backend
 ```
@@ -56,7 +56,7 @@ Host homelab
     LocalForward 5050 localhost:5050    # pgAdmin
     LocalForward 27017 localhost:27017  # MongoDB
     LocalForward 11434 localhost:11434  # Ollama
-    LocalForward 8080 localhost:8080    # Nginx
+    LocalForward 8080 localhost:8080    # Caddy
     LocalForward 8000 localhost:8000    # JupyterHub
     LocalForward 8100 localhost:8100    # Python Backend
     # Keep connection alive
@@ -114,7 +114,7 @@ Once tunnels (or VPN) are active, access services at:
 | Service | URL |
 |---------|-----|
 | pgAdmin | http://localhost:5050 |
-| Nginx | http://localhost:8080 |
+| Web Server | http://localhost:8080 |
 | JupyterHub | http://localhost:8000 |
 | Ollama API | http://localhost:11434 |
 | PostgreSQL | `psql -h localhost -p 5432 -U postgres` |

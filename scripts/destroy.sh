@@ -20,7 +20,7 @@ fi
 
 declare -A STACK_NAMES=(
     [postgresql]="PostgreSQL + pgAdmin"
-    [webserver]="Web Server (Nginx + Node.js)"
+    [webserver]="Web Server (Caddy + Node.js)"
     [mongodb]="MongoDB"
     [ollama]="Ollama"
     [jupyterhub]="JupyterHub"
@@ -30,7 +30,7 @@ declare -A STACK_NAMES=(
 
 declare -A STACK_SERVICES=(
     [postgresql]="postgresql.service,pgadmin.service"
-    [webserver]="nginx.service,node.service"
+    [webserver]="caddy.service,node.service"
     [mongodb]="mongodb.service"
     [ollama]="ollama.service"
     [jupyterhub]="jupyterhub.service"
@@ -40,7 +40,7 @@ declare -A STACK_SERVICES=(
 
 declare -A STACK_VOLUMES=(
     [postgresql]="postgresql-data,pgadmin-data"
-    [webserver]="nginx-config,node-app"
+    [webserver]="caddy-config,node-app"
     [mongodb]="mongodb-data"
     [ollama]="ollama-data"
     [jupyterhub]="jupyterhub-data"
@@ -50,7 +50,7 @@ declare -A STACK_VOLUMES=(
 
 declare -A STACK_QUADLETS=(
     [postgresql]="postgresql.container,pgadmin.container,postgresql.volume,pgadmin.volume,postgresql.network"
-    [webserver]="nginx.container,node.container,nginx.volume,node.volume,webserver.network"
+    [webserver]="caddy.container,node.container,caddy.volume,node.volume,webserver.network"
     [mongodb]="mongodb.container,mongodb.volume,mongodb.network"
     [ollama]="ollama.container,ollama.volume,ollama.network"
     [jupyterhub]="jupyterhub.container,jupyterhub.volume,jupyterhub.network"
@@ -60,7 +60,7 @@ declare -A STACK_QUADLETS=(
 
 declare -A STACK_IMAGES=(
     [postgresql]="docker.io/library/postgres:17,docker.io/dpage/pgadmin4:9.12"
-    [webserver]="docker.io/library/nginx:1.28.2-alpine,docker.io/library/node:24-alpine3.23"
+    [webserver]="docker.io/library/caddy:2.11.2-alpine,docker.io/library/node:24-alpine3.23"
     [mongodb]="docker.io/library/mongo:8.0"
     [ollama]="docker.io/ollama/ollama:0.17.7"
     [jupyterhub]="localhost/jupyterhub-homelab:latest"

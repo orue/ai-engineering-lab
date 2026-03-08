@@ -1,14 +1,14 @@
 [Unit]
-Description=Nginx Reverse Proxy
+Description=Caddy Reverse Proxy
 After=node.service webserver-network.service
 Requires=webserver-network.service
 
 [Container]
-ContainerName=nginx
-Image=docker.io/library/nginx:1.28.2-alpine
+ContainerName=caddy
+Image=docker.io/library/caddy:2.11.2-alpine
 PublishPort=8080:80
 Network=webserver.network
-Volume=nginx.volume:/etc/nginx/conf.d:Z
+Volume=caddy.volume:/etc/caddy:Z
 HealthCmd=wget -qO /dev/null http://localhost:80/ || exit 1
 HealthInterval=30s
 HealthTimeout=10s

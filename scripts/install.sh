@@ -13,7 +13,7 @@ STACK_ORDER=("postgresql" "webserver" "mongodb" "ollama" "jupyterhub" "python" "
 
 declare -A STACK_NAMES=(
     [postgresql]="PostgreSQL + pgAdmin"
-    [webserver]="Web Server (Nginx + Node.js)"
+    [webserver]="Web Server (Caddy + Node.js)"
     [mongodb]="MongoDB"
     [ollama]="Ollama"
     [jupyterhub]="JupyterHub"
@@ -33,7 +33,7 @@ declare -A STACK_SCRIPTS=(
 
 declare -A STACK_SERVICES=(
     [postgresql]="postgresql.service,pgadmin.service"
-    [webserver]="nginx.service,node.service"
+    [webserver]="caddy.service,node.service"
     [mongodb]="mongodb.service"
     [ollama]="ollama.service"
     [jupyterhub]="jupyterhub.service"
@@ -43,7 +43,7 @@ declare -A STACK_SERVICES=(
 
 declare -A STACK_QUADLETS=(
     [postgresql]="postgresql.container,pgadmin.container,postgresql.volume,pgadmin.volume,postgresql.network"
-    [webserver]="nginx.container,node.container,nginx.volume,node.volume,webserver.network"
+    [webserver]="caddy.container,node.container,caddy.volume,node.volume,webserver.network"
     [mongodb]="mongodb.container,mongodb.volume,mongodb.network"
     [ollama]="ollama.container,ollama.volume,ollama.network"
     [jupyterhub]="jupyterhub.container,jupyterhub.volume,jupyterhub.network"
@@ -55,7 +55,7 @@ declare -A STACK_QUADLETS=(
 declare -a STATUS_LINES=(
     "PostgreSQL=postgresql.service"
     "pgAdmin=pgadmin.service"
-    "Nginx=nginx.service"
+    "Caddy=caddy.service"
     "Node.js=node.service"
     "MongoDB=mongodb.service"
     "Ollama=ollama.service"

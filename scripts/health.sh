@@ -9,7 +9,7 @@ source "$SCRIPT_DIR/lib-homelab.sh"
 declare -a ALL_SERVICES=(
     "postgresql:postgresql.service:5432:tcp"
     "pgadmin:pgadmin.service:5050:http"
-    "nginx:nginx.service:8080:http"
+    "caddy:caddy.service:8080:http"
     "node:node.service::none"
     "mongodb:mongodb.service:27017:tcp"
     "ollama:ollama.service:11434:http"
@@ -21,7 +21,7 @@ declare -a ALL_SERVICES=(
 # Map services to their stack
 declare -A SERVICE_STACK=(
     [postgresql]=postgresql [pgadmin]=postgresql
-    [nginx]=webserver [node]=webserver
+    [caddy]=webserver [node]=webserver
     [mongodb]=mongodb [ollama]=ollama
     [jupyterhub]=jupyterhub [python]=python
     [dashboard]=dashboard

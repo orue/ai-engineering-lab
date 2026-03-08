@@ -15,7 +15,7 @@ fi
 declare -A SERVICES=(
     [postgresql]="5432/tcp"
     [pgadmin]="5050/tcp"
-    [nginx]="8080/tcp"
+    [caddy]="8080/tcp"
     [mongodb]="27017/tcp"
     [ollama]="11434/tcp"
     [jupyterhub]="8000/tcp"

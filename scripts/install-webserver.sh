@@ -8,7 +8,7 @@ QUADLET_DIR="$HOME/.config/containers/systemd"
 source "$SCRIPT_DIR/lib-homelab.sh" 2>/dev/null || true
 check_server_hint "webserver"
 
-echo "=== Web Server (Nginx + Node.js) Installer ==="
+echo "=== Web Server (Caddy + Node.js) Installer ==="
 echo
 
 # Check prerequisites
@@ -29,43 +29,37 @@ mkdir -p "$QUADLET_DIR"
 # Copy quadlet files
 echo "Copying quadlet files..."
 cp "$PROJECT_DIR/quadlets/webserver/webserver.network" "$QUADLET_DIR/"
-cp "$PROJECT_DIR/quadlets/webserver/nginx.volume" "$QUADLET_DIR/"
+cp "$PROJECT_DIR/quadlets/webserver/caddy.volume" "$QUADLET_DIR/"
 cp "$PROJECT_DIR/quadlets/webserver/node.volume" "$QUADLET_DIR/"
-cp "$PROJECT_DIR/quadlets/webserver/nginx.container" "$QUADLET_DIR/"
+cp "$PROJECT_DIR/quadlets/webserver/caddy.container" "$QUADLET_DIR/"
 cp "$PROJECT_DIR/quadlets/webserver/node.container" "$QUADLET_DIR/"
 
-# Copy Nginx config into the volume
-echo "Setting up Nginx configuration..."
-# Create a temporary container to populate the volume
+# Copy Caddyfile into the volume
+echo "Setting up Caddy configuration..."
 systemctl --user daemon-reload
-systemctl --user start nginx-config-volume.service 2>/dev/null || true
-podman volume inspect nginx-config &>/dev/null || podman volume create nginx-config
-NGINX_VOL_PATH=$(podman volume inspect nginx-config --format '{{.Mountpoint}}')
-cp "$PROJECT_DIR/configs/nginx/default.conf" "$NGINX_VOL_PATH/" 2>/dev/null || {
-    # If direct copy fails (permission), use a temp container
-    podman run --rm -v nginx-config:/data:Z -v "$PROJECT_DIR/configs/nginx:/src:ro" \
-        docker.io/library/alpine:latest cp /src/default.conf /data/default.conf
-}
+podman volume inspect caddy-config &>/dev/null || podman volume create caddy-config
+
+podman run --rm -v caddy-config:/data:Z -v "$PROJECT_DIR/configs/webserver:/src:ro" \
+    docker.io/library/alpine:latest cp /src/Caddyfile /data/Caddyfile
 
 # Reload systemd
 echo "Reloading systemd..."
 systemctl --user daemon-reload
 
-# Start services
 # Start services (quadlet units are auto-enabled on boot)
 echo "Starting Node.js backend..."
 systemctl --user start node.service
 
-echo "Starting Nginx reverse proxy..."
-systemctl --user start nginx.service
+echo "Starting Caddy reverse proxy..."
+systemctl --user start caddy.service
 
 echo
 echo "=== Web Server installed ==="
-echo "  Nginx: http://localhost:8080"
+echo "  Caddy: http://localhost:8080"
 echo "  Node.js runs on the internal webserver network"
 echo
 echo "  LAN access: replace 'localhost' with this server's IP (see docs/LAN-ACCESS.md)"
 echo
 echo "Check status:"
-echo "  systemctl --user status nginx.service"
+echo "  systemctl --user status caddy.service"
 echo "  systemctl --user status node.service"

@@ -22,7 +22,7 @@ fi
 # Quadlet and config files to copy per stack
 declare -A STACK_QUADLET_FILES=(
     [postgresql]="quadlets/postgresql/postgresql.network quadlets/postgresql/postgresql.volume quadlets/postgresql/pgadmin.volume quadlets/postgresql/postgresql.container quadlets/postgresql/pgadmin.container"
-    [webserver]="quadlets/webserver/webserver.network quadlets/webserver/nginx.volume quadlets/webserver/node.volume quadlets/webserver/nginx.container quadlets/webserver/node.container"
+    [webserver]="quadlets/webserver/webserver.network quadlets/webserver/caddy.volume quadlets/webserver/node.volume quadlets/webserver/caddy.container quadlets/webserver/node.container"
     [mongodb]="quadlets/mongodb/mongodb.network quadlets/mongodb/mongodb.volume quadlets/mongodb/mongodb.container"
     [ollama]="quadlets/ollama/ollama.network quadlets/ollama/ollama.volume"
     [jupyterhub]="quadlets/jupyterhub/jupyterhub.network quadlets/jupyterhub/jupyterhub.volume quadlets/jupyterhub/jupyterhub.container"
@@ -40,7 +40,7 @@ is_stack_installed() {
     local stack="$1"
     case "$stack" in
         postgresql) systemctl --user is-enabled postgresql.service &>/dev/null 2>&1 ;;
-        webserver)  systemctl --user is-enabled nginx.service &>/dev/null 2>&1 ;;
+        webserver)  systemctl --user is-enabled caddy.service &>/dev/null 2>&1 ;;
         mongodb)    systemctl --user is-enabled mongodb.service &>/dev/null 2>&1 ;;
         ollama)     systemctl --user is-enabled ollama.service &>/dev/null 2>&1 ;;
         jupyterhub) systemctl --user is-enabled jupyterhub.service &>/dev/null 2>&1 ;;
@@ -111,7 +111,7 @@ sync_repo() {
 
 declare -A STACK_NAMES=(
     [postgresql]="PostgreSQL + pgAdmin"
-    [webserver]="Web Server (Nginx + Node.js)"
+    [webserver]="Web Server (Caddy + Node.js)"
     [mongodb]="MongoDB"
     [ollama]="Ollama"
     [jupyterhub]="JupyterHub"
@@ -121,7 +121,7 @@ declare -A STACK_NAMES=(
 
 declare -A STACK_PULL=(
     [postgresql]="docker.io/library/postgres:17=postgresql.service,docker.io/dpage/pgadmin4:9.12=pgadmin.service"
-    [webserver]="docker.io/library/nginx:1.28.2-alpine=nginx.service,docker.io/library/node:24-alpine3.23=node.service"
+    [webserver]="docker.io/library/caddy:2.11.2-alpine=caddy.service,docker.io/library/node:24-alpine3.23=node.service"
     [mongodb]="docker.io/library/mongo:8.0=mongodb.service"
     [ollama]="docker.io/ollama/ollama:0.17.7=ollama.service"
     [python]="docker.io/library/python:3.13.12-slim=python.service"
@@ -210,7 +210,7 @@ update_dashboard() {
     jupyterhub_host=$(get_stack_host "jupyterhub")
     mongodb_host=$(get_stack_host "mongodb")
 
-    # Replace localhost with host.containers.internal for Nginx proxy config
+    # Replace localhost with host.containers.internal for Caddy proxy config
     local pgadmin_proxy="$pgadmin_host" ollama_proxy="$ollama_host"
     local webserver_proxy="$webserver_host" python_proxy="$python_host" jupyterhub_proxy="$jupyterhub_host"
     local var
@@ -220,20 +220,20 @@ update_dashboard() {
         fi
     done
 
-    # Prepare Nginx config with resolved hosts
-    local NGINX_CONF
-    NGINX_CONF=$(mktemp) || { echo "Error: failed to create temp file"; return 1; }
-    cp "$PROJECT_DIR/configs/dashboard/default.conf" "$NGINX_CONF"
-    sed -i.bak "s|__PGADMIN_HOST__|${pgadmin_proxy}|g" "$NGINX_CONF"
-    sed -i.bak "s|__OLLAMA_HOST__|${ollama_proxy}|g" "$NGINX_CONF"
-    sed -i.bak "s|__WEBSERVER_HOST__|${webserver_proxy}|g" "$NGINX_CONF"
-    sed -i.bak "s|__PYTHON_HOST__|${python_proxy}|g" "$NGINX_CONF"
-    sed -i.bak "s|__JUPYTERHUB_HOST__|${jupyterhub_proxy}|g" "$NGINX_CONF"
-    rm -f "${NGINX_CONF}.bak"
+    # Prepare Caddyfile with resolved hosts
+    local CADDYFILE
+    CADDYFILE=$(mktemp) || { echo "Error: failed to create temp file"; return 1; }
+    cp "$PROJECT_DIR/configs/dashboard/Caddyfile" "$CADDYFILE"
+    sed -i.bak "s|__PGADMIN_HOST__|${pgadmin_proxy}|g" "$CADDYFILE"
+    sed -i.bak "s|__OLLAMA_HOST__|${ollama_proxy}|g" "$CADDYFILE"
+    sed -i.bak "s|__WEBSERVER_HOST__|${webserver_proxy}|g" "$CADDYFILE"
+    sed -i.bak "s|__PYTHON_HOST__|${python_proxy}|g" "$CADDYFILE"
+    sed -i.bak "s|__JUPYTERHUB_HOST__|${jupyterhub_proxy}|g" "$CADDYFILE"
+    rm -f "${CADDYFILE}.bak"
 
     # Generate config.json
     local CONFIG_JSON
-    CONFIG_JSON=$(mktemp) || { echo "Error: failed to create temp file"; rm -f "$NGINX_CONF"; return 1; }
+    CONFIG_JSON=$(mktemp) || { echo "Error: failed to create temp file"; rm -f "$CADDYFILE"; return 1; }
 
     if [ "$has_config" = true ]; then
         {
@@ -275,12 +275,12 @@ update_dashboard() {
 ENDJSON
     fi
 
-    # Copy Nginx config into dashboard-config volume
+    # Copy Caddyfile into dashboard-config volume
     podman run --rm \
         -v dashboard-config:/data:Z \
-        -v "$NGINX_CONF:/src/default.conf:ro" \
+        -v "$CADDYFILE:/src/Caddyfile:ro" \
         docker.io/library/alpine:latest \
-        cp /src/default.conf /data/default.conf
+        cp /src/Caddyfile /data/Caddyfile
 
     # Copy app assets + config.json + docs into dashboard-app volume
     podman run --rm \
@@ -303,7 +303,7 @@ ENDJSON
         '
 
     # Clean up temp files
-    rm -f "$NGINX_CONF" "$CONFIG_JSON"
+    rm -f "$CADDYFILE" "$CONFIG_JSON"
 
     # Restart dashboard
     echo "  Restarting dashboard.service..."
@@ -343,7 +343,7 @@ echo
 echo "  1) Update All (git pull + sync configs + pull images + restart)"
 echo "  2) Sync only (git pull + copy quadlet/config files, no image pull)"
 echo "  3) PostgreSQL + pgAdmin"
-echo "  4) Web Server (Nginx + Node.js)"
+echo "  4) Web Server (Caddy + Node.js)"
 echo "  5) MongoDB"
 echo "  6) Ollama"
 echo "  7) JupyterHub"

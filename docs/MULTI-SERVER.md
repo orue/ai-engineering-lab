@@ -96,7 +96,7 @@ sudo ufw allow from 10.0.0.0/24 to any port 27017 proto tcp  # MongoDB
 sudo ufw allow from 10.0.0.0/24 to any port 11434 proto tcp  # Ollama API
 
 # Application stacks
-sudo ufw allow from 10.0.0.0/24 to any port 8080 proto tcp   # Nginx
+sudo ufw allow from 10.0.0.0/24 to any port 8080 proto tcp   # Caddy
 sudo ufw allow from 10.0.0.0/24 to any port 8100 proto tcp   # Python Backend
 sudo ufw allow from 10.0.0.0/24 to any port 8000 proto tcp   # JupyterHub
 sudo ufw allow from 10.0.0.0/24 to any port 8090 proto tcp   # Dashboard
@@ -128,7 +128,7 @@ curl http://your-server-ip:11434/api/tags
 ```bash
 curl http://your-server-ip:5050    # pgAdmin
 curl http://your-server-ip:11434   # Ollama
-curl http://your-server-ip:8080    # Nginx
+curl http://your-server-ip:8080    # Caddy
 curl http://your-server-ip:8100    # Python Backend
 curl http://your-server-ip:8000    # JupyterHub
 ```
@@ -141,7 +141,7 @@ curl http://your-server-ip:8000    # JupyterHub
 | pgAdmin | 5050 | HTTP |
 | MongoDB | 27017 | TCP |
 | Ollama API | 11434 | HTTP |
-| Nginx | 8080 | HTTP |
+| Web Server | 8080 | HTTP |
 | Python Backend | 8100 | HTTP |
 | JupyterHub | 8000 | HTTP |
 | Dashboard | 8090 | HTTP |

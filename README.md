@@ -10,7 +10,7 @@ Container infrastructure for a home server using **Podman Quadlets** on Ubuntu 2
 │                                                  │
 │  ┌──────────────┐  ┌──────────────┐             │
 │  │ PostgreSQL   │  │ Web Server   │             │
-│  │  postgres    │  │  nginx :8080 │             │
+│  │  postgres    │  │  caddy :8080 │             │
 │  │  :5432       │  │  node.js     │             │
 │  │  pgadmin     │  │              │             │
 │  │  :5050       │  │              │             │
@@ -43,7 +43,7 @@ Container infrastructure for a home server using **Podman Quadlets** on Ubuntu 2
 | **PostgreSQL** | postgres, pgadmin | 5432, 5050 | Relational database with web admin                                      |
 | **MongoDB**    | mongo             | 27017      | Document database with auth                                             |
 | **Ollama**     | ollama            | 11434      | Local LLM inference (CPU or GPU)                                        |
-| **Web Server** | nginx, node       | 8080       | Nginx reverse proxy + Node.js backend                                   |
+| **Web Server** | caddy, node       | 8080       | Caddy reverse proxy + Node.js backend                                   |
 | **Python**     | python            | 8100       | Python backend (FastAPI/Flask/Django) — [guide](docs/PYTHON-BACKEND.md) |
 | **JupyterHub** | jupyterhub        | 8000       | Multi-user notebooks (Python + R)                                       |
 | **Dashboard**  | dashboard         | 8090       | Web dashboard with service health, config, and docs                     |
@@ -243,7 +243,7 @@ systemctl --user status podman.socket
 │   ├── python/
 │   └── dashboard/
 └── configs/                  # Configuration files
-    ├── nginx/
+    ├── webserver/
     ├── jupyterhub/
     ├── mongodb/
     └── dashboard/

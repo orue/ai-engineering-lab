@@ -66,7 +66,7 @@ By default, rootless Podman publishes ports on all interfaces — but UFW may bl
 ```bash
 # Allow from your local subnet only (adjust the subnet to match yours)
 sudo ufw allow from 10.0.0.0/24 to any port 5050 proto tcp   # pgAdmin
-sudo ufw allow from 10.0.0.0/24 to any port 8080 proto tcp   # Nginx
+sudo ufw allow from 10.0.0.0/24 to any port 8080 proto tcp   # Caddy
 sudo ufw allow from 10.0.0.0/24 to any port 8000 proto tcp   # JupyterHub
 sudo ufw allow from 10.0.0.0/24 to any port 8100 proto tcp   # Python Backend
 sudo ufw allow from 10.0.0.0/24 to any port 11434 proto tcp  # Ollama API
@@ -96,7 +96,7 @@ Replace `your-server-ip` with each server's actual IP. If using multiple servers
 | Service | URL |
 |---------|-----|
 | pgAdmin | http://your-server-ip:5050 |
-| Nginx | http://your-server-ip:8080 |
+| Web Server | http://your-server-ip:8080 |
 | Python Backend | http://your-server-ip:8100 |
 | JupyterHub | http://your-server-ip:8000 |
 | Ollama API | http://your-server-ip:11434 |

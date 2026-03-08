@@ -1,5 +1,5 @@
 [Volume]
-VolumeName=nginx-config
+VolumeName=caddy-config
 
 [Install]
 WantedBy=default.target
