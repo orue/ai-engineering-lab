@@ -1,0 +1,26 @@
+[Unit]
+Description=Prometheus Podman Exporter
+After=monitoring-network.service
+Requires=monitoring-network.service
+
+[Container]
+ContainerName=podman-exporter
+Image=quay.io/navidys/prometheus-podman-exporter:v1.14.1
+Network=monitoring.network
+PodmanArgs=--memory=128m --security-opt label=disable
+Volume=%t/podman/podman.sock:/run/podman/podman.sock:ro
+Environment=CONTAINER_HOST=unix:///run/podman/podman.sock
+User=0:0
+HealthCmd=wget -qO /dev/null http://localhost:9882/metrics || exit 1
+HealthInterval=30s
+HealthTimeout=10s
+HealthRetries=5
+AutoUpdate=registry
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=60
+
+[Install]
+WantedBy=default.target

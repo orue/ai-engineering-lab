@@ -44,7 +44,7 @@ declare -A STACK_SERVICES=(
     [python]="python.service"
     [dashboard]="dashboard.service"
     [caddy-proxy]="caddy-proxy.service"
-    [monitoring]="prometheus.service,grafana.service,node-exporter.service"
+    [monitoring]="prometheus.service,grafana.service,node-exporter.service,podman-exporter.service"
 )
 
 declare -A STACK_QUADLETS=(
@@ -56,7 +56,7 @@ declare -A STACK_QUADLETS=(
     [python]="python.container,python.volume,python.network"
     [dashboard]="dashboard.container,dashboard.volume,dashboard-config.volume,dashboard.network"
     [caddy-proxy]="caddy-proxy.container,caddy-proxy-data.volume,caddy-proxy-config.volume,caddy-proxy.network"
-    [monitoring]="prometheus.container,node-exporter.container,grafana.container,prometheus-data.volume,grafana-data.volume,monitoring.network"
+    [monitoring]="prometheus.container,node-exporter.container,podman-exporter.container,grafana.container,prometheus-data.volume,grafana-data.volume,monitoring.network"
 )
 
 # Display name → service name mapping for status display
@@ -74,6 +74,7 @@ declare -a STATUS_LINES=(
     "Prometheus=prometheus.service"
     "Grafana=grafana.service"
     "Node Exporter=node-exporter.service"
+    "Podman Exporter=podman-exporter.service"
 )
 
 # --- Config helpers (inline to avoid sourcing setup-servers.sh side effects) ---

@@ -36,7 +36,7 @@ declare -A STACK_SERVICES=(
     [python]="python.service"
     [dashboard]="dashboard.service"
     [caddy-proxy]="caddy-proxy.service"
-    [monitoring]="prometheus.service,grafana.service,node-exporter.service"
+    [monitoring]="prometheus.service,grafana.service,node-exporter.service,podman-exporter.service"
 )
 
 declare -A STACK_VOLUMES=(

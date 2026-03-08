@@ -31,4 +31,4 @@ All 17 steps have been implemented across multiple sessions. This plan is kept f
 | A | Auto-provision Grafana dashboards on install | Done |
 | B | Enable podman auto-update timer in setup/install | Done |
 | C | Clean up IMPLEMENTATION-PLAN.md | Done |
-| D | Add container metrics to Prometheus | Pending |
+| D | Add container metrics to Prometheus | Done |

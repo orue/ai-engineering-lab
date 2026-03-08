@@ -39,7 +39,7 @@ declare -A STACK_SERVICES=(
     [python]="python.service"
     [dashboard]="dashboard.service"
     [caddy-proxy]="caddy-proxy.service"
-    [monitoring]="prometheus.service,grafana.service,node-exporter.service"
+    [monitoring]="prometheus.service,grafana.service,node-exporter.service,podman-exporter.service"
 )
 
 declare -A STACK_VOLUMES=(
@@ -63,7 +63,7 @@ declare -A STACK_QUADLETS=(
     [python]="python.container,python.volume,python.network"
     [dashboard]="dashboard.container,dashboard.volume,dashboard-config.volume,dashboard.network"
     [caddy-proxy]="caddy-proxy.container,caddy-proxy-data.volume,caddy-proxy-config.volume,caddy-proxy.network"
-    [monitoring]="prometheus.container,node-exporter.container,grafana.container,prometheus-data.volume,grafana-data.volume,monitoring.network"
+    [monitoring]="prometheus.container,node-exporter.container,podman-exporter.container,grafana.container,prometheus-data.volume,grafana-data.volume,monitoring.network"
 )
 
 declare -A STACK_IMAGES=(
@@ -75,7 +75,7 @@ declare -A STACK_IMAGES=(
     [python]="docker.io/library/python:3.13.12-slim"
     [dashboard]="docker.io/library/caddy:2.11.2-alpine"
     [caddy-proxy]="docker.io/library/caddy:2.11.2-alpine"
-    [monitoring]="docker.io/prom/prometheus:v3.3.0,docker.io/prom/node-exporter:v1.9.0,docker.io/grafana/grafana:11.6.0"
+    [monitoring]="docker.io/prom/prometheus:v3.3.0,docker.io/prom/node-exporter:v1.9.0,quay.io/navidys/prometheus-podman-exporter:v1.14.1,docker.io/grafana/grafana:11.6.0"
 )
 
 # --- Core function ---

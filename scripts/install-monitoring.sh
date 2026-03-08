@@ -55,6 +55,7 @@ cp "$PROJECT_DIR/quadlets/monitoring/prometheus-data.volume" "$QUADLET_DIR/"
 cp "$PROJECT_DIR/quadlets/monitoring/grafana-data.volume" "$QUADLET_DIR/"
 cp "$PROJECT_DIR/quadlets/monitoring/prometheus.container" "$QUADLET_DIR/"
 cp "$PROJECT_DIR/quadlets/monitoring/node-exporter.container" "$QUADLET_DIR/"
+cp "$PROJECT_DIR/quadlets/monitoring/podman-exporter.container" "$QUADLET_DIR/"
 cp "$PROJECT_DIR/quadlets/monitoring/grafana.container" "$QUADLET_DIR/"
 
 # Copy config files
@@ -79,6 +80,16 @@ else
     rm -f "$DASHBOARDS_DIR/node-exporter-full.json"
 fi
 
+# Podman Exporter (ID 21397)
+if curl -sfL "https://grafana.com/api/dashboards/21397/revisions/latest/download" \
+    | sed 's/${DS_PROMETHEUS}/Prometheus/g' \
+    > "$DASHBOARDS_DIR/podman-exporter.json" 2>/dev/null; then
+    echo -e "  ${GREEN}✓${NC} Podman Exporter dashboard provisioned"
+else
+    echo -e "  ${YELLOW}!${NC} Could not download dashboard (no internet?) — import manually from Grafana UI (ID 21397)"
+    rm -f "$DASHBOARDS_DIR/podman-exporter.json"
+fi
+
 # Reload systemd
 echo "Reloading systemd..."
 systemctl --user daemon-reload
@@ -86,6 +97,7 @@ systemctl --user daemon-reload
 # Start services
 echo "Starting monitoring stack..."
 systemctl --user start node-exporter.service
+systemctl --user start podman-exporter.service
 systemctl --user start prometheus.service
 systemctl --user start grafana.service
 
@@ -102,10 +114,13 @@ echo "  IMPORTANT: Grafana sets the admin password on first boot only."
 echo "  If you change it in .env later, reset it with:"
 echo "    podman exec grafana grafana cli admin reset-admin-password NEW_PASSWORD"
 echo
-echo "  Pre-installed dashboard: Node Exporter Full (Homelab folder)"
+echo "  Pre-installed dashboards (Homelab folder):"
+echo "    - Node Exporter Full (host metrics)"
+echo "    - Podman Exporter (container metrics)"
 echo "  More dashboards at: https://grafana.com/grafana/dashboards/"
 echo
 echo "Check status:"
 echo "  systemctl --user status prometheus.service"
 echo "  systemctl --user status grafana.service"
 echo "  systemctl --user status node-exporter.service"
+echo "  systemctl --user status podman-exporter.service"

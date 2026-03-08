@@ -29,7 +29,7 @@ declare -A STACK_QUADLET_FILES=(
     [python]="quadlets/python/python.network quadlets/python/python.volume quadlets/python/python.container"
     [dashboard]="quadlets/dashboard/dashboard.network quadlets/dashboard/dashboard.volume quadlets/dashboard/dashboard-config.volume quadlets/dashboard/dashboard.container"
     [caddy-proxy]="quadlets/caddy-proxy/caddy-proxy.network quadlets/caddy-proxy/caddy-proxy-data.volume quadlets/caddy-proxy/caddy-proxy-config.volume quadlets/caddy-proxy/caddy-proxy.container"
-    [monitoring]="quadlets/monitoring/monitoring.network quadlets/monitoring/prometheus-data.volume quadlets/monitoring/grafana-data.volume quadlets/monitoring/prometheus.container quadlets/monitoring/node-exporter.container quadlets/monitoring/grafana.container"
+    [monitoring]="quadlets/monitoring/monitoring.network quadlets/monitoring/prometheus-data.volume quadlets/monitoring/grafana-data.volume quadlets/monitoring/prometheus.container quadlets/monitoring/node-exporter.container quadlets/monitoring/podman-exporter.container quadlets/monitoring/grafana.container"
 )
 
 # Extra config files that need special handling (source=destination)
@@ -133,7 +133,7 @@ declare -A STACK_PULL=(
     [ollama]="docker.io/ollama/ollama:0.17.7=ollama.service"
     [python]="docker.io/library/python:3.13.12-slim=python.service"
     [caddy-proxy]="docker.io/library/caddy:2.11.2-alpine=caddy-proxy.service"
-    [monitoring]="docker.io/prom/prometheus:v3.3.0=prometheus.service,docker.io/prom/node-exporter:v1.9.0=node-exporter.service,docker.io/grafana/grafana:11.6.0=grafana.service"
+    [monitoring]="docker.io/prom/prometheus:v3.3.0=prometheus.service,docker.io/prom/node-exporter:v1.9.0=node-exporter.service,quay.io/navidys/prometheus-podman-exporter:v1.14.1=podman-exporter.service,docker.io/grafana/grafana:11.6.0=grafana.service"
 )
 
 # --- Core helpers ---

@@ -20,6 +20,7 @@ declare -a ALL_SERVICES=(
     "prometheus:prometheus.service:9090:http"
     "grafana:grafana.service:3000:http"
     "node-exporter:node-exporter.service::none"
+    "podman-exporter:podman-exporter.service::none"
 )
 
 # Map services to their stack
@@ -30,7 +31,7 @@ declare -A SERVICE_STACK=(
     [jupyterhub]=jupyterhub [python]=python
     [dashboard]=dashboard
     [caddy-proxy]=caddy-proxy
-    [prometheus]=monitoring [grafana]=monitoring [node-exporter]=monitoring
+    [prometheus]=monitoring [grafana]=monitoring [node-exporter]=monitoring [podman-exporter]=monitoring
 )
 
 # --- Helpers ---
