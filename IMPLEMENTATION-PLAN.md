@@ -369,7 +369,7 @@ Improve all scripts for consistency, visual appeal, and usability using [Gum](ht
 | 1 | Foundation | Centralize stack data in lib-homelab.sh | Done |
 | 2 | Foundation | Add gum integration + Catppuccin theme + bash fallback | Done |
 | 3 | Foundation | Standardize prompts with ui_choose/ui_confirm | Done |
-| 4 | Menu | Redesign header and status display | Pending |
+| 4 | Menu | Redesign header and status display | Done |
 | 5 | Menu | Redesign main menu with gum choose | Pending |
 | 6 | Menu | Improve install/uninstall submenus | Pending |
 | 7 | Menu | Improve server info display | Pending |

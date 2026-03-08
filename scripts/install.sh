@@ -75,18 +75,79 @@ architecture_label() {
     fi
 }
 
+# --- System info ---
+system_info_line() {
+    local parts=()
+
+    # Hostname
+    local hn
+    hn=$(hostname -s 2>/dev/null || echo "localhost")
+    parts+=("$hn")
+
+    # IP address
+    local ip
+    ip=$(hostname -I 2>/dev/null | awk '{print $1}')
+    [ -n "$ip" ] && parts+=("$ip")
+
+    # Podman version
+    if command -v podman &>/dev/null; then
+        local ver
+        ver=$(podman --version 2>/dev/null | awk '{print $3}')
+        [ -n "$ver" ] && parts+=("Podman $ver")
+    fi
+
+    # Container count
+    local ccount
+    ccount=$(podman ps -q 2>/dev/null | wc -l | tr -d ' ')
+    parts+=("${ccount} containers")
+
+    # System uptime (compact)
+    local up
+    up=$(uptime -p 2>/dev/null | sed 's/^up //' || uptime | sed 's/.*up *//' | sed 's/,.*//')
+    [ -n "$up" ] && parts+=("up $up")
+
+    # Join with bullet separator
+    local IFS
+    local line=""
+    for (( idx=0; idx<${#parts[@]}; idx++ )); do
+        [ $idx -gt 0 ] && line+="  •  "
+        line+="${parts[$idx]}"
+    done
+    echo "$line"
+}
+
 # --- Header ---
 print_header() {
-    echo
-    echo -e "${CYAN}  ┬ ┬┌─┐┌┬┐┌─┐┬  ┌─┐┌┐     ${BLUE}Podman Quadlets${NC}"
-    echo -e "${CYAN}  ├─┤│ ││││├┤ │  ├─┤├┴┐    ${BLUE}Ubuntu 24.04${NC}"
-    echo -e "${CYAN}  ┴ ┴└─┘┴ ┴└─┘┴─┘┴ ┴└─┘    ${DIM}containers${NC}"
-    echo
+    local ascii_l1="┬ ┬┌─┐┌┬┐┌─┐┬  ┌─┐┌┐ "
+    local ascii_l2="├─┤│ ││││├┤ │  ├─┤├┴┐"
+    local ascii_l3="┴ ┴└─┘┴ ┴└─┘┴─┘┴ ┴└─┘"
+    local sysinfo
+    sysinfo="$(system_info_line)"
+
+    if [ "$HAS_GUM" = true ]; then
+        local mode_label
+        if load_config 2>/dev/null && [ "${DEPLOYMENT_MODE:-single}" = "multi" ]; then
+            mode_label="multi-server (${THIS_SERVER})"
+        else
+            mode_label="single server"
+        fi
+        gum style --border rounded --border-foreground "111" --padding "0 2" --margin "1 0" \
+            "$ascii_l1  Podman Quadlets" \
+            "$ascii_l2  Ubuntu 24.04" \
+            "$ascii_l3  $mode_label"
+        echo -e "  ${DIM}${sysinfo}${NC}"
+    else
+        echo
+        echo -e "${CYAN}  ${ascii_l1}    ${BLUE}Podman Quadlets${NC}"
+        echo -e "${CYAN}  ${ascii_l2}   ${BLUE}Ubuntu 24.04${NC}"
+        echo -e "${CYAN}  ${ascii_l3}   ${DIM}containers${NC}"
+        echo
+        echo -e "  ${DIM}${sysinfo}${NC}"
+    fi
 
     if load_config 2>/dev/null; then
-        if [ "${DEPLOYMENT_MODE:-single}" = "single" ]; then
-            echo -e "  ${DIM}Mode:${NC} ${GREEN}single server${NC} ${DIM}(all stacks on this machine)${NC}"
-        else
+        if [ "${DEPLOYMENT_MODE:-single}" = "multi" ]; then
+            echo
             echo -e "  ${DIM}Mode:${NC} ${CYAN}multi-server${NC}  ${DIM}|${NC}  This machine: ${GREEN}${THIS_SERVER}${NC}"
             local i
             for (( i=1; i<=SERVER_COUNT; i++ )); do
@@ -100,8 +161,6 @@ print_header() {
                 echo -e "    ${DIM}${!name_var} (${!ip_var}):${NC} ${!stacks_var}${marker}"
             done
         fi
-    else
-        echo -e "  ${YELLOW}No server configuration found.${NC}"
     fi
     echo
 }
@@ -200,15 +259,35 @@ all_service_units() {
 }
 
 show_status() {
-    # Build array of installed services only
+    # Build array of installed services with ports
     local items=()
+    local installed_stacks=0
+    local total_stacks=${#STACK_ORDER[@]}
+    local seen_stacks=()
+
     while IFS= read -r svc; do
-        if is_stack_installed "$(service_to_stack "$svc")" 2>/dev/null; then
-            local label
+        local stack
+        stack="$(service_to_stack "$svc")"
+        if is_stack_installed "$stack" 2>/dev/null; then
+            # Count unique installed stacks
+            local already_counted=false
+            for s in "${seen_stacks[@]:-}"; do
+                [ "$s" = "$stack" ] && { already_counted=true; break; }
+            done
+            if [ "$already_counted" = false ]; then
+                seen_stacks+=("$stack")
+                (( installed_stacks++ ))
+            fi
+
+            local label port indicator
             label="$(service_display_name "$svc")"
-            local indicator
+            port="$(service_port "$svc")"
             indicator="$(service_status_icon "$svc")"
-            items+=("${indicator} ${label}")
+            if [ -n "$port" ]; then
+                items+=("${indicator} ${label} ${DIM}:${port}${NC}")
+            else
+                items+=("${indicator} ${label}")
+            fi
         fi
     done < <(all_service_units)
 
@@ -218,10 +297,10 @@ show_status() {
         return
     fi
 
-    echo -e "  ${BOLD}Services${NC}  ${DIM}${GREEN}●${NC}${DIM}=running ${YELLOW}●${NC}${DIM}=stopped${NC}"
+    echo -e "  ${BOLD}Services${NC}  ${DIM}${installed_stacks} of ${total_stacks} stacks${NC}  ${DIM}${GREEN}●${NC}${DIM}=running ${YELLOW}●${NC}${DIM}=stopped${NC}"
     echo
 
-    # Print in 3 columns, padded to 16 chars each
+    # Print in 3 columns, padded to 22 chars each (wider for port numbers)
     local total=${#items[@]}
     local i=0
     while [ $i -lt $total ]; do
@@ -231,8 +310,10 @@ show_status() {
             local idx=$((i + col))
             if [ $idx -lt $total ]; then
                 local item="${items[$idx]}"
-                local label_only="${item#* }"
-                local pad=$((16 - ${#label_only}))
+                # Strip ANSI codes to measure visible length
+                local visible
+                visible=$(echo -e "$item" | sed 's/\x1b\[[0-9;]*m//g')
+                local pad=$((22 - ${#visible} + 2))
                 local spaces=""
                 [ $pad -gt 0 ] && printf -v spaces '%*s' "$pad" ''
                 row+=" ${item}${spaces}"
@@ -435,7 +516,6 @@ main_menu() {
         echo -e "  ${BOLD}Tools${NC}"
         echo -e "    ${CYAN}h${NC}) Health check"
         echo -e "    ${CYAN}r${NC}) Restart a service"
-        echo -e "    ${CYAN}s${NC}) Show service status"
         echo -e "    ${CYAN}e${NC}) Edit .env file ${DIM}(~/.config/containers/systemd/.env)${NC}"
         echo -e "    ${CYAN}c${NC}) Configure servers"
         echo -e "    ${CYAN}f${NC}) Configure firewall ${DIM}(UFW)${NC}"
@@ -446,7 +526,6 @@ main_menu() {
         echo -e "    ${CYAN}m${NC}) Migrate stack"
         echo
         echo -e "  ${BOLD}System${NC}"
-        echo -e "    ${CYAN}v${NC}) Check Podman health"
         echo -e "    ${CYAN}p${NC}) Setup Podman"
         echo -e "    ${DIM}q) Quit${NC}"
         echo
@@ -483,7 +562,6 @@ main_menu() {
                 ;;
             h|H) "$SCRIPT_DIR/health.sh" ;;
             r|R) restart_menu ;;
-            s|S) show_status ;;
             e|E)
                 local env_file="$QUADLET_DIR/.env"
                 if [ ! -f "$env_file" ]; then
@@ -507,8 +585,13 @@ main_menu() {
             t|T) "$SCRIPT_DIR/update.sh" ;;
             d|D) "$SCRIPT_DIR/destroy.sh" ;;
             m|M) "$SCRIPT_DIR/migrate.sh" ;;
-            v|V) check_prerequisites || true ;;
-            p|P) "$SCRIPT_DIR/setup-podman.sh" ;;
+            p|P)
+                check_prerequisites || true
+                echo
+                if ui_confirm "Run full Podman setup script?"; then
+                    "$SCRIPT_DIR/setup-podman.sh"
+                fi
+                ;;
             q|Q) echo "Bye."; exit 0 ;;
             *) echo "Invalid choice." ;;
         esac
