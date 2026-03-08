@@ -489,7 +489,7 @@ main_menu() {
         echo -e "    ${CYAN}h${NC}) Health check"
         echo -e "    ${CYAN}r${NC}) Restart a service"
         echo -e "    ${CYAN}s${NC}) Show service status"
-        echo -e "    ${CYAN}e${NC}) Edit .env file"
+        echo -e "    ${CYAN}e${NC}) Edit .env file ${DIM}(~/.config/containers/systemd/.env)${NC}"
         echo -e "    ${CYAN}c${NC}) Configure servers"
         echo -e "    ${CYAN}f${NC}) Configure firewall ${DIM}(UFW)${NC}"
         echo -e "    ${CYAN}b${NC}) Backup volumes"
@@ -540,13 +540,18 @@ main_menu() {
             e|E)
                 local env_file="$QUADLET_DIR/.env"
                 if [ ! -f "$env_file" ]; then
-                    echo -e "  ${YELLOW}No .env file found.${NC} Creating from template..."
+                    echo -e "  ${YELLOW}No .env file found at ${env_file}${NC}"
+                    echo -e "  Creating from template..."
                     cp "$PROJECT_DIR/.env.example" "$env_file" 2>/dev/null || {
                         echo -e "  ${RED}No .env.example found.${NC}"
                         continue
                     }
+                    echo -e "  ${GREEN}Created ${env_file}${NC}"
+                    echo -e "  ${DIM}Change all 'changeme_*' passwords before installing stacks.${NC}"
+                    echo
                 fi
-                vim "$env_file"
+                echo -e "  ${DIM}Editing: ${env_file}${NC}"
+                "${EDITOR:-vim}" "$env_file"
                 ;;
             c|C) "$SCRIPT_DIR/setup-servers.sh" ;;
             f|F) "$SCRIPT_DIR/ufw-setup.sh" ;;

@@ -23,6 +23,28 @@ if ! loginctl show-user "$USER" 2>/dev/null | grep -q "Linger=yes"; then
     exit 1
 fi
 
+# Check .env has Grafana password
+ENV_FILE="$QUADLET_DIR/.env"
+if [ ! -f "$ENV_FILE" ]; then
+    echo "Error: No .env file found at $ENV_FILE"
+    echo "Run:  cp .env.example $ENV_FILE"
+    echo "Then: edit $ENV_FILE and set your passwords"
+    exit 1
+fi
+
+if ! grep -q '^GF_SECURITY_ADMIN_PASSWORD=' "$ENV_FILE" 2>/dev/null; then
+    echo -e "${YELLOW}Warning:${NC} GF_SECURITY_ADMIN_PASSWORD is not set in $ENV_FILE"
+    echo "  Grafana will use 'admin' as the default password."
+    echo "  To set it now, add this line to $ENV_FILE:"
+    echo "    GF_SECURITY_ADMIN_PASSWORD=your_secure_password"
+    echo
+    read -rp "Continue without setting it? (y/N) " confirm
+    if [[ ! "$confirm" =~ ^[Yy] ]]; then
+        echo "Aborted. Add the password and re-run."
+        exit 1
+    fi
+fi
+
 # Create quadlet directory
 mkdir -p "$QUADLET_DIR"
 
@@ -57,7 +79,11 @@ echo "  Prometheus: http://localhost:9090"
 echo
 echo "  Grafana login:"
 echo "    User:     admin"
-echo "    Password: (GF_SECURITY_ADMIN_PASSWORD from .env)"
+echo "    Password: GF_SECURITY_ADMIN_PASSWORD from $ENV_FILE"
+echo
+echo "  IMPORTANT: Grafana sets the admin password on first boot only."
+echo "  If you change it in .env later, reset it with:"
+echo "    podman exec grafana grafana cli admin reset-admin-password NEW_PASSWORD"
 echo
 echo "  Recommended Grafana dashboards (import by ID):"
 echo "    1860  — Node Exporter Full"
