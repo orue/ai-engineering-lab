@@ -284,7 +284,7 @@ show_status() {
             done
             if [ "$already_counted" = false ]; then
                 seen_stacks+=("$stack")
-                (( installed_stacks++ ))
+                installed_stacks=$((installed_stacks + 1))
             fi
 
             local label port indicator
