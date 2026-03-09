@@ -734,6 +734,84 @@ show_service_urls() {
     echo
 }
 
+# --- Service logs viewer ---
+
+view_service_logs() {
+    # Build list of installed services
+    local svc_names=()
+    local svc_units=()
+    for stack in "${STACK_ORDER[@]}"; do
+        if ! is_stack_installed "$stack" 2>/dev/null; then
+            continue
+        fi
+        IFS=',' read -ra svcs <<< "${STACK_SERVICES[$stack]}"
+        for svc in "${svcs[@]}"; do
+            local display_name
+            display_name=$(service_display_name "$svc")
+            svc_names+=("$display_name")
+            svc_units+=("$svc")
+        done
+    done
+
+    if [ ${#svc_names[@]} -eq 0 ]; then
+        echo -e "  ${YELLOW}No services installed${NC}"
+        return
+    fi
+
+    local selected=""
+    if [ "$HAS_GUM" = true ]; then
+        selected=$(printf '%s\n' "${svc_names[@]}" | gum filter \
+            --header="View logs for which service?" --header.foreground="111" --limit=1) || return
+    else
+        echo
+        echo -e "  ${BOLD}View logs for which service?${NC}"
+        echo
+        local j=1
+        for name in "${svc_names[@]}"; do
+            echo -e "    ${CYAN}${j}${NC}) ${name}"
+            j=$((j + 1))
+        done
+        echo -e "    ${DIM}q) Back${NC}"
+        echo
+        local choice
+        read -rp "  Choose: " choice
+        case "$choice" in
+            q|Q) return ;;
+            *)
+                if [[ "$choice" =~ ^[0-9]+$ ]] && [ "$choice" -ge 1 ] && [ "$choice" -le ${#svc_names[@]} ]; then
+                    selected="${svc_names[$((choice - 1))]}"
+                else
+                    echo "  Invalid choice."
+                    return
+                fi ;;
+        esac
+    fi
+
+    # Find the matching unit
+    local unit=""
+    local i
+    for (( i=0; i<${#svc_names[@]}; i++ )); do
+        if [ "${svc_names[$i]}" = "$selected" ]; then
+            unit="${svc_units[$i]}"
+            break
+        fi
+    done
+
+    if [ -z "$unit" ]; then
+        return
+    fi
+
+    echo
+    echo -e "  ${DIM}Showing last 50 lines for ${selected}...${NC}"
+    echo -e "  ${DIM}──────────────────────────────────────────────────${NC}"
+    journalctl --user -u "$unit" -n 50 --no-pager 2>/dev/null || echo -e "  ${YELLOW}No logs available${NC}"
+    echo -e "  ${DIM}──────────────────────────────────────────────────${NC}"
+    echo
+    if ui_confirm "Follow logs in real-time? (Ctrl+C to stop)"; then
+        journalctl --user -u "$unit" -f 2>/dev/null || true
+    fi
+}
+
 # --- Main menu ---
 
 # Menu items: label mapped to action key
@@ -745,6 +823,7 @@ MENU_ITEMS=(
     "Health check"
     "Restart a service"
     "Service URLs"
+    "View service logs"
     "Edit .env"
     "─"
     "Update containers"
@@ -769,6 +848,7 @@ handle_action() {
         "Health check") "$SCRIPT_DIR/health.sh" ;;
         "Restart a service") restart_menu ;;
         "Service URLs") show_service_urls ;;
+        "View service logs") view_service_logs ;;
         "Edit .env")
             local env_file="$QUADLET_DIR/.env"
             if [ ! -f "$env_file" ]; then
