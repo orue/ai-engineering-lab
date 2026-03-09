@@ -916,6 +916,17 @@ MENU_ITEMS=(
     "Quit"
 )
 
+# Actions that need full terminal access (interactive editors, log follow, submenus with input)
+is_interactive_action() {
+    case "$1" in
+        "Edit .env"|"View service logs"|"Setup Podman"|"Configure servers"|"Firewall (UFW)") return 0 ;;
+        "Install a stack"|"Uninstall a stack"|"Restart a service") return 0 ;;
+        "Install ALL stacks"|"Destroy containers"|"Restore from backup") return 0 ;;
+        "Update containers"|"Backup volumes"|"Migrate stack") return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
 handle_action() {
     local action="$1"
     case "$action" in
@@ -962,18 +973,36 @@ handle_action() {
 }
 
 main_menu() {
+    local last_output=""
+
     while true; do
-        echo
-        ui_separator
-        echo
+        clear
+        print_header
         show_status
+
+        # Show output from last action (if any)
+        if [ -n "$last_output" ]; then
+            ui_separator
+            echo "$last_output"
+            ui_separator
+            echo
+        fi
 
         if [ "$HAS_GUM" = true ]; then
             local action
             action=$(printf '%s\n' "${MENU_ITEMS[@]}" | gum filter \
                 --header="What would you like to do?" \
                 --header.foreground="111" --limit=1) || continue
-            handle_action "$action"
+            if is_interactive_action "$action"; then
+                last_output=""
+                handle_action "$action"
+                # Pause so user can see output before redraw
+                echo
+                echo -e "  ${DIM}Press Enter to continue...${NC}"
+                read -r
+            else
+                last_output=$(handle_action "$action" 2>&1) || true
+            fi
         else
             # Direct numbered menu — no subshell needed
             echo -e "  ${BOLD}What would you like to do?${NC}"
@@ -998,9 +1027,18 @@ main_menu() {
                 q|Q) echo "Bye."; exit 0 ;;
                 *)
                     if [[ "$choice" =~ ^[0-9]+$ ]] && [ "$choice" -ge 1 ] && [ "$choice" -le ${#valid_items[@]} ]; then
-                        handle_action "${valid_items[$((choice - 1))]}"
+                        local selected="${valid_items[$((choice - 1))]}"
+                        if is_interactive_action "$selected"; then
+                            last_output=""
+                            handle_action "$selected"
+                            echo
+                            echo -e "  ${DIM}Press Enter to continue...${NC}"
+                            read -r
+                        else
+                            last_output=$(handle_action "$selected" 2>&1) || true
+                        fi
                     else
-                        echo "  Invalid choice."
+                        last_output="  Invalid choice."
                     fi
                     ;;
             esac
@@ -1024,13 +1062,12 @@ if [ ! -f "$HOMELAB_CONF" ]; then
 fi
 
 print_header
-
-if check_prerequisites; then
-    main_menu
-else
+if ! check_prerequisites; then
     echo
     read -rp "Continue anyway? (y/N) " answer
-    if [[ "$answer" =~ ^[Yy] ]]; then
-        main_menu
+    if [[ ! "$answer" =~ ^[Yy] ]]; then
+        exit 1
     fi
 fi
+
+main_menu
