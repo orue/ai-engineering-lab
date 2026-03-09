@@ -64,6 +64,7 @@ Container infrastructure for a home server using **Podman Quadlets** on Ubuntu 2
 - Podman 4.9+ (see [docs/INSTALL-PODMAN.md](docs/INSTALL-PODMAN.md))
 - systemd with user lingering enabled
 - At least 4 GB RAM (8+ GB recommended for Ollama)
+- **Optional:** [gum](https://github.com/charmbracelet/gum) for enhanced terminal UI (fuzzy menus, spinners, styled output). All scripts work without it — gum only enhances the experience. Install with `./scripts/install-gum.sh` or during `./scripts/setup-podman.sh`.
 
 ## Quick Start
 
@@ -225,6 +226,8 @@ systemctl --user status podman.socket
 ```text
 ├── README.md                 # This file
 ├── .env.example              # Template for environment variables
+├── IMPLEMENTATION-PLAN.md    # UX/UI overhaul plan and progress
+├── TODO.md                   # Future improvements and features
 ├── cspell.json               # Spell-check word list
 ├── docs/
 │   ├── AUTO-UPDATE.md        # Container auto-update setup
@@ -234,20 +237,25 @@ systemctl --user status podman.socket
 │   ├── LAN-ACCESS.md         # LAN access from macOS
 │   ├── LOG-MANAGEMENT.md     # Log viewing and cleanup
 │   ├── MULTI-SERVER.md       # Multi-server deployment guide
+│   ├── OLLAMA.md             # Ollama LLM setup and usage
 │   ├── PYTHON-BACKEND.md     # Python backend guide
 │   └── REMOTE-ACCESS.md      # Remote access setup
 ├── examples/
 │   └── python-fastapi/       # Sample FastAPI app
 ├── scripts/
 │   ├── install.sh            # Interactive installer (runs setup wizard on first use)
+│   ├── lib-homelab.sh        # Shared library (stack data, UI helpers, Catppuccin theme)
+│   ├── setup-podman.sh       # Podman installation and configuration
 │   ├── setup-servers.sh      # Server configuration wizard
-│   ├── lib-homelab.sh        # Shared helper functions
-│   ├── ufw-setup.sh          # Firewall management
+│   ├── install-gum.sh        # Optional gum terminal UI installer
+│   ├── install-*.sh          # Per-stack installers
+│   ├── health.sh             # Service health checker with table output
+│   ├── update.sh             # Update containers and configs
 │   ├── backup.sh             # Volume backup tool
 │   ├── restore.sh            # Volume restore tool
-│   ├── health.sh             # CLI health checker
-│   ├── update.sh             # Update containers and configs
-│   └── install-*.sh          # Per-stack installers
+│   ├── destroy.sh            # Stack removal with volume/image cleanup
+│   ├── migrate.sh            # Migrate stacks between servers
+│   └── ufw-setup.sh          # Firewall management
 ├── quadlets/                 # Podman quadlet definitions
 │   ├── postgresql/
 │   ├── webserver/

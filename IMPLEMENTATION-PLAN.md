@@ -380,4 +380,4 @@ Improve all scripts for consistency, visual appeal, and usability using [Gum](ht
 | 12 | Feature | Service logs viewer | Done |
 | 13 | Feature | Resource usage summary | Done |
 | 14 | Polish | install-gum.sh helper script | Done |
-| 15 | Polish | Update documentation | Pending |
+| 15 | Polish | Update documentation | Done |
