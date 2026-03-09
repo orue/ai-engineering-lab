@@ -378,6 +378,6 @@ Improve all scripts for consistency, visual appeal, and usability using [Gum](ht
 | 10 | Consistency | Improve backup.sh, restore.sh, destroy.sh | Done |
 | 11 | Feature | Service URLs display | Done |
 | 12 | Feature | Service logs viewer | Done |
-| 13 | Feature | Resource usage summary | Pending |
+| 13 | Feature | Resource usage summary | Done |
 | 14 | Polish | install-gum.sh helper script | Pending |
 | 15 | Polish | Update documentation | Pending |

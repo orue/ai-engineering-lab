@@ -734,6 +734,81 @@ show_service_urls() {
     echo
 }
 
+# --- Resource usage ---
+
+show_resource_usage() {
+    echo
+    ui_section "Resource Usage"
+
+    # Disk usage
+    local disk_used disk_avail disk_pct
+    disk_used=$(df -h / 2>/dev/null | awk 'NR==2{print $3}' || echo "?")
+    disk_avail=$(df -h / 2>/dev/null | awk 'NR==2{print $4}' || echo "?")
+    disk_pct=$(df -h / 2>/dev/null | awk 'NR==2{print $5}' || echo "?")
+
+    # Podman system info
+    local images_size=""
+    local volumes_size=""
+    local df_output
+    df_output=$(podman system df 2>/dev/null || true)
+    if [ -n "$df_output" ]; then
+        images_size=$(echo "$df_output" | awk '/Images/{print $4}' || true)
+        volumes_size=$(echo "$df_output" | awk '/Local Volumes/{print $4}' || true)
+    fi
+
+    # System memory
+    local mem_total mem_used
+    mem_total=$(free -h 2>/dev/null | awk '/Mem:/{print $2}' || echo "?")
+    mem_used=$(free -h 2>/dev/null | awk '/Mem:/{print $3}' || echo "?")
+
+    printf "  ${DIM}%-22s  %-12s  %s${NC}\n" "RESOURCE" "USED" "AVAILABLE"
+    echo -e "  ${DIM}──────────────────────────────────────────────${NC}"
+    printf "  %-22s  %-12s  %s\n" "Disk (/)" "$disk_used ($disk_pct)" "$disk_avail"
+    printf "  %-22s  %-12s  %s\n" "System memory" "$mem_used" "$mem_total"
+    [ -n "$images_size" ] && printf "  %-22s  %-12s  %s\n" "Podman images" "$images_size" "-"
+    [ -n "$volumes_size" ] && printf "  %-22s  %-12s  %s\n" "Podman volumes" "$volumes_size" "-"
+
+    # Per-stack volume breakdown
+    echo
+    echo -e "  ${BOLD}Volume Breakdown${NC}"
+    printf "  ${DIM}%-22s  %-30s  %s${NC}\n" "STACK" "VOLUMES" "SIZE"
+    echo -e "  ${DIM}──────────────────────────────────────────────────────────────${NC}"
+
+    local has_volumes=false
+    for stack in "${STACK_ORDER[@]}"; do
+        if ! is_stack_installed "$stack" 2>/dev/null; then
+            continue
+        fi
+        IFS=',' read -ra vols <<< "${STACK_VOLUMES[$stack]}"
+        local vol_names="" total_size="0"
+        local vol_exists=false
+        for vol in "${vols[@]}"; do
+            if podman volume inspect "$vol" &>/dev/null; then
+                vol_exists=true
+                local mnt
+                mnt=$(podman volume inspect "$vol" --format '{{.Mountpoint}}' 2>/dev/null || true)
+                if [ -n "$mnt" ] && [ -d "$mnt" ]; then
+                    local sz
+                    sz=$(du -sh "$mnt" 2>/dev/null | awk '{print $1}' || echo "?")
+                    vol_names="${vol_names}${vol} (${sz}), "
+                else
+                    vol_names="${vol_names}${vol}, "
+                fi
+            fi
+        done
+        if [ "$vol_exists" = true ]; then
+            has_volumes=true
+            vol_names="${vol_names%, }"
+            printf "  %-22s  %s\n" "${STACK_NAMES[$stack]}" "$vol_names"
+        fi
+    done
+
+    if [ "$has_volumes" = false ]; then
+        echo -e "  ${DIM}No volumes found${NC}"
+    fi
+    echo
+}
+
 # --- Service logs viewer ---
 
 view_service_logs() {
@@ -832,6 +907,8 @@ MENU_ITEMS=(
     "Destroy containers"
     "Migrate stack"
     "─"
+    "Resource usage"
+    "─"
     "Configure servers"
     "Firewall (UFW)"
     "Setup Podman"
@@ -870,6 +947,7 @@ handle_action() {
         "Restore from backup") "$SCRIPT_DIR/restore.sh" ;;
         "Destroy containers") "$SCRIPT_DIR/destroy.sh" ;;
         "Migrate stack") "$SCRIPT_DIR/migrate.sh" ;;
+        "Resource usage") show_resource_usage ;;
         "Configure servers") "$SCRIPT_DIR/setup-servers.sh" ;;
         "Firewall (UFW)") "$SCRIPT_DIR/ufw-setup.sh" ;;
         "Setup Podman")
