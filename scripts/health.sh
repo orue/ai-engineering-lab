@@ -70,22 +70,101 @@ check_port() {
 
 get_memory() {
     local name="$1"
-    podman stats --no-stream --format '{{.MemUsage}}' "$name" 2>/dev/null || echo "n/a"
+    local raw
+    raw=$(podman stats --no-stream --format '{{.MemUsage}}' "$name" 2>/dev/null || true)
+    if [ -z "$raw" ]; then
+        echo "n/a"
+        return
+    fi
+    # Extract just the used portion (before " / ")
+    echo "$raw" | awk -F' / ' '{print $1}'
 }
+
+get_uptime() {
+    local name="$1"
+    local started
+    started=$(podman inspect --format '{{.State.StartedAt}}' "$name" 2>/dev/null || true)
+    if [ -z "$started" ] || [ "$started" = "0001-01-01T00:00:00Z" ]; then
+        echo "-"
+        return
+    fi
+    # Calculate human-readable uptime
+    local start_epoch now_epoch diff
+    start_epoch=$(date -d "$started" +%s 2>/dev/null || true)
+    if [ -z "$start_epoch" ]; then
+        echo "-"
+        return
+    fi
+    now_epoch=$(date +%s)
+    diff=$((now_epoch - start_epoch))
+
+    if [ "$diff" -lt 60 ]; then
+        echo "${diff}s"
+    elif [ "$diff" -lt 3600 ]; then
+        echo "$((diff / 60))m"
+    elif [ "$diff" -lt 86400 ]; then
+        echo "$((diff / 3600))h $((diff % 3600 / 60))m"
+    else
+        echo "$((diff / 86400))d $((diff % 86400 / 3600))h"
+    fi
+}
+
+color_memory() {
+    local mem_str="$1"
+    if [ "$mem_str" = "n/a" ] || [ "$mem_str" = "-" ]; then
+        echo -e "${DIM}${mem_str}${NC}"
+        return
+    fi
+    # Parse numeric value and unit
+    local val unit_str
+    val=$(echo "$mem_str" | grep -oE '[0-9.]+' | head -1 || true)
+    unit_str=$(echo "$mem_str" | grep -oE '[A-Za-z]+' | head -1 || true)
+    if [ -z "$val" ]; then
+        echo -e "${DIM}${mem_str}${NC}"
+        return
+    fi
+    # Convert to MB for comparison
+    local mb
+    case "$unit_str" in
+        kB|KB|KiB) mb=$(echo "$val" | awk '{printf "%.1f", $1 / 1024}') ;;
+        MB|MiB)    mb="$val" ;;
+        GB|GiB)    mb=$(echo "$val" | awk '{printf "%.0f", $1 * 1024}') ;;
+        *)         mb="0" ;;
+    esac
+    # Color based on MB value
+    local threshold
+    threshold=$(echo "$mb" | awk '{print int($1)}')
+    if [ "$threshold" -lt 256 ]; then
+        echo -e "${GREEN}${mem_str}${NC}"
+    elif [ "$threshold" -lt 512 ]; then
+        echo -e "${YELLOW}${mem_str}${NC}"
+    else
+        echo -e "${RED}${mem_str}${NC}"
+    fi
+}
+
+# Tracking vars for summary
+total_installed=0
+total_running=0
+total_mem_bytes=0
 
 print_service() {
     local name="$1" unit="$2" port="$3" proto="$4"
 
-    local status health port_status mem
+    local status health port_status mem uptime
 
     status=$(check_systemd "$unit")
     if [ "$status" = "not-installed" ]; then
         return
     fi
 
+    total_installed=$((total_installed + 1))
+
     if [ "$status" = "running" ]; then
+        total_running=$((total_running + 1))
         health=$(check_health "$name")
         mem=$(get_memory "$name")
+        uptime=$(get_uptime "$name")
         if [ -n "$port" ] && [ "$proto" != "none" ]; then
             port_status=$(check_port "$port" "$proto")
         else
@@ -95,6 +174,7 @@ print_service() {
         health="-"
         port_status="-"
         mem="-"
+        uptime="-"
     fi
 
     # Status indicator
@@ -124,8 +204,11 @@ print_service() {
         port_display="  -  "
     fi
 
-    printf "  %b %-14s  %b health  %b %-5s  %s\n" \
-        "$status_icon" "$name" "$health_icon" "$port_icon" "$port_display" "$mem"
+    local colored_mem
+    colored_mem=$(color_memory "$mem")
+
+    printf "  %b %-18s  %b health  %b %-6s  %-10b  %s\n" \
+        "$status_icon" "$name" "$health_icon" "$port_icon" "$port_display" "$colored_mem" "$uptime"
 }
 
 # --- Main ---
@@ -133,10 +216,9 @@ print_service() {
 filter_stack="${1:-}"
 
 ui_header "Homelab Containers — Health Check"
-printf "  ${DIM}%-2s %-14s  %-8s  %-7s  %s${NC}\n" "" "SERVICE" "HEALTH" "PORT" "MEMORY"
-echo -e "  ${DIM}─────────────────────────────────────────────────${NC}"
+printf "  ${DIM}%-2s %-18s  %-8s  %-8s  %-10s  %s${NC}\n" "" "SERVICE" "HEALTH" "PORT" "MEMORY" "UPTIME"
+echo -e "  ${DIM}──────────────────────────────────────────────────────────────${NC}"
 
-found=0
 for entry in "${ALL_SERVICES[@]}"; do
     IFS=':' read -r name unit port proto <<< "$entry"
     stack="$(service_to_stack "$unit")"
@@ -148,11 +230,10 @@ for entry in "${ALL_SERVICES[@]}"; do
 
     if is_installed "$unit"; then
         print_service "$name" "$unit" "$port" "$proto"
-        found=$((found + 1))
     fi
 done
 
-if [ "$found" -eq 0 ]; then
+if [ "$total_installed" -eq 0 ]; then
     if [ -n "$filter_stack" ]; then
         echo -e "  ${YELLOW}No services found for stack: ${filter_stack}${NC}"
     else
@@ -160,6 +241,17 @@ if [ "$found" -eq 0 ]; then
     fi
 fi
 
+echo -e "  ${DIM}──────────────────────────────────────────────────────────────${NC}"
+
+# Summary line
+if [ "$total_installed" -gt 0 ]; then
+    local_color="${GREEN}"
+    if [ "$total_running" -lt "$total_installed" ]; then
+        local_color="${YELLOW}"
+    fi
+    echo -e "  ${local_color}${total_running}/${total_installed} services running${NC}"
+fi
+
 echo
-echo -e "  ${DIM}${GREEN}●${NC}${DIM}=running ${YELLOW}●${NC}${DIM}=stopped  ${GREEN}✓${NC}${DIM}=pass ${RED}✗${NC}${DIM}=fail${NC}"
+echo -e "  ${DIM}${GREEN}●${NC}${DIM}=running ${YELLOW}●${NC}${DIM}=stopped  ${GREEN}✓${NC}${DIM}=pass ${RED}✗${NC}${DIM}=fail  Memory: ${GREEN}<256M${NC} ${YELLOW}<512M${NC} ${RED}>512M${NC}"
 echo
