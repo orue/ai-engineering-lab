@@ -8,8 +8,7 @@ QUADLET_DIR="$HOME/.config/containers/systemd"
 source "$SCRIPT_DIR/lib-homelab.sh" 2>/dev/null || true
 check_server_hint "ollama"
 
-echo -e "${BOLD}=== Ollama LLM Installer ===${NC}"
-echo
+ui_header "Ollama LLM Installer"
 
 # --- GPU detection (first thing the user sees) ---
 USE_GPU=false
@@ -21,21 +20,18 @@ if command -v nvidia-smi &>/dev/null; then
     if [ -f "/etc/cdi/nvidia.yaml" ] || [ -f "/var/run/cdi/nvidia.yaml" ]; then
         echo -e "  ${GREEN}●${NC} CDI configured — GPU passthrough ready"
         echo
-        read -rp "Use GPU acceleration? (Y/n) " answer
-        if [[ ! "$answer" =~ ^[Nn] ]]; then
+        if ui_confirm "Use GPU acceleration?" "Yes"; then
             USE_GPU=true
         fi
     elif command -v nvidia-ctk &>/dev/null; then
         echo -e "  ${YELLOW}●${NC} CDI not configured (nvidia-container-toolkit installed)"
         echo
-        read -rp "Use GPU acceleration? (Y/n) " answer
-        if [[ ! "$answer" =~ ^[Nn] ]]; then
+        if ui_confirm "Use GPU acceleration?" "Yes"; then
             echo
             echo "  Generating CDI spec..."
             echo -e "  ${DIM}sudo nvidia-ctk cdi generate --output=/var/run/cdi/nvidia.yaml${NC}"
             echo
-            read -rp "  Run this now? (Y/n) " cdi_answer
-            if [[ ! "$cdi_answer" =~ ^[Nn] ]]; then
+            if ui_confirm "Run this now?" "Yes"; then
                 sudo mkdir -p /var/run/cdi
                 sudo nvidia-ctk cdi generate --output=/var/run/cdi/nvidia.yaml
                 echo -e "  ${GREEN}CDI configured.${NC}"
@@ -66,8 +62,7 @@ if command -v nvidia-smi &>/dev/null; then
         echo
         echo "  See: https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html"
         echo
-        read -rp "Continue with CPU-only? (Y/n) " answer
-        if [[ "$answer" =~ ^[Nn] ]]; then
+        if ! ui_confirm "Continue with CPU-only?" "Yes"; then
             exit 0
         fi
     fi
@@ -84,13 +79,13 @@ echo
 
 # --- Prerequisites ---
 if ! command -v podman &>/dev/null; then
-    echo -e "${RED}Error: podman is not installed.${NC} See docs/INSTALL-PODMAN.md"
+    ui_error "podman is not installed. See docs/INSTALL-PODMAN.md"
     exit 1
 fi
 
 if ! loginctl show-user "$USER" 2>/dev/null | grep -q "Linger=yes"; then
-    echo -e "${RED}Error: User lingering is not enabled.${NC}"
-    echo "Run: sudo loginctl enable-linger $USER"
+    ui_error "User lingering is not enabled."
+    echo "    Run: sudo loginctl enable-linger $USER"
     exit 1
 fi
 
@@ -115,7 +110,7 @@ echo "Starting Ollama..."
 systemctl --user start ollama.service
 
 echo
-echo -e "${GREEN}=== Ollama installed ===${NC}"
+ui_success "Ollama installed"
 echo "  API: http://localhost:11434"
 echo
 echo "  LAN access: replace 'localhost' with this server's IP (see docs/LAN-ACCESS.md)"

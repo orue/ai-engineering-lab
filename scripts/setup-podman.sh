@@ -6,11 +6,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 source "$SCRIPT_DIR/lib-homelab.sh"
 
-echo
-echo -e "${BLUE}╔═══════════════════════════════════════════╗${NC}"
-echo -e "${BLUE}║     Podman Setup — Ubuntu 24.04 LTS       ║${NC}"
-echo -e "${BLUE}╚═══════════════════════════════════════════╝${NC}"
-echo
+ui_header "Podman Setup — Ubuntu 24.04 LTS"
 
 # --- Step 1: Check OS ---
 
@@ -142,8 +138,7 @@ if command -v gum &>/dev/null; then
     echo -e "  ${GREEN}✓${NC} gum $ver already installed"
 else
     echo -e "  ${DIM}gum provides enhanced menus, spinners, and styled output${NC}"
-    read -rp "  Install gum? (y/N) " install_gum
-    if [[ "$install_gum" =~ ^[Yy] ]]; then
+    if ui_confirm "Install gum?"; then
         echo "  Adding Charm repository..."
         sudo mkdir -p /etc/apt/keyrings
         curl -fsSL https://repo.charm.sh/apt/gpg.key | sudo gpg --dearmor -o /etc/apt/keyrings/charm.gpg 2>/dev/null
@@ -173,7 +168,7 @@ else
 fi
 
 echo
-echo -e "${GREEN}Podman setup complete!${NC}"
+ui_success "Podman setup complete!"
 echo
 echo "Next steps:"
 echo "  1. Copy and edit the environment file:"

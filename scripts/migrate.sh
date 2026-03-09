@@ -7,9 +7,7 @@ QUADLET_DIR="$HOME/.config/containers/systemd"
 
 source "$SCRIPT_DIR/lib-homelab.sh"
 
-echo
-echo -e "${BLUE}=== Homelab Containers — Migrate ===${NC}"
-echo
+ui_header "Homelab Containers — Migrate"
 
 # Stack data is defined in lib-homelab.sh (single source of truth)
 
@@ -66,14 +64,10 @@ check_migrate_prerequisites() {
 # --- Step 1: Select stack ---
 
 select_stack() {
-    echo "Which stack would you like to migrate?"
-    echo
-
     local available=()
-    local i=1
+    local options=()
     for stack in "${STACK_ORDER[@]}"; do
         if is_local_stack "$stack"; then
-            # Check if any service is installed
             local IFS=','
             local -a services=(${STACK_SERVICES[$stack]})
             unset IFS
@@ -86,95 +80,132 @@ select_stack() {
             done
             if [ "$installed" = true ]; then
                 available+=("$stack")
-                echo "  $i) ${STACK_NAMES[$stack]}"
-                (( i++ ))
+                options+=("${STACK_NAMES[$stack]}")
             fi
         fi
     done
 
     if [ ${#available[@]} -eq 0 ]; then
-        echo -e "${YELLOW}No stacks installed on this server to migrate.${NC}"
+        ui_warning "No stacks installed on this server to migrate."
         exit 0
     fi
 
-    echo "  q) Quit"
-    echo
-    read -rp "Choice: " choice
-
-    if [[ "$choice" == "q" || "$choice" == "Q" ]]; then
-        echo "Bye."
-        exit 0
+    local selected
+    if [ "$HAS_GUM" = true ]; then
+        selected=$(printf '%s\n' "${options[@]}" | gum filter \
+            --header="Which stack to migrate?" --header.foreground="111" --limit=1) || { echo "Cancelled."; exit 0; }
+    else
+        echo -e "  ${BOLD}Which stack to migrate?${NC}"
+        echo
+        local j=1
+        for opt in "${options[@]}"; do
+            echo -e "    ${CYAN}$j${NC}) $opt"
+            j=$((j + 1))
+        done
+        echo -e "    ${DIM}q) Quit${NC}"
+        echo
+        local choice
+        read -rp "  Choose: " choice
+        case "$choice" in
+            q|Q) echo "Bye."; exit 0 ;;
+            *)
+                if [[ "$choice" =~ ^[0-9]+$ ]] && [ "$choice" -ge 1 ] && [ "$choice" -le ${#options[@]} ]; then
+                    selected="${options[$((choice - 1))]}"
+                else
+                    echo "  Invalid choice."; exit 1
+                fi ;;
+        esac
     fi
 
-    if ! [[ "$choice" =~ ^[0-9]+$ ]] || [ "$choice" -lt 1 ] || [ "$choice" -gt ${#available[@]} ]; then
-        echo "Invalid choice."
-        exit 1
-    fi
+    for (( i=0; i<${#options[@]}; i++ )); do
+        if [ "${options[$i]}" = "$selected" ]; then
+            SELECTED_STACK="${available[$i]}"
+            break
+        fi
+    done
 
-    SELECTED_STACK="${available[$((choice - 1))]}"
     echo
-    echo -e "Selected: ${GREEN}${STACK_NAMES[$SELECTED_STACK]}${NC}"
+    echo -e "  Selected: ${GREEN}${STACK_NAMES[$SELECTED_STACK]}${NC}"
     echo
 }
 
 # --- Step 2: Select destination server ---
 
 select_destination() {
-    echo "Select destination server:"
-    echo
-
     local available_servers=()
-    local i=1
+    local server_labels=()
     for (( s=1; s<=SERVER_COUNT; s++ )); do
         local name_var="SERVER_${s}_NAME"
         if [ "${!name_var}" != "$THIS_SERVER" ]; then
             available_servers+=("$s")
             local ip_var="SERVER_${s}_IP"
             local stacks_var="SERVER_${s}_STACKS"
-            echo "  $i) ${!name_var} (${!ip_var}) — stacks: ${!stacks_var}"
-            (( i++ ))
+            server_labels+=("${!name_var} (${!ip_var}) — ${!stacks_var}")
         fi
     done
 
     if [ ${#available_servers[@]} -eq 0 ]; then
-        echo -e "${RED}No other servers configured.${NC}"
+        ui_error "No other servers configured."
         exit 1
     fi
 
-    echo "  q) Quit"
-    echo
-    read -rp "Choice: " choice
-
-    if [[ "$choice" == "q" || "$choice" == "Q" ]]; then
-        echo "Bye."
-        exit 0
+    local selected
+    if [ "$HAS_GUM" = true ]; then
+        selected=$(printf '%s\n' "${server_labels[@]}" | gum filter \
+            --header="Select destination server" --header.foreground="111" --limit=1) || { echo "Cancelled."; exit 0; }
+    else
+        echo -e "  ${BOLD}Select destination server:${NC}"
+        echo
+        local j=1
+        for lbl in "${server_labels[@]}"; do
+            echo -e "    ${CYAN}$j${NC}) $lbl"
+            j=$((j + 1))
+        done
+        echo -e "    ${DIM}q) Quit${NC}"
+        echo
+        local choice
+        read -rp "  Choose: " choice
+        case "$choice" in
+            q|Q) echo "Bye."; exit 0 ;;
+            *)
+                if [[ "$choice" =~ ^[0-9]+$ ]] && [ "$choice" -ge 1 ] && [ "$choice" -le ${#server_labels[@]} ]; then
+                    selected="${server_labels[$((choice - 1))]}"
+                else
+                    echo "  Invalid choice."; exit 1
+                fi ;;
+        esac
     fi
 
-    if ! [[ "$choice" =~ ^[0-9]+$ ]] || [ "$choice" -lt 1 ] || [ "$choice" -gt ${#available_servers[@]} ]; then
-        echo "Invalid choice."
-        exit 1
-    fi
-
-    local server_idx="${available_servers[$((choice - 1))]}"
-    local name_var="SERVER_${server_idx}_NAME"
-    local ip_var="SERVER_${server_idx}_IP"
-    DEST_SERVER_IDX="$server_idx"
-    DEST_SERVER_NAME="${!name_var}"
-    DEST_SERVER_IP="${!ip_var}"
+    for (( i=0; i<${#server_labels[@]}; i++ )); do
+        if [ "${server_labels[$i]}" = "$selected" ]; then
+            local server_idx="${available_servers[$i]}"
+            local name_var="SERVER_${server_idx}_NAME"
+            local ip_var="SERVER_${server_idx}_IP"
+            DEST_SERVER_IDX="$server_idx"
+            DEST_SERVER_NAME="${!name_var}"
+            DEST_SERVER_IP="${!ip_var}"
+            break
+        fi
+    done
 
     echo
-    echo -e "Destination: ${GREEN}${DEST_SERVER_NAME}${NC} (${DEST_SERVER_IP})"
+    echo -e "  Destination: ${GREEN}${DEST_SERVER_NAME}${NC} (${DEST_SERVER_IP})"
     echo
 }
 
 # --- Step 3: Get SSH details and verify connectivity ---
 
 verify_ssh() {
-    read -rp "SSH user for ${DEST_SERVER_NAME} [${USER}]: " ssh_user
-    SSH_USER="${ssh_user:-$USER}"
-
-    read -rp "Repo path on ${DEST_SERVER_NAME} [${PROJECT_DIR}]: " remote_path
-    REMOTE_PROJECT_DIR="${remote_path:-$PROJECT_DIR}"
+    if [ "$HAS_GUM" = true ]; then
+        SSH_USER=$(ui_input "SSH user for ${DEST_SERVER_NAME}" "$USER")
+        REMOTE_PROJECT_DIR=$(ui_input "Repo path on ${DEST_SERVER_NAME}" "$PROJECT_DIR")
+    else
+        local ssh_user remote_path
+        read -rp "  SSH user for ${DEST_SERVER_NAME} [${USER}]: " ssh_user
+        SSH_USER="${ssh_user:-$USER}"
+        read -rp "  Repo path on ${DEST_SERVER_NAME} [${PROJECT_DIR}]: " remote_path
+        REMOTE_PROJECT_DIR="${remote_path:-$PROJECT_DIR}"
+    fi
 
     SSH_TARGET="${SSH_USER}@${DEST_SERVER_IP}"
 
@@ -206,7 +237,7 @@ confirm_migration() {
     local -a volumes=(${STACK_VOLUMES[$SELECTED_STACK]})
     unset IFS
 
-    echo -e "${BLUE}=== Migration Summary ===${NC}"
+    ui_section "Migration Summary"
     echo
     echo "  Stack:       ${STACK_NAMES[$SELECTED_STACK]}"
     echo "  From:        ${THIS_SERVER} (this server)"
@@ -216,9 +247,8 @@ confirm_migration() {
     echo "  Volumes:     ${volumes[*]}"
     echo
 
-    read -rp "Proceed with migration? (y/N) " confirm
-    if [[ ! "$confirm" =~ ^[Yy] ]]; then
-        echo "Aborted."
+    if ! ui_confirm "Proceed with migration?"; then
+        echo "  Aborted."
         exit 0
     fi
     echo
@@ -438,7 +468,7 @@ update_configs
 
 # --- Summary ---
 
-echo -e "${GREEN}=== Migration complete ===${NC}"
+ui_success "Migration complete"
 echo
 echo "  ${STACK_NAMES[$SELECTED_STACK]} has been migrated"
 echo "  from ${THIS_SERVER} to ${DEST_SERVER_NAME}."

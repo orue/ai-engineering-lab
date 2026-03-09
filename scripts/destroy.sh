@@ -6,13 +6,11 @@ QUADLET_DIR="$HOME/.config/containers/systemd"
 
 source "$SCRIPT_DIR/lib-homelab.sh"
 
-echo
-echo -e "${BLUE}=== Homelab Containers — Destroy ===${NC}"
-echo
+ui_header "Homelab Containers — Destroy"
 
 # Check prerequisites
 if ! command -v podman &>/dev/null; then
-    echo "Error: podman is not installed."
+    ui_error "podman is not installed."
     exit 1
 fi
 
@@ -38,17 +36,15 @@ destroy_stack() {
     unset IFS
 
     if [ "$confirm_first" = true ]; then
-        echo -e "${RED}This will permanently destroy:${NC}"
-        echo "  Stack:    $name"
-        echo "  Services: ${services[*]}"
-        echo "  Volumes:  ${volumes[*]}"
-        echo "  Images:   ${images[*]}"
         echo
-
-        echo -ne "${YELLOW}⚠  WARNING:${NC} This will ${RED}permanently delete all data${NC} for ${BOLD}$name${NC}. "
-        read -rp "Type 'yes' to confirm: " confirm
-        if [ "$confirm" != "yes" ]; then
-            echo "Aborted."
+        echo -e "  ${RED}This will permanently destroy:${NC}"
+        echo -e "  Stack:    ${BOLD}$name${NC}"
+        echo -e "  Services: ${services[*]}"
+        echo -e "  Volumes:  ${volumes[*]}"
+        echo -e "  Images:   ${images[*]}"
+        echo
+        if ! ui_confirm "Permanently delete all data for ${name}?"; then
+            echo "  Aborted."
             echo
             return 1
         fi
@@ -105,12 +101,10 @@ destroy_all() {
         return
     fi
 
-    echo -e "${RED}This will permanently destroy ALL stacks:${NC} ${to_destroy[*]}"
+    echo -e "  ${RED}This will permanently destroy ALL stacks:${NC} ${to_destroy[*]}"
     echo
-    echo -ne "${YELLOW}⚠  WARNING:${NC} This will ${RED}permanently delete ALL data${NC}. "
-    read -rp "Type 'yes' to confirm: " confirm
-    if [ "$confirm" != "yes" ]; then
-        echo "Aborted."
+    if ! ui_confirm "Permanently delete ALL data? This cannot be undone."; then
+        echo "  Aborted."
         return
     fi
     echo
@@ -135,32 +129,50 @@ if [ ${#installed[@]} -eq 0 ]; then
     exit 0
 fi
 
-echo -e "${BOLD}What would you like to destroy?${NC}"
-echo
-j=1
+options=()
 for stack in "${installed[@]}"; do
-    echo -e "  ${CYAN}$j${NC}) ${STACK_NAMES[$stack]}"
-    (( j++ ))
+    options+=("${STACK_NAMES[$stack]}")
 done
-echo -e "  ${RED}a${NC}) Destroy ${BOLD}ALL${NC} installed stacks"
-echo -e "  ${DIM}q) Quit${NC}"
-echo
-read -rp "Choice: " choice
+options+=("Destroy ALL installed stacks")
+
+selected=""
+if [ "$HAS_GUM" = true ]; then
+    selected=$(printf '%s\n' "${options[@]}" | gum filter \
+        --header="What would you like to destroy?" --header.foreground="111" --limit=1) || { echo "Cancelled."; exit 0; }
+else
+    echo -e "  ${BOLD}What would you like to destroy?${NC}"
+    echo
+    j=1
+    for opt in "${options[@]}"; do
+        echo -e "    ${CYAN}$j${NC}) $opt"
+        (( j++ ))
+    done
+    echo -e "    ${DIM}q) Quit${NC}"
+    echo
+    read -rp "  Choose: " choice
+    case "$choice" in
+        q|Q) echo "Bye."; exit 0 ;;
+        *)
+            if [[ "$choice" =~ ^[0-9]+$ ]] && [ "$choice" -ge 1 ] && [ "$choice" -le ${#options[@]} ]; then
+                selected="${options[$((choice - 1))]}"
+            else
+                echo "  Invalid choice."; exit 1
+            fi ;;
+    esac
+fi
 
 destroyed=false
-case "$choice" in
-    a|A) destroy_all && destroyed=true ;;
-    q|Q) echo "Bye."; exit 0 ;;
-    *)
-        if [[ "$choice" =~ ^[0-9]+$ ]] && [ "$choice" -ge 1 ] && [ "$choice" -le ${#installed[@]} ]; then
-            destroy_stack "${installed[$((choice - 1))]}" && destroyed=true
-        else
-            echo "Invalid choice."
-            exit 1
+if [ "$selected" = "Destroy ALL installed stacks" ]; then
+    destroy_all && destroyed=true
+else
+    for stack in "${installed[@]}"; do
+        if [ "${STACK_NAMES[$stack]}" = "$selected" ]; then
+            destroy_stack "$stack" && destroyed=true
+            break
         fi
-        ;;
-esac
+    done
+fi
 
 if [ "$destroyed" = true ]; then
-    echo -e "${GREEN}=== Destroy complete ===${NC}"
+    ui_success "Destroy complete"
 fi

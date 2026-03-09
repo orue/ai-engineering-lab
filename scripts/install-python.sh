@@ -8,18 +8,17 @@ QUADLET_DIR="$HOME/.config/containers/systemd"
 source "$SCRIPT_DIR/lib-homelab.sh" 2>/dev/null || true
 check_server_hint "python"
 
-echo "=== Python Backend (FastAPI / Flask / Django) Installer ==="
-echo
+ui_header "Python Backend (FastAPI / Flask / Django) Installer"
 
 # Check prerequisites
 if ! command -v podman &>/dev/null; then
-    echo "Error: podman is not installed. See docs/INSTALL-PODMAN.md"
+    ui_error "podman is not installed. See docs/INSTALL-PODMAN.md"
     exit 1
 fi
 
 if ! loginctl show-user "$USER" 2>/dev/null | grep -q "Linger=yes"; then
-    echo "Error: User lingering is not enabled."
-    echo "Run: sudo loginctl enable-linger $USER"
+    ui_error "User lingering is not enabled."
+    echo "    Run: sudo loginctl enable-linger $USER"
     exit 1
 fi
 
@@ -42,7 +41,7 @@ echo "Starting Python backend..."
 systemctl --user start python.service
 
 echo
-echo "=== Python Backend installed ==="
+ui_success "Python Backend installed"
 echo "  Python app: http://localhost:8100"
 echo
 echo "  LAN access: replace 'localhost' with this server's IP (see docs/LAN-ACCESS.md)"

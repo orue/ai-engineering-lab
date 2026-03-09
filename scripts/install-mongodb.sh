@@ -8,30 +8,27 @@ QUADLET_DIR="$HOME/.config/containers/systemd"
 source "$SCRIPT_DIR/lib-homelab.sh" 2>/dev/null || true
 check_server_hint "mongodb"
 
-echo "=== MongoDB Installer ==="
-echo
+ui_header "MongoDB Installer"
 
 # Check prerequisites
 if ! command -v podman &>/dev/null; then
-    echo "Error: podman is not installed. See docs/INSTALL-PODMAN.md"
+    ui_error "podman is not installed. See docs/INSTALL-PODMAN.md"
     exit 1
 fi
 
 if ! loginctl show-user "$USER" 2>/dev/null | grep -q "Linger=yes"; then
-    echo "Error: User lingering is not enabled."
-    echo "Run: sudo loginctl enable-linger $USER"
+    ui_error "User lingering is not enabled."
+    echo "    Run: sudo loginctl enable-linger $USER"
     exit 1
 fi
 
 # Check for environment file
 if [ ! -f "$QUADLET_DIR/.env" ]; then
-    echo "Warning: $QUADLET_DIR/.env not found."
-    echo "MongoDB requires MONGO_INITDB_ROOT_USERNAME and MONGO_INITDB_ROOT_PASSWORD."
-    echo "Copy .env.example and configure it:"
-    echo "  cp $PROJECT_DIR/.env.example $QUADLET_DIR/.env"
+    ui_warning "$QUADLET_DIR/.env not found."
+    echo "  MongoDB requires MONGO_INITDB_ROOT_USERNAME and MONGO_INITDB_ROOT_PASSWORD."
+    echo "    cp $PROJECT_DIR/.env.example $QUADLET_DIR/.env"
     echo
-    read -rp "Continue without .env? (y/N) " answer
-    if [[ ! "$answer" =~ ^[Yy] ]]; then
+    if ! ui_confirm "Continue without .env?"; then
         exit 1
     fi
 fi
@@ -55,7 +52,7 @@ echo "Starting MongoDB..."
 systemctl --user start mongodb.service
 
 echo
-echo "=== MongoDB installed ==="
+ui_success "MongoDB installed"
 echo "  MongoDB: localhost:27017"
 echo
 echo "  LAN access: replace 'localhost' with this server's IP (see docs/LAN-ACCESS.md)"

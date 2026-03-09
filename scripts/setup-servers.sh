@@ -13,9 +13,8 @@ ALL_STACKS="postgresql mongodb ollama webserver python jupyterhub dashboard"
 
 confirm_or_exit() {
     local msg="${1:-Continue?}"
-    read -rp "$msg (y/N) " answer
-    if [[ ! "$answer" =~ ^[Yy] ]]; then
-        echo "Cancelled."
+    if ! ui_confirm "$msg"; then
+        echo "  Cancelled."
         exit 0
     fi
 }
@@ -169,18 +168,13 @@ setup_multi() {
 
 # --- Main ---
 
-echo
-echo -e "${BLUE}╔═══════════════════════════════════════════╗${NC}"
-echo -e "${BLUE}║     Homelab Containers — Server Setup     ║${NC}"
-echo -e "${BLUE}╚═══════════════════════════════════════════╝${NC}"
-echo
+ui_header "Homelab Containers — Server Setup"
 
 # If config exists, show it and ask to reconfigure
 if [ -f "$CONF_FILE" ]; then
     show_current_config
-    read -rp "Reconfigure? (y/N) " answer
-    if [[ ! "$answer" =~ ^[Yy] ]]; then
-        echo "Keeping current configuration."
+    if ! ui_confirm "Reconfigure?"; then
+        echo "  Keeping current configuration."
         exit 0
     fi
     echo
@@ -204,26 +198,35 @@ else
 fi
 echo
 
-echo "How will you deploy?"
-echo "  1) Single server — everything on this machine"
-echo "  2) Multi-server — spread stacks across multiple machines"
-echo "  q) Cancel"
-echo
-read -rp "Choice [1-2-q]: " mode_choice
+deploy_options=("Single server — everything on this machine" "Multi-server — spread stacks across multiple machines")
+selected=""
+if [ "$HAS_GUM" = true ]; then
+    selected=$(printf '%s\n' "${deploy_options[@]}" | gum filter \
+        --header="How will you deploy?" --header.foreground="111" --limit=1) || { echo "Cancelled."; exit 0; }
+else
+    echo -e "  ${BOLD}How will you deploy?${NC}"
+    echo
+    echo -e "    ${CYAN}1${NC}) Single server — everything on this machine"
+    echo -e "    ${CYAN}2${NC}) Multi-server — spread stacks across multiple machines"
+    echo -e "    ${DIM}q) Cancel${NC}"
+    echo
+    read -rp "  Choose: " mode_choice
+    case "$mode_choice" in
+        1) selected="${deploy_options[0]}" ;;
+        2) selected="${deploy_options[1]}" ;;
+        q|Q) echo "Cancelled."; exit 0 ;;
+        *) echo "  Invalid choice."; exit 1 ;;
+    esac
+fi
 
-case "$mode_choice" in
-    1) setup_single ;;
-    2) setup_multi ;;
-    q|Q) echo "Cancelled."; exit 0 ;;
-    *)
-        echo "Invalid choice."
-        exit 1
-        ;;
+case "$selected" in
+    "Single server"*) setup_single ;;
+    "Multi-server"*) setup_multi ;;
 esac
 
 # Show summary
 echo
-echo -e "${BLUE}=== Summary ===${NC}"
+ui_section "Summary"
 echo "  Mode: $DEPLOYMENT_MODE"
 echo "  This server: $THIS_SERVER"
 echo

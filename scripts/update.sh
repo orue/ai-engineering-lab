@@ -7,13 +7,11 @@ QUADLET_DIR="$HOME/.config/containers/systemd"
 
 source "$SCRIPT_DIR/lib-homelab.sh"
 
-echo
-echo -e "${BLUE}=== Homelab Containers — Update ===${NC}"
-echo
+ui_header "Homelab Containers — Update"
 
 # Check prerequisites
 if ! command -v podman &>/dev/null; then
-    echo "Error: podman is not installed."
+    ui_error "podman is not installed."
     exit 1
 fi
 
@@ -338,30 +336,52 @@ run_stack_update() {
 }
 
 # --- Main menu ---
-echo -e "${BOLD}What would you like to update?${NC}"
-echo
-echo -e "  ${CYAN}1${NC}) Update All ${DIM}(git pull + sync + pull images + restart)${NC}"
-echo -e "  ${CYAN}2${NC}) Sync only ${DIM}(git pull + copy quadlet/config files)${NC}"
-j=3
+update_options=("Update All" "Sync only")
 for stack in "${STACK_ORDER[@]}"; do
-    printf "  ${CYAN}%2d${NC}) %s\n" "$j" "${STACK_NAMES[$stack]}"
-    (( j++ ))
+    update_options+=("${STACK_NAMES[$stack]}")
 done
-echo -e "  ${DIM}q) Quit${NC}"
-echo
-read -rp "  Choose: " choice
 
-case "$choice" in
-    1) update_all ;;
-    2) sync_repo ;;
-    q|Q) echo "Bye."; exit 0 ;;
+selected=""
+if [ "$HAS_GUM" = true ]; then
+    selected=$(printf '%s\n' "${update_options[@]}" | gum filter \
+        --header="What would you like to update?" --header.foreground="111" --limit=1) || { echo "Cancelled."; exit 0; }
+else
+    echo -e "  ${BOLD}What would you like to update?${NC}"
+    echo
+    echo -e "    ${CYAN}1${NC}) Update All ${DIM}(git pull + sync + pull images + restart)${NC}"
+    echo -e "    ${CYAN}2${NC}) Sync only ${DIM}(git pull + copy quadlet/config files)${NC}"
+    j=3
+    for stack in "${STACK_ORDER[@]}"; do
+        printf "    ${CYAN}%2d${NC}) %s\n" "$j" "${STACK_NAMES[$stack]}"
+        j=$((j + 1))
+    done
+    echo -e "    ${DIM}q) Quit${NC}"
+    echo
+    read -rp "  Choose: " choice
+    case "$choice" in
+        1) selected="Update All" ;;
+        2) selected="Sync only" ;;
+        q|Q) echo "Bye."; exit 0 ;;
+        *)
+            if [[ "$choice" =~ ^[0-9]+$ ]] && [ "$choice" -ge 3 ] && [ "$choice" -le $(( ${#STACK_ORDER[@]} + 2 )) ]; then
+                selected="${update_options[$((choice - 1))]}"
+            else
+                echo "  Invalid choice."; exit 1
+            fi ;;
+    esac
+fi
+
+case "$selected" in
+    "Update All") update_all ;;
+    "Sync only") sync_repo ;;
     *)
-        if [[ "$choice" =~ ^[0-9]+$ ]] && [ "$choice" -ge 3 ] && [ "$choice" -le $(( ${#STACK_ORDER[@]} + 2 )) ]; then
-            run_stack_update "${STACK_ORDER[$((choice - 3))]}"
-        else
-            echo "Invalid choice."; exit 1
-        fi
+        for stack in "${STACK_ORDER[@]}"; do
+            if [ "${STACK_NAMES[$stack]}" = "$selected" ]; then
+                run_stack_update "$stack"
+                break
+            fi
+        done
         ;;
 esac
 
-echo -e "${GREEN}=== Update complete ===${NC}"
+ui_success "Update complete"

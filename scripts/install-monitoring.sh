@@ -8,39 +8,37 @@ QUADLET_DIR="$HOME/.config/containers/systemd"
 source "$SCRIPT_DIR/lib-homelab.sh" 2>/dev/null || true
 check_server_hint "monitoring"
 
-echo "=== Monitoring Stack Installer (Prometheus + Grafana) ==="
-echo
+ui_header "Monitoring Stack Installer (Prometheus + Grafana)"
 
 # Check prerequisites
 if ! command -v podman &>/dev/null; then
-    echo "Error: podman is not installed. See docs/INSTALL-PODMAN.md"
+    ui_error "podman is not installed. See docs/INSTALL-PODMAN.md"
     exit 1
 fi
 
 if ! loginctl show-user "$USER" 2>/dev/null | grep -q "Linger=yes"; then
-    echo "Error: User lingering is not enabled."
-    echo "Run: sudo loginctl enable-linger $USER"
+    ui_error "User lingering is not enabled."
+    echo "    Run: sudo loginctl enable-linger $USER"
     exit 1
 fi
 
 # Check .env has Grafana password
 ENV_FILE="$QUADLET_DIR/.env"
 if [ ! -f "$ENV_FILE" ]; then
-    echo "Error: No .env file found at $ENV_FILE"
-    echo "Run:  cp .env.example $ENV_FILE"
-    echo "Then: edit $ENV_FILE and set your passwords"
+    ui_error "No .env file found at $ENV_FILE"
+    echo "    Run:  cp .env.example $ENV_FILE"
+    echo "    Then: edit $ENV_FILE and set your passwords"
     exit 1
 fi
 
 if ! grep -q '^GF_SECURITY_ADMIN_PASSWORD=' "$ENV_FILE" 2>/dev/null; then
-    echo -e "${YELLOW}Warning:${NC} GF_SECURITY_ADMIN_PASSWORD is not set in $ENV_FILE"
+    ui_warning "GF_SECURITY_ADMIN_PASSWORD is not set in $ENV_FILE"
     echo "  Grafana will use 'admin' as the default password."
     echo "  To set it now, add this line to $ENV_FILE:"
     echo "    GF_SECURITY_ADMIN_PASSWORD=your_secure_password"
     echo
-    read -rp "Continue without setting it? (y/N) " confirm
-    if [[ ! "$confirm" =~ ^[Yy] ]]; then
-        echo "Aborted. Add the password and re-run."
+    if ! ui_confirm "Continue without setting it?"; then
+        echo "  Aborted. Add the password and re-run."
         exit 1
     fi
 fi
@@ -102,7 +100,7 @@ systemctl --user start prometheus.service
 systemctl --user start grafana.service
 
 echo
-echo "=== Monitoring stack installed ==="
+ui_success "Monitoring stack installed"
 echo "  Grafana:    http://localhost:3000"
 echo "  Prometheus: http://localhost:9090"
 echo

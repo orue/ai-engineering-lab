@@ -132,9 +132,7 @@ print_service() {
 
 filter_stack="${1:-}"
 
-echo
-echo -e "${BLUE}=== Homelab Containers — Health Check ===${NC}"
-echo
+ui_header "Homelab Containers — Health Check"
 printf "  ${DIM}%-2s %-14s  %-8s  %-7s  %s${NC}\n" "" "SERVICE" "HEALTH" "PORT" "MEMORY"
 echo -e "  ${DIM}─────────────────────────────────────────────────${NC}"
 

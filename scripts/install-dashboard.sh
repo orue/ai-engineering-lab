@@ -8,18 +8,17 @@ QUADLET_DIR="$HOME/.config/containers/systemd"
 source "$SCRIPT_DIR/lib-homelab.sh" 2>/dev/null || true
 check_server_hint "dashboard"
 
-echo "=== Dashboard Installer ==="
-echo
+ui_header "Dashboard Installer"
 
 # Check prerequisites
 if ! command -v podman &>/dev/null; then
-    echo "Error: podman is not installed. See docs/INSTALL-PODMAN.md"
+    ui_error "podman is not installed. See docs/INSTALL-PODMAN.md"
     exit 1
 fi
 
 if ! loginctl show-user "$USER" 2>/dev/null | grep -q "Linger=yes"; then
-    echo "Error: User lingering is not enabled."
-    echo "Run: sudo loginctl enable-linger $USER"
+    ui_error "User lingering is not enabled."
+    echo "    Run: sudo loginctl enable-linger $USER"
     exit 1
 fi
 
@@ -152,7 +151,7 @@ echo "Starting Dashboard..."
 systemctl --user start dashboard.service
 
 echo
-echo "=== Dashboard installed ==="
+ui_success "Dashboard installed"
 echo "  Dashboard: http://localhost:8090"
 echo
 echo "  LAN access: replace 'localhost' with this server's IP (see docs/LAN-ACCESS.md)"

@@ -8,18 +8,17 @@ QUADLET_DIR="$HOME/.config/containers/systemd"
 source "$SCRIPT_DIR/lib-homelab.sh" 2>/dev/null || true
 check_server_hint "webserver"
 
-echo "=== Web Server (Caddy + Node.js) Installer ==="
-echo
+ui_header "Web Server (Caddy + Node.js) Installer"
 
 # Check prerequisites
 if ! command -v podman &>/dev/null; then
-    echo "Error: podman is not installed. See docs/INSTALL-PODMAN.md"
+    ui_error "podman is not installed. See docs/INSTALL-PODMAN.md"
     exit 1
 fi
 
 if ! loginctl show-user "$USER" 2>/dev/null | grep -q "Linger=yes"; then
-    echo "Error: User lingering is not enabled."
-    echo "Run: sudo loginctl enable-linger $USER"
+    ui_error "User lingering is not enabled."
+    echo "    Run: sudo loginctl enable-linger $USER"
     exit 1
 fi
 
@@ -54,7 +53,7 @@ echo "Starting Caddy reverse proxy..."
 systemctl --user start caddy.service
 
 echo
-echo "=== Web Server installed ==="
+ui_success "Web Server installed"
 echo "  Caddy: http://localhost:8080"
 echo "  Node.js runs on the internal webserver network"
 echo

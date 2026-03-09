@@ -8,18 +8,17 @@ QUADLET_DIR="$HOME/.config/containers/systemd"
 source "$SCRIPT_DIR/lib-homelab.sh" 2>/dev/null || true
 check_server_hint "caddy-proxy"
 
-echo "=== Caddy TLS Reverse Proxy Installer ==="
-echo
+ui_header "Caddy TLS Reverse Proxy Installer"
 
 # Check prerequisites
 if ! command -v podman &>/dev/null; then
-    echo "Error: podman is not installed. See docs/INSTALL-PODMAN.md"
+    ui_error "podman is not installed. See docs/INSTALL-PODMAN.md"
     exit 1
 fi
 
 if ! loginctl show-user "$USER" 2>/dev/null | grep -q "Linger=yes"; then
-    echo "Error: User lingering is not enabled."
-    echo "Run: sudo loginctl enable-linger $USER"
+    ui_error "User lingering is not enabled."
+    echo "    Run: sudo loginctl enable-linger $USER"
     exit 1
 fi
 
@@ -100,7 +99,7 @@ echo "Starting Caddy TLS Reverse Proxy..."
 systemctl --user start caddy-proxy.service
 
 echo
-echo "=== Caddy TLS Reverse Proxy installed ==="
+ui_success "Caddy TLS Reverse Proxy installed"
 echo "  HTTPS endpoint: https://<subdomain>.${proxy_domain}:8443"
 echo
 echo "  Subdomains:"
