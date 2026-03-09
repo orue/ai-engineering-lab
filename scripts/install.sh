@@ -967,49 +967,38 @@ main_menu() {
         print_header
         show_status
 
-        local action=""
-        if [ "$HAS_GUM" = true ]; then
-            action=$(printf '%s\n' "${MENU_ITEMS[@]}" | gum choose \
-                --header="What would you like to do?" \
-                --header.foreground="111") || continue
-        else
-            echo -e "  ${BOLD}What would you like to do?${NC}"
-            echo
-            local j=1
-            local valid_items=()
-            for item in "${MENU_ITEMS[@]}"; do
-                if [ "$item" = "─" ]; then
+        echo -e "  ${BOLD}What would you like to do?${NC}"
+        echo
+        local j=1
+        local valid_items=()
+        for item in "${MENU_ITEMS[@]}"; do
+            if [ "$item" = "─" ]; then
+                echo
+                continue
+            fi
+            echo -e "    ${CYAN}${j}${NC}) ${item}"
+            valid_items+=("$item")
+            j=$((j + 1))
+        done
+        echo
+        local choice
+        read -rp "  Choose: " choice
+        case "$choice" in
+            q|Q) echo "Bye."; exit 0 ;;
+            *)
+                if [[ "$choice" =~ ^[0-9]+$ ]] && [ "$choice" -ge 1 ] && [ "$choice" -le ${#valid_items[@]} ]; then
+                    local action="${valid_items[$((choice - 1))]}"
                     echo
-                    continue
+                    handle_action "$action"
+                    echo
+                    echo -e "  ${DIM}Press Enter to continue...${NC}"
+                    read -r
+                else
+                    echo "  Invalid choice."
+                    sleep 1
                 fi
-                echo -e "    ${CYAN}${j}${NC}) ${item}"
-                valid_items+=("$item")
-                j=$((j + 1))
-            done
-            echo -e "    ${DIM}q) Quit${NC}"
-            echo
-            local choice
-            read -rp "  Choose: " choice
-            case "$choice" in
-                q|Q) echo "Bye."; exit 0 ;;
-                *)
-                    if [[ "$choice" =~ ^[0-9]+$ ]] && [ "$choice" -ge 1 ] && [ "$choice" -le ${#valid_items[@]} ]; then
-                        action="${valid_items[$((choice - 1))]}"
-                    else
-                        echo "  Invalid choice."
-                        sleep 1
-                        continue
-                    fi
-                    ;;
-            esac
-        fi
-
-        echo
-        handle_action "$action"
-
-        echo
-        echo -e "  ${DIM}Press Enter to continue...${NC}"
-        read -r
+                ;;
+        esac
     done
 }
 
