@@ -346,44 +346,59 @@ restart_menu() {
     done < <(all_service_units)
 
     if [ ${#svc_names[@]} -eq 0 ]; then
-        echo -e "  ${YELLOW}No services installed to restart.${NC}"
+        ui_warning "No services installed to restart."
         return
     fi
 
-    echo
-    echo -e "  ${BOLD}Restart which service?${NC}"
-    echo
-    local j=1
-    for name in "${svc_names[@]}"; do
-        echo -e "    ${CYAN}$j${NC}) $name"
-        (( j++ ))
-    done
-    echo -e "    ${CYAN}a${NC}) Restart ${BOLD}ALL${NC} services"
-    echo -e "    ${DIM}b) Back${NC}"
-    echo
-    read -rp "  Choose: " rchoice
+    local restart_options=("${svc_names[@]}" "Restart ALL" )
+    local selected
 
-    case "$rchoice" in
-        a|A)
-            echo
-            for (( k=0; k<${#svc_units[@]}; k++ )); do
+    if [ "$HAS_GUM" = true ]; then
+        selected=$(printf '%s\n' "${restart_options[@]}" | gum filter \
+            --header="Restart which service?" --header.foreground="111" --limit=1) || return
+    else
+        echo
+        echo -e "  ${BOLD}Restart which service?${NC}"
+        echo
+        local j=1
+        for name in "${svc_names[@]}"; do
+            echo -e "    ${CYAN}$j${NC}) $name"
+            (( j++ ))
+        done
+        echo -e "    ${CYAN}a${NC}) Restart ${BOLD}ALL${NC} services"
+        echo -e "    ${DIM}b) Back${NC}"
+        echo
+        local rchoice
+        read -rp "  Choose: " rchoice
+        case "$rchoice" in
+            a|A) selected="Restart ALL" ;;
+            b|B) return ;;
+            *)
+                if [[ "$rchoice" =~ ^[0-9]+$ ]] && [ "$rchoice" -ge 1 ] && [ "$rchoice" -le ${#svc_names[@]} ]; then
+                    selected="${svc_names[$((rchoice - 1))]}"
+                else
+                    echo "  Invalid choice."; return
+                fi ;;
+        esac
+    fi
+
+    if [ "$selected" = "Restart ALL" ]; then
+        echo
+        for (( k=0; k<${#svc_units[@]}; k++ )); do
+            echo -e "  Restarting ${svc_names[$k]}..."
+            systemctl --user restart "${svc_units[$k]}" 2>/dev/null || true
+        done
+        ui_success "All services restarted"
+    else
+        for (( k=0; k<${#svc_names[@]}; k++ )); do
+            if [ "${svc_names[$k]}" = "$selected" ]; then
                 echo -e "  Restarting ${svc_names[$k]}..."
                 systemctl --user restart "${svc_units[$k]}" 2>/dev/null || true
-            done
-            echo -e "  ${GREEN}All services restarted.${NC}"
-            ;;
-        b|B) return ;;
-        *)
-            if [[ "$rchoice" =~ ^[0-9]+$ ]] && [ "$rchoice" -ge 1 ] && [ "$rchoice" -le ${#svc_units[@]} ]; then
-                local idx=$((rchoice - 1))
-                echo -e "  Restarting ${svc_names[$idx]}..."
-                systemctl --user restart "${svc_units[$idx]}" 2>/dev/null || true
-                echo -e "  ${GREEN}${svc_names[$idx]} restarted.${NC}"
-            else
-                echo "  Invalid choice."
+                ui_success "${svc_names[$k]} restarted"
+                return
             fi
-            ;;
-    esac
+        done
+    fi
 }
 
 # --- Uninstall ---
@@ -486,13 +501,38 @@ uninstall_menu() {
         return
     fi
 
-    local selected
-    selected=$(ui_choose "Uninstall which stack?" "${options[@]}") || return
+    local selected idx
+    if [ "$HAS_GUM" = true ]; then
+        selected=$(printf '%s\n' "${options[@]}" | gum filter \
+            --header="Uninstall which stack?" --header.foreground="111" --limit=1) || return
+    else
+        echo
+        echo -e "  ${BOLD}Uninstall which stack?${NC}"
+        echo
+        local j=1
+        for opt in "${options[@]}"; do
+            echo -e "    ${CYAN}$j${NC}) $opt"
+            (( j++ ))
+        done
+        echo -e "    ${DIM}b) Back${NC}"
+        echo
+        local choice
+        read -rp "  Choose: " choice
+        case "$choice" in
+            b|B) return ;;
+            *)
+                if [[ "$choice" =~ ^[0-9]+$ ]] && [ "$choice" -ge 1 ] && [ "$choice" -le ${#options[@]} ]; then
+                    selected="${options[$((choice - 1))]}"
+                else
+                    echo "  Invalid choice."; return
+                fi ;;
+        esac
+    fi
 
-    for (( i=0; i<${#options[@]}; i++ )); do
-        if [ "${options[$i]}" = "$selected" ]; then
-            if ui_confirm "Uninstall ${options[$i]}? Volumes will be preserved."; then
-                uninstall_stack "${keys[$i]}"
+    for (( idx=0; idx<${#options[@]}; idx++ )); do
+        if [ "${options[$idx]}" = "$selected" ]; then
+            if ui_confirm "Uninstall ${options[$idx]}? Volumes will be preserved."; then
+                uninstall_stack "${keys[$idx]}"
             else
                 echo "  Cancelled."
             fi
@@ -524,12 +564,37 @@ install_stack_menu() {
     done
 
     local selected
-    selected=$(ui_choose "Install which stack?" "${options[@]}") || return
+    if [ "$HAS_GUM" = true ]; then
+        selected=$(printf '%s\n' "${options[@]}" | gum filter \
+            --header="Install which stack?" --header.foreground="111" --limit=1) || return
+    else
+        echo
+        echo -e "  ${BOLD}Install which stack?${NC}"
+        echo
+        local j=1
+        for opt in "${options[@]}"; do
+            echo -e "    ${CYAN}$j${NC}) $opt"
+            (( j++ ))
+        done
+        echo -e "    ${DIM}b) Back${NC}"
+        echo
+        local choice
+        read -rp "  Choose: " choice
+        case "$choice" in
+            b|B) return ;;
+            *)
+                if [[ "$choice" =~ ^[0-9]+$ ]] && [ "$choice" -ge 1 ] && [ "$choice" -le ${#options[@]} ]; then
+                    selected="${options[$((choice - 1))]}"
+                else
+                    echo "  Invalid choice."; return
+                fi ;;
+        esac
+    fi
 
     # Match selection back to stack key
-    for (( i=0; i<${#options[@]}; i++ )); do
-        if [ "${options[$i]}" = "$selected" ]; then
-            "$SCRIPT_DIR/${STACK_SCRIPTS[${keys[$i]}]}"
+    for (( idx=0; idx<${#options[@]}; idx++ )); do
+        if [ "${options[$idx]}" = "$selected" ]; then
+            "$SCRIPT_DIR/${STACK_SCRIPTS[${keys[$idx]}]}"
             return
         fi
     done
@@ -550,6 +615,72 @@ install_all() {
 }
 
 # --- Main menu ---
+
+# Menu items: label mapped to action key
+MENU_ITEMS=(
+    "Install a stack"
+    "Uninstall a stack"
+    "Install ALL stacks"
+    "─"
+    "Health check"
+    "Restart a service"
+    "Edit .env"
+    "─"
+    "Update containers"
+    "Backup volumes"
+    "Restore from backup"
+    "Destroy containers"
+    "Migrate stack"
+    "─"
+    "Configure servers"
+    "Firewall (UFW)"
+    "Setup Podman"
+    "─"
+    "Quit"
+)
+
+handle_action() {
+    local action="$1"
+    case "$action" in
+        "Install a stack") install_stack_menu ;;
+        "Uninstall a stack") uninstall_menu ;;
+        "Install ALL stacks") install_all ;;
+        "Health check") "$SCRIPT_DIR/health.sh" ;;
+        "Restart a service") restart_menu ;;
+        "Edit .env")
+            local env_file="$QUADLET_DIR/.env"
+            if [ ! -f "$env_file" ]; then
+                echo -e "  ${YELLOW}No .env file found at ${env_file}${NC}"
+                echo -e "  Creating from template..."
+                cp "$PROJECT_DIR/.env.example" "$env_file" 2>/dev/null || {
+                    echo -e "  ${RED}No .env.example found.${NC}"
+                    return
+                }
+                echo -e "  ${GREEN}Created ${env_file}${NC}"
+                echo -e "  ${DIM}Change all 'changeme_*' passwords before installing stacks.${NC}"
+                echo
+            fi
+            echo -e "  ${DIM}Editing: ${env_file}${NC}"
+            "${EDITOR:-vim}" "$env_file"
+            ;;
+        "Update containers") "$SCRIPT_DIR/update.sh" ;;
+        "Backup volumes") "$SCRIPT_DIR/backup.sh" ;;
+        "Restore from backup") "$SCRIPT_DIR/restore.sh" ;;
+        "Destroy containers") "$SCRIPT_DIR/destroy.sh" ;;
+        "Migrate stack") "$SCRIPT_DIR/migrate.sh" ;;
+        "Configure servers") "$SCRIPT_DIR/setup-servers.sh" ;;
+        "Firewall (UFW)") "$SCRIPT_DIR/ufw-setup.sh" ;;
+        "Setup Podman")
+            check_prerequisites || true
+            echo
+            if ui_confirm "Run full Podman setup script?"; then
+                "$SCRIPT_DIR/setup-podman.sh"
+            fi
+            ;;
+        "Quit") echo "Bye."; exit 0 ;;
+    esac
+}
+
 main_menu() {
     while true; do
         echo
@@ -557,68 +688,43 @@ main_menu() {
         echo
         show_status
 
-        local action
-        action=$(ui_choose "What would you like to do?" \
-            "Install a stack" \
-            "Uninstall a stack" \
-            "Install ALL stacks" \
-            "─────────────────" \
-            "Health check" \
-            "Restart a service" \
-            "Edit .env" \
-            "─────────────────" \
-            "Update containers" \
-            "Backup volumes" \
-            "Restore from backup" \
-            "Destroy containers" \
-            "Migrate stack" \
-            "─────────────────" \
-            "Architecture: $(architecture_label)" \
-            "Configure servers" \
-            "Firewall (UFW)" \
-            "Setup Podman" \
-            "─────────────────" \
-            "Quit") || continue
+        if [ "$HAS_GUM" = true ]; then
+            local action
+            action=$(printf '%s\n' "${MENU_ITEMS[@]}" | gum filter \
+                --header="What would you like to do?" \
+                --header.foreground="111" --limit=1) || continue
+            handle_action "$action"
+        else
+            # Direct numbered menu — no subshell needed
+            echo -e "  ${BOLD}What would you like to do?${NC}"
+            echo
+            local j=1
+            local valid_items=()
+            for item in "${MENU_ITEMS[@]}"; do
+                if [ "$item" = "─" ]; then
+                    echo >&2
+                    continue
+                fi
+                echo -e "    ${CYAN}${j}${NC}) ${item}"
+                valid_items+=("$item")
+                (( j++ ))
+            done
+            echo -e "    ${DIM}q) Quit${NC}"
+            echo
+            local choice
+            read -rp "  Choose: " choice
 
-        case "$action" in
-            "Install a stack") install_stack_menu ;;
-            "Uninstall a stack") uninstall_menu ;;
-            "Install ALL stacks") install_all ;;
-            "Health check") "$SCRIPT_DIR/health.sh" ;;
-            "Restart a service") restart_menu ;;
-            "Edit .env")
-                local env_file="$QUADLET_DIR/.env"
-                if [ ! -f "$env_file" ]; then
-                    echo -e "  ${YELLOW}No .env file found at ${env_file}${NC}"
-                    echo -e "  Creating from template..."
-                    cp "$PROJECT_DIR/.env.example" "$env_file" 2>/dev/null || {
-                        echo -e "  ${RED}No .env.example found.${NC}"
-                        continue
-                    }
-                    echo -e "  ${GREEN}Created ${env_file}${NC}"
-                    echo -e "  ${DIM}Change all 'changeme_*' passwords before installing stacks.${NC}"
-                    echo
-                fi
-                echo -e "  ${DIM}Editing: ${env_file}${NC}"
-                "${EDITOR:-vim}" "$env_file"
-                ;;
-            "Update containers") "$SCRIPT_DIR/update.sh" ;;
-            "Backup volumes") "$SCRIPT_DIR/backup.sh" ;;
-            "Restore from backup") "$SCRIPT_DIR/restore.sh" ;;
-            "Destroy containers") "$SCRIPT_DIR/destroy.sh" ;;
-            "Migrate stack") "$SCRIPT_DIR/migrate.sh" ;;
-            "Architecture:"*) quick_architecture ;;
-            "Configure servers") "$SCRIPT_DIR/setup-servers.sh" ;;
-            "Firewall (UFW)") "$SCRIPT_DIR/ufw-setup.sh" ;;
-            "Setup Podman")
-                check_prerequisites || true
-                echo
-                if ui_confirm "Run full Podman setup script?"; then
-                    "$SCRIPT_DIR/setup-podman.sh"
-                fi
-                ;;
-            "Quit") echo "Bye."; exit 0 ;;
-        esac
+            case "$choice" in
+                q|Q) echo "Bye."; exit 0 ;;
+                *)
+                    if [[ "$choice" =~ ^[0-9]+$ ]] && [ "$choice" -ge 1 ] && [ "$choice" -le ${#valid_items[@]} ]; then
+                        handle_action "${valid_items[$((choice - 1))]}"
+                    else
+                        echo "  Invalid choice."
+                    fi
+                    ;;
+            esac
+        fi
     done
 }
 
