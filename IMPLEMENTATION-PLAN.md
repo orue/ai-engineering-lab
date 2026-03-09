@@ -376,7 +376,7 @@ Improve all scripts for consistency, visual appeal, and usability using [Gum](ht
 | 8 | Consistency | Standardize all script headers and menus | Done |
 | 9 | Consistency | Improve health.sh output | Done |
 | 10 | Consistency | Improve backup.sh, restore.sh, destroy.sh | Done |
-| 11 | Feature | Service URLs display | Pending |
+| 11 | Feature | Service URLs display | Done |
 | 12 | Feature | Service logs viewer | Pending |
 | 13 | Feature | Resource usage summary | Pending |
 | 14 | Polish | install-gum.sh helper script | Pending |

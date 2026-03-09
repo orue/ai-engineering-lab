@@ -377,7 +377,7 @@ restart_menu() {
         local j=1
         for name in "${svc_names[@]}"; do
             echo -e "    ${CYAN}$j${NC}) $name"
-            (( j++ ))
+            j=$((j + 1))
         done
         echo -e "    ${CYAN}a${NC}) Restart ${BOLD}ALL${NC} services"
         echo -e "    ${DIM}b) Back${NC}"
@@ -539,7 +539,7 @@ uninstall_menu() {
         local j=1
         for opt in "${options[@]}"; do
             echo -e "    ${CYAN}$j${NC}) $opt"
-            (( j++ ))
+            j=$((j + 1))
         done
         echo -e "    ${DIM}b) Back${NC}"
         echo
@@ -601,7 +601,7 @@ install_stack_menu() {
         local j=1
         for opt in "${options[@]}"; do
             echo -e "    ${CYAN}$j${NC}) $opt"
-            (( j++ ))
+            j=$((j + 1))
         done
         echo -e "    ${DIM}b) Back${NC}"
         echo
@@ -641,6 +641,99 @@ install_all() {
     ui_success "All stacks installed"
 }
 
+# --- Service URLs ---
+
+show_service_urls() {
+    echo
+    ui_section "Service URLs"
+
+    # Check if caddy-proxy is installed for HTTPS column
+    local has_proxy=false
+    local proxy_domain="homelab.local"
+    if is_stack_installed "caddy-proxy" 2>/dev/null; then
+        has_proxy=true
+        local env_file="$QUADLET_DIR/.env"
+        if [ -f "$env_file" ]; then
+            local pd
+            pd=$(grep '^PROXY_DOMAIN=' "$env_file" 2>/dev/null | cut -d'=' -f2 || true)
+            proxy_domain="${pd:-homelab.local}"
+        fi
+    fi
+
+    # Subdomain mapping for caddy-proxy
+    declare -A PROXY_SUBDOMAIN=(
+        [pgadmin.service]="pgadmin"
+        [jupyterhub.service]="jupyter"
+        [caddy.service]="web"
+        [ollama.service]="ollama"
+        [python.service]="python"
+        [dashboard.service]="dashboard"
+        [grafana.service]="grafana"
+        [prometheus.service]="prometheus"
+    )
+
+    if [ "$has_proxy" = true ]; then
+        printf "  ${DIM}%-18s  %-30s  %s${NC}\n" "SERVICE" "DIRECT" "HTTPS"
+    else
+        printf "  ${DIM}%-18s  %s${NC}\n" "SERVICE" "URL"
+    fi
+    echo -e "  ${DIM}──────────────────────────────────────────────────────────────${NC}"
+
+    local found=0
+    for stack in "${STACK_ORDER[@]}"; do
+        if ! is_stack_installed "$stack" 2>/dev/null; then
+            continue
+        fi
+        IFS=',' read -ra svcs <<< "${STACK_SERVICES[$stack]}"
+        for svc in "${svcs[@]}"; do
+            local port proto display_name
+            port=$(service_port "$svc")
+            proto=$(service_protocol "$svc")
+            display_name=$(service_display_name "$svc")
+
+            # Skip internal-only services
+            if [ -z "$port" ] || [ "$proto" = "none" ]; then
+                continue
+            fi
+
+            local direct_url
+            if [ "$proto" = "http" ]; then
+                direct_url="http://localhost:${port}"
+            else
+                direct_url="localhost:${port}"
+            fi
+
+            # Check if running
+            local status_icon
+            if systemctl --user is-active "$svc" &>/dev/null; then
+                status_icon="${GREEN}●${NC}"
+            else
+                status_icon="${YELLOW}●${NC}"
+            fi
+
+            if [ "$has_proxy" = true ]; then
+                local https_url="-"
+                local subdomain="${PROXY_SUBDOMAIN[$svc]:-}"
+                if [ -n "$subdomain" ]; then
+                    https_url="https://${subdomain}.${proxy_domain}:8443"
+                fi
+                printf "  %b %-16s  %-30s  %s\n" "$status_icon" "$display_name" "$direct_url" "$https_url"
+            else
+                printf "  %b %-16s  %s\n" "$status_icon" "$display_name" "$direct_url"
+            fi
+            found=$((found + 1))
+        done
+    done
+
+    if [ "$found" -eq 0 ]; then
+        echo -e "  ${YELLOW}No services with accessible URLs installed${NC}"
+    fi
+
+    echo
+    echo -e "  ${DIM}Replace 'localhost' with this server's IP for LAN access${NC}"
+    echo
+}
+
 # --- Main menu ---
 
 # Menu items: label mapped to action key
@@ -651,6 +744,7 @@ MENU_ITEMS=(
     "─"
     "Health check"
     "Restart a service"
+    "Service URLs"
     "Edit .env"
     "─"
     "Update containers"
@@ -674,6 +768,7 @@ handle_action() {
         "Install ALL stacks") install_all ;;
         "Health check") "$SCRIPT_DIR/health.sh" ;;
         "Restart a service") restart_menu ;;
+        "Service URLs") show_service_urls ;;
         "Edit .env")
             local env_file="$QUADLET_DIR/.env"
             if [ ! -f "$env_file" ]; then
@@ -734,7 +829,7 @@ main_menu() {
                 fi
                 echo -e "    ${CYAN}${j}${NC}) ${item}"
                 valid_items+=("$item")
-                (( j++ ))
+                j=$((j + 1))
             done
             echo -e "    ${DIM}q) Quit${NC}"
             echo
