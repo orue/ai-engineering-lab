@@ -76,36 +76,31 @@ architecture_label() {
 }
 
 # --- System info ---
+# Static values cached on first call (hostname/IP/podman version don't change during a session)
+_CACHE_HOST="" _CACHE_IP="" _CACHE_PODMAN_VER=""
+
 system_info_line() {
-    local parts=()
-
-    # Hostname
-    local hn
-    hn=$(hostname -s 2>/dev/null || echo "localhost")
-    parts+=("$hn")
-
-    # IP address (hostname -I is Linux-only)
-    local ip
-    ip=$(hostname -I 2>/dev/null || true)
-    ip=$(echo "$ip" | awk '{print $1}')
-    [ -n "$ip" ] && parts+=("$ip")
-
-    # Podman version
-    if command -v podman &>/dev/null; then
-        local ver
-        ver=$(podman --version 2>/dev/null || true)
-        ver=$(echo "$ver" | awk '{print $3}')
-        [ -n "$ver" ] && parts+=("Podman $ver")
+    # Populate cache once
+    if [ -z "$_CACHE_HOST" ]; then
+        _CACHE_HOST=$(hostname -s 2>/dev/null || echo "localhost")
+        _CACHE_IP=$(hostname -I 2>/dev/null | awk '{print $1}')
+        if command -v podman &>/dev/null; then
+            _CACHE_PODMAN_VER=$(podman --version 2>/dev/null | awk '{print $3}')
+        fi
     fi
 
-    # Container count
+    local parts=("$_CACHE_HOST")
+    [ -n "$_CACHE_IP" ] && parts+=("$_CACHE_IP")
+    [ -n "$_CACHE_PODMAN_VER" ] && parts+=("Podman $_CACHE_PODMAN_VER")
+
+    # Dynamic: container count (changes as containers start/stop)
     if command -v podman &>/dev/null; then
         local ccount
         ccount=$(podman ps -q 2>/dev/null | wc -l | tr -d ' ' || echo "0")
         parts+=("${ccount:-0} containers")
     fi
 
-    # System uptime (compact)
+    # Dynamic: uptime
     local up=""
     up=$(uptime -p 2>/dev/null || true)
     if [ -n "$up" ]; then
@@ -115,7 +110,6 @@ system_info_line() {
     fi
     [ -n "$up" ] && parts+=("up $up")
 
-    # Join with bullet separator
     local line=""
     for (( idx=0; idx<${#parts[@]}; idx++ )); do
         [ $idx -gt 0 ] && line+="  •  "
@@ -991,25 +985,17 @@ main_menu() {
             echo
             local choice
             read -rp "  Choose: " choice
-            case "$choice" in
-                q|Q) echo "Bye."; exit 0 ;;
-                *)
-                    if [[ "$choice" =~ ^[0-9]+$ ]] && [ "$choice" -ge 1 ] && [ "$choice" -le ${#valid_items[@]} ]; then
-                        action="${valid_items[$((choice - 1))]}"
-                    else
-                        echo "  Invalid choice."
-                        sleep 1
-                        continue
-                    fi
-                    ;;
-            esac
+            if [[ "$choice" =~ ^[0-9]+$ ]] && [ "$choice" -ge 1 ] && [ "$choice" -le ${#valid_items[@]} ]; then
+                action="${valid_items[$((choice - 1))]}"
+            else
+                echo "  Invalid choice."; continue
+            fi
         fi
 
+        [ -z "$action" ] && continue
         echo
         handle_action "$action"
-        echo
-        echo -e "  ${DIM}Press Enter to continue...${NC}"
-        read -r
+        ui_pause
     done
 }
 

@@ -488,6 +488,9 @@ ui_error() { echo -e "  ${RED}✗${NC} $1"; }
 # Print a section header.
 ui_section() { echo -e "  ${BOLD}$1${NC}"; }
 
+# Pause and wait for Enter before continuing.
+ui_pause() { echo; echo -e "  ${DIM}Press Enter to continue...${NC}"; read -r; }
+
 # Return a colored tag for menu display: [this server] or [servername]
 stack_marker() {
     local stack="$1"
