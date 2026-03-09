@@ -156,7 +156,8 @@ print_header() {
     if load_config 2>/dev/null; then
         if [ "${DEPLOYMENT_MODE:-single}" = "multi" ]; then
             echo
-            echo -e "  ${DIM}Mode:${NC} ${CYAN}multi-server${NC}  ${DIM}|${NC}  This machine: ${GREEN}${THIS_SERVER}${NC}"
+            echo -e "  ${BOLD}Servers${NC}  ${DIM}${SERVER_COUNT} servers${NC}"
+            echo
             local i
             for (( i=1; i<=SERVER_COUNT; i++ )); do
                 local name_var="SERVER_${i}_NAME"
@@ -164,9 +165,22 @@ print_header() {
                 local stacks_var="SERVER_${i}_STACKS"
                 local marker=""
                 if [ "${!name_var}" = "$THIS_SERVER" ]; then
-                    marker=" ${GREEN}*${NC}"
+                    marker="  ${GREEN}● this machine${NC}"
                 fi
-                echo -e "    ${DIM}${!name_var} (${!ip_var}):${NC} ${!stacks_var}${marker}"
+                # Server name and IP
+                printf "    ${BOLD}%-12s${NC} ${DIM}%-15s${NC}" "${!name_var}" "${!ip_var}"
+                echo -e "${marker}"
+                # Stack list indented
+                local IFS=','
+                local stacks_list=(${!stacks_var})
+                unset IFS
+                local stack_names=()
+                for sk in "${stacks_list[@]}"; do
+                    stack_names+=("${STACK_NAMES[$sk]:-$sk}")
+                done
+                local joined
+                joined=$(IFS=', '; echo "${stack_names[*]}")
+                echo -e "    ${DIM}${joined}${NC}"
             done
         fi
     fi
@@ -433,8 +447,7 @@ quick_architecture() {
     if [ "${DEPLOYMENT_MODE:-single}" = "multi" ]; then
         # Multi → Single
         echo
-        read -rp "Switch to single-server mode? All stacks will run on this machine. (y/N) " confirm
-        if [[ ! "$confirm" =~ ^[Yy] ]]; then
+        if ! ui_confirm "Switch to single-server mode? All stacks will run on this machine."; then
             return
         fi
         DEPLOYMENT_MODE="single"
@@ -444,42 +457,56 @@ quick_architecture() {
         SERVER_1_IP="127.0.0.1"
         SERVER_1_STACKS="${ALL_STACKS// /,}"
         write_config
-        echo -e "  ${GREEN}Switched to single-server mode.${NC}"
+        ui_success "Switched to single-server mode"
     else
         # Single → Multi
         local detected_hostname detected_ip
         detected_hostname=$(hostname -s 2>/dev/null || echo "localhost")
-        detected_ip=$(hostname -I 2>/dev/null | awk '{print $1}')
+        detected_ip=$(hostname -I 2>/dev/null || true)
+        detected_ip=$(echo "$detected_ip" | awk '{print $1}')
         detected_ip="${detected_ip:-127.0.0.1}"
 
         echo
-        echo -e "This machine detected as ${GREEN}${detected_hostname}${NC} (${GREEN}${detected_ip}${NC})"
-        echo "Press Enter to accept or type a new value."
-        echo
-        local input_name input_ip
-        read -rp "  Server 1 name [$detected_hostname]: " input_name
-        SERVER_1_NAME="${input_name:-$detected_hostname}"
-        read -rp "  Server 1 IP [$detected_ip]: " input_ip
-        SERVER_1_IP="${input_ip:-$detected_ip}"
-        THIS_SERVER="$SERVER_1_NAME"
+        echo -e "  ${DIM}Detected:${NC} ${GREEN}${detected_hostname}${NC} (${detected_ip})"
         echo
 
-        read -rp "Server 2 name (e.g., app-server): " SERVER_2_NAME
-        read -rp "Server 2 IP (e.g., 10.0.0.11): " SERVER_2_IP
+        if [ "$HAS_GUM" = true ]; then
+            SERVER_1_NAME=$(ui_input "Server 1 name" "$detected_hostname")
+            SERVER_1_IP=$(ui_input "Server 1 IP" "$detected_ip")
+            THIS_SERVER="$SERVER_1_NAME"
+            SERVER_2_NAME=$(ui_input "Server 2 name" "app-server")
+            SERVER_2_IP=$(ui_input "Server 2 IP" "10.0.0.11")
+        else
+            local input_name input_ip
+            read -rp "  Server 1 name [$detected_hostname]: " input_name
+            SERVER_1_NAME="${input_name:-$detected_hostname}"
+            read -rp "  Server 1 IP [$detected_ip]: " input_ip
+            SERVER_1_IP="${input_ip:-$detected_ip}"
+            THIS_SERVER="$SERVER_1_NAME"
+            echo
+            read -rp "  Server 2 name [app-server]: " SERVER_2_NAME
+            SERVER_2_NAME="${SERVER_2_NAME:-app-server}"
+            read -rp "  Server 2 IP [10.0.0.11]: " SERVER_2_IP
+            SERVER_2_IP="${SERVER_2_IP:-10.0.0.11}"
+        fi
+
+        echo
+        echo -e "  ${DIM}Available stacks:${NC} $ALL_STACKS"
+        echo -e "  ${DIM}Comma-separated, e.g.: postgresql,mongodb,ollama${NC}"
         echo
 
-        echo "Available stacks: $ALL_STACKS"
-        echo "Which stacks should run on THIS machine ($THIS_SERVER)?"
-        echo "(comma-separated, e.g., postgresql,mongodb,ollama)"
-        echo
-        read -rp "  $THIS_SERVER stacks: " SERVER_1_STACKS
+        if [ "$HAS_GUM" = true ]; then
+            SERVER_1_STACKS=$(ui_input "Stacks for $THIS_SERVER" "")
+        else
+            read -rp "  $THIS_SERVER stacks: " SERVER_1_STACKS
+        fi
         SERVER_2_STACKS=""
 
         DEPLOYMENT_MODE="multi"
         SERVER_COUNT=2
         write_config
         update_env_hosts
-        echo -e "  ${GREEN}Switched to multi-server mode.${NC}"
+        ui_success "Switched to multi-server mode"
     fi
     echo
 }

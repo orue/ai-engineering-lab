@@ -372,7 +372,7 @@ Improve all scripts for consistency, visual appeal, and usability using [Gum](ht
 | 4 | Menu | Redesign header and status display | Done |
 | 5 | Menu | Redesign main menu with gum choose | Done |
 | 6 | Menu | Improve install/uninstall submenus | Done |
-| 7 | Menu | Improve server info display | Pending |
+| 7 | Menu | Improve server info display | Done |
 | 8 | Consistency | Standardize all script headers and menus | Pending |
 | 9 | Consistency | Improve health.sh output | Pending |
 | 10 | Consistency | Improve backup.sh, restore.sh, destroy.sh | Pending |
