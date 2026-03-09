@@ -109,3 +109,10 @@ cleanup_old_backups
 echo
 ui_success "Backup complete"
 echo -e "  ${DIM}Location: $BACKUP_DIR/$TIMESTAMP${NC}"
+# Show backup size
+if [ -d "$BACKUP_DIR/$TIMESTAMP" ]; then
+    local_size=$(du -sh "$BACKUP_DIR/$TIMESTAMP" 2>/dev/null | awk '{print $1}' || true)
+    if [ -n "$local_size" ]; then
+        echo -e "  ${DIM}Size:     ${local_size}${NC}"
+    fi
+fi

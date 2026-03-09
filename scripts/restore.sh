@@ -42,11 +42,12 @@ select_backup() {
     local backup_labels=()
     while IFS= read -r dir; do
         backups+=("$dir")
-        local name
+        local name size
         name=$(basename "$dir")
+        size=$(du -sh "$dir" 2>/dev/null | awk '{print $1}' || echo "?")
         local vols
         vols=$(find "$dir" -maxdepth 1 -mindepth 1 -type d -printf '%f ' 2>/dev/null || ls -1 "$dir" | tr '\n' ' ')
-        backup_labels+=("$name  ${vols}")
+        backup_labels+=("$name  (${size})  ${vols}")
     done < <(list_backups)
 
     if [ ${#backups[@]} -eq 0 ]; then

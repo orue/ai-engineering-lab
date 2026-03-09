@@ -37,11 +37,12 @@ destroy_stack() {
 
     if [ "$confirm_first" = true ]; then
         echo
-        echo -e "  ${RED}This will permanently destroy:${NC}"
-        echo -e "  Stack:    ${BOLD}$name${NC}"
-        echo -e "  Services: ${services[*]}"
-        echo -e "  Volumes:  ${volumes[*]}"
-        echo -e "  Images:   ${images[*]}"
+        echo -e "  ${RED}╔══════════════════════════════════════════════╗${NC}"
+        echo -e "  ${RED}║  This will permanently delete:              ║${NC}"
+        printf "  ${RED}║${NC}  Stack:    ${BOLD}%-33s${NC}${RED}║${NC}\n" "$name"
+        printf "  ${RED}║${NC}  Volumes:  ${DIM}%-33s${NC}${RED}║${NC}\n" "${volumes[*]}"
+        printf "  ${RED}║${NC}  Images:   ${DIM}%-33s${NC}${RED}║${NC}\n" "${images[*]}"
+        echo -e "  ${RED}╚══════════════════════════════════════════════╝${NC}"
         echo
         if ! ui_confirm "Permanently delete all data for ${name}?"; then
             echo "  Aborted."
@@ -101,9 +102,25 @@ destroy_all() {
         return
     fi
 
-    echo -e "  ${RED}This will permanently destroy ALL stacks:${NC} ${to_destroy[*]}"
+    echo -e "  ${RED}╔══════════════════════════════════════════════╗${NC}"
+    echo -e "  ${RED}║  This will permanently destroy ALL stacks:  ║${NC}"
+    for stack in "${to_destroy[@]}"; do
+        printf "  ${RED}║${NC}    ${BOLD}%-40s${NC}${RED}║${NC}\n" "${STACK_NAMES[$stack]}"
+    done
+    echo -e "  ${RED}╚══════════════════════════════════════════════╝${NC}"
     echo
     if ! ui_confirm "Permanently delete ALL data? This cannot be undone."; then
+        echo "  Aborted."
+        return
+    fi
+    echo -e "  ${YELLOW}Type YES to confirm:${NC}"
+    local confirm_text
+    if [ "$HAS_GUM" = true ]; then
+        confirm_text=$(gum input --placeholder "Type YES" --width 20) || { echo "  Aborted."; return; }
+    else
+        read -rp "  > " confirm_text
+    fi
+    if [ "$confirm_text" != "YES" ]; then
         echo "  Aborted."
         return
     fi
@@ -145,7 +162,7 @@ else
     j=1
     for opt in "${options[@]}"; do
         echo -e "    ${CYAN}$j${NC}) $opt"
-        (( j++ ))
+        j=$((j + 1))
     done
     echo -e "    ${DIM}q) Quit${NC}"
     echo
