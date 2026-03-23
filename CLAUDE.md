@@ -1,0 +1,81 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project Overview
+
+Container infrastructure for a home server using **Podman Quadlets** on Ubuntu 24.04 LTS. All services run rootless under systemd. The project is entirely **bash scripts** — no compiled code, no package manager, no test runner.
+
+## Common Commands
+
+```bash
+# Main entry point — interactive menu for all operations
+./scripts/install.sh
+
+# Initial Podman setup (run once on a new server)
+./scripts/setup-podman.sh
+
+# Install a specific stack
+./scripts/install-<stack>.sh     # e.g., install-postgresql.sh
+
+# Check service health
+./scripts/health.sh
+
+# Validate quadlet file syntax (on target Ubuntu server)
+/usr/libexec/podman/quadlet --dryrun --user
+
+# Spell check
+cspell --config cspell.json .
+```
+
+There is no build step, no linting beyond `cspell`, and no automated tests.
+
+## Architecture
+
+### Central Library: `scripts/lib-homelab.sh`
+
+Single source of truth for all stack metadata. **Adding or changing a stack requires editing this file.** It defines associative arrays:
+
+- `STACK_ORDER` — display order in menus
+- `STACK_NAMES`, `STACK_DESCRIPTIONS` — UI text
+- `STACK_SERVICES` — CSV of systemd service unit names
+- `STACK_QUADLETS` — CSV of quadlet filenames to copy
+- `STACK_VOLUMES` — CSV of Podman volume names
+- `STACK_IMAGES` — CSV of container images
+- `STACK_SCRIPTS` — path to the installer script
+- `SERVICE_INFO`, `SERVICE_UFW_PORTS` — ports and firewall rules
+
+It also defines the UI wrapper functions (`ui_choose`, `ui_confirm`, `ui_spin`, `ui_input`, `ui_header`, `ui_success/warning/error`) that use `gum` when available and fall back to plain bash otherwise.
+
+### Quadlet Files: `quadlets/<stack>/`
+
+Declarative systemd unit definitions (`*.container`, `*.volume`, `*.network`). Install scripts copy these to `~/.config/containers/systemd/` on the target server, then run `systemctl --user daemon-reload`. Quadlets are processed by the podman quadlet generator into systemd service units automatically.
+
+### Install Scripts: `scripts/install-<stack>.sh`
+
+All follow the same pattern:
+1. Check prerequisites (podman, lingering, quadlet dir, `.env` file)
+2. Copy quadlet files from repo → `~/.config/containers/systemd/`
+3. Copy config files from `configs/<stack>/` → `$HOME/containers/<stack>/`
+4. `systemctl --user daemon-reload && systemctl --user start <services>`
+5. Print access URLs and next steps
+
+### Config Files: `configs/<stack>/`
+
+Static configuration copied to `$HOME/containers/<stack>/` on install. Includes Caddyfiles, `prometheus.yml`, `mongod.conf`, `jupyterhub_config.py`, Grafana provisioning YAML, etc.
+
+### Environment Variables
+
+Template at `.env.example`. Must be copied to `~/.config/containers/systemd/.env` on the server. All quadlets reference it via `EnvironmentFile=%h/.config/containers/systemd/.env`. Contains credentials and cross-server host variables (set automatically by `setup-servers.sh` in multi-server mode).
+
+### Multi-Server Support
+
+`setup-servers.sh` writes server assignments to `~/.config/containers/systemd/.homelab.conf`. Helpers in `lib-homelab.sh` (`is_local_stack`, `get_stack_host`, `update_env_hosts`) use this file to decide which stacks run on the current machine.
+
+## Bash Conventions
+
+- All scripts use `set -euo pipefail` (strict mode)
+- CSV values are parsed with `IFS=',' read -ra arr <<< "$var"`
+- Bash 4+ associative arrays are used throughout
+- Theme: Catppuccin Macchiato palette via ANSI 256-color codes and gum env vars (e.g., `GUM_CHOOSE_SELECTED_FOREGROUND`)
+- Scripts are written for Ubuntu 24.04 / bash 5 — macOS bash (3.x) is not supported
