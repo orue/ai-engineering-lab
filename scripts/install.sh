@@ -896,6 +896,7 @@ MENU_ITEMS=(
     "Edit .env"
     "─"
     "Update containers"
+    "Upgrade to latest"
     "Backup volumes"
     "Restore from backup"
     "Destroy containers"
@@ -937,6 +938,7 @@ handle_action() {
             "${EDITOR:-vim}" "$env_file"
             ;;
         "Update containers") "$SCRIPT_DIR/update.sh" ;;
+        "Upgrade to latest") "$SCRIPT_DIR/upgrade.sh" ;;
         "Backup volumes") "$SCRIPT_DIR/backup.sh" ;;
         "Restore from backup") "$SCRIPT_DIR/restore.sh" ;;
         "Destroy containers") "$SCRIPT_DIR/destroy.sh" ;;

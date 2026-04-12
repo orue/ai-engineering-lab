@@ -131,6 +131,24 @@ With `loginctl enable-linger $USER` and `WantedBy=default.target` in each quadle
 
 Container images can be automatically updated using `podman auto-update`. See [docs/AUTO-UPDATE.md](docs/AUTO-UPDATE.md) for setup and configuration.
 
+### Upgrade to Latest Version
+
+To upgrade a stack's images to the newest available version (beyond the pinned tag):
+
+```bash
+./scripts/upgrade.sh
+```
+
+Pick a stack or "Upgrade All" from the menu. The script:
+
+1. Pulls `:latest` from the registry
+2. Detects the actual version from the image's OCI label (e.g. `0.18.0`) — falls back to `:latest` if no label is found
+3. Updates all references in the quadlet files, `lib-homelab.sh`, and `update.sh`
+4. Reloads systemd and restarts the affected services
+5. Prunes dangling old images
+
+This is also available from the main menu under **Upgrade to latest**.
+
 ## Service Management
 
 ```bash
@@ -250,7 +268,8 @@ systemctl --user status podman.socket
 │   ├── install-gum.sh        # Optional gum terminal UI installer
 │   ├── install-*.sh          # Per-stack installers
 │   ├── health.sh             # Service health checker with table output
-│   ├── update.sh             # Update containers and configs
+│   ├── update.sh             # Update containers and configs (re-pull pinned versions)
+│   ├── upgrade.sh            # Upgrade images to the latest available version
 │   ├── backup.sh             # Volume backup tool
 │   ├── restore.sh            # Volume restore tool
 │   ├── destroy.sh            # Stack removal with volume/image cleanup
