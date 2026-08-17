@@ -77,16 +77,18 @@ Declarative systemd unit definitions (`*.container`, `*.volume`, `*.network`). I
 
 ### Install Scripts: `scripts/install-<stack>.sh`
 
-All follow the same pattern:
+All follow the same pattern (heavily duplicated boilerplate — see Known Issues below):
 1. Check prerequisites (podman, lingering, quadlet dir, `.env` file)
 2. Copy quadlet files from repo → `~/.config/containers/systemd/`
-3. Copy config files from `configs/<stack>/` → `$HOME/containers/<stack>/`
+3. Copy/generate config files (see below — destination varies by stack)
 4. `systemctl --user daemon-reload && systemctl --user start <services>`
 5. Print access URLs and next steps
 
 ### Config Files: `configs/<stack>/`
 
-Static configuration copied to `$HOME/containers/<stack>/` on install. Includes Caddyfiles, `prometheus.yml`, `mongod.conf`, `jupyterhub_config.py`, Grafana provisioning YAML, etc.
+Static configuration templates for services that need config beyond env vars (Caddyfiles, `prometheus.yml`, `mongod.conf`, `jupyterhub_config.py`, Grafana provisioning YAML, etc.). Destination depends on the stack, **not** a uniform `$HOME/containers/<stack>/` path:
+- Most (`mongodb`, `monitoring`, `jupyterhub`) copy the file straight into `~/.config/containers/systemd/` alongside the quadlets.
+- `dashboard` and `caddy-proxy` `sed`-template placeholders (e.g. `__OLLAMA_HOST__`) into a tempfile with resolved multi-server hostnames, then seed it into the stack's named Podman volume via a one-shot `podman run ... cp` (not written to the host filesystem at all).
 
 ### Environment Variables
 
@@ -98,8 +100,16 @@ Template at `.env.example`. Must be copied to `~/.config/containers/systemd/.env
 
 ## Bash Conventions
 
-- All scripts use `set -euo pipefail` (strict mode)
+- All executable scripts use `set -euo pipefail` (strict mode) — except `lib-homelab.sh`, which is sourced rather than run, so it deliberately omits it to avoid killing the parent shell on an unrelated error.
 - CSV values are parsed with `IFS=',' read -ra arr <<< "$var"`
 - Bash 4+ associative arrays are used throughout
 - Theme: Catppuccin Macchiato palette via ANSI 256-color codes and gum env vars (e.g., `GUM_CHOOSE_SELECTED_FOREGROUND`)
 - Scripts are written for Ubuntu 24.04 / bash 5 — macOS bash (3.x) is not supported
+
+## Known Issues / Improvement Opportunities
+
+- **`install-<stack>.sh` scripts are heavily duplicated.** Each one repeats the same prerequisite checks (podman present, lingering enabled, `.env` exists), `mkdir`/`cp`/`daemon-reload`/`start` sequence, differing only in which files get copied and what text gets printed. A generic `install-stack.sh <stack>` driven by `STACK_QUADLETS`/`STACK_SERVICES` in `lib-homelab.sh`, with per-stack scripts reduced to the genuinely custom parts (env var requirements, Caddyfile templating, post-install messages), would cut this down significantly and remove a recurring source of drift between scripts.
+- **`quadlets/n8n/` and `quadlets/open-webui/` are empty directories** not referenced anywhere in `lib-homelab.sh`, `configs/`, `docs/`, or `README.md`. Dead scaffolding — either build them out or remove them.
+- **`ollama.container` / `ollama-gpu.container` share `ContainerName=ollama`, and `install-ollama.sh` doesn't clean up the variant it isn't installing.** If a server ever accumulates both quadlet files in `~/.config/containers/systemd/` (e.g. from switching CPU↔GPU by hand, or a stale file from an old install), the second unit to start fails because the container name is taken. `install-ollama.sh` should `rm -f` the other variant's quadlet file before copying the selected one.
+- **Health checks are inconsistent**: `pgadmin.container` and `monitoring/node-exporter.container` have no `HealthCmd`, while every other `*.container` in the repo does. Worth adding for parity (pgAdmin has a `/misc/ping` endpoint; node-exporter has `/metrics`) or documenting why they're intentionally skipped.
+- **`validate_env`'s `required_vars` list doesn't cover every stack** — e.g. no check for `GF_SECURITY_ADMIN_PASSWORD` (Grafana) being unset, even though it *is* checked against the `changeme_` default in `password_vars`. Minor, but means a missing Grafana password won't be flagged the way a missing Postgres password is.
