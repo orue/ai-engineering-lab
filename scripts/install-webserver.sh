@@ -10,28 +10,14 @@ check_server_hint "webserver"
 
 ui_header "Web Server (Caddy + Node.js) Installer"
 
-# Check prerequisites
-if ! command -v podman &>/dev/null; then
-    ui_error "podman is not installed. See docs/INSTALL-PODMAN.md"
-    exit 1
-fi
-
-if ! loginctl show-user "$USER" 2>/dev/null | grep -q "Linger=yes"; then
-    ui_error "User lingering is not enabled."
-    echo "    Run: sudo loginctl enable-linger $USER"
-    exit 1
-fi
+check_install_prereqs
 
 # Create quadlet directory
 mkdir -p "$QUADLET_DIR"
 
 # Copy quadlet files
 echo "Copying quadlet files..."
-cp "$PROJECT_DIR/quadlets/webserver/webserver.network" "$QUADLET_DIR/"
-cp "$PROJECT_DIR/quadlets/webserver/caddy.volume" "$QUADLET_DIR/"
-cp "$PROJECT_DIR/quadlets/webserver/node.volume" "$QUADLET_DIR/"
-cp "$PROJECT_DIR/quadlets/webserver/caddy.container" "$QUADLET_DIR/"
-cp "$PROJECT_DIR/quadlets/webserver/node.container" "$QUADLET_DIR/"
+copy_stack_quadlets "webserver"
 
 # Copy Caddyfile into the volume
 echo "Setting up Caddy configuration..."

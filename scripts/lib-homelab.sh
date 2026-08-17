@@ -296,6 +296,40 @@ check_server_hint() {
 }
 
 # ──────────────────────────────────────────────────────────────
+# Install-script helpers
+# Shared by every scripts/install-<stack>.sh to avoid re-implementing
+# the same prereq checks and quadlet-copy loop in each one.
+# ──────────────────────────────────────────────────────────────
+
+# Check podman is installed and user lingering is enabled. Exits 1 (with the
+# same messages every install script used to print inline) if either is missing.
+check_install_prereqs() {
+    if ! command -v podman &>/dev/null; then
+        ui_error "podman is not installed. See docs/INSTALL-PODMAN.md"
+        exit 1
+    fi
+
+    if ! loginctl show-user "$USER" 2>/dev/null | grep -q "Linger=yes"; then
+        ui_error "User lingering is not enabled."
+        echo "    Run: sudo loginctl enable-linger $USER"
+        exit 1
+    fi
+}
+
+# Copy every quadlet file listed in STACK_QUADLETS for a stack from
+# quadlets/<stack>/ (under PROJECT_DIR) into QUADLET_DIR. Both variables
+# must already be set by the calling script.
+# Usage: copy_stack_quadlets "mongodb"
+copy_stack_quadlets() {
+    local stack="$1"
+    local files
+    IFS=',' read -ra files <<< "${STACK_QUADLETS[$stack]}"
+    for f in "${files[@]}"; do
+        cp "$PROJECT_DIR/quadlets/$stack/$f" "$QUADLET_DIR/"
+    done
+}
+
+# ──────────────────────────────────────────────────────────────
 # Validation helpers
 # ──────────────────────────────────────────────────────────────
 

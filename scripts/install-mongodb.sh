@@ -10,17 +10,7 @@ check_server_hint "mongodb"
 
 ui_header "MongoDB Installer"
 
-# Check prerequisites
-if ! command -v podman &>/dev/null; then
-    ui_error "podman is not installed. See docs/INSTALL-PODMAN.md"
-    exit 1
-fi
-
-if ! loginctl show-user "$USER" 2>/dev/null | grep -q "Linger=yes"; then
-    ui_error "User lingering is not enabled."
-    echo "    Run: sudo loginctl enable-linger $USER"
-    exit 1
-fi
+check_install_prereqs
 
 # Check for environment file
 if [ ! -f "$QUADLET_DIR/.env" ]; then
@@ -38,9 +28,7 @@ mkdir -p "$QUADLET_DIR"
 
 # Copy quadlet files and config
 echo "Copying quadlet files..."
-cp "$PROJECT_DIR/quadlets/mongodb/mongodb.network" "$QUADLET_DIR/"
-cp "$PROJECT_DIR/quadlets/mongodb/mongodb.volume" "$QUADLET_DIR/"
-cp "$PROJECT_DIR/quadlets/mongodb/mongodb.container" "$QUADLET_DIR/"
+copy_stack_quadlets "mongodb"
 cp "$PROJECT_DIR/configs/mongodb/mongod.conf" "$QUADLET_DIR/"
 
 # Reload systemd

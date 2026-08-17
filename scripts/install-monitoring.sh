@@ -10,17 +10,7 @@ check_server_hint "monitoring"
 
 ui_header "Monitoring Stack Installer (Prometheus + Grafana)"
 
-# Check prerequisites
-if ! command -v podman &>/dev/null; then
-    ui_error "podman is not installed. See docs/INSTALL-PODMAN.md"
-    exit 1
-fi
-
-if ! loginctl show-user "$USER" 2>/dev/null | grep -q "Linger=yes"; then
-    ui_error "User lingering is not enabled."
-    echo "    Run: sudo loginctl enable-linger $USER"
-    exit 1
-fi
+check_install_prereqs
 
 # Check .env has Grafana password
 ENV_FILE="$QUADLET_DIR/.env"
@@ -48,13 +38,7 @@ mkdir -p "$QUADLET_DIR"
 
 # Copy quadlet files
 echo "Copying quadlet files..."
-cp "$PROJECT_DIR/quadlets/monitoring/monitoring.network" "$QUADLET_DIR/"
-cp "$PROJECT_DIR/quadlets/monitoring/prometheus-data.volume" "$QUADLET_DIR/"
-cp "$PROJECT_DIR/quadlets/monitoring/grafana-data.volume" "$QUADLET_DIR/"
-cp "$PROJECT_DIR/quadlets/monitoring/prometheus.container" "$QUADLET_DIR/"
-cp "$PROJECT_DIR/quadlets/monitoring/node-exporter.container" "$QUADLET_DIR/"
-cp "$PROJECT_DIR/quadlets/monitoring/podman-exporter.container" "$QUADLET_DIR/"
-cp "$PROJECT_DIR/quadlets/monitoring/grafana.container" "$QUADLET_DIR/"
+copy_stack_quadlets "monitoring"
 
 # Copy config files
 echo "Copying configuration files..."

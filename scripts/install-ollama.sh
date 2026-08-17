@@ -78,23 +78,13 @@ fi
 echo
 
 # --- Prerequisites ---
-if ! command -v podman &>/dev/null; then
-    ui_error "podman is not installed. See docs/INSTALL-PODMAN.md"
-    exit 1
-fi
-
-if ! loginctl show-user "$USER" 2>/dev/null | grep -q "Linger=yes"; then
-    ui_error "User lingering is not enabled."
-    echo "    Run: sudo loginctl enable-linger $USER"
-    exit 1
-fi
+check_install_prereqs
 
 # --- Install ---
 mkdir -p "$QUADLET_DIR"
 
 echo "Copying quadlet files..."
-cp "$PROJECT_DIR/quadlets/ollama/ollama.network" "$QUADLET_DIR/"
-cp "$PROJECT_DIR/quadlets/ollama/ollama.volume" "$QUADLET_DIR/"
+copy_stack_quadlets "ollama"  # copies network, volume, and the CPU container as a default
 
 # Remove a stray ollama-gpu.container if one exists (e.g. from manually copying the
 # repo file instead of installing through this script, or a leftover from an earlier
@@ -106,10 +96,10 @@ if [ -f "$QUADLET_DIR/ollama-gpu.container" ]; then
     systemctl --user reset-failed ollama-gpu.service 2>/dev/null || true
 fi
 
+# copy_stack_quadlets already installed the CPU ollama.container above;
+# overwrite it with the GPU variant if that's what was selected.
 if [ "$USE_GPU" = true ]; then
     cp "$PROJECT_DIR/quadlets/ollama/ollama-gpu.container" "$QUADLET_DIR/ollama.container"
-else
-    cp "$PROJECT_DIR/quadlets/ollama/ollama.container" "$QUADLET_DIR/"
 fi
 
 echo "Reloading systemd..."

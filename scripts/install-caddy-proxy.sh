@@ -10,27 +10,14 @@ check_server_hint "caddy-proxy"
 
 ui_header "Caddy TLS Reverse Proxy Installer"
 
-# Check prerequisites
-if ! command -v podman &>/dev/null; then
-    ui_error "podman is not installed. See docs/INSTALL-PODMAN.md"
-    exit 1
-fi
-
-if ! loginctl show-user "$USER" 2>/dev/null | grep -q "Linger=yes"; then
-    ui_error "User lingering is not enabled."
-    echo "    Run: sudo loginctl enable-linger $USER"
-    exit 1
-fi
+check_install_prereqs
 
 # Create quadlet directory
 mkdir -p "$QUADLET_DIR"
 
 # Copy quadlet files
 echo "Copying quadlet files..."
-cp "$PROJECT_DIR/quadlets/caddy-proxy/caddy-proxy.network" "$QUADLET_DIR/"
-cp "$PROJECT_DIR/quadlets/caddy-proxy/caddy-proxy-data.volume" "$QUADLET_DIR/"
-cp "$PROJECT_DIR/quadlets/caddy-proxy/caddy-proxy-config.volume" "$QUADLET_DIR/"
-cp "$PROJECT_DIR/quadlets/caddy-proxy/caddy-proxy.container" "$QUADLET_DIR/"
+copy_stack_quadlets "caddy-proxy"
 
 # --- Resolve service hosts ---
 load_config 2>/dev/null || true

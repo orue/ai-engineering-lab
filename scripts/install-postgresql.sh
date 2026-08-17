@@ -10,17 +10,7 @@ check_server_hint "postgresql"
 
 ui_header "PostgreSQL + pgAdmin Installer"
 
-# Check prerequisites
-if ! command -v podman &>/dev/null; then
-    ui_error "podman is not installed. See docs/INSTALL-PODMAN.md"
-    exit 1
-fi
-
-if ! loginctl show-user "$USER" 2>/dev/null | grep -q "Linger=yes"; then
-    ui_error "User lingering is not enabled."
-    echo "    Run: sudo loginctl enable-linger $USER"
-    exit 1
-fi
+check_install_prereqs
 
 # Check for environment file
 if [ ! -f "$QUADLET_DIR/.env" ]; then
@@ -38,11 +28,7 @@ mkdir -p "$QUADLET_DIR"
 
 # Copy quadlet files
 echo "Copying quadlet files..."
-cp "$PROJECT_DIR/quadlets/postgresql/postgresql.network" "$QUADLET_DIR/"
-cp "$PROJECT_DIR/quadlets/postgresql/postgresql.volume" "$QUADLET_DIR/"
-cp "$PROJECT_DIR/quadlets/postgresql/pgadmin.volume" "$QUADLET_DIR/"
-cp "$PROJECT_DIR/quadlets/postgresql/postgresql.container" "$QUADLET_DIR/"
-cp "$PROJECT_DIR/quadlets/postgresql/pgadmin.container" "$QUADLET_DIR/"
+copy_stack_quadlets "postgresql"
 
 # Reload systemd
 echo "Reloading systemd..."

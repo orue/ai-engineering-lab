@@ -10,26 +10,14 @@ check_server_hint "python"
 
 ui_header "Python Backend (FastAPI / Flask / Django) Installer"
 
-# Check prerequisites
-if ! command -v podman &>/dev/null; then
-    ui_error "podman is not installed. See docs/INSTALL-PODMAN.md"
-    exit 1
-fi
-
-if ! loginctl show-user "$USER" 2>/dev/null | grep -q "Linger=yes"; then
-    ui_error "User lingering is not enabled."
-    echo "    Run: sudo loginctl enable-linger $USER"
-    exit 1
-fi
+check_install_prereqs
 
 # Create quadlet directory
 mkdir -p "$QUADLET_DIR"
 
 # Copy quadlet files
 echo "Copying quadlet files..."
-cp "$PROJECT_DIR/quadlets/python/python.network" "$QUADLET_DIR/"
-cp "$PROJECT_DIR/quadlets/python/python.volume" "$QUADLET_DIR/"
-cp "$PROJECT_DIR/quadlets/python/python.container" "$QUADLET_DIR/"
+copy_stack_quadlets "python"
 
 # Reload systemd
 echo "Reloading systemd..."
