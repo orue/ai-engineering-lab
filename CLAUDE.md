@@ -69,7 +69,7 @@ Single source of truth for all stack metadata. **Adding or changing a stack requ
 - `STACK_SCRIPTS` — path to the installer script
 - `SERVICE_INFO`, `SERVICE_UFW_PORTS` — ports and firewall rules
 
-It also defines the UI wrapper functions (`ui_choose`, `ui_confirm`, `ui_spin`, `ui_input`, `ui_header`, `ui_success/warning/error`) that use `gum` when available and fall back to plain bash otherwise.
+It also defines the UI wrapper functions (`ui_choose`, `ui_confirm`, `ui_spin`, `ui_input`, `ui_header`, `ui_success/warning/error`) that use `gum` when available and fall back to plain bash otherwise, plus two install-script helpers: `check_install_prereqs` (podman + lingering checks) and `copy_stack_quadlets <stack>` (copies every file listed for that stack in `STACK_QUADLETS`). Every `install-<stack>.sh` calls both instead of re-implementing them.
 
 ### Quadlet Files: `quadlets/<stack>/`
 
@@ -77,12 +77,14 @@ Declarative systemd unit definitions (`*.container`, `*.volume`, `*.network`). I
 
 ### Install Scripts: `scripts/install-<stack>.sh`
 
-All follow the same pattern (heavily duplicated boilerplate — see Known Issues below):
-1. Check prerequisites (podman, lingering, quadlet dir, `.env` file)
-2. Copy quadlet files from repo → `~/.config/containers/systemd/`
+All follow the same pattern, sharing the prereq/copy boilerplate via `lib-homelab.sh` (see above):
+1. `check_install_prereqs` (podman, lingering) + a stack-specific `.env` check where needed
+2. `copy_stack_quadlets "<stack>"` → `~/.config/containers/systemd/`
 3. Copy/generate config files (see below — destination varies by stack)
 4. `systemctl --user daemon-reload && systemctl --user start <services>`
 5. Print access URLs and next steps
+
+Beyond that shared skeleton, each script still has real per-stack logic that's deliberately *not* factored out: `install-ollama.sh` does GPU/CDI detection, `install-dashboard.sh`/`install-caddy-proxy.sh` template Caddyfiles and seed volumes, `install-monitoring.sh` downloads Grafana dashboards, `install-jupyterhub.sh` builds a custom image.
 
 ### Config Files: `configs/<stack>/`
 
@@ -105,9 +107,3 @@ Template at `.env.example`. Must be copied to `~/.config/containers/systemd/.env
 - Bash 4+ associative arrays are used throughout
 - Theme: Catppuccin Macchiato palette via ANSI 256-color codes and gum env vars (e.g., `GUM_CHOOSE_SELECTED_FOREGROUND`)
 - Scripts are written for Ubuntu 24.04 / bash 5 — macOS bash (3.x) is not supported
-
-## Known Issues / Improvement Opportunities
-
-- **`install-<stack>.sh` scripts are heavily duplicated.** Each one repeats the same prerequisite checks (podman present, lingering enabled, `.env` exists), `mkdir`/`cp`/`daemon-reload`/`start` sequence, differing only in which files get copied and what text gets printed. A generic `install-stack.sh <stack>` driven by `STACK_QUADLETS`/`STACK_SERVICES` in `lib-homelab.sh`, with per-stack scripts reduced to the genuinely custom parts (env var requirements, Caddyfile templating, post-install messages), would cut this down significantly and remove a recurring source of drift between scripts.
-- **Health checks are inconsistent**: `pgadmin.container` and `monitoring/node-exporter.container` have no `HealthCmd`, while every other `*.container` in the repo does. Worth adding for parity (pgAdmin has a `/misc/ping` endpoint; node-exporter has `/metrics`) or documenting why they're intentionally skipped.
-- **`validate_env`'s `required_vars` list doesn't cover every stack** — e.g. no check for `GF_SECURITY_ADMIN_PASSWORD` (Grafana) being unset, even though it *is* checked against the `changeme_` default in `password_vars`. Minor, but means a missing Grafana password won't be flagged the way a missing Postgres password is.
