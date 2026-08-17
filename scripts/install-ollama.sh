@@ -96,6 +96,16 @@ echo "Copying quadlet files..."
 cp "$PROJECT_DIR/quadlets/ollama/ollama.network" "$QUADLET_DIR/"
 cp "$PROJECT_DIR/quadlets/ollama/ollama.volume" "$QUADLET_DIR/"
 
+# Remove a stray ollama-gpu.container if one exists (e.g. from manually copying the
+# repo file instead of installing through this script, or a leftover from an earlier
+# GPU/CPU switch). Both variants set ContainerName=ollama, so if both are present the
+# second unit to start fails because the container name is already taken.
+if [ -f "$QUADLET_DIR/ollama-gpu.container" ]; then
+    ui_warning "Removing stray ollama-gpu.container (conflicts with ContainerName=ollama)"
+    rm -f "$QUADLET_DIR/ollama-gpu.container"
+    systemctl --user reset-failed ollama-gpu.service 2>/dev/null || true
+fi
+
 if [ "$USE_GPU" = true ]; then
     cp "$PROJECT_DIR/quadlets/ollama/ollama-gpu.container" "$QUADLET_DIR/ollama.container"
 else
