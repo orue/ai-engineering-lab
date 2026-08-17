@@ -6,6 +6,16 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Container infrastructure for a home server using **Podman Quadlets** on Ubuntu 24.04 LTS. All services run rootless under systemd. The project is entirely **bash scripts** — no compiled code, no package manager, no test runner.
 
+## Development vs. Deployment
+
+This repo is edited here (locally/in this environment) but **runs on a separate remote Ubuntu server** — Claude Code has no SSH access to it. Nothing you change here takes effect until it's deployed:
+
+1. Commit and push changes from here.
+2. `git pull` on the remote server (in the repo clone there).
+3. Re-run the relevant script on the remote server (`./scripts/install-<stack>.sh`, `./scripts/update.sh`, etc.) — pulling alone doesn't reload running quadlets/services.
+
+When diagnosing a production issue (failed service, bad config, etc.), ask the user to run and paste back `systemctl --user status`/`journalctl --user -xeu` output — don't assume you can execute or verify anything on the server directly.
+
 ## Common Commands
 
 ```bash
