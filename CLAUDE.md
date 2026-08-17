@@ -21,6 +21,20 @@ Container infrastructure for a home server using **Podman Quadlets** on Ubuntu 2
 # Check service health
 ./scripts/health.sh
 
+# Re-pull pinned image versions / bump pinned versions to latest
+./scripts/update.sh
+./scripts/upgrade.sh
+
+# Backup / restore Podman volumes
+./scripts/backup.sh
+./scripts/restore.sh
+
+# Remove a stack (containers, optionally volumes/images)
+./scripts/destroy.sh
+
+# Migrate a stack from one server to another (multi-server setups)
+./scripts/migrate.sh
+
 # Validate quadlet file syntax (on target Ubuntu server)
 /usr/libexec/podman/quadlet --dryrun --user
 
