@@ -310,7 +310,7 @@ validate_env() {
     local warnings=0
 
     # Check required vars are set and non-empty
-    local required_vars="POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB PGADMIN_DEFAULT_EMAIL PGADMIN_DEFAULT_PASSWORD MONGO_INITDB_ROOT_USERNAME MONGO_INITDB_ROOT_PASSWORD JUPYTER_TOKEN"
+    local required_vars="POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB PGADMIN_DEFAULT_EMAIL PGADMIN_DEFAULT_PASSWORD MONGO_INITDB_ROOT_USERNAME MONGO_INITDB_ROOT_PASSWORD JUPYTER_TOKEN PROXY_DOMAIN GF_SECURITY_ADMIN_PASSWORD"
     for var in $required_vars; do
         if [ -z "${!var:-}" ]; then
             echo -e "  ${YELLOW}!${NC} $var is not set in .env"
