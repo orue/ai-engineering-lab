@@ -95,15 +95,28 @@ upgrade_image() {
     local ver
     ver=$(detect_oci_version "$latest_ref")
 
-    local new_image
+    # The label is not always the app version (e.g. ollama inherits the Ubuntu
+    # base image's "24.04"), so only trust it if that tag exists in the
+    # registry and resolves to the very same image as :latest.
+    local new_image=""
     if [ -n "$ver" ]; then
-        new_image="${base}:${ver}"
-        # Tag so the named version also exists locally
-        podman tag "$latest_ref" "$new_image" 2>/dev/null || true
-        echo -e "  ${GREEN}Version detected:${NC} ${ver}"
-    else
+        local candidate="${base}:${ver}"
+        local latest_id cand_id
+        latest_id=$(podman image inspect "$latest_ref" --format '{{.Id}}' 2>/dev/null || true)
+        if podman pull -q "$candidate" &>/dev/null; then
+            cand_id=$(podman image inspect "$candidate" --format '{{.Id}}' 2>/dev/null || true)
+            if [ -n "$latest_id" ] && [ "$latest_id" = "$cand_id" ]; then
+                new_image="$candidate"
+                echo -e "  ${GREEN}Version detected:${NC} ${ver}"
+            fi
+        fi
+        if [ -z "$new_image" ]; then
+            echo -e "  ${YELLOW}Label version '${ver}' is not a valid tag for this image — ignoring${NC}"
+        fi
+    fi
+    if [ -z "$new_image" ]; then
         new_image="$latest_ref"
-        echo -e "  ${DIM}No version label — keeping :latest tag${NC}"
+        echo -e "  ${DIM}No usable version tag — keeping :latest${NC}"
     fi
 
     if [ "$old_image" = "$new_image" ]; then
