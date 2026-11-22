@@ -217,6 +217,7 @@ get_config_value() {
     [ -f "$HOMELAB_CONF" ] || return 1
     local line
     line=$(grep -E "^${key}=" "$HOMELAB_CONF" 2>/dev/null | tail -1) || return 1
+    [ -n "$line" ] || return 1
     line="${line#*=}"
     line="${line%\"}"; line="${line#\"}"
     echo "$line"
