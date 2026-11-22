@@ -496,6 +496,76 @@ print_status_hint() {
     done
 }
 
+# ──────────────────────────────────────────────────────────────
+# Host / package helpers (setup-*.sh, switch-runtime.sh, update-runtime.sh,
+# upgrade-os.sh)
+# ──────────────────────────────────────────────────────────────
+
+PODMAN_PACKAGES=(podman)
+DOCKER_PACKAGES=(docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin)
+DOCKER_ROOTLESS_PACKAGES=(docker-ce-rootless-extras uidmap)
+# Distro/unofficial packages Docker's install guide says to remove first.
+DOCKER_CONFLICT_PACKAGES=(docker.io docker-compose docker-compose-v2 docker-doc podman-docker containerd runc)
+DOCKER_APT_SOURCE="/etc/apt/sources.list.d/docker.sources"
+DOCKER_APT_KEY="/etc/apt/keyrings/docker.asc"
+
+# Exit unless this is Ubuntu 24.04 or newer.
+check_supported_os() {
+    if [ ! -f /etc/os-release ]; then
+        ui_error "/etc/os-release not found"
+        exit 1
+    fi
+    local ID="" VERSION_ID="" PRETTY_NAME=""
+    # shellcheck disable=SC1091
+    source /etc/os-release
+    if [ "$ID" = "ubuntu" ] && dpkg --compare-versions "${VERSION_ID:-0}" ge 24.04; then
+        ui_success "Ubuntu ${VERSION_ID} detected"
+    else
+        ui_error "Expected Ubuntu 24.04 or newer, found ${PRETTY_NAME:-unknown}"
+        exit 1
+    fi
+}
+
+# Ubuntu codename of this host, e.g. "noble".
+os_codename() {
+    # shellcheck disable=SC1091
+    (source /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}")
+}
+
+# Installed packages out of the given list (one per line).
+installed_packages() {
+    local pkg
+    for pkg in "$@"; do
+        if dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -q "install ok installed"; then
+            echo "$pkg"
+        fi
+    done
+}
+
+# Codename to use for Docker's apt repo: this host's if Docker publishes it,
+# else the newest LTS it does publish (new Ubuntu releases can lag a while).
+docker_repo_codename() {
+    local c
+    for c in "$(os_codename)" resolute noble; do
+        if curl -fsI "https://download.docker.com/linux/ubuntu/dists/${c}/Release" &>/dev/null; then
+            echo "$c"
+            return
+        fi
+    done
+    os_codename
+}
+
+# (Re)write Docker's apt key and deb822 source for the given (or detected) codename.
+write_docker_apt_source() {
+    local codename="${1:-$(docker_repo_codename)}"
+    sudo install -m 0755 -d /etc/apt/keyrings
+    sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o "$DOCKER_APT_KEY"
+    sudo chmod a+r "$DOCKER_APT_KEY"
+    printf 'Types: deb\nURIs: https://download.docker.com/linux/ubuntu\nSuites: %s\nComponents: stable\nSigned-By: %s\n' \
+        "$codename" "$DOCKER_APT_KEY" | sudo tee "$DOCKER_APT_SOURCE" >/dev/null
+    ui_success "Docker apt repository set to '${codename}'"
+}
+
 # Throwaway image used for volume seeding, backup and restore.
 HELPER_IMAGE="${HELPER_IMAGES[0]}"
 
