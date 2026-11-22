@@ -12,12 +12,8 @@ ui_header "Dashboard Installer"
 
 check_install_prereqs
 
-# Create quadlet directory
-mkdir -p "$QUADLET_DIR"
-
-# Copy quadlet files
-echo "Copying quadlet files..."
-copy_stack_quadlets "dashboard"
+echo "Staging stack files..."
+stage_stack "dashboard"
 
 # --- Resolve service hosts ---
 load_config 2>/dev/null || true
@@ -96,25 +92,23 @@ fi
 echo "Populating dashboard volumes..."
 
 # Ensure volumes exist
-systemctl --user daemon-reload
-podman volume inspect dashboard-config &>/dev/null || podman volume create dashboard-config
-podman volume inspect dashboard-app &>/dev/null || podman volume create dashboard-app
+ensure_stack_volumes "dashboard"
 
 # Copy Caddyfile into dashboard-config volume
-podman run --rm \
+engine run --rm \
     -v dashboard-config:/data:Z \
     -v "$CADDYFILE:/src/Caddyfile:ro" \
-    docker.io/library/alpine:latest \
+    "$HELPER_IMAGE" \
     cp /src/Caddyfile /data/Caddyfile
 
 # Copy app assets + config.json + docs into dashboard-app volume
-podman run --rm \
+engine run --rm \
     -v dashboard-app:/data:Z \
     -v "$PROJECT_DIR/configs/dashboard:/src:ro" \
     -v "$CONFIG_JSON:/src-config/config.json:ro" \
     -v "$PROJECT_DIR/docs:/src-docs:ro" \
     -v "$PROJECT_DIR/README.md:/src-readme/README.md:ro" \
-    docker.io/library/alpine:latest \
+    "$HELPER_IMAGE" \
     sh -c '
         cp /src/index.html /data/
         cp /src/style.css /data/
@@ -129,13 +123,8 @@ podman run --rm \
 
 # Temp files cleaned up by EXIT trap
 
-# Reload systemd
-echo "Reloading systemd..."
-systemctl --user daemon-reload
-
-# Start services (quadlet units are auto-enabled on boot)
 echo "Starting Dashboard..."
-systemctl --user start dashboard.service
+start_stack "dashboard"
 
 echo
 ui_success "Dashboard installed"
@@ -143,5 +132,4 @@ echo "  Dashboard: http://localhost:8090"
 echo
 echo "  LAN access: replace 'localhost' with this server's IP (see docs/LAN-ACCESS.md)"
 echo
-echo "Check status:"
-echo "  systemctl --user status dashboard.service"
+print_status_hint "dashboard"

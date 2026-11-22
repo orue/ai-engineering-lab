@@ -10,8 +10,8 @@ source "$SCRIPT_DIR/lib-homelab.sh"
 ui_header "Homelab Containers — Destroy"
 
 # Check prerequisites
-if ! command -v podman &>/dev/null; then
-    ui_error "podman is not installed."
+if ! command -v "$HOMELAB_RUNTIME" &>/dev/null; then
+    ui_error "$HOMELAB_RUNTIME is not installed."
     exit 1
 fi
 

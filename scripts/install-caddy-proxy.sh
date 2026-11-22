@@ -12,12 +12,8 @@ ui_header "Caddy TLS Reverse Proxy Installer"
 
 check_install_prereqs
 
-# Create quadlet directory
-mkdir -p "$QUADLET_DIR"
-
-# Copy quadlet files
-echo "Copying quadlet files..."
-copy_stack_quadlets "caddy-proxy"
+echo "Staging stack files..."
+stage_stack "caddy-proxy"
 
 # --- Resolve service hosts ---
 load_config 2>/dev/null || true
@@ -64,26 +60,19 @@ rm -f "${CADDYFILE}.bak"
 echo "Populating caddy-proxy volumes..."
 
 # Ensure volumes exist
-systemctl --user daemon-reload
-podman volume inspect caddy-proxy-config &>/dev/null || podman volume create caddy-proxy-config
-podman volume inspect caddy-proxy-data &>/dev/null || podman volume create caddy-proxy-data
+ensure_stack_volumes "caddy-proxy"
 
 # Copy Caddyfile into config volume
-podman run --rm \
+engine run --rm \
     -v caddy-proxy-config:/data:Z \
     -v "$CADDYFILE:/src/Caddyfile:ro" \
-    docker.io/library/alpine:latest \
+    "$HELPER_IMAGE" \
     cp /src/Caddyfile /data/Caddyfile
 
 # Temp files cleaned up by EXIT trap
 
-# Reload systemd
-echo "Reloading systemd..."
-systemctl --user daemon-reload
-
-# Start services
 echo "Starting Caddy TLS Reverse Proxy..."
-systemctl --user start caddy-proxy.service
+start_stack "caddy-proxy"
 
 echo
 ui_success "Caddy TLS Reverse Proxy installed"
@@ -101,5 +90,4 @@ echo "  Next steps:"
 echo "    1. Add DNS entries (see docs/HTTPS-SETUP.md)"
 echo "    2. Trust the CA certificate (see docs/HTTPS-SETUP.md)"
 echo
-echo "Check status:"
-echo "  systemctl --user status caddy-proxy.service"
+print_status_hint "caddy-proxy"

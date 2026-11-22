@@ -234,6 +234,15 @@ set_config_value() {
     fi
 }
 
+# Write the in-memory runtime choice back to .homelab.conf. Call after any
+# code that rewrites the whole file (setup-servers.sh, install.sh, migrate.sh).
+save_runtime_config() {
+    set_config_value RUNTIME "$HOMELAB_RUNTIME"
+    if is_docker; then
+        set_config_value DOCKER_MODE "$DOCKER_MODE"
+    fi
+}
+
 _detect_runtime() {
     local rt
     rt=$(get_config_value RUNTIME 2>/dev/null || true)
@@ -445,6 +454,41 @@ apply_stack() {
             fi
         done
     fi
+}
+
+# Make sure a staged stack's named volumes exist before seeding them.
+# Docker: `compose create` makes them (labelled as the project's own) without
+# starting anything. Podman: create each STACK_VOLUMES entry directly.
+ensure_stack_volumes() {
+    local stack="$1"
+    if is_docker; then
+        compose_cmd "$stack" create --quiet-pull >/dev/null
+    else
+        systemctl --user daemon-reload
+        local vol
+        local -a vols
+        IFS=',' read -ra vols <<< "${STACK_VOLUMES[$stack]}"
+        for vol in "${vols[@]}"; do
+            podman volume inspect "$vol" &>/dev/null || podman volume create "$vol" >/dev/null
+        done
+    fi
+}
+
+# Print how to check on a stack's services after install.
+print_status_hint() {
+    local stack="$1"
+    local svc
+    local -a svcs
+    IFS=',' read -ra svcs <<< "${STACK_SERVICES[$stack]}"
+    echo "Check status:"
+    echo "  ./scripts/health.sh $stack"
+    for svc in "${svcs[@]}"; do
+        if is_docker; then
+            echo "  docker logs -f $(svc_container "$svc")"
+        else
+            echo "  systemctl --user status $svc"
+        fi
+    done
 }
 
 # Throwaway image used for volume seeding, backup and restore.

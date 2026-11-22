@@ -10,8 +10,8 @@ source "$SCRIPT_DIR/lib-homelab.sh"
 ui_header "Homelab Containers — Update"
 
 # Check prerequisites
-if ! command -v podman &>/dev/null; then
-    ui_error "podman is not installed."
+if ! command -v "$HOMELAB_RUNTIME" &>/dev/null; then
+    ui_error "$HOMELAB_RUNTIME is not installed."
     exit 1
 fi
 
@@ -57,13 +57,21 @@ sync_repo() {
             continue
         fi
 
-        # Copy quadlet files
-        for file in ${STACK_QUADLET_FILES[$stack]}; do  # word splitting intentional
-            cp "$PROJECT_DIR/$file" "$QUADLET_DIR/"
-        done
+        local cfg_dir
+        cfg_dir="$(stack_config_dir "$stack")"
+
+        if is_docker; then
+            # Compose files (keeps any recorded overrides, e.g. ollama GPU)
+            stage_stack "$stack"
+        else
+            # Copy quadlet files
+            for file in ${STACK_QUADLET_FILES[$stack]}; do  # word splitting intentional
+                cp "$PROJECT_DIR/$file" "$QUADLET_DIR/"
+            done
+        fi
 
         # Handle ollama GPU vs CPU container
-        if [ "$stack" = "ollama" ]; then
+        if [ "$stack" = "ollama" ] && ! is_docker; then
             if podman inspect ollama 2>/dev/null | grep -q "nvidia"; then
                 cp "$PROJECT_DIR/quadlets/ollama/ollama-gpu.container" "$QUADLET_DIR/ollama.container"
             else
@@ -79,8 +87,13 @@ sync_repo() {
             for pair in "${pairs[@]}"; do
                 local src="${pair%%=*}"
                 local dst="${pair#*=}"
-                cp "$PROJECT_DIR/$src" "$QUADLET_DIR/$dst"
+                cp "$PROJECT_DIR/$src" "$cfg_dir/$dst"
             done
+        fi
+
+        # Docker scrapes cAdvisor instead of podman-exporter
+        if [ "$stack" = "monitoring" ] && is_docker; then
+            cp "$PROJECT_DIR/configs/monitoring/prometheus.docker.yml" "$cfg_dir/prometheus.yml"
         fi
 
         echo -e "  ${GREEN}✓${NC} $stack"
@@ -92,7 +105,7 @@ sync_repo() {
     fi
 
     # Reload systemd to pick up quadlet changes
-    systemctl --user daemon-reload
+    is_docker || systemctl --user daemon-reload
     echo
 }
 
@@ -120,11 +133,11 @@ pull_and_restart() {
 
     echo "  Pulling $image..."
     local old_id new_id
-    old_id=$(podman images --format '{{.ID}}' "$image" 2>/dev/null | head -1 || true)
+    old_id=$(engine images --format '{{.ID}}' "$image" 2>/dev/null | head -1 || true)
 
-    podman pull "$image"
+    engine pull "$image"
 
-    new_id=$(podman images --format '{{.ID}}' "$image" 2>/dev/null | head -1 || true)
+    new_id=$(engine images --format '{{.ID}}' "$image" 2>/dev/null | head -1 || true)
 
     if [ "$old_id" = "$new_id" ] && [ -n "$old_id" ]; then
         echo -e "  ${GREEN}Already up to date${NC} ($image)"
@@ -134,7 +147,7 @@ pull_and_restart() {
 
     for svc in "${services[@]}"; do
         echo "  Restarting $svc..."
-        systemctl --user restart "$svc"
+        service_ctl restart "$svc"
         echo -e "  ${GREEN}$svc restarted${NC}"
     done
 }
@@ -144,6 +157,20 @@ pull_and_restart() {
 update_stack() {
     local key="$1"
     echo "Updating ${STACK_NAMES[$key]}..."
+
+    # Docker: compose pulls every image in the project and recreates only the
+    # containers whose image changed.
+    if is_docker; then
+        if [ ! -d "$COMPOSE_DEPLOY_DIR/$key" ]; then
+            echo -e "  ${DIM}Not installed — skipping${NC}"
+            echo
+            return
+        fi
+        compose_cmd "$key" pull
+        compose_cmd "$key" up -d --remove-orphans
+        echo
+        return
+    fi
 
     local IFS=','
     local -a pairs=(${STACK_PULL[$key]})
@@ -162,13 +189,17 @@ update_stack() {
 update_jupyterhub() {
     echo "Updating JupyterHub (rebuilding local image)..."
     echo "  Building jupyterhub-homelab:latest..."
-    podman build -t jupyterhub-homelab:latest "$PROJECT_DIR/configs/jupyterhub/"
+    engine build -t localhost/jupyterhub-homelab:latest "$PROJECT_DIR/configs/jupyterhub/"
     echo "  Updating config..."
-    cp "$PROJECT_DIR/configs/jupyterhub/jupyterhub_config.py" "$QUADLET_DIR/"
+    cp "$PROJECT_DIR/configs/jupyterhub/jupyterhub_config.py" "$(stack_config_dir jupyterhub)/jupyterlab_config.py"
     echo "  Recreating container from new image..."
-    systemctl --user stop jupyterhub.service 2>/dev/null || true
-    podman rm -f jupyterhub 2>/dev/null || true
-    systemctl --user start jupyterhub.service
+    if is_docker; then
+        compose_cmd jupyterhub up -d --force-recreate
+    else
+        systemctl --user stop jupyterhub.service 2>/dev/null || true
+        podman rm -f jupyterhub 2>/dev/null || true
+        systemctl --user start jupyterhub.service
+    fi
     echo -e "  ${GREEN}jupyterhub.service restarted${NC}"
     echo
 }
@@ -260,14 +291,14 @@ ENDJSON
     fi
 
     # Copy Caddyfile into dashboard-config volume
-    podman run --rm \
+    engine run --rm \
         -v dashboard-config:/data:Z \
         -v "$CADDYFILE:/src/Caddyfile:ro" \
         docker.io/library/alpine:latest \
         cp /src/Caddyfile /data/Caddyfile
 
     # Copy app assets + config.json + docs into dashboard-app volume
-    podman run --rm \
+    engine run --rm \
         -v dashboard-app:/data:Z \
         -v "$PROJECT_DIR/configs/dashboard:/src:ro" \
         -v "$CONFIG_JSON:/src-config/config.json:ro" \
@@ -291,7 +322,10 @@ ENDJSON
 
     # Restart dashboard
     echo "  Restarting dashboard.service..."
-    systemctl --user restart dashboard.service
+    if is_docker; then
+        apply_stack dashboard   # recreate if the pulled image changed
+    fi
+    service_ctl restart dashboard.service
     echo -e "  ${GREEN}dashboard.service restarted${NC}"
     echo
 }

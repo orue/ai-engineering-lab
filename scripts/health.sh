@@ -22,28 +22,15 @@ unset _stack _svcs _svc _info _name _port _proto
 # --- Helpers ---
 
 is_installed() {
-    local unit="$1"
-    systemctl --user is-enabled "$unit" &>/dev/null 2>&1
+    [ "$(service_state "$1")" != "not-installed" ]
 }
 
 check_systemd() {
-    local unit="$1"
-    if systemctl --user is-active "$unit" &>/dev/null; then
-        echo "running"
-    elif systemctl --user is-enabled "$unit" &>/dev/null 2>&1; then
-        echo "stopped"
-    else
-        echo "not-installed"
-    fi
+    service_state "$1"
 }
 
 check_health() {
-    local name="$1"
-    if podman healthcheck run "$name" &>/dev/null 2>&1; then
-        echo "healthy"
-    else
-        echo "unhealthy"
-    fi
+    container_health "$1"
 }
 
 check_port() {
@@ -71,7 +58,7 @@ check_port() {
 get_memory() {
     local name="$1"
     local raw
-    raw=$(podman stats --no-stream --format '{{.MemUsage}}' "$name" 2>/dev/null || true)
+    raw=$(engine stats --no-stream --format '{{.MemUsage}}' "$name" 2>/dev/null || true)
     if [ -z "$raw" ]; then
         echo "n/a"
         return
@@ -83,7 +70,7 @@ get_memory() {
 get_uptime() {
     local name="$1"
     local started
-    started=$(podman inspect --format '{{.State.StartedAt}}' "$name" 2>/dev/null || true)
+    started=$(engine inspect --format '{{.State.StartedAt}}' "$name" 2>/dev/null || true)
     if [ -z "$started" ] || [ "$started" = "0001-01-01T00:00:00Z" ]; then
         echo "-"
         return

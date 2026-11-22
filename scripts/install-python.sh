@@ -12,21 +12,11 @@ ui_header "Python Backend (FastAPI / Flask / Django) Installer"
 
 check_install_prereqs
 
-# Create quadlet directory
-mkdir -p "$QUADLET_DIR"
+echo "Staging stack files..."
+stage_stack "python"
 
-# Copy quadlet files
-echo "Copying quadlet files..."
-copy_stack_quadlets "python"
-
-# Reload systemd
-echo "Reloading systemd..."
-systemctl --user daemon-reload
-
-# Start services
-# Start services (quadlet units are auto-enabled on boot)
 echo "Starting Python backend..."
-systemctl --user start python.service
+start_stack "python"
 
 echo
 ui_success "Python Backend installed"
@@ -39,7 +29,7 @@ echo "  POSTGRES_HOST, MONGO_HOST, OLLAMA_HOST in your .env file."
 echo "  See docs/MULTI-SERVER.md for details."
 echo
 echo "Mount your project into the volume:"
-echo "  podman volume inspect python-app --format '{{.Mountpoint}}'"
+echo "  $HOMELAB_RUNTIME volume inspect python-app --format '{{.Mountpoint}}'"
 echo "  # Copy your FastAPI/Flask/Django project there"
 echo
 echo "Supported project layouts:"
@@ -47,5 +37,4 @@ echo "  FastAPI  — main.py with 'app' (uvicorn)"
 echo "  Flask    — app.py (flask run)"
 echo "  Django   — manage.py (runserver)"
 echo
-echo "Check status:"
-echo "  systemctl --user status python.service"
+print_status_hint "python"

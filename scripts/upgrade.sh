@@ -13,8 +13,8 @@ source "$SCRIPT_DIR/lib-homelab.sh"
 
 ui_header "Homelab Containers — Upgrade to Latest"
 
-if ! command -v podman &>/dev/null; then
-    ui_error "podman is not installed."
+if ! command -v "$HOMELAB_RUNTIME" &>/dev/null; then
+    ui_error "$HOMELAB_RUNTIME is not installed."
     exit 1
 fi
 
@@ -34,7 +34,7 @@ image_tag() {
 # Detect version from OCI label on a pulled image
 detect_oci_version() {
     local image="$1"
-    podman inspect "$image" --format '{{index .Labels "org.opencontainers.image.version"}}' 2>/dev/null || true
+    engine image inspect "$image" --format '{{index .Labels "org.opencontainers.image.version"}}' 2>/dev/null || true
 }
 
 # Update every file in FILES_TO_PATCH that contains old_image, replacing with new_image
@@ -55,6 +55,11 @@ patch_files() {
 
     # Add repo quadlet files
     for f in "$PROJECT_DIR"/quadlets/*/*.container; do
+        [ -f "$f" ] && targets+=("$f")
+    done
+
+    # Add repo and deployed compose files
+    for f in "$PROJECT_DIR"/compose/*/*.yaml "$COMPOSE_DEPLOY_DIR"/*/*.yaml; do
         [ -f "$f" ] && targets+=("$f")
     done
 
@@ -89,7 +94,7 @@ upgrade_image() {
     local latest_ref="${base}:latest"
 
     echo -e "  Pulling ${CYAN}${latest_ref}${NC}..."
-    podman pull "$latest_ref"
+    engine pull "$latest_ref"
 
     # Try OCI label first
     local ver
@@ -102,9 +107,9 @@ upgrade_image() {
     if [ -n "$ver" ]; then
         local candidate="${base}:${ver}"
         local latest_id cand_id
-        latest_id=$(podman image inspect "$latest_ref" --format '{{.Id}}' 2>/dev/null || true)
-        if podman pull -q "$candidate" &>/dev/null; then
-            cand_id=$(podman image inspect "$candidate" --format '{{.Id}}' 2>/dev/null || true)
+        latest_id=$(engine image inspect "$latest_ref" --format '{{.Id}}' 2>/dev/null || true)
+        if engine pull -q "$candidate" &>/dev/null; then
+            cand_id=$(engine image inspect "$candidate" --format '{{.Id}}' 2>/dev/null || true)
             if [ -n "$latest_id" ] && [ "$latest_id" = "$cand_id" ]; then
                 new_image="$candidate"
                 echo -e "  ${GREEN}Version detected:${NC} ${ver}"
@@ -137,12 +142,16 @@ upgrade_image() {
 upgrade_jupyterhub() {
     echo -e "${BOLD}Upgrading JupyterHub (local image rebuild)...${NC}"
     echo
-    podman build -t jupyterhub-homelab:latest "$PROJECT_DIR/configs/jupyterhub/"
+    engine build -t localhost/jupyterhub-homelab:latest "$PROJECT_DIR/configs/jupyterhub/"
     echo -e "  ${GREEN}Rebuilt jupyterhub-homelab:latest${NC}"
     echo
-    systemctl --user stop jupyterhub.service 2>/dev/null || true
-    podman rm -f jupyterhub 2>/dev/null || true
-    systemctl --user start jupyterhub.service
+    if is_docker; then
+        compose_cmd jupyterhub up -d --force-recreate
+    else
+        systemctl --user stop jupyterhub.service 2>/dev/null || true
+        podman rm -f jupyterhub 2>/dev/null || true
+        systemctl --user start jupyterhub.service
+    fi
     echo -e "  ${GREEN}jupyterhub.service restarted${NC}"
     echo
 }
@@ -170,17 +179,9 @@ upgrade_stack() {
         upgrade_image "$image"
     done
 
-    echo "  Reloading systemd daemon..."
-    systemctl --user daemon-reload
-
-    IFS=',' read -ra services <<< "${STACK_SERVICES[$key]}"
-    for svc in "${services[@]}"; do
-        if systemctl --user is-active "$svc" &>/dev/null; then
-            echo "  Restarting $svc..."
-            systemctl --user restart "$svc"
-            echo -e "  ${GREEN}${svc} restarted${NC}"
-        fi
-    done
+    echo "  Applying new images..."
+    apply_stack "$key"
+    echo -e "  ${GREEN}${STACK_NAMES[$key]} restarted${NC}"
     echo
 }
 
@@ -191,7 +192,7 @@ upgrade_stack() {
 prune_images() {
     echo "Cleaning image cache (dangling images)..."
     local output
-    output=$(podman image prune -f 2>&1 || true)
+    output=$(engine image prune -f 2>&1 || true)
     if [ -n "$output" ]; then
         echo "$output"
     else

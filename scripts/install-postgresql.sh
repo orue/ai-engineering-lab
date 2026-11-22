@@ -23,24 +23,11 @@ if [ ! -f "$QUADLET_DIR/.env" ]; then
     fi
 fi
 
-# Create quadlet directory
-mkdir -p "$QUADLET_DIR"
+echo "Staging stack files..."
+stage_stack "postgresql"
 
-# Copy quadlet files
-echo "Copying quadlet files..."
-copy_stack_quadlets "postgresql"
-
-# Reload systemd
-echo "Reloading systemd..."
-systemctl --user daemon-reload
-
-# Start services
-# Start services (quadlet units are auto-enabled on boot)
-echo "Starting PostgreSQL..."
-systemctl --user start postgresql.service
-
-echo "Starting pgAdmin..."
-systemctl --user start pgadmin.service
+echo "Starting PostgreSQL + pgAdmin..."
+start_stack "postgresql"
 
 echo
 ui_success "PostgreSQL + pgAdmin installed"
@@ -49,6 +36,4 @@ echo "  pgAdmin:    http://localhost:5050"
 echo
 echo "  LAN access: replace 'localhost' with this server's IP (see docs/LAN-ACCESS.md)"
 echo
-echo "Check status:"
-echo "  systemctl --user status postgresql.service"
-echo "  systemctl --user status pgadmin.service"
+print_status_hint "postgresql"

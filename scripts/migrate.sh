@@ -36,20 +36,11 @@ check_migrate_prerequisites() {
         ok=false
     fi
 
-    # rsync
-    if command -v rsync &>/dev/null; then
-        echo -e "  ${GREEN}✓${NC} rsync available"
+    # container runtime
+    if command -v "$HOMELAB_RUNTIME" &>/dev/null; then
+        echo -e "  ${GREEN}✓${NC} $(runtime_label)"
     else
-        echo -e "  ${RED}✗${NC} rsync not found"
-        echo "    Install with: sudo apt install rsync"
-        ok=false
-    fi
-
-    # podman
-    if command -v podman &>/dev/null; then
-        echo -e "  ${GREEN}✓${NC} podman available"
-    else
-        echo -e "  ${RED}✗${NC} podman not found"
+        echo -e "  ${RED}✗${NC} $HOMELAB_RUNTIME not found"
         ok=false
     fi
 
@@ -73,7 +64,7 @@ select_stack() {
             unset IFS
             local installed=false
             for svc in "${services[@]}"; do
-                if systemctl --user is-enabled "$svc" &>/dev/null 2>&1; then
+                if [ "$(service_state "$svc")" != "not-installed" ]; then
                     installed=true
                     break
                 fi
@@ -265,7 +256,7 @@ stop_source_stack() {
 
     for svc in "${services[@]}"; do
         echo "  Stopping $svc..."
-        systemctl --user stop "$svc" 2>/dev/null || true
+        service_ctl stop "$svc" 2>/dev/null || true
     done
 
     echo -e "  ${GREEN}Services stopped.${NC}"
@@ -281,22 +272,23 @@ transfer_volumes() {
     local -a volumes=(${STACK_VOLUMES[$SELECTED_STACK]})
     unset IFS
 
+    # Stream each volume as a tar archive through helper containers on both
+    # ends. The destination runs its own lib-homelab.sh, so it uses whichever
+    # runtime it has — a Podman source can migrate to a Docker destination.
+    # (A rootful Docker destination needs the SSH user in the docker group.)
     for vol in "${volumes[@]}"; do
-        # Get local mount path (single call — skip if volume doesn't exist)
-        local local_path
-        if ! local_path=$(podman volume inspect "$vol" --format '{{.Mountpoint}}' 2>/dev/null); then
+        if ! engine volume inspect "$vol" &>/dev/null; then
             echo -e "  ${YELLOW}Skipping $vol (volume not found locally)${NC}"
             continue
         fi
 
-        # Create volume on destination (if needed) and get its mount path in one SSH call
-        echo "  Preparing volume $vol on destination..."
-        local remote_path
-        remote_path=$(ssh "$SSH_TARGET" "podman volume create '$vol' >/dev/null 2>&1 || true; podman volume inspect '$vol' --format '{{.Mountpoint}}'")
+        local remote_cmd="cd '${REMOTE_PROJECT_DIR}' && source scripts/lib-homelab.sh >/dev/null"
+        remote_cmd+=" && { engine volume inspect '$vol' >/dev/null 2>&1 || engine volume create '$vol' >/dev/null; }"
+        remote_cmd+=" && engine run --rm -i -v '$vol:/data' \"\$HELPER_IMAGE\" tar xzf - -C /data"
 
-        echo "  Syncing $vol..."
-        echo "    ${local_path}/ → ${SSH_TARGET}:${remote_path}/"
-        rsync -az --info=progress2 "${local_path}/" "${SSH_TARGET}:${remote_path}/"
+        echo "  Transferring $vol → ${SSH_TARGET}..."
+        engine run --rm -v "$vol:/data:ro" "$HELPER_IMAGE" tar czf - -C /data . \
+            | ssh "$SSH_TARGET" "bash -c $(printf '%q' "$remote_cmd")"
 
         echo -e "  ${GREEN}$vol transferred.${NC}"
     done
@@ -371,7 +363,9 @@ update_configs() {
     generate_config | ssh "$SSH_TARGET" "
         conf=\$HOME/.config/containers/systemd/.homelab.conf
         mkdir -p \"\$(dirname \"\$conf\")\"
+        rt_lines=\$(grep -E '^(RUNTIME|DOCKER_MODE)=' \"\$conf\" 2>/dev/null || true)
         cat > \"\$conf\"
+        [ -n \"\$rt_lines\" ] && echo \"\$rt_lines\" >> \"\$conf\"
         cd '${REMOTE_PROJECT_DIR}'
         source scripts/lib-homelab.sh
         load_config
@@ -450,6 +444,7 @@ write_local_config() {
     local conf_file="$HOMELAB_CONF"
     mkdir -p "$(dirname "$conf_file")"
     generate_config > "$conf_file"
+    save_runtime_config
     echo -e "  ${GREEN}Local config updated.${NC}"
 }
 

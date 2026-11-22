@@ -23,21 +23,12 @@ if [ ! -f "$QUADLET_DIR/.env" ]; then
     fi
 fi
 
-# Create quadlet directory
-mkdir -p "$QUADLET_DIR"
+echo "Staging stack files..."
+stage_stack "mongodb"
+cp "$PROJECT_DIR/configs/mongodb/mongod.conf" "$(stack_config_dir mongodb)/"
 
-# Copy quadlet files and config
-echo "Copying quadlet files..."
-copy_stack_quadlets "mongodb"
-cp "$PROJECT_DIR/configs/mongodb/mongod.conf" "$QUADLET_DIR/"
-
-# Reload systemd
-echo "Reloading systemd..."
-systemctl --user daemon-reload
-
-# Start services (quadlet units are auto-enabled on boot)
 echo "Starting MongoDB..."
-systemctl --user start mongodb.service
+start_stack "mongodb"
 
 echo
 ui_success "MongoDB installed"
@@ -48,5 +39,4 @@ echo
 echo "Connect with:"
 echo "  mongosh mongodb://\$MONGO_INITDB_ROOT_USERNAME:\$MONGO_INITDB_ROOT_PASSWORD@localhost:27017"
 echo
-echo "Check status:"
-echo "  systemctl --user status mongodb.service"
+print_status_hint "mongodb"

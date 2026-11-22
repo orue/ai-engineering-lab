@@ -12,31 +12,18 @@ ui_header "Web Server (Caddy + Node.js) Installer"
 
 check_install_prereqs
 
-# Create quadlet directory
-mkdir -p "$QUADLET_DIR"
-
-# Copy quadlet files
-echo "Copying quadlet files..."
-copy_stack_quadlets "webserver"
+echo "Staging stack files..."
+stage_stack "webserver"
 
 # Copy Caddyfile into the volume
 echo "Setting up Caddy configuration..."
-systemctl --user daemon-reload
-podman volume inspect caddy-config &>/dev/null || podman volume create caddy-config
+ensure_stack_volumes "webserver"
 
-podman run --rm -v caddy-config:/data:Z -v "$PROJECT_DIR/configs/webserver:/src:ro" \
-    docker.io/library/alpine:latest cp /src/Caddyfile /data/Caddyfile
+engine run --rm -v caddy-config:/data:Z -v "$PROJECT_DIR/configs/webserver:/src:ro" \
+    "$HELPER_IMAGE" cp /src/Caddyfile /data/Caddyfile
 
-# Reload systemd
-echo "Reloading systemd..."
-systemctl --user daemon-reload
-
-# Start services (quadlet units are auto-enabled on boot)
-echo "Starting Node.js backend..."
-systemctl --user start node.service
-
-echo "Starting Caddy reverse proxy..."
-systemctl --user start caddy.service
+echo "Starting Node.js backend + Caddy reverse proxy..."
+start_stack "webserver"
 
 echo
 ui_success "Web Server installed"
@@ -45,6 +32,4 @@ echo "  Node.js runs on the internal webserver network"
 echo
 echo "  LAN access: replace 'localhost' with this server's IP (see docs/LAN-ACCESS.md)"
 echo
-echo "Check status:"
-echo "  systemctl --user status caddy.service"
-echo "  systemctl --user status node.service"
+print_status_hint "webserver"

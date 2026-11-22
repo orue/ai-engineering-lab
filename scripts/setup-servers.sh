@@ -65,6 +65,8 @@ SERVER_${i}_STACKS=${!stacks_var}
 EOF
     done
 
+    save_runtime_config
+
     echo -e "${GREEN}Config saved to $CONF_FILE${NC}"
 }
 
@@ -180,13 +182,12 @@ if [ -f "$CONF_FILE" ]; then
     echo
 fi
 
-# Check Podman is installed before proceeding
-if command -v podman &>/dev/null; then
-    ver=$(podman --version | awk '{print $3}')
-    echo -e "  ${GREEN}✓${NC} Podman $ver"
+# Check the container runtime is installed before proceeding
+if command -v "$HOMELAB_RUNTIME" &>/dev/null; then
+    echo -e "  ${GREEN}✓${NC} $(runtime_label)"
 else
-    echo -e "  ${RED}✗${NC} Podman not installed"
-    echo "    Install Podman first: ./scripts/setup-podman.sh"
+    echo -e "  ${RED}✗${NC} No container runtime installed"
+    echo "    Install one first: ./scripts/setup-podman.sh or ./scripts/setup-docker.sh"
     echo
     exit 1
 fi

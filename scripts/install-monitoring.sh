@@ -33,24 +33,26 @@ if ! grep -q '^GF_SECURITY_ADMIN_PASSWORD=' "$ENV_FILE" 2>/dev/null; then
     fi
 fi
 
-# Create quadlet directory
-mkdir -p "$QUADLET_DIR"
+echo "Staging stack files..."
+stage_stack "monitoring"
 
-# Copy quadlet files
-echo "Copying quadlet files..."
-copy_stack_quadlets "monitoring"
-
-# Copy config files
+# Copy config files (Docker scrapes cAdvisor instead of podman-exporter)
 echo "Copying configuration files..."
-cp "$PROJECT_DIR/configs/monitoring/prometheus.yml" "$QUADLET_DIR/prometheus.yml"
-cp "$PROJECT_DIR/configs/monitoring/grafana-datasource.yml" "$QUADLET_DIR/grafana-datasource.yml"
-cp "$PROJECT_DIR/configs/monitoring/grafana-dashboards.yml" "$QUADLET_DIR/grafana-dashboards.yml"
+CFG_DIR="$(stack_config_dir monitoring)"
+if is_docker; then
+    cp "$PROJECT_DIR/configs/monitoring/prometheus.docker.yml" "$CFG_DIR/prometheus.yml"
+else
+    cp "$PROJECT_DIR/configs/monitoring/prometheus.yml" "$CFG_DIR/prometheus.yml"
+fi
+cp "$PROJECT_DIR/configs/monitoring/grafana-datasource.yml" "$CFG_DIR/grafana-datasource.yml"
+cp "$PROJECT_DIR/configs/monitoring/grafana-dashboards.yml" "$CFG_DIR/grafana-dashboards.yml"
 
-# Download and provision Grafana dashboards
+# Download Grafana dashboards to a temp dir, then copy them into the
+# grafana-data volume through a helper container (the volume's mountpoint
+# isn't writable by this user under rootful Docker).
 echo "Downloading Grafana dashboards..."
-podman volume inspect grafana-data &>/dev/null || podman volume create grafana-data
-DASHBOARDS_DIR=$(podman volume inspect grafana-data --format '{{.Mountpoint}}')/dashboards
-mkdir -p "$DASHBOARDS_DIR"
+DASHBOARDS_DIR=$(mktemp -d) || { echo "Error: failed to create temp dir"; exit 1; }
+trap 'rm -rf "$DASHBOARDS_DIR"' EXIT
 
 # Node Exporter Full (ID 1860)
 if curl -sfL "https://grafana.com/api/dashboards/1860/revisions/latest/download" \
@@ -62,26 +64,31 @@ else
     rm -f "$DASHBOARDS_DIR/node-exporter-full.json"
 fi
 
-# Podman Exporter (ID 21397)
-if curl -sfL "https://grafana.com/api/dashboards/21397/revisions/latest/download" \
-    | sed 's/${DS_PROMETHEUS}/Prometheus/g' \
-    > "$DASHBOARDS_DIR/podman-exporter.json" 2>/dev/null; then
-    echo -e "  ${GREEN}✓${NC} Podman Exporter dashboard provisioned"
+# Container metrics: Podman Exporter (ID 21397) or cAdvisor (ID 14282)
+if is_docker; then
+    ctr_dash_id=14282; ctr_dash_name="cAdvisor"; ctr_dash_file="cadvisor.json"
 else
-    echo -e "  ${YELLOW}!${NC} Could not download dashboard (no internet?) — import manually from Grafana UI (ID 21397)"
-    rm -f "$DASHBOARDS_DIR/podman-exporter.json"
+    ctr_dash_id=21397; ctr_dash_name="Podman Exporter"; ctr_dash_file="podman-exporter.json"
+fi
+if curl -sfL "https://grafana.com/api/dashboards/${ctr_dash_id}/revisions/latest/download" \
+    | sed 's/${DS_PROMETHEUS}/Prometheus/g' \
+    > "$DASHBOARDS_DIR/$ctr_dash_file" 2>/dev/null; then
+    echo -e "  ${GREEN}✓${NC} ${ctr_dash_name} dashboard provisioned"
+else
+    echo -e "  ${YELLOW}!${NC} Could not download dashboard (no internet?) — import manually from Grafana UI (ID ${ctr_dash_id})"
+    rm -f "$DASHBOARDS_DIR/$ctr_dash_file"
 fi
 
-# Reload systemd
-echo "Reloading systemd..."
-systemctl --user daemon-reload
+ensure_stack_volumes "monitoring"
+# Grafana runs as uid 472 and must own its data volume.
+engine run --rm \
+    -v grafana-data:/data:Z \
+    -v "$DASHBOARDS_DIR:/src:ro" \
+    "$HELPER_IMAGE" \
+    sh -c 'mkdir -p /data/dashboards && cp /src/*.json /data/dashboards/ 2>/dev/null; chown -R 472:0 /data'
 
-# Start services
 echo "Starting monitoring stack..."
-systemctl --user start node-exporter.service
-systemctl --user start podman-exporter.service
-systemctl --user start prometheus.service
-systemctl --user start grafana.service
+start_stack "monitoring"
 
 echo
 ui_success "Monitoring stack installed"
@@ -94,15 +101,11 @@ echo "    Password: GF_SECURITY_ADMIN_PASSWORD from $ENV_FILE"
 echo
 echo "  IMPORTANT: Grafana sets the admin password on first boot only."
 echo "  If you change it in .env later, reset it with:"
-echo "    podman exec grafana grafana cli admin reset-admin-password NEW_PASSWORD"
+echo "    $HOMELAB_RUNTIME exec grafana grafana cli admin reset-admin-password NEW_PASSWORD"
 echo
 echo "  Pre-installed dashboards (Homelab folder):"
 echo "    - Node Exporter Full (host metrics)"
-echo "    - Podman Exporter (container metrics)"
+echo "    - ${ctr_dash_name} (container metrics)"
 echo "  More dashboards at: https://grafana.com/grafana/dashboards/"
 echo
-echo "Check status:"
-echo "  systemctl --user status prometheus.service"
-echo "  systemctl --user status grafana.service"
-echo "  systemctl --user status node-exporter.service"
-echo "  systemctl --user status podman-exporter.service"
+print_status_hint "monitoring"

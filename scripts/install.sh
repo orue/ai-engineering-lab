@@ -32,6 +32,7 @@ write_config() {
             echo "SERVER_${i}_STACKS=${!stacks_var}"
         done
     } > "$conf_file"
+    save_runtime_config
 }
 
 update_env_hosts() {
@@ -76,7 +77,7 @@ architecture_label() {
 }
 
 # --- System info ---
-# Static values cached on first call (hostname/IP/podman version don't change during a session)
+# Static values cached on first call (hostname/IP/runtime version don't change during a session)
 _CACHE_HOST="" _CACHE_IP="" _CACHE_PODMAN_VER=""
 
 system_info_line() {
@@ -84,19 +85,19 @@ system_info_line() {
     if [ -z "$_CACHE_HOST" ]; then
         _CACHE_HOST=$(hostname -s 2>/dev/null || echo "localhost")
         _CACHE_IP=$(hostname -I 2>/dev/null | awk '{print $1}')
-        if command -v podman &>/dev/null; then
-            _CACHE_PODMAN_VER=$(podman --version 2>/dev/null | awk '{print $3}')
+        if command -v "$HOMELAB_RUNTIME" &>/dev/null; then
+            _CACHE_PODMAN_VER=$(runtime_label)
         fi
     fi
 
     local parts=("$_CACHE_HOST")
     [ -n "$_CACHE_IP" ] && parts+=("$_CACHE_IP")
-    [ -n "$_CACHE_PODMAN_VER" ] && parts+=("Podman $_CACHE_PODMAN_VER")
+    [ -n "$_CACHE_PODMAN_VER" ] && parts+=("$_CACHE_PODMAN_VER")
 
     # Dynamic: container count (changes as containers start/stop)
-    if command -v podman &>/dev/null; then
+    if command -v "$HOMELAB_RUNTIME" &>/dev/null; then
         local ccount
-        ccount=$(podman ps -q 2>/dev/null | wc -l | tr -d ' ' || echo "0")
+        ccount=$(engine ps -q 2>/dev/null | wc -l | tr -d ' ' || echo "0")
         parts+=("${ccount:-0} containers")
     fi
 
@@ -188,44 +189,71 @@ check_prerequisites() {
     echo "Checking prerequisites..."
     echo
 
-    # Podman
-    if command -v podman &>/dev/null; then
-        local ver
-        ver=$(podman --version | awk '{print $3}')
-        echo -e "  ${GREEN}✓${NC} Podman $ver"
+    if is_docker; then
+        # Docker
+        if command -v docker &>/dev/null; then
+            echo -e "  ${GREEN}✓${NC} $(runtime_label)"
+        else
+            echo -e "  ${RED}✗${NC} Docker not installed"
+            echo "    Run: ./scripts/setup-docker.sh"
+            ok=false
+        fi
+        if engine info &>/dev/null; then
+            echo -e "  ${GREEN}✓${NC} Docker daemon reachable"
+        else
+            echo -e "  ${RED}✗${NC} Docker daemon not reachable"
+            ok=false
+        fi
+        if engine compose version &>/dev/null; then
+            echo -e "  ${GREEN}✓${NC} docker compose plugin"
+        else
+            echo -e "  ${RED}✗${NC} docker compose plugin missing"
+            ok=false
+        fi
     else
-        echo -e "  ${RED}✗${NC} Podman not installed"
-        echo "    See docs/INSTALL-PODMAN.md"
-        ok=false
+        # Podman
+        if command -v podman &>/dev/null; then
+            local ver
+            ver=$(podman --version | awk '{print $3}')
+            echo -e "  ${GREEN}✓${NC} Podman $ver"
+        else
+            echo -e "  ${RED}✗${NC} Podman not installed"
+            echo "    Run: ./scripts/setup-podman.sh"
+            ok=false
+        fi
     fi
 
-    # Lingering
-    if loginctl show-user "$USER" 2>/dev/null | grep -q "Linger=yes"; then
-        echo -e "  ${GREEN}✓${NC} User lingering enabled"
-    else
-        echo -e "  ${RED}✗${NC} User lingering not enabled"
-        echo "    Run: sudo loginctl enable-linger $USER"
-        ok=false
+    # Lingering (rootless Podman and rootless Docker need it)
+    if ! is_docker || [ "$DOCKER_MODE" = "rootless" ]; then
+        if loginctl show-user "$USER" 2>/dev/null | grep -q "Linger=yes"; then
+            echo -e "  ${GREEN}✓${NC} User lingering enabled"
+        else
+            echo -e "  ${RED}✗${NC} User lingering not enabled"
+            echo "    Run: sudo loginctl enable-linger $USER"
+            ok=false
+        fi
     fi
 
-    # Podman socket
-    if systemctl --user is-active podman.socket &>/dev/null; then
-        echo -e "  ${GREEN}✓${NC} Podman socket active"
-    else
-        echo -e "  ${YELLOW}!${NC} Podman socket not active"
-        echo "    Run: systemctl --user enable --now podman.socket"
-    fi
+    if ! is_docker; then
+        # Podman socket
+        if systemctl --user is-active podman.socket &>/dev/null; then
+            echo -e "  ${GREEN}✓${NC} Podman socket active"
+        else
+            echo -e "  ${YELLOW}!${NC} Podman socket not active"
+            echo "    Run: systemctl --user enable --now podman.socket"
+        fi
 
-    # Auto-update timer
-    if systemctl --user is-enabled podman-auto-update.timer &>/dev/null 2>&1; then
-        echo -e "  ${GREEN}✓${NC} Auto-update timer enabled"
-    else
-        echo -e "  ${YELLOW}!${NC} Auto-update timer not enabled"
-        echo "    Enabling now..."
-        systemctl --user enable --now podman-auto-update.timer 2>/dev/null || {
-            echo -e "    ${YELLOW}Could not enable timer — enable manually:${NC}"
-            echo "    systemctl --user enable --now podman-auto-update.timer"
-        }
+        # Auto-update timer
+        if systemctl --user is-enabled podman-auto-update.timer &>/dev/null 2>&1; then
+            echo -e "  ${GREEN}✓${NC} Auto-update timer enabled"
+        else
+            echo -e "  ${YELLOW}!${NC} Auto-update timer not enabled"
+            echo "    Enabling now..."
+            systemctl --user enable --now podman-auto-update.timer 2>/dev/null || {
+                echo -e "    ${YELLOW}Could not enable timer — enable manually:${NC}"
+                echo "    systemctl --user enable --now podman-auto-update.timer"
+            }
+        fi
     fi
 
     # Quadlet directory
@@ -257,7 +285,7 @@ check_prerequisites() {
 
 service_status_icon() {
     local service="$1"
-    if systemctl --user is-active "$service" &>/dev/null; then
+    if [ "$(service_state "$service")" = "running" ]; then
         echo -e "${GREEN}●${NC}"
     else
         echo -e "${YELLOW}●${NC}"
@@ -347,7 +375,7 @@ restart_menu() {
     local svc_names=()
     local svc_units=()
     while IFS= read -r svc; do
-        if systemctl --user is-active "$svc" &>/dev/null || systemctl --user is-enabled "$svc" &>/dev/null 2>&1; then
+        if [ "$(service_state "$svc")" != "not-installed" ]; then
             svc_names+=("$(service_display_name "$svc")")
             svc_units+=("$svc")
         fi
@@ -394,14 +422,14 @@ restart_menu() {
         echo
         for (( k=0; k<${#svc_units[@]}; k++ )); do
             echo -e "  Restarting ${svc_names[$k]}..."
-            systemctl --user restart "${svc_units[$k]}" 2>/dev/null || true
+            service_ctl restart "${svc_units[$k]}" 2>/dev/null || true
         done
         ui_success "All services restarted"
     else
         for (( k=0; k<${#svc_names[@]}; k++ )); do
             if [ "${svc_names[$k]}" = "$selected" ]; then
                 echo -e "  Restarting ${svc_names[$k]}..."
-                systemctl --user restart "${svc_units[$k]}" 2>/dev/null || true
+                service_ctl restart "${svc_units[$k]}" 2>/dev/null || true
                 ui_success "${svc_names[$k]} restarted"
                 return
             fi
@@ -419,17 +447,24 @@ uninstall_stack() {
     unset IFS
 
     echo "Uninstalling $name..."
-    for svc in "${services[@]}"; do
-        echo "  Stopping $svc..."
-        systemctl --user stop "$svc" 2>/dev/null || true
-        systemctl --user disable "$svc" 2>/dev/null || true
-    done
+    if is_docker; then
+        if [ -d "$COMPOSE_DEPLOY_DIR/$key" ]; then
+            compose_cmd "$key" down --remove-orphans 2>/dev/null || true
+            rm -rf "${COMPOSE_DEPLOY_DIR:?}/$key"
+        fi
+    else
+        for svc in "${services[@]}"; do
+            echo "  Stopping $svc..."
+            systemctl --user stop "$svc" 2>/dev/null || true
+            systemctl --user disable "$svc" 2>/dev/null || true
+        done
 
-    for f in "${quadlet_files[@]}"; do
-        rm -f "$QUADLET_DIR/$f"
-    done
+        for f in "${quadlet_files[@]}"; do
+            rm -f "$QUADLET_DIR/$f"
+        done
 
-    systemctl --user daemon-reload
+        systemctl --user daemon-reload
+    fi
     echo "  $name uninstalled (volumes preserved)."
     echo
 }
@@ -699,7 +734,7 @@ show_service_urls() {
 
             # Check if running
             local status_icon
-            if systemctl --user is-active "$svc" &>/dev/null; then
+            if [ "$(service_state "$svc")" = "running" ]; then
                 status_icon="${GREEN}●${NC}"
             else
                 status_icon="${YELLOW}●${NC}"
@@ -740,11 +775,11 @@ show_resource_usage() {
     disk_avail=$(df -h / 2>/dev/null | awk 'NR==2{print $4}' || echo "?")
     disk_pct=$(df -h / 2>/dev/null | awk 'NR==2{print $5}' || echo "?")
 
-    # Podman system info
+    # Container runtime disk usage
     local images_size=""
     local volumes_size=""
     local df_output
-    df_output=$(podman system df 2>/dev/null || true)
+    df_output=$(engine system df 2>/dev/null || true)
     if [ -n "$df_output" ]; then
         images_size=$(echo "$df_output" | awk '/Images/{print $4}' || true)
         volumes_size=$(echo "$df_output" | awk '/Local Volumes/{print $4}' || true)
@@ -759,8 +794,8 @@ show_resource_usage() {
     echo -e "  ${DIM}──────────────────────────────────────────────${NC}"
     printf "  %-22s  %-12s  %s\n" "Disk (/)" "$disk_used ($disk_pct)" "$disk_avail"
     printf "  %-22s  %-12s  %s\n" "System memory" "$mem_used" "$mem_total"
-    [ -n "$images_size" ] && printf "  %-22s  %-12s  %s\n" "Podman images" "$images_size" "-"
-    [ -n "$volumes_size" ] && printf "  %-22s  %-12s  %s\n" "Podman volumes" "$volumes_size" "-"
+    [ -n "$images_size" ] && printf "  %-22s  %-12s  %s\n" "Images" "$images_size" "-"
+    [ -n "$volumes_size" ] && printf "  %-22s  %-12s  %s\n" "Volumes" "$volumes_size" "-"
 
     # Per-stack volume breakdown
     echo
@@ -777,10 +812,10 @@ show_resource_usage() {
         local vol_names="" total_size="0"
         local vol_exists=false
         for vol in "${vols[@]}"; do
-            if podman volume inspect "$vol" &>/dev/null; then
+            if engine volume inspect "$vol" &>/dev/null; then
                 vol_exists=true
                 local mnt
-                mnt=$(podman volume inspect "$vol" --format '{{.Mountpoint}}' 2>/dev/null || true)
+                mnt=$(engine volume inspect "$vol" --format '{{.Mountpoint}}' 2>/dev/null || true)
                 if [ -n "$mnt" ] && [ -d "$mnt" ]; then
                     local sz
                     sz=$(du -sh "$mnt" 2>/dev/null | awk '{print $1}' || echo "?")
@@ -1011,8 +1046,9 @@ if [[ "${1:-}" == "--setup" ]]; then
     exit 0
 fi
 
-# First-run: if no config exists, run setup wizard
-if [ ! -f "$HOMELAB_CONF" ]; then
+# First-run: if no server config exists, run setup wizard (the file may
+# already exist holding only RUNTIME= from setup-docker.sh)
+if ! get_config_value DEPLOYMENT_MODE >/dev/null 2>&1; then
     echo -e "${YELLOW}No server configuration found. Running setup wizard...${NC}"
     echo
     "$SCRIPT_DIR/setup-servers.sh"

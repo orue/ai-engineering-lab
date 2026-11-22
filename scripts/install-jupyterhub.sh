@@ -16,23 +16,14 @@ check_install_prereqs
 echo "Building JupyterLab image..."
 echo "  Includes: Python 3.14 + Catppuccin Macchiato theme"
 echo
-podman build -t jupyterhub-homelab:latest "$PROJECT_DIR/configs/jupyterhub/"
+engine build -t localhost/jupyterhub-homelab:latest "$PROJECT_DIR/configs/jupyterhub/"
 
-# Create quadlet directory
-mkdir -p "$QUADLET_DIR"
+echo "Staging stack files..."
+stage_stack "jupyterhub"
+cp "$PROJECT_DIR/configs/jupyterhub/jupyterhub_config.py" "$(stack_config_dir jupyterhub)/jupyterlab_config.py"
 
-# Copy quadlet files and config
-echo "Copying quadlet files..."
-copy_stack_quadlets "jupyterhub"
-cp "$PROJECT_DIR/configs/jupyterhub/jupyterhub_config.py" "$QUADLET_DIR/jupyterlab_config.py"
-
-# Reload systemd
-echo "Reloading systemd..."
-systemctl --user daemon-reload
-
-# Start services
 echo "Starting JupyterLab..."
-systemctl --user start jupyterhub.service
+start_stack "jupyterhub"
 
 echo
 ui_success "JupyterLab installed"
@@ -44,6 +35,4 @@ echo
 echo "  LAN access: replace 'localhost' with this server's IP"
 echo "  See docs/LAN-ACCESS.md for details"
 echo
-echo "Check status:"
-echo "  systemctl --user status jupyterhub.service"
-echo "  journalctl --user -f -u jupyterhub.service"
+print_status_hint "jupyterhub"

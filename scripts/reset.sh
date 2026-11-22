@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # reset.sh — Reset the lab: tear down every homelab stack on this server so it
-# can be reinstalled from scratch. Optionally wipes all of Podman and the
+# can be reinstalled from scratch. Optionally wipes all runtime data and the
 # .env / .homelab.conf settings files.
 #
 # Usage: ./scripts/reset.sh [--full] [--yes] [--wipe-settings | --keep-settings]
-#   --full            Also run `podman system reset` (deletes ALL Podman data
-#                     for this user, not just homelab stacks)
+#   --full            Also wipe ALL runtime data (podman system reset, or
+#                     docker system prune -a --volumes), not just homelab stacks
 #   --yes             Skip the level menu and confirmations (defaults to the
 #                     homelab-only reset unless --full is given)
 #   --wipe-settings   Back up, then delete .env and .homelab.conf
@@ -18,8 +18,9 @@ ENV_FILE="$QUADLET_DIR/.env"
 
 source "$SCRIPT_DIR/lib-homelab.sh"
 
-LEVEL_HOMELAB="Homelab reset — remove all homelab stacks (keeps other Podman data)"
-LEVEL_FULL="Full Podman reset — homelab stacks + podman system reset (deletes EVERYTHING)"
+RT_NAME="Podman"; is_docker && RT_NAME="Docker"
+LEVEL_HOMELAB="Homelab reset — remove all homelab stacks (keeps other ${RT_NAME} data)"
+LEVEL_FULL="Full ${RT_NAME} reset — homelab stacks + all ${RT_NAME} data (deletes EVERYTHING)"
 
 level=""
 assume_yes=false
@@ -41,8 +42,8 @@ done
 
 ui_header "Homelab Containers — Lab Reset"
 
-if ! command -v podman &>/dev/null; then
-    ui_error "podman is not installed."
+if ! command -v "$HOMELAB_RUNTIME" &>/dev/null; then
+    ui_error "$HOMELAB_RUNTIME is not installed."
     exit 1
 fi
 
@@ -85,7 +86,7 @@ for stack in "${to_reset[@]}"; do
 done
 printf "  ${RED}║${NC}  %-44s${RED}║${NC}\n" "+ their volumes, images, networks, configs"
 if [ "$level" = "full" ]; then
-    printf "  ${RED}║${NC}  ${BOLD}%-44s${NC}${RED}║${NC}\n" "+ ALL other Podman containers/images/volumes"
+    printf "  ${RED}║${NC}  ${BOLD}%-44s${NC}${RED}║${NC}\n" "+ ALL other ${RT_NAME} containers/images/volumes"
 fi
 echo -e "  ${RED}╚══════════════════════════════════════════════╝${NC}"
 echo
@@ -119,18 +120,27 @@ done
 
 echo "Cleaning up leftovers..."
 for img in "${HELPER_IMAGES[@]}"; do
-    podman rmi "$img" &>/dev/null && echo "  Removed helper image $img" || true
+    engine rmi "$img" &>/dev/null && echo "  Removed helper image $img" || true
 done
-podman network prune -f &>/dev/null || true
-podman image prune -f &>/dev/null || true
+engine network prune -f &>/dev/null || true
+engine image prune -f &>/dev/null || true
 
 if [ "$level" = "full" ]; then
-    echo "  Running podman system reset..."
-    podman system reset --force
+    if is_docker; then
+        echo "  Removing all Docker containers, images, volumes and networks..."
+        # shellcheck disable=SC2046
+        engine rm -f $(engine ps -aq) &>/dev/null || true
+        engine system prune -a -f --volumes
+    else
+        echo "  Running podman system reset..."
+        podman system reset --force
+    fi
 fi
 
-systemctl --user daemon-reload
-systemctl --user reset-failed 2>/dev/null || true
+if ! is_docker; then
+    systemctl --user daemon-reload
+    systemctl --user reset-failed 2>/dev/null || true
+fi
 echo
 
 # --- Settings files ---

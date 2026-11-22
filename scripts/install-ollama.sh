@@ -81,33 +81,37 @@ echo
 check_install_prereqs
 
 # --- Install ---
-mkdir -p "$QUADLET_DIR"
+echo "Staging stack files..."
+stage_stack "ollama"  # Podman: network, volume, and the CPU container as a default
 
-echo "Copying quadlet files..."
-copy_stack_quadlets "ollama"  # copies network, volume, and the CPU container as a default
+if is_docker; then
+    # GPU uses the same CDI spec as Podman (nvidia.com/gpu=all); Docker 28+
+    # has CDI enabled by default.
+    if [ "$USE_GPU" = true ]; then
+        set_compose_overrides "ollama" compose.gpu.yaml
+    else
+        set_compose_overrides "ollama"
+    fi
+else
+    # Remove a stray ollama-gpu.container if one exists (e.g. from manually copying the
+    # repo file instead of installing through this script, or a leftover from an earlier
+    # GPU/CPU switch). Both variants set ContainerName=ollama, so if both are present the
+    # second unit to start fails because the container name is already taken.
+    if [ -f "$QUADLET_DIR/ollama-gpu.container" ]; then
+        ui_warning "Removing stray ollama-gpu.container (conflicts with ContainerName=ollama)"
+        rm -f "$QUADLET_DIR/ollama-gpu.container"
+        systemctl --user reset-failed ollama-gpu.service 2>/dev/null || true
+    fi
 
-# Remove a stray ollama-gpu.container if one exists (e.g. from manually copying the
-# repo file instead of installing through this script, or a leftover from an earlier
-# GPU/CPU switch). Both variants set ContainerName=ollama, so if both are present the
-# second unit to start fails because the container name is already taken.
-if [ -f "$QUADLET_DIR/ollama-gpu.container" ]; then
-    ui_warning "Removing stray ollama-gpu.container (conflicts with ContainerName=ollama)"
-    rm -f "$QUADLET_DIR/ollama-gpu.container"
-    systemctl --user reset-failed ollama-gpu.service 2>/dev/null || true
+    # stage_stack already installed the CPU ollama.container above;
+    # overwrite it with the GPU variant if that's what was selected.
+    if [ "$USE_GPU" = true ]; then
+        cp "$PROJECT_DIR/quadlets/ollama/ollama-gpu.container" "$QUADLET_DIR/ollama.container"
+    fi
 fi
 
-# copy_stack_quadlets already installed the CPU ollama.container above;
-# overwrite it with the GPU variant if that's what was selected.
-if [ "$USE_GPU" = true ]; then
-    cp "$PROJECT_DIR/quadlets/ollama/ollama-gpu.container" "$QUADLET_DIR/ollama.container"
-fi
-
-echo "Reloading systemd..."
-systemctl --user daemon-reload
-
-# Start services (quadlet units are auto-enabled on boot)
 echo "Starting Ollama..."
-systemctl --user start ollama.service
+start_stack "ollama"
 
 echo
 ui_success "Ollama installed"
@@ -121,7 +125,6 @@ else
 fi
 echo
 echo "Pull a model:"
-echo "  podman exec ollama ollama pull llama3.2"
+echo "  $HOMELAB_RUNTIME exec ollama ollama pull llama3.2"
 echo
-echo "Check status:"
-echo "  systemctl --user status ollama.service"
+print_status_hint "ollama"
