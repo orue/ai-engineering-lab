@@ -1,0 +1,29 @@
+# JupyterLab — Docker Compose equivalent of quadlets/jupyterhub/.
+# The image is built locally by scripts/install-jupyterhub.sh and
+# jupyterlab_config.py is copied next to this file.
+name: jupyterhub
+
+services:
+  jupyterhub:
+    image: localhost/jupyterhub-homelab:latest
+    pull_policy: never
+    container_name: jupyterhub
+    ports:
+      - "8000:8000"
+    volumes:
+      - jupyterhub-data:/workspace
+      - ./jupyterlab_config.py:/root/.jupyter/jupyter_lab_config.py:ro
+    env_file:
+      - path: .env
+        required: false
+    mem_limit: 4g
+    restart: unless-stopped
+
+networks:
+  default:
+    name: jupyterhub
+    driver: bridge
+
+volumes:
+  jupyterhub-data:
+    name: jupyterhub-data

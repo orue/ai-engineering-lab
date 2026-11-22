@@ -1,0 +1,33 @@
+# MongoDB — Docker Compose equivalent of quadlets/mongodb/.
+# mongod.conf is copied next to this file by scripts/install-mongodb.sh.
+name: mongodb
+
+services:
+  mongodb:
+    image: docker.io/library/mongo:8.0
+    container_name: mongodb
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb-data:/data/db
+      - ./mongod.conf:/etc/mongod.conf:ro
+    env_file:
+      - path: .env
+        required: false
+    command: ["mongod", "--config", "/etc/mongod.conf"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.runCommand('ping').ok", "--quiet"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    mem_limit: 2g
+    restart: unless-stopped
+
+networks:
+  default:
+    name: mongodb
+    driver: bridge
+
+volumes:
+  mongodb-data:
+    name: mongodb-data

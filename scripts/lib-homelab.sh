@@ -275,9 +275,14 @@ runtime_label() {
     fi
 }
 
-# Rootless Docker listens on a per-user socket; point the CLI at it.
-if is_docker && [ "$DOCKER_MODE" = "rootless" ] && [ -z "${DOCKER_HOST:-}" ]; then
-    export DOCKER_HOST="unix://${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/docker.sock"
+# Rootless Docker listens on a per-user socket and keeps its data under the
+# user's home; point the CLI (and cAdvisor in compose/monitoring) at them.
+if is_docker && [ "$DOCKER_MODE" = "rootless" ]; then
+    export HOMELAB_DOCKER_SOCK="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/docker.sock"
+    export HOMELAB_DOCKER_ROOT="${XDG_DATA_HOME:-$HOME/.local/share}/docker"
+    if [ -z "${DOCKER_HOST:-}" ]; then
+        export DOCKER_HOST="unix://$HOMELAB_DOCKER_SOCK"
+    fi
 fi
 
 # Docker overrides: podman-exporter talks to the Podman socket, so Docker

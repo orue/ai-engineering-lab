@@ -1,0 +1,59 @@
+# PostgreSQL + pgAdmin — Docker Compose equivalent of quadlets/postgresql/.
+# Deployed by scripts/install-postgresql.sh as project "postgresql"; .env is a
+# symlink to ~/.config/containers/systemd/.env. Keep names and image tags in
+# sync with the quadlets (scripts/upgrade.sh patches both).
+name: postgresql
+
+services:
+  postgresql:
+    image: docker.io/library/postgres:17
+    container_name: postgresql
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgresql-data:/var/lib/postgresql/data
+    env_file:
+      - path: .env
+        required: false
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    mem_limit: 2g
+    restart: unless-stopped
+
+  pgadmin:
+    image: docker.io/dpage/pgadmin4:9.12
+    container_name: pgadmin
+    ports:
+      - "5050:80"
+    volumes:
+      - pgadmin-data:/var/lib/pgadmin
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PGADMIN_CONFIG_SERVER_MODE: "True"
+      PGADMIN_CONFIG_MASTER_PASSWORD_REQUIRED: "False"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:80/misc/ping || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    mem_limit: 512m
+    depends_on:
+      postgresql:
+        condition: service_healthy
+    restart: unless-stopped
+
+networks:
+  default:
+    name: postgresql
+    driver: bridge
+
+volumes:
+  postgresql-data:
+    name: postgresql-data
+  pgadmin-data:
+    name: pgadmin-data
