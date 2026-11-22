@@ -273,6 +273,7 @@ systemctl --user status podman.socket
 │   ├── backup.sh             # Volume backup tool
 │   ├── restore.sh            # Volume restore tool
 │   ├── destroy.sh            # Stack removal with volume/image cleanup
+│   ├── reset.sh              # Lab reset: remove all stacks (optionally all Podman data/settings)
 │   ├── migrate.sh            # Migrate stacks between servers
 │   └── ufw-setup.sh          # Firewall management
 ├── quadlets/                 # Podman quadlet definitions

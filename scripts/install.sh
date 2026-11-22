@@ -900,6 +900,7 @@ MENU_ITEMS=(
     "Backup volumes"
     "Restore from backup"
     "Destroy containers"
+    "Reset lab"
     "Migrate stack"
     "─"
     "Resource usage"
@@ -942,6 +943,7 @@ handle_action() {
         "Backup volumes") "$SCRIPT_DIR/backup.sh" ;;
         "Restore from backup") "$SCRIPT_DIR/restore.sh" ;;
         "Destroy containers") "$SCRIPT_DIR/destroy.sh" ;;
+        "Reset lab") "$SCRIPT_DIR/reset.sh" ;;
         "Migrate stack") "$SCRIPT_DIR/migrate.sh" ;;
         "Resource usage") show_resource_usage ;;
         "Configure servers") "$SCRIPT_DIR/setup-servers.sh" ;;

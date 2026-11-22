@@ -42,6 +42,10 @@ When diagnosing a production issue (failed service, bad config, etc.), ask the u
 # Remove a stack (containers, optionally volumes/images)
 ./scripts/destroy.sh
 
+# Lab reset — remove ALL stacks on this server to start from scratch
+# (--full also runs `podman system reset`; asks whether to wipe .env/.homelab.conf)
+./scripts/reset.sh
+
 # Migrate a stack from one server to another (multi-server setups)
 ./scripts/migrate.sh
 
@@ -67,9 +71,10 @@ Single source of truth for all stack metadata. **Adding or changing a stack requ
 - `STACK_VOLUMES` — CSV of Podman volume names
 - `STACK_IMAGES` — CSV of container images
 - `STACK_SCRIPTS` — path to the installer script
+- `STACK_CONFIG_FILES` — CSV of config files copied into the quadlet dir (removed on destroy)
 - `SERVICE_INFO`, `SERVICE_UFW_PORTS` — ports and firewall rules
 
-It also defines the UI wrapper functions (`ui_choose`, `ui_confirm`, `ui_spin`, `ui_input`, `ui_header`, `ui_success/warning/error`) that use `gum` when available and fall back to plain bash otherwise, plus two install-script helpers: `check_install_prereqs` (podman + lingering checks) and `copy_stack_quadlets <stack>` (copies every file listed for that stack in `STACK_QUADLETS`). Every `install-<stack>.sh` calls both instead of re-implementing them.
+It also defines the UI wrapper functions (`ui_choose`, `ui_confirm`, `ui_spin`, `ui_input`, `ui_header`, `ui_success/warning/error`) that use `gum` when available and fall back to plain bash otherwise, plus two install-script helpers: `check_install_prereqs` (podman + lingering checks) and `copy_stack_quadlets <stack>` (copies every file listed for that stack in `STACK_QUADLETS`). Every `install-<stack>.sh` calls both instead of re-implementing them. It also holds `destroy_stack <stack>` (idempotent teardown: services, containers, quadlets, copied config files, networks, volumes, images), shared by `destroy.sh` and `reset.sh`.
 
 ### Quadlet Files: `quadlets/<stack>/`
 
