@@ -1,6 +1,6 @@
 # Homelab Containers
 
-Container infrastructure for a home server using **Podman Quadlets** on Ubuntu 24.04 LTS. All services run rootless under systemd, with persistent data stored in `$HOME/containers`.
+Container infrastructure for a home server using **Podman Quadlets** (default) or **Docker Compose** on Ubuntu 24.04 LTS or newer. With Podman, all services run rootless under systemd; Docker can run rootful or rootless. Switch between them at any time — see [docs/CONTAINER-RUNTIME.md](docs/CONTAINER-RUNTIME.md).
 
 ## Architecture
 
@@ -60,15 +60,15 @@ Container infrastructure for a home server using **Podman Quadlets** on Ubuntu 2
 
 ## Prerequisites
 
-- Ubuntu 24.04 LTS Server
-- Podman 4.9+ (see [docs/INSTALL-PODMAN.md](docs/INSTALL-PODMAN.md))
+- Ubuntu 24.04 LTS Server or newer
+- Podman 4.9+ (see [docs/INSTALL-PODMAN.md](docs/INSTALL-PODMAN.md)) — or Docker Engine via `./scripts/setup-docker.sh` (see [docs/CONTAINER-RUNTIME.md](docs/CONTAINER-RUNTIME.md))
 - systemd with user lingering enabled
 - At least 4 GB RAM (8+ GB recommended for Ollama)
 - **Optional:** [gum](https://github.com/charmbracelet/gum) for enhanced terminal UI (fuzzy menus, spinners, styled output). All scripts work without it — gum only enhances the experience. Install with `./scripts/install-gum.sh` or during `./scripts/setup-podman.sh`.
 
 ## Quick Start
 
-1. **Install Podman** — follow [docs/INSTALL-PODMAN.md](docs/INSTALL-PODMAN.md)
+1. **Install a container runtime** — Podman with `./scripts/setup-podman.sh` (see [docs/INSTALL-PODMAN.md](docs/INSTALL-PODMAN.md)), or Docker with `./scripts/setup-docker.sh`
 
 2. **Clone this repo:**
 
@@ -101,6 +101,8 @@ The installer has built-in support for spreading stacks across multiple servers.
 ## How It Works
 
 ### Podman Quadlets
+
+> Using Docker instead? Each stack also has a `compose/<stack>/compose.yaml` with the same container, volume and network names. See [docs/CONTAINER-RUNTIME.md](docs/CONTAINER-RUNTIME.md) for how the two runtimes differ, how to switch, and how to update the runtime or upgrade Ubuntu.
 
 Quadlets are systemd generator files that let you define containers as systemd units. Files placed in `~/.config/containers/systemd/` are automatically converted to systemd services.
 
@@ -250,6 +252,7 @@ systemctl --user status podman.socket
 ├── docs/
 │   ├── AUTO-UPDATE.md        # Container auto-update setup
 │   ├── CONTAINER-NETWORKING.md # Container-to-container networking
+│   ├── CONTAINER-RUNTIME.md  # Podman vs Docker, switching, runtime/OS upgrades
 │   ├── HTTPS-SETUP.md        # TLS reverse proxy setup
 │   ├── INSTALL-PODMAN.md     # Podman installation guide
 │   ├── LAN-ACCESS.md         # LAN access from macOS
@@ -264,6 +267,10 @@ systemctl --user status podman.socket
 │   ├── install.sh            # Interactive installer (runs setup wizard on first use)
 │   ├── lib-homelab.sh        # Shared library (stack data, UI helpers, Catppuccin theme)
 │   ├── setup-podman.sh       # Podman installation and configuration
+│   ├── setup-docker.sh       # Docker Engine installation (rootful or rootless)
+│   ├── switch-runtime.sh     # Move the lab between Podman and Docker
+│   ├── update-runtime.sh     # Update the runtime packages / pin a Docker version
+│   ├── upgrade-os.sh         # Ubuntu release upgrade (latest LTS or latest)
 │   ├── setup-servers.sh      # Server configuration wizard
 │   ├── install-gum.sh        # Optional gum terminal UI installer
 │   ├── install-*.sh          # Per-stack installers
@@ -273,9 +280,10 @@ systemctl --user status podman.socket
 │   ├── backup.sh             # Volume backup tool
 │   ├── restore.sh            # Volume restore tool
 │   ├── destroy.sh            # Stack removal with volume/image cleanup
-│   ├── reset.sh              # Lab reset: remove all stacks (optionally all Podman data/settings)
+│   ├── reset.sh              # Lab reset: remove all stacks (optionally all runtime data/settings)
 │   ├── migrate.sh            # Migrate stacks between servers
 │   └── ufw-setup.sh          # Firewall management
+├── compose/                  # Docker Compose definitions (same stacks as quadlets/)
 ├── quadlets/                 # Podman quadlet definitions
 │   ├── postgresql/
 │   ├── webserver/

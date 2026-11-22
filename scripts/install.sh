@@ -908,11 +908,19 @@ view_service_logs() {
     echo
     echo -e "  ${DIM}Showing last 50 lines for ${selected}...${NC}"
     echo -e "  ${DIM}──────────────────────────────────────────────────${NC}"
-    journalctl --user -u "$unit" -n 50 --no-pager 2>/dev/null || echo -e "  ${YELLOW}No logs available${NC}"
+    if is_docker; then
+        engine logs --tail 50 "$(svc_container "$unit")" 2>&1 || echo -e "  ${YELLOW}No logs available${NC}"
+    else
+        journalctl --user -u "$unit" -n 50 --no-pager 2>/dev/null || echo -e "  ${YELLOW}No logs available${NC}"
+    fi
     echo -e "  ${DIM}──────────────────────────────────────────────────${NC}"
     echo
     if ui_confirm "Follow logs in real-time? (Ctrl+C to stop)"; then
-        journalctl --user -u "$unit" -f 2>/dev/null || true
+        if is_docker; then
+            engine logs -f --tail 0 "$(svc_container "$unit")" 2>&1 || true
+        else
+            journalctl --user -u "$unit" -f 2>/dev/null || true
+        fi
     fi
 }
 
@@ -942,10 +950,41 @@ MENU_ITEMS=(
     "─"
     "Configure servers"
     "Firewall (UFW)"
-    "Setup Podman"
+    "Container runtime"
+    "Upgrade Ubuntu"
     "─"
     "Quit"
 )
+
+# --- Container runtime submenu ---
+runtime_menu() {
+    local rt_name="Podman"
+    is_docker && rt_name="Docker"
+    local OPT_SETUP="Set up / repair ${rt_name}"
+    local OPT_UPDATE="Update ${rt_name}"
+    local OPT_SWITCH="Switch runtime (Podman ⇄ Docker)"
+
+    echo
+    echo -e "  Runtime: ${BOLD}$(runtime_label)${NC}"
+    echo
+    local choice
+    choice=$(ui_choose "Container runtime" "$OPT_SETUP" "$OPT_UPDATE" "$OPT_SWITCH" "Back") || return
+    case "$choice" in
+        "$OPT_SETUP")
+            check_prerequisites || true
+            echo
+            if ui_confirm "Run the full ${rt_name} setup script?"; then
+                "$SCRIPT_DIR/setup-${HOMELAB_RUNTIME}.sh"
+            fi
+            ;;
+        "$OPT_UPDATE") "$SCRIPT_DIR/update-runtime.sh" ;;
+        "$OPT_SWITCH")
+            "$SCRIPT_DIR/switch-runtime.sh" || true
+            # This menu cached the old runtime — reload it.
+            exec "$SCRIPT_DIR/install.sh"
+            ;;
+    esac
+}
 
 handle_action() {
     local action="$1"
@@ -983,13 +1022,8 @@ handle_action() {
         "Resource usage") show_resource_usage ;;
         "Configure servers") "$SCRIPT_DIR/setup-servers.sh" ;;
         "Firewall (UFW)") "$SCRIPT_DIR/ufw-setup.sh" ;;
-        "Setup Podman")
-            check_prerequisites || true
-            echo
-            if ui_confirm "Run full Podman setup script?"; then
-                "$SCRIPT_DIR/setup-podman.sh"
-            fi
-            ;;
+        "Container runtime") runtime_menu ;;
+        "Upgrade Ubuntu") "$SCRIPT_DIR/upgrade-os.sh" ;;
         "Quit") echo "Bye."; exit 0 ;;
     esac
 }

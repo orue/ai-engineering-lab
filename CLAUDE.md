@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Container infrastructure for a home server using **Podman Quadlets** on Ubuntu 24.04 LTS. All services run rootless under systemd. The project is entirely **bash scripts** — no compiled code, no package manager, no test runner.
+Container infrastructure for a home server on Ubuntu 24.04 LTS or newer. Each server runs **one container runtime**: **Podman Quadlets** (default, rootless under systemd) or **Docker Compose** (rootful or rootless). Every stack is defined for both. The project is entirely **bash scripts** plus YAML/quadlet definitions — no compiled code, no package manager, no test runner.
 
 ## Development vs. Deployment
 
@@ -22,8 +22,18 @@ When diagnosing a production issue (failed service, bad config, etc.), ask the u
 # Main entry point — interactive menu for all operations
 ./scripts/install.sh
 
-# Initial Podman setup (run once on a new server)
+# Initial runtime setup (run once on a new server) — records RUNTIME in .homelab.conf
 ./scripts/setup-podman.sh
+./scripts/setup-docker.sh [--mode rootful|rootless]
+
+# Switch the lab between runtimes (backup → reset → swap runtime → reinstall → restore)
+./scripts/switch-runtime.sh [--to docker|podman]
+
+# Update the runtime's own packages / pin a Docker version
+./scripts/update-runtime.sh
+
+# Ubuntu release upgrade (latest LTS or latest); re-run after the reboot to finish
+./scripts/upgrade-os.sh [--lts|--latest]
 
 # Install a specific stack
 ./scripts/install-<stack>.sh     # e.g., install-postgresql.sh
@@ -52,11 +62,14 @@ When diagnosing a production issue (failed service, bad config, etc.), ask the u
 # Validate quadlet file syntax (on target Ubuntu server)
 /usr/libexec/podman/quadlet --dryrun --user
 
+# Validate a compose file (works locally; no daemon needed)
+(cd compose/<stack> && docker compose config -q)
+
 # Spell check
 cspell --config cspell.json .
 ```
 
-There is no build step, no linting beyond `cspell`, and no automated tests.
+There is no build step, no linting beyond `cspell` (and `shellcheck` if you have it), and no automated tests.
 
 ## Architecture
 
@@ -74,36 +87,49 @@ Single source of truth for all stack metadata. **Adding or changing a stack requ
 - `STACK_CONFIG_FILES` — CSV of config files copied into the quadlet dir (removed on destroy)
 - `SERVICE_INFO`, `SERVICE_UFW_PORTS` — ports and firewall rules
 
-It also defines the UI wrapper functions (`ui_choose`, `ui_confirm`, `ui_spin`, `ui_input`, `ui_header`, `ui_success/warning/error`) that use `gum` when available and fall back to plain bash otherwise, plus two install-script helpers: `check_install_prereqs` (podman + lingering checks) and `copy_stack_quadlets <stack>` (copies every file listed for that stack in `STACK_QUADLETS`). Every `install-<stack>.sh` calls both instead of re-implementing them. It also holds `destroy_stack <stack>` (idempotent teardown: services, containers, quadlets, copied config files, networks, volumes, images), shared by `destroy.sh` and `reset.sh`.
+It also holds the **runtime abstraction** — every script goes through it instead of calling `podman`/`systemctl` directly:
+
+- `HOMELAB_RUNTIME` (`podman`|`docker`) comes from `RUNTIME=` in `.homelab.conf`, else autodetected; `DOCKER_MODE` (`rootful`|`rootless`) likewise. `is_docker` tests it. `set_config_value`/`get_config_value`/`unset_config_value` edit single keys; `save_runtime_config` re-writes the runtime keys after code that regenerates the whole file (`setup-servers.sh`, `install.sh`, `migrate.sh`).
+- `engine …` runs the active CLI (`sudo docker` for rootful Docker until the docker group applies; sets `DOCKER_HOST` for rootless).
+- A *service* (e.g. `postgresql.service`) is a systemd unit under Podman and the container of the same stem under Docker: `service_state` (running/stopped/not-installed), `service_ctl start|stop|restart`, `container_health`.
+- Stack lifecycle: `stage_stack` (copy quadlets, or compose files + `.env` symlink), `start_stack`, `apply_stack` (pick up new definitions/images), `ensure_stack_volumes` (before seeding), `compose_cmd <stack> …`, `stack_config_dir <stack>` (where config files go), `print_status_hint`.
+- Under Docker, `STACK_SERVICES`/`STACK_IMAGES` for monitoring are overridden: cAdvisor replaces podman-exporter.
+- Host helpers for the runtime scripts: `check_supported_os`, `installed_packages`, `write_docker_apt_source`, the `*_PACKAGES` arrays.
+
+It also defines the UI wrapper functions (`ui_choose`, `ui_confirm`, `ui_spin`, `ui_input`, `ui_header`, `ui_success/warning/error`) that use `gum` when available and fall back to plain bash otherwise, plus `check_install_prereqs` (runtime installed/reachable + lingering where needed) and `copy_stack_quadlets <stack>` (used by `stage_stack` under Podman). It also holds `destroy_stack <stack>` (idempotent teardown for either runtime: services/compose project, containers, quadlets or compose dir, copied config files, networks, volumes, images), shared by `destroy.sh` and `reset.sh`.
 
 ### Quadlet Files: `quadlets/<stack>/`
 
 Declarative systemd unit definitions (`*.container`, `*.volume`, `*.network`). Install scripts copy these to `~/.config/containers/systemd/` on the target server, then run `systemctl --user daemon-reload`. Quadlets are processed by the podman quadlet generator into systemd service units automatically.
 
+### Compose Files: `compose/<stack>/`
+
+Docker equivalents of the quadlets — **keep the two in sync** when changing a stack (ports, volumes, env, health checks, image tags; `upgrade.sh` patches image tags in both). Container, volume (`name:`) and network names must match the quadlets so backups, `migrate.sh` and the `STACK_*` arrays work on both runtimes. Deployed by `stage_stack` to `~/.config/homelab/compose/<stack>/` and run as compose project `<stack>`; overrides (ollama's `compose.gpu.yaml`) are listed in that dir's `.compose-files`.
+
 ### Install Scripts: `scripts/install-<stack>.sh`
 
-All follow the same pattern, sharing the prereq/copy boilerplate via `lib-homelab.sh` (see above):
-1. `check_install_prereqs` (podman, lingering) + a stack-specific `.env` check where needed
-2. `copy_stack_quadlets "<stack>"` → `~/.config/containers/systemd/`
-3. Copy/generate config files (see below — destination varies by stack)
-4. `systemctl --user daemon-reload && systemctl --user start <services>`
-5. Print access URLs and next steps
+All follow the same pattern, sharing the boilerplate via `lib-homelab.sh` (see above):
+1. `check_install_prereqs` + a stack-specific `.env` check where needed
+2. `stage_stack "<stack>"`
+3. Copy/generate config files into `$(stack_config_dir <stack>)`, or seed volumes via `ensure_stack_volumes` + `engine run … $HELPER_IMAGE`
+4. `start_stack "<stack>"`
+5. Print access URLs and `print_status_hint "<stack>"`
 
-Beyond that shared skeleton, each script still has real per-stack logic that's deliberately *not* factored out: `install-ollama.sh` does GPU/CDI detection, `install-dashboard.sh`/`install-caddy-proxy.sh` template Caddyfiles and seed volumes, `install-monitoring.sh` downloads Grafana dashboards, `install-jupyterhub.sh` builds a custom image.
+Beyond that shared skeleton, each script still has real per-stack logic that's deliberately *not* factored out: `install-ollama.sh` does GPU/CDI detection (quadlet swap under Podman, `compose.gpu.yaml` under Docker), `install-dashboard.sh`/`install-caddy-proxy.sh` template Caddyfiles and seed volumes, `install-monitoring.sh` downloads Grafana dashboards, `install-jupyterhub.sh` builds a custom image.
 
 ### Config Files: `configs/<stack>/`
 
 Static configuration templates for services that need config beyond env vars (Caddyfiles, `prometheus.yml`, `mongod.conf`, `jupyterhub_config.py`, Grafana provisioning YAML, etc.). Destination depends on the stack, **not** a uniform `$HOME/containers/<stack>/` path:
-- Most (`mongodb`, `monitoring`, `jupyterhub`) copy the file straight into `~/.config/containers/systemd/` alongside the quadlets.
-- `dashboard` and `caddy-proxy` `sed`-template placeholders (e.g. `__OLLAMA_HOST__`) into a tempfile with resolved multi-server hostnames, then seed it into the stack's named Podman volume via a one-shot `podman run ... cp` (not written to the host filesystem at all).
+- Most (`mongodb`, `monitoring`, `jupyterhub`) copy the file into `stack_config_dir` — `~/.config/containers/systemd/` alongside the quadlets under Podman, the stack's compose dir under Docker. Monitoring uses `prometheus.docker.yml` (scrapes cAdvisor) under Docker.
+- `dashboard` and `caddy-proxy` `sed`-template placeholders (e.g. `__OLLAMA_HOST__`) into a tempfile with resolved multi-server hostnames, then seed it into the stack's named volume via a one-shot `engine run ... cp` (not written to the host filesystem at all). Never read/write a volume's `Mountpoint` directly — it isn't accessible under rootful Docker; use a helper container (as `backup.sh`/`restore.sh`/`migrate.sh` do).
 
 ### Environment Variables
 
-Template at `.env.example`. Must be copied to `~/.config/containers/systemd/.env` on the server. All quadlets reference it via `EnvironmentFile=%h/.config/containers/systemd/.env`. Contains credentials and cross-server host variables (set automatically by `setup-servers.sh` in multi-server mode).
+Template at `.env.example`. Must be copied to `~/.config/containers/systemd/.env` on the server. All quadlets reference it via `EnvironmentFile=%h/.config/containers/systemd/.env`; compose projects get it as a `.env` symlink (used for both `env_file` and `${VAR}` interpolation). It stays in that directory under Docker too. Contains credentials and cross-server host variables (set automatically by `setup-servers.sh` in multi-server mode).
 
 ### Multi-Server Support
 
-`setup-servers.sh` writes server assignments to `~/.config/containers/systemd/.homelab.conf`. Helpers in `lib-homelab.sh` (`is_local_stack`, `get_stack_host`, `update_env_hosts`) use this file to decide which stacks run on the current machine.
+`setup-servers.sh` writes server assignments to `~/.config/containers/systemd/.homelab.conf` (which also holds `RUNTIME`/`DOCKER_MODE` and `upgrade-os.sh`'s in-progress `OS_UPGRADE_*` keys). Different servers may run different runtimes; `migrate.sh` streams volumes through helper containers on both ends, so it works across them. Helpers in `lib-homelab.sh` (`is_local_stack`, `get_stack_host`, `update_env_hosts`) use this file to decide which stacks run on the current machine.
 
 ## Bash Conventions
 
