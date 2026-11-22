@@ -234,6 +234,12 @@ set_config_value() {
     fi
 }
 
+# Remove KEY from .homelab.conf (no-op if absent).
+unset_config_value() {
+    [ -f "$HOMELAB_CONF" ] || return 0
+    sed -i "/^${1}=/d" "$HOMELAB_CONF"
+}
+
 # Write the in-memory runtime choice back to .homelab.conf. Call after any
 # code that rewrites the whole file (setup-servers.sh, install.sh, migrate.sh).
 save_runtime_config() {
