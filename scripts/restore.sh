@@ -1,4 +1,11 @@
 #!/usr/bin/env bash
+# restore.sh — Restore stack volumes from a backup made by backup.sh
+#
+# Usage: ./scripts/restore.sh [--from <backup-dir>] [--all] [--yes]
+#   --from   Backup directory to restore (skips the backup picker)
+#   --all    Restore every stack found in the backup (skips the stack picker)
+#   --yes    Don't ask before overwriting volume data
+# Env: BACKUP_DEST (default /mnt/backup)
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -6,6 +13,20 @@ source "$SCRIPT_DIR/lib-homelab.sh"
 
 BACKUP_DEST="${BACKUP_DEST:-/mnt/backup}"
 BACKUP_DIR="$BACKUP_DEST/homelab-containers"
+
+SELECTED_BACKUP=""
+restore_all=false
+assume_yes=false
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --from) SELECTED_BACKUP="${2:-}"; shift ;;
+        --all) restore_all=true ;;
+        --yes|-y) assume_yes=true ;;
+        -h|--help) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) echo "Unknown option: $1"; exit 1 ;;
+    esac
+    shift
+done
 
 # Stack data is defined in lib-homelab.sh (single source of truth)
 
@@ -18,7 +39,12 @@ if ! command -v "$HOMELAB_RUNTIME" &>/dev/null; then
     exit 1
 fi
 
-if [ ! -d "$BACKUP_DIR" ]; then
+if [ -n "$SELECTED_BACKUP" ]; then
+    if [ ! -d "$SELECTED_BACKUP" ]; then
+        ui_error "Backup $SELECTED_BACKUP does not exist."
+        exit 1
+    fi
+elif [ ! -d "$BACKUP_DIR" ]; then
     ui_error "Backup directory $BACKUP_DIR does not exist."
     echo "  Mount your backup drive or set BACKUP_DEST environment variable."
     echo "  BACKUP_DEST=/path/to/backup ./scripts/restore.sh"
@@ -178,22 +204,26 @@ restore_stack() {
 
 # --- Main ---
 
-select_backup
+[ -n "$SELECTED_BACKUP" ] || select_backup
 echo
 echo -e "  Selected: ${GREEN}$(basename "$SELECTED_BACKUP")${NC}"
 echo
 
-# Build restore menu options
-restore_options=("All stacks")
-for stack in "${STACK_ORDER[@]}"; do
-    restore_options+=("${STACK_NAMES[$stack]}")
-done
+if [ "$restore_all" = true ]; then
+    selected="All stacks"
+else
+    # Build restore menu options
+    restore_options=("All stacks")
+    for stack in "${STACK_ORDER[@]}"; do
+        restore_options+=("${STACK_NAMES[$stack]}")
+    done
 
-selected=$(ui_choose "Restore which stack?" "${restore_options[@]}") || { echo "Cancelled."; exit 0; }
+    selected=$(ui_choose "Restore which stack?" "${restore_options[@]}") || { echo "Cancelled."; exit 0; }
+fi
 
 case "$selected" in
     "All stacks")
-        if ui_confirm "This will overwrite ALL current volume data. Continue?"; then
+        if [ "$assume_yes" = true ] || ui_confirm "This will overwrite ALL current volume data. Continue?"; then
             for stack in "${STACK_ORDER[@]}"; do
                 restore_stack "$stack" "$SELECTED_BACKUP"
             done

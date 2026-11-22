@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+# backup.sh — Archive stack volumes to $BACKUP_DEST/homelab-containers/<timestamp>/
+#
+# Usage: ./scripts/backup.sh [--all]
+#   --all   Back up every stack without asking (used by switch-runtime.sh)
+# Env: BACKUP_DEST (default /mnt/backup), MAX_BACKUPS (default 7),
+#      TIMESTAMP (default now — lets a caller know the output dir)
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -6,7 +12,7 @@ source "$SCRIPT_DIR/lib-homelab.sh"
 
 BACKUP_DEST="${BACKUP_DEST:-/mnt/backup}"
 BACKUP_DIR="$BACKUP_DEST/homelab-containers"
-TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
+TIMESTAMP="${TIMESTAMP:-$(date +%Y%m%d-%H%M%S)}"
 MAX_BACKUPS="${MAX_BACKUPS:-7}"
 
 # Stack data (STACK_VOLUMES, STACK_NAMES, STACK_ORDER) defined in lib-homelab.sh
@@ -84,13 +90,17 @@ cleanup_old_backups() {
     fi
 }
 
-# Build menu options
-menu_options=("All stacks")
-for stack in "${STACK_ORDER[@]}"; do
-    menu_options+=("${STACK_NAMES[$stack]}")
-done
+if [ "${1:-}" = "--all" ]; then
+    selected="All stacks"
+else
+    # Build menu options
+    menu_options=("All stacks")
+    for stack in "${STACK_ORDER[@]}"; do
+        menu_options+=("${STACK_NAMES[$stack]}")
+    done
 
-selected=$(ui_choose "Back up which stack?" "${menu_options[@]}") || { echo "Cancelled."; exit 0; }
+    selected=$(ui_choose "Back up which stack?" "${menu_options[@]}") || { echo "Cancelled."; exit 0; }
+fi
 
 case "$selected" in
     "All stacks")
