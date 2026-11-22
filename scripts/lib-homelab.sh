@@ -4,6 +4,15 @@
 
 HOMELAB_CONF="${HOMELAB_CONF:-$HOME/.config/containers/systemd/.homelab.conf}"
 
+# .env and .homelab.conf live in the Podman quadlet dir for historical reasons.
+# Docker reuses the same files (symlinked into each compose project dir), so a
+# runtime switch never has to move them.
+HOMELAB_SETTINGS_DIR="$HOME/.config/containers/systemd"
+HOMELAB_ENV_FILE="$HOMELAB_SETTINGS_DIR/.env"
+
+# Where Docker compose projects are deployed (one subdir per stack).
+COMPOSE_DEPLOY_DIR="${COMPOSE_DEPLOY_DIR:-$HOME/.config/homelab/compose}"
+
 # ──────────────────────────────────────────────────────────────
 # Colors — Catppuccin Macchiato palette (256-color approximations)
 # ──────────────────────────────────────────────────────────────
@@ -170,6 +179,7 @@ declare -A SERVICE_INFO=(
     [grafana.service]="Grafana:3000:http"
     [node-exporter.service]="Node Exporter::none"
     [podman-exporter.service]="Podman Exporter::none"
+    [cadvisor.service]="cAdvisor::none"
 )
 
 # UFW port rules per service
@@ -186,6 +196,259 @@ declare -A SERVICE_UFW_PORTS=(
     [grafana.service]="3000/tcp"
     [prometheus.service]="9090/tcp"
 )
+
+# ──────────────────────────────────────────────────────────────
+# Container runtime (podman | docker)
+#
+# The active runtime is RUNTIME= in .homelab.conf. Without it, it's detected:
+# podman if installed, else docker. HOMELAB_RUNTIME can be preset in the
+# environment to override both (used by switch-runtime.sh).
+#
+# Podman stacks are quadlets run by systemd --user. Docker stacks are compose
+# projects (compose/<stack>/) named after the stack, with the same container,
+# volume and network names, so backups and the STACK_* arrays work for both.
+# A "service" (e.g. postgresql.service) is a systemd unit under Podman and the
+# container of the same stem under Docker.
+# ──────────────────────────────────────────────────────────────
+
+# Read KEY=value from .homelab.conf without sourcing the whole file.
+get_config_value() {
+    local key="$1"
+    [ -f "$HOMELAB_CONF" ] || return 1
+    local line
+    line=$(grep -E "^${key}=" "$HOMELAB_CONF" 2>/dev/null | tail -1) || return 1
+    line="${line#*=}"
+    line="${line%\"}"; line="${line#\"}"
+    echo "$line"
+}
+
+# Set (or add) KEY="value" in .homelab.conf, creating the file if needed.
+set_config_value() {
+    local key="$1" value="$2"
+    mkdir -p "$(dirname "$HOMELAB_CONF")"
+    touch "$HOMELAB_CONF"
+    if grep -qE "^${key}=" "$HOMELAB_CONF"; then
+        sed -i "s|^${key}=.*|${key}=\"${value}\"|" "$HOMELAB_CONF"
+    else
+        echo "${key}=\"${value}\"" >> "$HOMELAB_CONF"
+    fi
+}
+
+_detect_runtime() {
+    local rt
+    rt=$(get_config_value RUNTIME 2>/dev/null || true)
+    case "$rt" in
+        podman|docker) echo "$rt"; return ;;
+    esac
+    if command -v podman &>/dev/null; then
+        echo "podman"
+    elif command -v docker &>/dev/null; then
+        echo "docker"
+    else
+        echo "podman"
+    fi
+}
+
+HOMELAB_RUNTIME="${HOMELAB_RUNTIME:-$(_detect_runtime)}"
+DOCKER_MODE="${DOCKER_MODE:-$(get_config_value DOCKER_MODE 2>/dev/null || echo rootful)}"
+
+is_docker() { [ "$HOMELAB_RUNTIME" = "docker" ]; }
+
+# Human-readable runtime name + version, e.g. "Docker 29.1.2 (rootless)"
+runtime_label() {
+    local ver
+    if is_docker; then
+        ver=$(docker --version 2>/dev/null | awk '{print $3}' | tr -d ',')
+        echo "Docker ${ver:-not installed} (${DOCKER_MODE})"
+    else
+        ver=$(podman --version 2>/dev/null | awk '{print $3}')
+        echo "Podman ${ver:-not installed}"
+    fi
+}
+
+# Rootless Docker listens on a per-user socket; point the CLI at it.
+if is_docker && [ "$DOCKER_MODE" = "rootless" ] && [ -z "${DOCKER_HOST:-}" ]; then
+    export DOCKER_HOST="unix://${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/docker.sock"
+fi
+
+# Docker overrides: podman-exporter talks to the Podman socket, so Docker
+# uses cAdvisor for container metrics instead.
+if is_docker; then
+    STACK_SERVICES[monitoring]="prometheus.service,grafana.service,node-exporter.service,cadvisor.service"
+    STACK_IMAGES[monitoring]="docker.io/prom/prometheus:v3.3.0,docker.io/prom/node-exporter:v1.9.0,gcr.io/cadvisor/cadvisor:v0.52.1,docker.io/grafana/grafana:11.6.0"
+fi
+
+# Run the active container CLI: `engine ps`, `engine volume inspect x`, ...
+# Rootful Docker falls back to sudo until the user's docker group membership
+# takes effect (next login).
+_ENGINE_SUDO=""
+engine() {
+    if is_docker; then
+        if [ -z "$_ENGINE_SUDO" ]; then
+            _ENGINE_SUDO=false
+            if [ "$DOCKER_MODE" != "rootless" ] && [ -S /var/run/docker.sock ] && [ ! -w /var/run/docker.sock ]; then
+                _ENGINE_SUDO=true
+            fi
+        fi
+        if [ "$_ENGINE_SUDO" = true ]; then
+            sudo docker "$@"
+        else
+            docker "$@"
+        fi
+    else
+        podman "$@"
+    fi
+}
+
+# Directory a stack's config files (mongod.conf, prometheus.yml, ...) go in.
+stack_config_dir() {
+    if is_docker; then
+        echo "$COMPOSE_DEPLOY_DIR/$1"
+    else
+        echo "$HOMELAB_SETTINGS_DIR"
+    fi
+}
+
+# Container name behind a service: postgresql.service -> postgresql
+svc_container() { echo "${1%.service}"; }
+
+# State of one service: running | stopped | not-installed
+service_state() {
+    local svc="$1"
+    if is_docker; then
+        local st
+        st=$(engine container inspect -f '{{.State.Status}}' "$(svc_container "$svc")" 2>/dev/null) || { echo "not-installed"; return; }
+        [ "$st" = "running" ] && echo "running" || echo "stopped"
+    else
+        if systemctl --user is-active "$svc" &>/dev/null; then
+            echo "running"
+        elif systemctl --user is-enabled "$svc" &>/dev/null; then
+            echo "stopped"
+        else
+            echo "not-installed"
+        fi
+    fi
+}
+
+# Start / stop / restart one service.
+# Usage: service_ctl start|stop|restart <svc>
+service_ctl() {
+    local action="$1" svc="$2"
+    if is_docker; then
+        engine "$action" "$(svc_container "$svc")" >/dev/null
+    else
+        systemctl --user "$action" "$svc"
+    fi
+}
+
+# Health of a running container: healthy | unhealthy | none
+container_health() {
+    local name="$1"
+    if is_docker; then
+        local h
+        h=$(engine inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$name" 2>/dev/null || true)
+        case "$h" in
+            healthy) echo "healthy" ;;
+            "") echo "none" ;;
+            *) echo "unhealthy" ;;
+        esac
+    else
+        if podman healthcheck run "$name" &>/dev/null; then
+            echo "healthy"
+        else
+            echo "unhealthy"
+        fi
+    fi
+}
+
+# -f flags for a deployed compose project (compose.yaml plus any overrides
+# recorded in .compose-files, e.g. ollama's compose.gpu.yaml).
+_compose_file_args() {
+    local dir="$COMPOSE_DEPLOY_DIR/$1"
+    local f
+    if [ -f "$dir/.compose-files" ]; then
+        while IFS= read -r f; do
+            [ -n "$f" ] && printf -- '-f\n%s\n' "$dir/$f"
+        done < "$dir/.compose-files"
+    else
+        printf -- '-f\n%s\n' "$dir/compose.yaml"
+    fi
+}
+
+# docker compose for a deployed stack: compose_cmd <stack> up -d ...
+compose_cmd() {
+    local stack="$1"; shift
+    local -a fargs
+    mapfile -t fargs < <(_compose_file_args "$stack")
+    engine compose -p "$stack" --project-directory "$COMPOSE_DEPLOY_DIR/$stack" "${fargs[@]}" "$@"
+}
+
+# Record extra compose override files for a stack (after stage_stack).
+# Usage: set_compose_overrides ollama compose.gpu.yaml
+set_compose_overrides() {
+    local stack="$1"; shift
+    printf '%s\n' compose.yaml "$@" > "$COMPOSE_DEPLOY_DIR/$stack/.compose-files"
+}
+
+# Copy a stack's definition files into place without starting anything.
+#   Podman: quadlets -> ~/.config/containers/systemd/
+#   Docker: compose/<stack>/*.yaml -> ~/.config/homelab/compose/<stack>/
+# Needs PROJECT_DIR (and QUADLET_DIR for Podman) set by the caller.
+stage_stack() {
+    local stack="$1"
+    if is_docker; then
+        local dir="$COMPOSE_DEPLOY_DIR/$stack"
+        mkdir -p "$dir"
+        cp "$PROJECT_DIR/compose/$stack/"*.yaml "$dir/"
+        # Compose reads .env in the project dir for ${VAR} interpolation, and
+        # the compose files use it as env_file too.
+        ln -sfn "$HOMELAB_ENV_FILE" "$dir/.env"
+        [ -f "$dir/.compose-files" ] || echo "compose.yaml" > "$dir/.compose-files"
+    else
+        mkdir -p "$QUADLET_DIR"
+        copy_stack_quadlets "$stack"
+    fi
+}
+
+# Start (or recreate after a change) every service in a staged stack.
+start_stack() {
+    local stack="$1"
+    if is_docker; then
+        compose_cmd "$stack" up -d --remove-orphans
+    else
+        systemctl --user daemon-reload
+        local svc
+        local -a svcs
+        IFS=',' read -ra svcs <<< "${STACK_SERVICES[$stack]}"
+        for svc in "${svcs[@]}"; do
+            echo "  Starting $svc..."
+            systemctl --user start "$svc"
+        done
+    fi
+}
+
+# Apply new definitions/images to a running stack: Podman reloads systemd and
+# restarts active services; Docker recreates changed containers.
+apply_stack() {
+    local stack="$1"
+    if is_docker; then
+        compose_cmd "$stack" up -d --remove-orphans
+    else
+        systemctl --user daemon-reload
+        local svc
+        local -a svcs
+        IFS=',' read -ra svcs <<< "${STACK_SERVICES[$stack]}"
+        for svc in "${svcs[@]}"; do
+            if systemctl --user is-active "$svc" &>/dev/null; then
+                echo "  Restarting $svc..."
+                systemctl --user restart "$svc"
+            fi
+        done
+    fi
+}
+
+# Throwaway image used for volume seeding, backup and restore.
+HELPER_IMAGE="${HELPER_IMAGES[0]}"
 
 # ──────────────────────────────────────────────────────────────
 # Helper: iterate comma-separated values
@@ -229,9 +492,11 @@ service_to_stack() {
 # Check if a stack has any installed service
 is_stack_installed() {
     local key="$1"
+    local svc
+    local -a services
     IFS=',' read -ra services <<< "${STACK_SERVICES[$key]}"
     for svc in "${services[@]}"; do
-        if systemctl --user is-active "$svc" &>/dev/null || systemctl --user is-enabled "$svc" &>/dev/null 2>&1; then
+        if [ "$(service_state "$svc")" != "not-installed" ]; then
             return 0
         fi
     done
@@ -315,12 +580,33 @@ check_server_hint() {
 # the same prereq checks and quadlet-copy loop in each one.
 # ──────────────────────────────────────────────────────────────
 
-# Check podman is installed and user lingering is enabled. Exits 1 (with the
-# same messages every install script used to print inline) if either is missing.
+# Check the active runtime is installed and usable (Podman: lingering on;
+# Docker: daemon reachable, plus lingering when rootless). Exits 1 if not.
 check_install_prereqs() {
-    if ! command -v podman &>/dev/null; then
-        ui_error "podman is not installed. See docs/INSTALL-PODMAN.md"
-        exit 1
+    if is_docker; then
+        if ! command -v docker &>/dev/null; then
+            ui_error "docker is not installed. Run ./scripts/setup-docker.sh"
+            exit 1
+        fi
+        if ! engine compose version &>/dev/null; then
+            ui_error "The docker compose plugin is missing. Run ./scripts/setup-docker.sh"
+            exit 1
+        fi
+        if ! engine info &>/dev/null; then
+            ui_error "The Docker daemon is not reachable."
+            if [ "$DOCKER_MODE" = "rootless" ]; then
+                echo "    Run: systemctl --user start docker"
+            else
+                echo "    Run: sudo systemctl start docker"
+            fi
+            exit 1
+        fi
+        [ "$DOCKER_MODE" = "rootless" ] || return 0
+    else
+        if ! command -v podman &>/dev/null; then
+            ui_error "podman is not installed. Run ./scripts/setup-podman.sh"
+            exit 1
+        fi
     fi
 
     if ! loginctl show-user "$USER" 2>/dev/null | grep -q "Linger=yes"; then
@@ -389,42 +675,54 @@ destroy_stack() {
     echo "Destroying $name..."
 
     local svc f vol img net
-    for svc in "${services[@]}"; do
-        echo "  Stopping $svc..."
-        systemctl --user stop "$svc" 2>/dev/null || true
-        systemctl --user disable "$svc" 2>/dev/null || true
-        # Quadlet ContainerName= always matches the service name; catch any
-        # container left behind outside systemd (e.g. a failed start).
-        podman rm -f "${svc%.service}" &>/dev/null || true
-    done
+    if is_docker; then
+        if [ -d "$COMPOSE_DEPLOY_DIR/$key" ]; then
+            echo "  Stopping compose project $key..."
+            compose_cmd "$key" down --remove-orphans &>/dev/null || true
+        fi
+        for svc in "${services[@]}"; do
+            engine rm -f "$(svc_container "$svc")" &>/dev/null || true
+        done
+        rm -rf "${COMPOSE_DEPLOY_DIR:?}/$key"
+    else
+        for svc in "${services[@]}"; do
+            echo "  Stopping $svc..."
+            systemctl --user stop "$svc" 2>/dev/null || true
+            systemctl --user disable "$svc" 2>/dev/null || true
+            # Quadlet ContainerName= always matches the service name; catch any
+            # container left behind outside systemd (e.g. a failed start).
+            podman rm -f "${svc%.service}" &>/dev/null || true
+        done
+    fi
 
-    # Quadlet networks: <name>.network -> <name>-network.service, and every
-    # quadlet's NetworkName= matches its filename stem.
+    # Every quadlet <name>.network has NetworkName=<name>, and the compose
+    # files use the same network names.
     for f in "${quadlet_files[@]}"; do
         if [[ "$f" == *.network ]]; then
             net="${f%.network}"
-            systemctl --user stop "${net}-network.service" 2>/dev/null || true
-            if podman network exists "$net" 2>/dev/null; then
+            is_docker || systemctl --user stop "${net}-network.service" 2>/dev/null || true
+            if engine network inspect "$net" &>/dev/null; then
                 echo "  Removing network $net..."
-                podman network rm -f "$net" &>/dev/null || true
+                engine network rm "$net" &>/dev/null || true
             fi
         fi
     done
 
-    for f in "${quadlet_files[@]}" "${config_files[@]}"; do
-        rm -f "$qdir/$f"
-    done
-
-    systemctl --user daemon-reload
+    if ! is_docker; then
+        for f in "${quadlet_files[@]}" "${config_files[@]}"; do
+            rm -f "$qdir/$f"
+        done
+        systemctl --user daemon-reload
+    fi
 
     for vol in "${volumes[@]}"; do
         echo "  Removing volume $vol..."
-        podman volume rm "$vol" 2>/dev/null || true
+        engine volume rm "$vol" &>/dev/null || true
     done
 
     for img in "${images[@]}"; do
         echo "  Removing image $img..."
-        podman rmi "$img" 2>/dev/null || true
+        engine rmi "$img" &>/dev/null || true
     done
 
     echo -e "  ${GREEN}$name destroyed.${NC}"

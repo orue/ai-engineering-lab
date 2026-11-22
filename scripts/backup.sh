@@ -14,14 +14,8 @@ MAX_BACKUPS="${MAX_BACKUPS:-7}"
 ui_header "Homelab Containers — Backup"
 
 # Check prerequisites
-if ! command -v podman &>/dev/null; then
-    ui_error "podman is not installed."
-    exit 1
-fi
-
-if ! command -v rsync &>/dev/null; then
-    ui_error "rsync is not installed."
-    echo "  Install with: sudo apt install rsync"
+if ! command -v "$HOMELAB_RUNTIME" &>/dev/null; then
+    ui_error "$HOMELAB_RUNTIME is not installed."
     exit 1
 fi
 
@@ -32,22 +26,34 @@ if [ ! -d "$BACKUP_DEST" ]; then
     exit 1
 fi
 
+# Rootful Docker writes the archive as host root; hand it back to this user so
+# cleanup_old_backups can delete it later. (Rootless Podman/Docker already
+# write as this user — a chown there would map to a subuid instead.)
+CHOWN_CMD=":"
+if is_docker && [ "$DOCKER_MODE" != "rootless" ]; then
+    CHOWN_CMD="chown $(id -u):$(id -g)"
+fi
+
+# Each volume becomes <vol>.tar.gz, written by a throwaway container so it
+# works for any runtime and preserves in-container ownership. The archive is
+# runtime-neutral: restore.sh can load it into Podman or Docker.
 backup_volume() {
     local vol_name="$1"
-    local dest_dir="$BACKUP_DIR/$TIMESTAMP/$vol_name"
+    local dest_dir="$BACKUP_DIR/$TIMESTAMP"
 
     # Check if volume exists
-    if ! podman volume inspect "$vol_name" &>/dev/null; then
+    if ! engine volume inspect "$vol_name" &>/dev/null; then
         ui_warning "Skipping $vol_name (volume not found)"
         return
     fi
 
-    local vol_path
-    vol_path=$(podman volume inspect "$vol_name" --format '{{.Mountpoint}}')
-
     echo -e "  ${DIM}Backing up $vol_name...${NC}"
     mkdir -p "$dest_dir"
-    rsync -a --info=progress2 "$vol_path/" "$dest_dir/"
+    engine run --rm \
+        -v "$vol_name:/data:ro" \
+        -v "$dest_dir:/backup" \
+        "$HELPER_IMAGE" \
+        sh -c "tar czf '/backup/$vol_name.tar.gz' -C /data . && $CHOWN_CMD '/backup/$vol_name.tar.gz'"
     ui_success "$vol_name"
 }
 
