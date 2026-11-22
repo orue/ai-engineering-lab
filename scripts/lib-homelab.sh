@@ -127,6 +127,20 @@ declare -A STACK_IMAGES=(
     [monitoring]="docker.io/prom/prometheus:v3.3.0,docker.io/prom/node-exporter:v1.9.0,quay.io/navidys/prometheus-podman-exporter:v1.14.1,docker.io/grafana/grafana:11.6.0"
 )
 
+# Config files an install script copies into ~/.config/containers/systemd/
+# (beyond the quadlets themselves). Removed by destroy_stack. Stacks that seed
+# their config into a volume instead (dashboard, caddy-proxy, webserver) have
+# no entry here.
+declare -A STACK_CONFIG_FILES=(
+    [mongodb]="mongod.conf"
+    [jupyterhub]="jupyterlab_config.py"
+    [monitoring]="prometheus.yml,grafana-datasource.yml,grafana-dashboards.yml"
+)
+
+# Helper images pulled by install scripts (not by any quadlet) for one-shot
+# volume seeding. Removed by reset.sh.
+HELPER_IMAGES=("docker.io/library/alpine:latest")
+
 declare -A STACK_SCRIPTS=(
     [postgresql]="install-postgresql.sh"
     [webserver]="install-webserver.sh"
@@ -327,6 +341,94 @@ copy_stack_quadlets() {
     for f in "${files[@]}"; do
         cp "$PROJECT_DIR/quadlets/$stack/$f" "$QUADLET_DIR/"
     done
+}
+
+# ──────────────────────────────────────────────────────────────
+# Teardown helpers
+# Shared by destroy.sh and reset.sh.
+# ──────────────────────────────────────────────────────────────
+
+# Remove everything a stack's installer created: services, containers,
+# quadlet files, copied config files, networks, volumes and images.
+# Idempotent — safe to run on a stack that is partly or not installed.
+# Usage: destroy_stack [--no-confirm] <stack_key>
+destroy_stack() {
+    local confirm_first=true
+    if [ "${1:-}" = "--no-confirm" ]; then
+        confirm_first=false
+        shift
+    fi
+
+    local key="$1"
+    local name="${STACK_NAMES[$key]}"
+    local qdir="${QUADLET_DIR:-$HOME/.config/containers/systemd}"
+    local -a services volumes quadlet_files images config_files
+    IFS=',' read -ra services <<< "${STACK_SERVICES[$key]}"
+    IFS=',' read -ra volumes <<< "${STACK_VOLUMES[$key]}"
+    IFS=',' read -ra quadlet_files <<< "${STACK_QUADLETS[$key]}"
+    IFS=',' read -ra images <<< "${STACK_IMAGES[$key]}"
+    IFS=',' read -ra config_files <<< "${STACK_CONFIG_FILES[$key]:-}"
+
+    if [ "$confirm_first" = true ]; then
+        echo
+        echo -e "  ${RED}╔══════════════════════════════════════════════╗${NC}"
+        echo -e "  ${RED}║  This will permanently delete:              ║${NC}"
+        printf "  ${RED}║${NC}  Stack:    ${BOLD}%-33s${NC}${RED}║${NC}\n" "$name"
+        printf "  ${RED}║${NC}  Volumes:  ${DIM}%-33s${NC}${RED}║${NC}\n" "${volumes[*]}"
+        printf "  ${RED}║${NC}  Images:   ${DIM}%-33s${NC}${RED}║${NC}\n" "${images[*]}"
+        echo -e "  ${RED}╚══════════════════════════════════════════════╝${NC}"
+        echo
+        if ! ui_confirm "Permanently delete all data for ${name}?"; then
+            echo "  Aborted."
+            echo
+            return 1
+        fi
+        echo
+    fi
+
+    echo "Destroying $name..."
+
+    local svc f vol img net
+    for svc in "${services[@]}"; do
+        echo "  Stopping $svc..."
+        systemctl --user stop "$svc" 2>/dev/null || true
+        systemctl --user disable "$svc" 2>/dev/null || true
+        # Quadlet ContainerName= always matches the service name; catch any
+        # container left behind outside systemd (e.g. a failed start).
+        podman rm -f "${svc%.service}" &>/dev/null || true
+    done
+
+    # Quadlet networks: <name>.network -> <name>-network.service, and every
+    # quadlet's NetworkName= matches its filename stem.
+    for f in "${quadlet_files[@]}"; do
+        if [[ "$f" == *.network ]]; then
+            net="${f%.network}"
+            systemctl --user stop "${net}-network.service" 2>/dev/null || true
+            if podman network exists "$net" 2>/dev/null; then
+                echo "  Removing network $net..."
+                podman network rm -f "$net" &>/dev/null || true
+            fi
+        fi
+    done
+
+    for f in "${quadlet_files[@]}" "${config_files[@]}"; do
+        rm -f "$qdir/$f"
+    done
+
+    systemctl --user daemon-reload
+
+    for vol in "${volumes[@]}"; do
+        echo "  Removing volume $vol..."
+        podman volume rm "$vol" 2>/dev/null || true
+    done
+
+    for img in "${images[@]}"; do
+        echo "  Removing image $img..."
+        podman rmi "$img" 2>/dev/null || true
+    done
+
+    echo -e "  ${GREEN}$name destroyed.${NC}"
+    echo
 }
 
 # ──────────────────────────────────────────────────────────────

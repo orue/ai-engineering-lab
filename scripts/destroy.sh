@@ -2,6 +2,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck disable=SC2034  # read by destroy_stack in lib-homelab.sh
 QUADLET_DIR="$HOME/.config/containers/systemd"
 
 source "$SCRIPT_DIR/lib-homelab.sh"
@@ -16,69 +17,7 @@ fi
 
 # Stack data is defined in lib-homelab.sh (single source of truth)
 
-# --- Core function ---
-
-# Usage: destroy_stack [--no-confirm] <stack_key>
-destroy_stack() {
-    local confirm_first=true
-    if [ "${1:-}" = "--no-confirm" ]; then
-        confirm_first=false
-        shift
-    fi
-
-    local key="$1"
-    local name="${STACK_NAMES[$key]}"
-    local IFS=','
-    local -a services=(${STACK_SERVICES[$key]})
-    local -a volumes=(${STACK_VOLUMES[$key]})
-    local -a quadlet_files=(${STACK_QUADLETS[$key]})
-    local -a images=(${STACK_IMAGES[$key]})
-    unset IFS
-
-    if [ "$confirm_first" = true ]; then
-        echo
-        echo -e "  ${RED}╔══════════════════════════════════════════════╗${NC}"
-        echo -e "  ${RED}║  This will permanently delete:              ║${NC}"
-        printf "  ${RED}║${NC}  Stack:    ${BOLD}%-33s${NC}${RED}║${NC}\n" "$name"
-        printf "  ${RED}║${NC}  Volumes:  ${DIM}%-33s${NC}${RED}║${NC}\n" "${volumes[*]}"
-        printf "  ${RED}║${NC}  Images:   ${DIM}%-33s${NC}${RED}║${NC}\n" "${images[*]}"
-        echo -e "  ${RED}╚══════════════════════════════════════════════╝${NC}"
-        echo
-        if ! ui_confirm "Permanently delete all data for ${name}?"; then
-            echo "  Aborted."
-            echo
-            return 1
-        fi
-        echo
-    fi
-
-    echo "Destroying $name..."
-
-    for svc in "${services[@]}"; do
-        echo "  Stopping $svc..."
-        systemctl --user stop "$svc" 2>/dev/null || true
-        systemctl --user disable "$svc" 2>/dev/null || true
-    done
-
-    for f in "${quadlet_files[@]}"; do
-        rm -f "$QUADLET_DIR/$f"
-    done
-
-    systemctl --user daemon-reload
-
-    for vol in "${volumes[@]}"; do
-        echo "  Removing volume $vol..."
-        podman volume rm "$vol" 2>/dev/null || true
-    done
-
-    for img in "${images[@]}"; do
-        echo "  Removing image $img..."
-        podman rmi "$img" 2>/dev/null || true
-    done
-
-    echo -e "  ${GREEN}$name destroyed.${NC}"
-    echo
-}
+# destroy_stack is defined in lib-homelab.sh (shared with reset.sh)
 
 # --- Destroy all (multi-server aware) ---
 
