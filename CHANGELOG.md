@@ -19,6 +19,7 @@ Notable changes to this project. The version is in `VERSION`.
 - gum lists are capped to the space under the header so they never scroll it away.
 - `setup-podman.sh` uses `apt-get` instead of `apt`, whose progress bar would reset the pinned header's scroll region.
 - `update.sh` reads the images to pull from the stacks' quadlets, so an image tag no longer has to be repeated there. It also copies config files from the same list the install scripts use.
+- **README covers both runtimes.** Service management and troubleshooting commands are given for Podman and Docker, the Podman-only diagram is replaced by a capture of the menu, and there are new **Updating**, **Uninstalling** and **Security Notes** sections and a table of contents.
 - The dashboard's volume seeding is one shared function, used by both `install-dashboard.sh` and `update.sh`.
 
 ### Fixed

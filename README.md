@@ -2,36 +2,95 @@
 
 Container infrastructure for a home server using **Podman Quadlets** (default) or **Docker Compose** on Ubuntu 24.04 LTS or newer. With Podman, all services run rootless under systemd; Docker can run rootful or rootless. Both can be installed side by side; one is the active runtime the stacks run on, and you can switch between them later. See [docs/CONTAINER-RUNTIME.md](docs/CONTAINER-RUNTIME.md).
 
-## Architecture
+## Contents
+
+- [What it looks like](#what-it-looks-like)
+- [Container Stacks](#container-stacks)
+- [Requirements](#requirements)
+- [Quick Start](#quick-start)
+- [Menu Reference](#menu-reference)
+- [Managing Services](#managing-services)
+- [Updating](#updating)
+- [Backup and Restore](#backup-and-restore)
+- [Firewall](#firewall)
+- [Networking](#networking)
+- [How It Works](#how-it-works)
+- [Troubleshooting](#troubleshooting)
+- [Uninstalling](#uninstalling)
+- [Security Notes](#security-notes)
+- [Project Structure](#project-structure)
+- [License](#license)
+
+## What it looks like
+
+`./homelab.sh` on a fresh server, before anything is installed (plain menus; with [gum](https://github.com/charmbracelet/gum) the same options are an arrow-key list):
 
 ```text
-┌─────────────────────────────────────────────────┐
-│  Your Server · Ubuntu 24.04 LTS · Podman 4.9+   │
-│                                                  │
-│  ┌──────────────┐  ┌──────────────┐             │
-│  │ PostgreSQL   │  │ Monitoring   │             │
-│  │  postgres    │  │  prometheus  │             │
-│  │  :5432       │  │  :9090       │             │
-│  │  pgadmin     │  │  grafana     │             │
-│  │  :5050       │  │  :3000       │             │
-│  └──────────────┘  └──────────────┘             │
-│                                                  │
-│  ┌──────────────┐  ┌──────────────┐             │
-│  │ Dashboard    │  │ Caddy Proxy  │             │
-│  │  dashboard   │  │  caddy-proxy │             │
-│  │  :8090       │  │  :8443 (TLS) │             │
-│  └──────────────┘  └──────────────┘             │
-└─────────────────────────────────────────────────┘
+╭─ ◆ homelab containers ──────────────────────────────────── v0.3.0 · 9ec7b48 ─╮
+│ ┬ ┬┌─┐┌┬┐┌─┐┬  ┌─┐┌┐   Host     srv1 · 192.168.1.10 · Ubuntu 24.04.1 LTS     │
+│ ├─┤│ ││││├┤ │  ├─┤├┴┐           cpu ▰▱▱▱▱ 0%  mem ▰▱▱▱▱ 6%  disk ▰▱▱▱▱ 1%    │
+│ ┴ ┴└─┘┴ ┴└─┘┴─┘┴ ┴└─┘  Runtime                                               │
+╰─────────────────────────────────────────────────── single server · up 4d 0h ─╯
+
+  Checks
+
+  Services
+
+  What would you like to do?
+
+  Stacks
+    1) Install a stack
+    2) Install all stacks for this server
+    3) Remove a stack
+
+  Services
+    4) Health check
+    5) Service URLs
+    6) View service logs
+    7) Restart a service
+    8) Resource usage
+
+  Maintenance
+    9) Update containers
+   10) Upgrade images to the latest versions
+   11) Back up volumes
+   12) Edit settings (.env)
+
+  System
+   13) Configure servers
+   14) Migrate a stack to another server
+   15) Firewall (UFW)
+   16) Update Ubuntu packages
+
+  Container runtime
+   17) Set up runtime
+
+  Danger zone
+   18) ! Restore volumes from backup (destructive)
+   19) ! Uninstall / Reset (destructive)
+   20) ! Upgrade Ubuntu release (destructive)
+
+  Help
+   21) Help
+   22) About / version
+
+    h) Help    q) Quit
+
+  Choose [1-22, h, q]:
 ```
+
+Once a runtime is set up and stacks are installed, **Runtime**, **Checks** and **Services** fill in (see [Menu Reference](#menu-reference)).
 
 ## Container Stacks
 
-| Stack          | Containers        | Ports      | Description                                                             |
-|----------------|-------------------|------------|-------------------------------------------------------------------------|
-| **PostgreSQL** | postgres, pgadmin | 5432, 5050 | Relational database with web admin                                      |
-| **Dashboard**  | dashboard         | 8090       | Web dashboard with service health, config, and docs                     |
-| **Caddy Proxy** | caddy-proxy      | 8443       | TLS reverse proxy for all services — [guide](docs/HTTPS-SETUP.md)      |
-| **Monitoring** | prometheus, grafana, node-exporter | 9090, 3000 | Metrics collection and dashboards               |
+Every stack runs on either runtime, with the same container, volume and network names.
+
+| Stack | Containers | Ports | Description |
+|---|---|---|---|
+| **PostgreSQL** | postgresql, pgadmin | 5432, 5050 | Relational database with web admin |
+| **Dashboard** | dashboard | 8090 | Web dashboard with service health, config, and docs |
+| **Caddy Proxy** | caddy-proxy | 8443 | TLS reverse proxy for all services — [guide](docs/HTTPS-SETUP.md) |
+| **Monitoring** | prometheus, grafana, node-exporter, plus podman-exporter (Podman) or cadvisor (Docker) | 9090, 3000 | Metrics collection and dashboards |
 
 ## Requirements
 
@@ -83,11 +142,11 @@ Other options:
 The header is pinned to the top of the terminal: the HOMELAB banner, **Host** and **Runtime** stay visible on every screen, including while menus, prompts and long command output scroll below them. On a terminal 80 columns or wider it is the banner in a rounded frame; narrower terminals, or a locale without UTF-8, get a compact one-line `HOMELAB` label instead. Either way it is 6 lines. The values are read live each time you return to the main menu.
 
 ```
-╭─ ◆ homelab containers ─────────────────────────────── v0.2.0 · 9ec7b48 ─╮
-│ ┬ ┬┌─┐┌┬┐┌─┐┬  ┌─┐┌┐   Host     srv1 · 192.168.1.10 · Ubuntu 24.04.1 LTS   │
-│ ├─┤│ ││││├┤ │  ├─┤├┴┐           cpu ▰▱▱▱▱ 3%  mem ▰▱▱▱▱ 8%  disk ▰▰▱▱▱ 24%  │
-│ ┴ ┴└─┘┴ ┴└─┘┴─┘┴ ┴└─┘  Runtime  ● Podman 4.9.3 (in use) · Docker 29.1.2     │
-╰──────────────────────────────────────────────── single server · up 12d 4h ─╯
+╭─ ◆ homelab containers ──────────────────────────────────── v0.3.0 · 9ec7b48 ─╮
+│ ┬ ┬┌─┐┌┬┐┌─┐┬  ┌─┐┌┐   Host     srv1 · 192.168.1.10 · Ubuntu 24.04.1 LTS     │
+│ ├─┤│ ││││├┤ │  ├─┤├┴┐           cpu ▰▱▱▱▱ 3%  mem ▰▱▱▱▱ 8%  disk ▰▰▱▱▱ 24%   │
+│ ┴ ┴└─┘┴ ┴└─┘┴─┘┴ ┴└─┘  Runtime  ● Podman 4.9.3 (in use) · Docker 29.1.2      │
+╰────────────────────────────────────────────────── single server · up 12d 4h ─╯
 ```
 
 - **Top border**: the project version and git commit.
@@ -154,11 +213,96 @@ Pinning uses a terminal scroll region, which has a few side effects:
 
 The setup wizard can spread stacks across several servers. Run it on each server, pick **Multi-server**, define the servers and assign stacks to them. The menu then shows which stacks belong to the current machine, and **Install all stacks for this server** installs only those. Reconfigure any time with `./homelab.sh --setup`. See [docs/MULTI-SERVER.md](docs/MULTI-SERVER.md).
 
+## Managing Services
+
+The menu covers the everyday tasks for both runtimes: **Health check**, **View service logs**, **Restart a service** and **Service URLs**. To do the same by hand, use the commands for your active runtime (shown in the header; `./homelab.sh` → **About / version** also prints it).
+
+Under **Podman** each container is a systemd user service named after it (`postgresql.service`, `grafana.service`, …):
+
+```bash
+systemctl --user status postgresql.service      # state
+systemctl --user restart postgresql.service     # also: start, stop
+journalctl --user -u postgresql.service -f      # follow the logs
+systemctl --user list-units 'podman-*' --all    # every container unit
+```
+
+Under **Docker** each stack is a compose project named after the stack, deployed to `~/.config/homelab/compose/<stack>/`, and each container has the same name as the Podman service without `.service`:
+
+```bash
+docker ps --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'   # all containers
+docker restart postgresql                                        # also: start, stop
+docker logs -f --tail 50 postgresql                              # follow the logs
+cd ~/.config/homelab/compose/postgresql && docker compose ps     # one stack
+```
+
+Rootful Docker needs `sudo docker …` until your login picks up the `docker` group (log out and back in after setup). Rootless Docker needs `DOCKER_HOST` set in your shell; see [docs/CONTAINER-RUNTIME.md](docs/CONTAINER-RUNTIME.md).
+
+## Updating
+
+Changes to this project reach the server with `git pull`, but running services only change when the scripts re-apply them. On the server:
+
+```bash
+cd ~/homelab-containers   # your clone
+git pull
+./homelab.sh              # then: Update containers → Update All
+```
+
+**Update All** (`./scripts/update.sh`) pulls the repo again, copies the quadlet or compose files and config files of each installed stack, pulls the pinned image versions and restarts the services. Stacks that aren't installed are skipped.
+
+A `git pull` can add settings to `.env.example`. Your `.env` isn't changed, so compare the two and copy any new variables across:
+
+```bash
+diff <(grep -o '^[A-Z_]*=' .env.example | sort) \
+     <(grep -o '^[A-Z_]*=' ~/.config/containers/systemd/.env | sort)
+```
+
+Lines starting with `<` are in the template but missing from your `.env`.
+
+Other kinds of updates:
+
+| To update | Menu option | Script |
+|---|---|---|
+| Images to the newest versions, beyond the pinned tags | Upgrade images to the latest versions | `./scripts/upgrade.sh` |
+| Podman or Docker packages | Container runtime → Update runtime packages | `./scripts/update-runtime.sh` |
+| Ubuntu packages (current release) | Update Ubuntu packages | — |
+| Ubuntu release | Upgrade Ubuntu release | `./scripts/upgrade-os.sh` |
+
+`upgrade.sh` pulls `:latest`, reads the actual version from the image's OCI label (falling back to `:latest` when there is none), records it for this server in `~/.config/homelab/image-pins`, updates the deployed quadlet or compose files, restarts the affected services and prunes the old images. Files in the repo are never changed, so `git pull` keeps working, and later installs and updates use the recorded versions.
+
+Under Podman, images can also be updated automatically with `podman auto-update`; see [docs/AUTO-UPDATE.md](docs/AUTO-UPDATE.md).
+
+## Backup and Restore
+
+```bash
+./scripts/backup.sh                    # save stack volumes as .tar.gz archives
+./scripts/restore.sh                   # replace a stack's data with a backup
+```
+
+Both are also in the menu (**Back up volumes**, **Restore volumes from backup**). Backups go to `/mnt/backup` by default (`BACKUP_DEST` changes it); `restore.sh --from <dir>` restores a specific backup. They work with either runtime.
+
+## Firewall
+
+Open or close the stack ports in UFW with the menu's **Firewall (UFW)** option or:
+
+```bash
+./scripts/ufw-setup.sh
+```
+
+The rules it adds are tagged `homelab:`, so **Uninstall / Reset** can find and remove them. Under rootful Docker, UFW doesn't filter published ports; see [Security Notes](#security-notes).
+
+## Networking
+
+- **Multi-server deployment** — spread stacks across servers, cross-server setup: [docs/MULTI-SERVER.md](docs/MULTI-SERVER.md)
+- **Same LAN** — access services directly from your Mac: [docs/LAN-ACCESS.md](docs/LAN-ACCESS.md)
+- **Remote access** — SSH tunnels or VPN from outside your network: [docs/REMOTE-ACCESS.md](docs/REMOTE-ACCESS.md)
+- **Container networking** — how containers talk to each other within and across stacks: [docs/CONTAINER-NETWORKING.md](docs/CONTAINER-NETWORKING.md)
+- **HTTPS/TLS** — Caddy reverse proxy with internal CA: [docs/HTTPS-SETUP.md](docs/HTTPS-SETUP.md)
+
 ## How It Works
 
-### Podman Quadlets
+Each stack is defined twice, with the same container, volume and network names: as Podman quadlets in `quadlets/<stack>/` and as a Docker Compose file in `compose/<stack>/`. The active runtime decides which one is deployed. See [docs/CONTAINER-RUNTIME.md](docs/CONTAINER-RUNTIME.md) for how the two runtimes differ, how to install both and switch between them, what happens to the stacks and their data, how to remove a runtime, and how to update the runtime or upgrade Ubuntu.
 
-> Using Docker instead? Each stack also has a `compose/<stack>/compose.yaml` with the same container, volume and network names. See [docs/CONTAINER-RUNTIME.md](docs/CONTAINER-RUNTIME.md) for how the two runtimes differ, how to install both and switch between them, what happens to the stacks and their data, how to remove a runtime, and how to update the runtime or upgrade Ubuntu.
+### Podman Quadlets
 
 Quadlets are systemd generator files that let you define containers as systemd units. Files placed in `~/.config/containers/systemd/` are automatically converted to systemd services.
 
@@ -173,129 +317,97 @@ systemctl --user daemon-reload
 systemctl --user start postgresql.service
 ```
 
+### Docker Compose
+
+Each stack's `compose.yaml` is copied to `~/.config/homelab/compose/<stack>/` and run as the compose project `<stack>`. A `.env` symlink there points at your settings file, which compose uses for both `env_file` and `${VAR}` values.
+
 ### Networking
 
-Each stack runs on its own isolated Podman network. Only explicitly published ports are accessible from the host. Containers within a stack communicate using container names as hostnames.
+Each stack runs on its own network. Only explicitly published ports are reachable from outside the containers. Containers within a stack reach each other by container name.
 
 ### Data Persistence
 
-All persistent data is stored in named Podman volumes. Volume data lives under Podman's storage directory. Backups can be created with `scripts/backup.sh`.
+All persistent data is stored in named volumes, kept by the runtime. Back them up with `scripts/backup.sh`; use a helper container rather than the volume's directory on disk, which isn't readable under rootful Docker.
 
 ### Auto-Start on Boot
 
-With `loginctl enable-linger $USER` and `WantedBy=default.target` in each quadlet, all containers start automatically when the server boots — no root login or cron required.
-
-### Auto-Update
-
-Container images can be automatically updated using `podman auto-update`. See [docs/AUTO-UPDATE.md](docs/AUTO-UPDATE.md) for setup and configuration.
-
-### Upgrade to Latest Version
-
-To upgrade a stack's images to the newest available version (beyond the pinned tag):
-
-```bash
-./scripts/upgrade.sh
-```
-
-Pick a stack or "Upgrade All" from the menu. The script:
-
-1. Pulls `:latest` from the registry
-2. Detects the actual version from the image's OCI label (e.g. `0.18.0`) — falls back to `:latest` if no label is found
-3. Records the version for this server in `~/.config/homelab/image-pins` and updates the deployed quadlet or compose files. Files in the repo are never changed, so `git pull` keeps working. Later installs and updates use the recorded versions.
-4. Reloads systemd (or recreates the compose project) and restarts the affected services
-5. Prunes dangling old images
-
-This is also available in the menu under **Upgrade images to the latest versions**.
-
-## Service Management
-
-```bash
-# Check status of a service
-systemctl --user status postgresql.service
-
-# Stop a service
-systemctl --user stop postgresql.service
-
-# Start a service
-systemctl --user start postgresql.service
-
-# Restart a service
-systemctl --user restart postgresql.service
-
-# View logs
-journalctl --user -u postgresql.service -f
-
-# List all container services
-systemctl --user list-units 'podman-*' --all
-```
-
-## Firewall
-
-Open ports for remote access using the UFW helper:
-
-```bash
-./scripts/ufw-setup.sh
-```
-
-## Backup
-
-Back up container volumes to an external drive:
-
-```bash
-./scripts/backup.sh
-```
-
-See the script for per-container and full backup options.
-
-## Networking
-
-- **Multi-server deployment** — spread stacks across servers, cross-server setup: [docs/MULTI-SERVER.md](docs/MULTI-SERVER.md)
-- **Same LAN** — access services directly from your Mac: [docs/LAN-ACCESS.md](docs/LAN-ACCESS.md)
-- **Remote access** — SSH tunnels or VPN from outside your network: [docs/REMOTE-ACCESS.md](docs/REMOTE-ACCESS.md)
-- **Container networking** — how containers talk to each other within and across stacks: [docs/CONTAINER-NETWORKING.md](docs/CONTAINER-NETWORKING.md)
-- **HTTPS/TLS** — Caddy reverse proxy with internal CA: [docs/HTTPS-SETUP.md](docs/HTTPS-SETUP.md)
+With lingering enabled (`loginctl enable-linger $USER`, which the setup scripts turn on), Podman's units (`WantedBy=default.target`) and rootless Docker's daemon start at boot without logging in. Rootful Docker starts with the system, and the containers restart because of their `unless-stopped` policy.
 
 ## Troubleshooting
 
+Start with the menu: the header's **Checks** section names most problems with a fix, **Health check** shows each service's state and health, and **View service logs** shows why a service stopped.
+
 ### Container won't start
 
+Podman:
+
 ```bash
-# Check systemd generator output
 systemctl --user status <service>
 journalctl --user -u <service> --no-pager -n 50
+/usr/libexec/podman/quadlet --dryrun --user      # check quadlet syntax
+```
 
-# Verify quadlet syntax
-/usr/libexec/podman/quadlet --dryrun --user
+Docker:
+
+```bash
+cd ~/.config/homelab/compose/<stack>
+docker compose ps -a
+docker compose logs --tail 50
+docker compose config -q                         # check the compose file
 ```
 
 ### Permission denied errors
 
-```bash
-# Ensure lingering is enabled
-loginctl show-user $USER | grep Linger
-# Should show Linger=yes
+Podman and rootless Docker:
 
-# Check subuid/subgid mappings
-grep $USER /etc/subuid /etc/subgid
+```bash
+loginctl show-user $USER | grep Linger           # should show Linger=yes
+grep $USER /etc/subuid /etc/subgid               # subordinate IDs must exist
+```
+
+Rootful Docker: `permission denied … docker.sock` means your session doesn't have the `docker` group yet. Log out and back in, or use `sudo docker`.
+
+### Runtime not responding
+
+```bash
+systemctl --user enable --now podman.socket      # Podman socket
+systemctl --user status docker                   # rootless Docker daemon
+sudo systemctl status docker                     # rootful Docker daemon
 ```
 
 ### Port already in use
 
 ```bash
-# Find what's using the port
-ss -tlnp | grep <port>
+ss -tlnp | grep <port>                           # what's using the port
 ```
 
 ### Logs growing too large
 
 See [docs/LOG-MANAGEMENT.md](docs/LOG-MANAGEMENT.md) for viewing, cleaning, and limiting journal log growth.
 
-### Podman socket not available
+## Uninstalling
 
-```bash
-systemctl --user enable --now podman.socket
-systemctl --user status podman.socket
-```
+1. **Preview** what would be removed, without changing anything:
+
+   ```bash
+   ./scripts/reset.sh --dry-run
+   ```
+
+2. **Remove the lab** with the menu's **Uninstall / Reset** or `./scripts/reset.sh`. It removes everything this project created: services, containers, quadlet and compose files, config files, volumes, networks and images, including stacks a runtime switch left stopped. It asks before deleting the `homelab:` firewall rules and your settings (`.env`, `.homelab.conf`), and backs those up first. It keeps the runtimes, gum, lingering and your backups. `--full` also wipes **all** of the runtime's data, not only the lab's.
+
+3. **Remove a runtime** (optional) with **Container runtime → Remove runtime** or `./scripts/uninstall-runtime.sh` (`--dry-run` to preview). This deletes **every** container, image and volume of that runtime, including ones this project didn't create, and undoes the system changes the setup scripts made.
+
+4. **Delete the clone:** `rm -rf ~/homelab-containers`.
+
+## Security Notes
+
+- **Install from the repo you can read.** There is no `curl | bash` installer: you clone the repository and run the scripts from it, so you can read every script before running it.
+- **Rootless by default.** Podman runs every container as your user under systemd. Docker can run rootless too. Rootful Docker runs containers through a root daemon that only trusted users should control ([Docker docs](https://docs.docker.com/engine/security/#docker-daemon-attack-surface)), and membership in the `docker` group grants root-level privileges ([Docker docs](https://docs.docker.com/engine/install/linux-postinstall/)).
+- **What uses `sudo`:** installing packages (the runtime, gum), the firewall, enabling lingering, and Docker's setup (its apt repository, the `docker` group, rootless prerequisites). Stacks are installed and run without it.
+- **Secrets live in one file:** `~/.config/containers/systemd/.env`, outside the repo. **Edit settings (.env)** creates it readable only by you (`chmod 600`). Replace every `changeme_*` password before installing anything.
+- **Published ports listen on every interface:** 5432 (PostgreSQL), 5050 (pgAdmin), 8090 (Dashboard), 8443 (Caddy), 9090 (Prometheus) and 3000 (Grafana). Open only what you need with **Firewall (UFW)**, and prefer the HTTPS URLs through Caddy Proxy ([docs/HTTPS-SETUP.md](docs/HTTPS-SETUP.md)) or a VPN for access from outside your network ([docs/REMOTE-ACCESS.md](docs/REMOTE-ACCESS.md)).
+- **Rootful Docker bypasses UFW.** Docker writes its own firewall rules, so ports it publishes are reachable even when UFW would block them ([Docker docs](https://docs.docker.com/engine/network/packet-filtering-firewalls/#docker-and-ufw)). Podman and rootless Docker publish ports as normal user processes, which UFW does filter.
+- **Caddy uses its own certificate authority** for the internal HTTPS URLs. Trust its root certificate only on your own devices ([docs/HTTPS-SETUP.md](docs/HTTPS-SETUP.md#trusting-the-ca-certificate)).
 
 ## Project Structure
 
@@ -308,6 +420,7 @@ systemctl --user status podman.socket
 ├── IMPLEMENTATION-PLAN.md    # UX/UI overhaul plan and progress
 ├── TODO.md                   # Future improvements and features
 ├── cspell.json               # Spell-check word list
+├── .github/workflows/lint.yml # CI: ShellCheck, cspell, compose file checks
 ├── docs/
 │   ├── AUTO-UPDATE.md        # Container auto-update setup
 │   ├── CONTAINER-NETWORKING.md # Container-to-container networking
