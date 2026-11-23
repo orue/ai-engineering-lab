@@ -6,20 +6,24 @@
 # verifying that no trace is left.
 #
 # Usage: ./scripts/uninstall-runtime.sh [--runtime podman|docker] [options]
-#   --runtime        Defaults to this project's runtime (RUNTIME= in .homelab.conf).
-#                    Only that runtime can be uninstalled; the other one, if
-#                    installed, is not this project's and is left alone. With no
-#                    runtime recorded, any installed one can be picked.
+#   --runtime        Which runtime to remove. Defaults to the active one
+#                    (RUNTIME= in .homelab.conf) when only it is installed;
+#                    with both installed, or none recorded, it asks.
 #   --dry-run        Show everything that would be removed, change nothing
 #   --verify         Only run the verification checks
 #   --yes            No questions or typed confirmation; items the project
 #                    can't prove it created (lingering, docker group, ...) are kept
 #
 # Deletes EVERY container, image, volume and network of the runtime, including
-# ones created outside this project. Blocked while project stacks are installed.
+# ones created outside this project. Removing the active runtime is blocked
+# while project stacks are installed on it; removing the inactive one also
+# deletes the stacks a switch left stopped there (the summary lists them).
+# Blocked while a runtime switch is unfinished.
 # .env and .homelab.conf are kept (deleting them is Uninstall / Reset's job).
-# RUNTIME= is cleared only when the final verification passes; until then the
-# record stays and re-running finishes the job. Every action is logged to
+# When the active runtime is removed, RUNTIME= is cleared only when the final
+# verification passes; until then the record stays and re-running finishes
+# the job. If the other runtime is installed, the menu then offers to make it
+# active (./scripts/switch-runtime.sh --activate). Every action is logged to
 # ~/.local/state/homelab/logs/. Safe to re-run: on a clean server it changes
 # nothing and the verification still passes.
 set -euo pipefail
@@ -50,17 +54,23 @@ case "$rt" in
     podman|docker|"") ;;
     *) ui_error "--runtime must be podman or docker"; exit 1 ;;
 esac
-if runtime_chosen; then
-    [ -n "$rt" ] || rt="$HOMELAB_RUNTIME"
-    if [ "$rt" != "$HOMELAB_RUNTIME" ] && [ "$mode" = "run" ]; then
-        ui_error "$(runtime_name "$rt") isn't this project's runtime — $(runtime_name "$HOMELAB_RUNTIME") is (RUNTIME=${HOMELAB_RUNTIME})."
-        echo "    This project leaves other runtimes alone. Uninstall $(runtime_name "$rt") with apt yourself if you want it gone."
-        exit 1
+if [ -z "$rt" ]; then
+    if runtime_chosen && ! runtime_installed "$(other_runtime)"; then
+        rt="$HOMELAB_RUNTIME"
+    else
+        choice=$(ui_choose "Uninstall which runtime?" "Podman" "Docker") || { echo "  Cancelled."; exit 0; }
+        rt="${choice,,}"
     fi
-elif [ -z "$rt" ]; then
-    choice=$(ui_choose "Uninstall which runtime?" "Podman" "Docker") || { echo "  Cancelled."; exit 0; }
-    rt="${choice,,}"
 fi
+if switch_pending && [ "$mode" = "run" ]; then
+    ui_error "A runtime switch didn't finish. Roll it back first: ./scripts/switch-runtime.sh --rollback"
+    exit 1
+fi
+# Is the runtime being removed the active one? (Otherwise it's the inactive one.)
+# With no runtime recorded, it's treated as the active one.
+REMOVING_ACTIVE=false
+{ [ "$rt" = "$HOMELAB_RUNTIME" ] || ! runtime_chosen; } && REMOVING_ACTIVE=true
+ACTIVE_RT="$HOMELAB_RUNTIME"
 
 RT_NAME="${rt^}"
 OTHER="docker"; [ "$rt" = "docker" ] && OTHER="podman"
@@ -69,11 +79,10 @@ ME="${USER:-$(id -un)}"
 UID_NUM="$(id -u)"
 RUN_USER_DIR="/run/user/${UID_NUM}"
 
-# Act as the runtime being removed (this project's runtime, or — with none
-# recorded — the one picked above).
-HOMELAB_RUNTIME="$rt"
-if [ "$rt" = "docker" ]; then DOCKER_MODE=$(detect_docker_mode); fi
-apply_runtime_settings
+# Act as the runtime being removed (in this process only; the record isn't
+# changed until the end).
+act_as_runtime "$rt"
+if [ "$rt" = "docker" ]; then DOCKER_MODE=$(detect_docker_mode); apply_runtime_settings; fi
 
 # ──────────────────────────────────────────────────────────────
 # Logging and the action plan
@@ -140,6 +149,26 @@ dependent_stacks() {
                 echo "$stack"
                 break
             fi
+        done
+    done
+}
+
+# Stacks a switch left stopped on this (inactive) runtime: containers,
+# parked quadlets or any of their volumes.
+kept_stacks() {
+    command -v "$rt" &>/dev/null || return 0
+    local stack vol vols_here
+    local -a vols
+    local deps
+    deps=$(dependent_stacks)
+    vols_here=$(engine volume ls -q 2>/dev/null || true)
+    for stack in "${STACK_ORDER[@]}"; do
+        if grep -qxF "$stack" <<< "$deps" || { [ "$rt" = podman ] && stack_parked "$stack"; }; then
+            echo "$stack"; continue
+        fi
+        IFS=',' read -ra vols <<< "${STACK_VOLUMES[$stack]}"
+        for vol in "${vols[@]}"; do
+            if grep -qxF "$vol" <<< "$vols_here"; then echo "$stack"; break; fi
         done
     done
 }
@@ -306,7 +335,8 @@ plan_files() {
     if [ "$rt" = "podman" ]; then
         dirs=(/var/lib/containers /etc/containers /run/containers
               "$HOME/.local/share/containers" "$HOME/.cache/containers"
-              "$RUN_USER_DIR/containers" "$RUN_USER_DIR/libpod")
+              "$RUN_USER_DIR/containers" "$RUN_USER_DIR/libpod"
+              "$HOMELAB_PARKED_DIR/podman")
         settings_present
         if [ -n "$(config_containers_left)" ]; then
             plan 3 "Delete $HOME/.config/containers" sudo rm -rf "$HOME/.config/containers"
@@ -592,10 +622,15 @@ finish_removal() {
     fi
     if [ "$(get_config_value RUNTIME 2>/dev/null || true)" = "$rt" ]; then
         unset_config_value RUNTIME
-        unset_config_value DOCKER_MODE
-        ui_success "Cleared RUNTIME=${rt}. \"Set up runtime\" offers Podman and Docker again."
         log "Cleared RUNTIME=${rt}"
+        if runtime_installed "$OTHER"; then
+            ui_success "Cleared RUNTIME=${rt}. ${OTHER_NAME} is still installed — make it the active runtime:"
+            echo "    ./homelab.sh (it asks) or ./scripts/switch-runtime.sh --activate ${OTHER}"
+        else
+            ui_success "Cleared RUNTIME=${rt}. \"Set up runtime\" offers Podman and Docker again."
+        fi
     fi
+    [ "$rt" = docker ] && unset_config_value DOCKER_MODE
     # Its install-state entries no longer apply.
     if [ "$rt" = "docker" ]; then
         unset_state DOCKER_GROUP_CREATED_BY_HOMELAB
@@ -638,8 +673,22 @@ over=$(runtime_version "$OTHER")
 echo -e "  ${RT_NAME}: ${BOLD}${ver:-not installed}${NC}   ${DIM}${OTHER_NAME}: ${over:-not installed}${NC}"
 echo
 
-# 1. Dependents
-mapfile -t deps < <(dependent_stacks)
+# 1. Dependents. The active runtime can't go while stacks run on it; the
+# inactive one only holds stacks a switch left stopped, deleted with it.
+if [ "$REMOVING_ACTIVE" = true ]; then
+    mapfile -t deps < <(dependent_stacks)
+else
+    deps=()
+    mapfile -t kept < <(kept_stacks)
+    if [ ${#kept[@]} -gt 0 ]; then
+        names=""
+        for s in "${kept[@]}"; do names+="${STACK_NAMES[$s]}, "; done
+        ui_warning "${RT_NAME} still holds stacks an earlier switch left stopped: ${names%, }."
+        echo "    They and their volumes are deleted with ${RT_NAME}. The stacks on $(runtime_name "$ACTIVE_RT") (the active runtime) aren't touched."
+        echo
+        log "Stacks kept on inactive ${rt} (deleted with it): ${kept[*]}"
+    fi
+fi
 if [ ${#deps[@]} -gt 0 ]; then
     names=""
     for s in "${deps[@]}"; do names+="${STACK_NAMES[$s]}, "; done

@@ -2,8 +2,10 @@
 # reset.sh — Uninstall / reset the lab: remove everything this project created
 # on this server (stacks with their containers, volumes, networks, images,
 # quadlets/compose files and config files; optionally its firewall rules and
-# settings) so it can be reinstalled from scratch. The container runtime,
-# gum, lingering, backups and anything the project didn't create are kept.
+# settings) so it can be reinstalled from scratch. Stacks a runtime switch
+# left stopped on the inactive runtime (if it's installed) go too. The
+# container runtimes, gum, lingering, backups and anything the project didn't
+# create are kept.
 #
 # Usage: ./scripts/reset.sh [--dry-run] [--full] [--yes] [--leftovers]
 #                           [--wipe-settings | --keep-settings]
@@ -19,9 +21,8 @@
 #                      lab-only reset, keeping settings and firewall rules,
 #                      and keeping the volumes of removed stacks)
 #   --wipe-settings    Back up, then delete .env and .homelab.conf (the
-#                      RUNTIME=/DOCKER_MODE= record is kept: the runtime is
-#                      kept too, and uninstalling it is the next step if you
-#                      want to start over with a different one)
+#                      RUNTIME=/DOCKER_MODE= record is kept, since the
+#                      runtimes stay installed)
 #   --keep-settings    Keep .env and .homelab.conf (don't ask)
 #   --remove-firewall  Delete the UFW rules tagged "homelab:" (don't ask)
 #   --keep-firewall    Keep those UFW rules (don't ask)
@@ -74,6 +75,56 @@ load_config 2>/dev/null || true
 HAVE_RUNTIME=false
 runtime_chosen && runtime_installed "$HOMELAB_RUNTIME" && HAVE_RUNTIME=true
 RT_NAME="$(runtime_name "${HOMELAB_RUNTIME:-podman}")"
+
+if switch_pending && [ "$dry_run" != true ]; then
+    ui_error "A runtime switch didn't finish. Roll it back first: ./scripts/switch-runtime.sh --rollback"
+    exit 1
+fi
+
+# --- Stacks kept stopped on the inactive runtime by an earlier switch ---
+INACTIVE_RT=""
+INACTIVE_KEPT=()
+find_inactive_kept() {
+    INACTIVE_KEPT=()
+    INACTIVE_RT=$(other_runtime)
+    [ -n "$INACTIVE_RT" ] && runtime_installed "$INACTIVE_RT" || return 0
+    [ "$(runtime_status_of "$INACTIVE_RT")" = ok ] || return 0
+    mapfile -t INACTIVE_KEPT < <(
+        act_as_runtime "$INACTIVE_RT"
+        vols_here=$(engine volume ls -q 2>/dev/null || true)
+        for stack in "${STACK_ORDER[@]}"; do
+            if is_stack_installed "$stack" || stack_parked "$stack"; then echo "$stack"; continue; fi
+            IFS=',' read -ra vols <<< "${STACK_VOLUMES[$stack]}"
+            for vol in "${vols[@]}"; do
+                grep -qxF "$vol" <<< "$vols_here" && { echo "$stack"; break; }
+            done
+        done
+    )
+}
+
+show_inactive_kept() {
+    [ ${#INACTIVE_KEPT[@]} -gt 0 ] || return 0
+    local stack
+    echo
+    echo -e "  ${BOLD}On $(runtime_name "$INACTIVE_RT") (inactive), kept stopped by an earlier switch${NC}"
+    for stack in "${INACTIVE_KEPT[@]}"; do
+        printf "    %-15s %s\n" "stack" "${STACK_NAMES[$stack]} (containers, volumes, images, definitions)"
+    done
+}
+
+clear_inactive_kept() {
+    [ ${#INACTIVE_KEPT[@]} -gt 0 ] || return 0
+    echo "Removing stacks kept on $(runtime_name "$INACTIVE_RT") (inactive)..."
+    (
+        act_as_runtime "$INACTIVE_RT"
+        for stack in "${INACTIVE_KEPT[@]}"; do
+            destroy_stack --no-confirm "$stack"
+            drop_parked_stack "$stack"
+        done
+        is_docker || { systemctl --user daemon-reload; systemctl --user reset-failed 2>/dev/null || true; }
+    )
+    echo
+}
 
 # --- Leftovers of stacks this project no longer has ---
 # Their deployed definitions and what those created; the stack inventory
@@ -128,6 +179,7 @@ clear_leftovers() {
 }
 
 find_leftovers
+[ "$leftovers_only" = true ] || find_inactive_kept
 
 if [ "$leftovers_only" = true ]; then
     if [ ${#LEFTOVER_DEFS[@]} -eq 0 ]; then
@@ -354,8 +406,11 @@ print_inventory() {
 print_keep() {
     echo -e "  ${BOLD}Kept${NC}"
     if runtime_chosen; then
-        echo "    $(runtime_label) — this project's runtime, its sockets and timers, and the RUNTIME= record"
-        echo -e "    ${DIM}To start over with a different runtime, remove it next: Uninstall / Reset → Remove runtime${NC}"
+        echo "    $(runtime_label) — the active runtime, its sockets and timers, and the RUNTIME= record"
+        local other
+        other=$(other_runtime)
+        runtime_installed "$other" && echo "    $(runtime_label_of "$other") — installed, not active"
+        echo -e "    ${DIM}To remove a runtime as well: Container runtime → Remove runtime${NC}"
     fi
     command -v gum &>/dev/null && echo "    gum"
     [ -e "/var/lib/systemd/linger/${USER:-$(id -un)}" ] && echo "    Lingering for ${USER:-$(id -un)}"
@@ -387,6 +442,7 @@ else
 fi
 print_inventory
 show_leftovers
+show_inactive_kept
 echo
 print_keep
 echo
@@ -397,7 +453,7 @@ if [ "$dry_run" = true ]; then
     exit 0
 fi
 
-if [ ${#FOUND[@]} -eq 0 ] && [ ${#LEFTOVER_DEFS[@]} -eq 0 ] && [ "$level" != "full" ]; then
+if [ ${#FOUND[@]} -eq 0 ] && [ ${#LEFTOVER_DEFS[@]} -eq 0 ] && [ ${#INACTIVE_KEPT[@]} -eq 0 ] && [ "$level" != "full" ]; then
     ui_success "Nothing to remove — this server is already clean."
     exit 0
 fi
@@ -427,6 +483,7 @@ fi
 
 # Leftovers first, while their definitions still say what they created.
 clear_leftovers
+clear_inactive_kept
 
 if [ "$HAVE_RUNTIME" = true ]; then
     for stack in "${to_reset[@]}"; do
@@ -513,8 +570,8 @@ if [ "$wipe_settings" = true ]; then
         cp -p "$f" "$backup_dir/"
         rm -f "$f"
     done
-    # The runtime stays installed, so its record stays: it is cleared only by
-    # removing the runtime (Uninstall / Reset → Remove runtime).
+    # The runtimes stay installed, so their record stays: RUNTIME= is cleared
+    # only by removing the active runtime (Container runtime → Remove runtime).
     save_runtime_config
     ui_success "Settings backed up to $backup_dir and removed (kept the runtime record)"
 elif [ ${#settings_files[@]} -gt 0 ]; then

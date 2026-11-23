@@ -84,8 +84,7 @@ finish_upgrade() {
     echo
 
     # do-release-upgrade disables third-party sources (Docker's included).
-    # Only this project's runtime is touched; an unused Docker is left alone.
-    if is_docker; then
+    if runtime_chosen && runtime_installed docker; then
         echo -e "${CYAN}Re-enabling Docker's apt repository...${NC}"
         write_docker_apt_source
         echo
@@ -93,12 +92,18 @@ finish_upgrade() {
 
     if ! runtime_chosen; then
         :   # no runtime set up for this project; nothing to update
-    elif runtime_installed "$HOMELAB_RUNTIME"; then
-        echo -e "${CYAN}Updating the container runtime...${NC}"
-        "$SCRIPT_DIR/update-runtime.sh" --update --yes || ui_warning "Runtime update reported a problem — check above"
-        echo
     else
-        ui_warning "$(runtime_name "$HOMELAB_RUNTIME") is no longer installed — reinstall it with ./scripts/setup-${HOMELAB_RUNTIME}.sh"
+        local rt
+        for rt in podman docker; do
+            runtime_installed "$rt" || continue
+            echo -e "${CYAN}Updating $(runtime_name "$rt")...${NC}"
+            "$SCRIPT_DIR/update-runtime.sh" --runtime "$rt" --update --yes \
+                || ui_warning "$(runtime_name "$rt") update reported a problem — check above"
+            echo
+        done
+        if ! runtime_installed "$HOMELAB_RUNTIME"; then
+            ui_warning "$(runtime_name "$HOMELAB_RUNTIME") (the active runtime) is no longer installed — reinstall it with ./scripts/setup-${HOMELAB_RUNTIME}.sh"
+        fi
     fi
 
     if [ "$(get_config_value OS_UPGRADE_UFW_1022 2>/dev/null || true)" = "true" ]; then

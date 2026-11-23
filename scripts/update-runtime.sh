@@ -9,7 +9,8 @@
 #   Newer Podman  Ubuntu doesn't backport new Podman majors; the supported
 #            way to get one is a newer Ubuntu release (upgrade-os.sh).
 #
-# Usage: ./scripts/update-runtime.sh [--update] [--yes]
+# Usage: ./scripts/update-runtime.sh [--runtime podman|docker] [--update] [--yes]
+#   --runtime  Which installed runtime to update (default: the active one)
 #   --update   Run the Update action without the menu
 #   --yes      Don't ask for confirmation
 set -euo pipefail
@@ -20,18 +21,34 @@ source "$SCRIPT_DIR/lib-homelab.sh"
 
 action=""
 assume_yes=false
+target_rt=""
 while [ $# -gt 0 ]; do
     case "$1" in
+        --runtime) target_rt="${2:-}"; shift ;;
+        --runtime=*) target_rt="${1#*=}" ;;
         --update) action="update" ;;
         --yes|-y) assume_yes=true ;;
-        -h|--help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) ui_error "Unknown option: $1"; exit 1 ;;
     esac
     shift
 done
 
-# Only this project's runtime is ever updated; another installed one is left alone.
 exit_if_no_runtime "update"
+ACTIVE_RT="$HOMELAB_RUNTIME"
+case "$target_rt" in
+    ""|"$HOMELAB_RUNTIME") ;;
+    podman|docker)
+        if ! runtime_installed "$target_rt"; then
+            ui_error "$(runtime_name "$target_rt") isn't installed."
+            exit 1
+        fi
+        # The inactive runtime: act as it in this process (the record stays).
+        act_as_runtime "$target_rt" ;;
+    *) ui_error "--runtime must be podman or docker"; exit 1 ;;
+esac
+# Is the runtime being updated the active one (whose stacks run)?
+updating_active() { [ "$HOMELAB_RUNTIME" = "$ACTIVE_RT" ]; }
 
 # Packages that make up the runtime (installed ones only). For Podman this
 # includes the helpers it runs with, so a fix in crun/netavark lands too.
@@ -125,7 +142,7 @@ do_update() {
 
     ui_success "$before → $(runtime_label)"
     echo
-    "$SCRIPT_DIR/health.sh" || true
+    if updating_active; then "$SCRIPT_DIR/health.sh" || true; fi
 }
 
 do_pin_docker() {
@@ -182,7 +199,7 @@ do_newer_podman() {
 # ──────────────────────────────────────────────────────────────
 
 ui_header "Homelab Containers — Runtime Update"
-echo -e "  Runtime: ${BOLD}$(runtime_label)${NC}"
+echo -e "  Runtime: ${BOLD}$(runtime_label)${NC}$(updating_active && echo " (active)" || echo " (installed, not active)")"
 echo
 
 if [ "$action" = "update" ]; then
