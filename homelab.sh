@@ -171,7 +171,7 @@ DESTRUCTIVE_TAG="(destructive)"
 declare -A SVC_STATE=()   # unit -> running | stopped | failed (absent = not installed)
 STATES_KNOWN=true         # false when the runtime can't be queried right now
 STATES_REASON=""          # why, when STATES_KNOWN=false
-RT_STATUS=""              # runtime_status of this project's runtime
+RT_STATUS=""              # runtime_status of the active runtime
 
 all_service_units() {
     local stack svc
@@ -198,7 +198,7 @@ refresh_states() {
             return 0 ;;
         missing)
             STATES_KNOWN=false
-            STATES_REASON="$(runtime_name "$HOMELAB_RUNTIME") (this project's runtime) isn't installed"
+            STATES_REASON="$(runtime_name "$HOMELAB_RUNTIME") (the active runtime) isn't installed"
             return 0 ;;
         needs-sudo)
             if [ "${1:-}" = "--no-sudo" ]; then
@@ -344,7 +344,7 @@ uptime_short() {
 HI_VERSION="" HI_COMMIT="" HI_UPTIME=""
 HI_CPU="" HI_MEM="" HI_DISK=""            # percentages; empty if unknown
 HI_MODE="" HI_MODE_COLOR=""
-HI_RT_TEXT="" HI_RT_DOT="" HI_RT_MODE="" HI_RT_NOTE=""
+HI_RT_TEXT="" HI_RT_DOT="" HI_RT_MODE="" HI_RT_TAG="" HI_RT_OTHER="" HI_RT_OTHER_MODE=""
 collect_header_info() {
     read_host_info
     unset DEPLOYMENT_MODE THIS_SERVER SERVER_COUNT
@@ -366,24 +366,24 @@ collect_header_info() {
         *) HI_MODE="single server" HI_MODE_COLOR="$DIM" ;;   # servers not configured yet
     esac
 
-    # Runtime: only the one this project uses; empty before setup. The other
-    # runtime is at most a dimmed note, shown when it fits.
-    HI_RT_TEXT="" HI_RT_DOT="" HI_RT_MODE="" HI_RT_NOTE=""
+    # Runtime: both runtimes, the active one first and marked; empty before
+    # setup. A missing one says "not installed".
+    HI_RT_TEXT="" HI_RT_DOT="" HI_RT_MODE="" HI_RT_TAG="" HI_RT_OTHER="" HI_RT_OTHER_MODE=""
     runtime_chosen || return 0
-    local name other
+    local name other over
     name=$(runtime_name "$HOMELAB_RUNTIME")
     if runtime_installed "$HOMELAB_RUNTIME"; then
-        HI_RT_TEXT="$name $(runtime_version "$HOMELAB_RUNTIME")"
+        HI_RT_TEXT="$name $(runtime_version "$HOMELAB_RUNTIME")" HI_RT_TAG="(in use)"
         if [ "$RT_STATUS" = ok ] && [ "$STATES_KNOWN" = true ]; then HI_RT_DOT="$GREEN"
         else HI_RT_DOT="$YELLOW"; fi   # installed but not reachable: Checks says why
+        if is_docker; then HI_RT_MODE="$DOCKER_MODE"; fi
     else
-        HI_RT_TEXT="$name not installed" HI_RT_DOT="$RED"
+        HI_RT_TEXT="$name not installed" HI_RT_DOT="$RED" HI_RT_TAG="(active)"
     fi
-    if is_docker; then HI_RT_MODE="$DOCKER_MODE"; fi
     other=$(other_runtime)
-    if [ -n "$(runtime_version "$other")" ]; then
-        HI_RT_NOTE="($(runtime_name "$other") also installed)"
-    fi
+    over=$(runtime_version "$other")
+    HI_RT_OTHER="$(runtime_name "$other") ${over:-not installed}"
+    if [ "$other" = docker ] && [ -n "$over" ]; then HI_RT_OTHER_MODE=$(recorded_docker_mode); fi
 }
 
 # Colors and glyphs only the header uses. Colors are blank when the library
@@ -461,14 +461,35 @@ hv_usage() {
     hv_usage_one disk "$HI_DISK"
 }
 
+# "● Podman 4.9.3 (in use) · Docker 27.3.1 rootless". Details are dropped,
+# least useful first, until it fits: the modes, the patch version of the
+# active runtime, then the other runtime's version ("not installed" becomes
+# "no Podman").
 hv_runtime() {
     [ -n "$HI_RT_TEXT" ] || return 0
-    hseg "$HI_RT_DOT" "$G_DOT "
-    hseg "$BOLD" "$HI_RT_TEXT"
-    if [ -n "$HI_RT_MODE" ]; then hseg "$DIM" "$G_SEP"; hseg "" "$HI_RT_MODE"; fi
-    if [ -n "$HI_RT_NOTE" ] && [ $((${#HI_RT_NOTE} + 2)) -le "$_HROOM" ]; then
-        hseg "$DIM" "  $HI_RT_NOTE"
+    local text="$HI_RT_TEXT" mode="$HI_RT_MODE" omode="$HI_RT_OTHER_MODE" other="$HI_RT_OTHER"
+    # Text length with the current choices; _HROOM is what's left after the label.
+    _rt_fits() {
+        local n=$(( 2 + ${#text} + 1 + ${#HI_RT_TAG} + ${#G_SEP} + ${#other} ))
+        [ -n "$mode" ] && n=$(( n + 1 + ${#mode} ))
+        [ -n "$omode" ] && n=$(( n + 1 + ${#omode} ))
+        [ "$n" -le "$_HROOM" ]
+    }
+    _rt_fits || omode=""
+    _rt_fits || mode=""
+    if ! _rt_fits && [[ "$text" =~ ^(.*\ [0-9]+\.[0-9]+)\.[0-9]+$ ]]; then text="${BASH_REMATCH[1]}"; fi
+    if ! _rt_fits; then
+        if [[ "$other" == *" not installed" ]]; then other="no ${other%% *}"; else other="${other%% *}"; fi
+        # With the shorter other part, the full version may fit again.
+        local short="$text"
+        text="$HI_RT_TEXT"
+        _rt_fits || text="$short"
     fi
+    hseg "$HI_RT_DOT" "$G_DOT "
+    hseg "$BOLD" "$text"
+    [ -n "$mode" ] && hseg "" " $mode"
+    hseg "$GREEN" " $HI_RT_TAG"
+    hseg "$DIM" "${G_SEP}${other}${omode:+ $omode}"
 }
 
 # One labeled row exactly <width> columns wide. Result in ROW_TEXT.
@@ -635,7 +656,7 @@ restore_terminal() {
 # calls default_int_trap when it's done.
 default_int_trap() { trap 'exit 130' INT; }
 
-# Is this project's runtime set up and installed?
+# Is the active runtime set up and installed?
 runtime_in_use() { runtime_chosen && runtime_installed "$HOMELAB_RUNTIME"; }
 
 # Checks for what is installed or configured, with a hint for each problem.
@@ -654,7 +675,7 @@ print_checks() {
             runtime_installed docker && rt_found="${rt_found:+$rt_found and }Docker"
             if [ -n "$rt_found" ]; then
                 parts+=("$warn no runtime set up")
-                hints+=("${rt_found} installed; choose Container runtime → \"Set up runtime\" to pick this project's runtime")
+                hints+=("${rt_found} installed; choose Container runtime → \"Set up runtime\" to pick the active runtime")
             fi ;;
         missing)
             local problem
@@ -683,11 +704,20 @@ print_checks() {
         else parts+=("$fail lingering off"); hints+=("Services won't start at boot: sudo loginctl enable-linger $_USER"); fi
     fi
 
-    # A removal that didn't pass verification (while the runtime still runs;
-    # once it's gone, the "missing" case above says the same).
-    if runtime_removal_pending && runtime_installed "$HOMELAB_RUNTIME"; then
+    # A removal that didn't pass verification (of the active runtime while it
+    # still runs — once it's gone, the "missing" case above says the same — or
+    # of the inactive one).
+    local pending_rm
+    pending_rm=$(pending_removal_runtime)
+    if [ -n "$pending_rm" ] && runtime_installed "$pending_rm"; then
         parts+=("$warn runtime removal unfinished")
-        hints+=("Choose Container runtime → \"Remove runtime\" again to finish removing ${rt}")
+        hints+=("Choose Container runtime → \"Remove runtime\" again to finish removing $(runtime_name "$pending_rm")")
+    fi
+
+    # A runtime switch that was interrupted.
+    if switch_pending; then
+        parts+=("$fail runtime switch unfinished")
+        hints+=("Choose Container runtime → \"Roll back unfinished switch\" to return to the previous runtime")
     fi
 
     # .env matters once a runtime is chosen (before that, as on a fresh server,
@@ -788,7 +818,7 @@ check_prerequisites() {
         echo "    $(tail -1 <<< "$problem")"
         return 1
     fi
-    ui_success "$(runtime_label) — this project's runtime"
+    ui_success "$(runtime_label) — the active runtime"
 
     if is_docker; then
         if engine info &>/dev/null; then
@@ -903,17 +933,23 @@ run_runtime_setup() {
     default_int_trap
     echo
     reload_runtime_config
-    if [ "$rc" -ne 0 ] || [ "$HOMELAB_RUNTIME" != "$rt" ] || ! runtime_installed "$rt"; then
+    if [ "$rc" -ne 0 ] || ! runtime_chosen || ! runtime_installed "$rt"; then
         ui_error "$(runtime_name "$rt") setup didn't finish. Fix the problem above, then try again."
         return 1
     fi
-    ui_success "$(runtime_label) is set up as this project's runtime."
+    if [ "$HOMELAB_RUNTIME" = "$rt" ]; then
+        ui_success "$(runtime_label) is set up as the active runtime."
+    else
+        ui_success "$(runtime_label_of "$rt") is installed; $(runtime_name "$HOMELAB_RUNTIME") stays the active runtime."
+        echo -e "  ${DIM}Switch to it with Container runtime → \"Switch active runtime\".${NC}"
+    fi
 }
 
-# Setup's first step: pick this project's runtime, before anything else is
-# installed. An installed runtime is offered as the default; with both
-# installed, one is picked and the other is left alone. The choice is final
-# for this server. Returns non-zero if the user backs out or setup fails.
+# Setup's first step: pick the starting (active) runtime, before anything
+# else is installed. An installed runtime is offered as the default; with
+# both installed, one is picked and the other stays installed (switch to it
+# later with "Switch active runtime"). Returns non-zero if the user backs out
+# or setup fails.
 choose_project_runtime() {
     local pv dv
     pv=$(runtime_version podman)
@@ -936,20 +972,20 @@ choose_project_runtime() {
         add_opt "Docker (rootless) — a per-user Docker daemon (will be installed)" docker rootless
     fi
 
-    echo "  This server runs one container runtime, chosen now and used from then on."
-    [ -n "$pv" ] && [ -n "$dv" ] && echo "  Both are installed; the one you don't pick is left alone."
-    pick "Which container runtime should this project use?" "${labels[@]}" || return 1
+    echo "  Pick the runtime the stacks start on. You can install the other one later and"
+    echo "  switch (Container runtime → Switch active runtime)."
+    [ -n "$pv" ] && [ -n "$dv" ] && echo "  Both are installed; the one you don't pick stays installed, unused until you switch."
+    pick "Which container runtime should this project start with?" "${labels[@]}" || return 1
     local rt="${rts[$PICK]}" mode="${modes[$PICK]}"
     echo
-    echo -e "  ${DIM}To change it later you'd have to start over: Uninstall / Reset, uninstall the runtime, set up again.${NC}"
     ui_confirm "Use $(runtime_name "$rt")${mode:+ ($mode)} for this project?" "Yes" || { echo "  Cancelled."; return 1; }
     echo
     run_runtime_setup "$rt" "$mode"
 }
 
-# First step of every install: make sure this project's runtime is set up.
+# First step of every install: make sure the active runtime is set up.
 # Before setup, it asks for the runtime; afterwards it only checks the
-# recorded one (and never offers another). Returns non-zero to stop the install.
+# recorded one. Returns non-zero to stop the install.
 prepare_install_runtime() {
     if ! runtime_chosen; then
         choose_project_runtime || return 1
@@ -1316,14 +1352,64 @@ edit_env() {
 # Container runtime → Set up runtime (shown only before a runtime is chosen).
 rt_setup_menu() {
     if runtime_chosen; then
-        ui_warning "This project already uses $(runtime_label)."
-        echo "    $RUNTIME_START_OVER_HINT"
+        ui_warning "$(runtime_label) is already the active runtime."
         return 0
     fi
     choose_project_runtime || return 0
 }
 
-# Container runtime → Check / repair runtime (this project's runtime only)
+# Container runtime → Install Podman / Install Docker (the one not installed
+# yet, after setup). It's installed alongside; the active runtime stays.
+rt_install_menu() {
+    local rt="$1" mode=""
+    if runtime_installed "$rt"; then
+        ui_success "$(runtime_label_of "$rt") is already installed."
+        return 0
+    fi
+    echo "  $(runtime_name "$rt") is installed alongside $(runtime_name "$HOMELAB_RUNTIME"), which stays the active runtime."
+    echo -e "  ${DIM}Afterwards, \"Switch active runtime\" moves the stacks to it.${NC}"
+    echo
+    if [ "$rt" = docker ]; then
+        pick "Install Docker how?" \
+            "Rootful — Docker's standard system daemon" \
+            "Rootless — a per-user Docker daemon, like Podman" || return 0
+        mode=rootful; [ "$PICK" -eq 1 ] && mode=rootless
+    else
+        ui_confirm "Install Podman?" "Yes" || return 0
+    fi
+    echo
+    run_runtime_setup "$rt" "$mode" || true
+}
+
+# Container runtime → Switch active runtime (both installed).
+# switch-runtime.sh rolls back on its own if it fails or gets Ctrl+C.
+rt_switch_menu() {
+    local rc=0
+    "$SCRIPT_DIR/switch-runtime.sh" "$@" || rc=$?
+    reload_runtime_config
+    refresh_states
+    return "$rc"
+}
+
+# Container runtime → Roll back unfinished switch.
+rt_rollback_menu() { rt_switch_menu --rollback; }
+
+# Container runtime → Make <other> active (the active runtime isn't installed).
+rt_activate_menu() { rt_switch_menu --activate "$(other_runtime)"; }
+
+# Container runtime → Update runtime packages. With both installed, ask which.
+rt_update_menu() {
+    local -a args=()
+    if runtime_installed podman && runtime_installed docker; then
+        local -a rts=("$HOMELAB_RUNTIME" "$(other_runtime)")
+        pick "Update which runtime?" "$(runtime_label_of "${rts[0]}") — active" "$(runtime_label_of "${rts[1]}") — not active" || return 0
+        args=(--runtime "${rts[$PICK]}")
+        echo
+    fi
+    "$SCRIPT_DIR/update-runtime.sh" "${args[@]}"
+}
+
+# Container runtime → Check / repair runtime (the active runtime only)
 rt_check_menu() {
     if ! runtime_chosen; then
         ui_warning "No runtime is set up yet. Choose \"Set up runtime\"."
@@ -1338,44 +1424,85 @@ rt_check_menu() {
     fi
 }
 
-# Should "Remove runtime" be offered? Once a runtime is chosen and installed,
-# and also while an earlier removal hasn't finished (packages may already be
-# gone), so running it again can finish the job.
-runtime_removable() {
-    runtime_chosen || return 1
-    runtime_installed "$HOMELAB_RUNTIME" || runtime_removal_pending
+# Runtimes "Remove runtime" can act on: installed ones, plus one whose
+# earlier removal hasn't finished (packages may already be gone), so running
+# it again can finish the job.
+removable_runtimes() {
+    runtime_chosen || return 0
+    local rt
+    for rt in podman docker; do
+        if runtime_installed "$rt" || removal_pending_for "$rt"; then echo "$rt"; fi
+    done
 }
+runtime_removable() { [ -n "$(removable_runtimes)" ] && ! switch_pending; }
 
 # Remove runtime (Container runtime, and the last step of Uninstall / Reset):
-# completely uninstall this project's runtime so setup can choose again.
-# Blocked while stacks are installed. uninstall-runtime.sh shows the dry-run
-# summary and asks for the runtime's name before it changes anything; it
-# clears RUNTIME= only once its verification passes.
+# completely uninstall Podman or Docker. With both installed it asks which.
+# The active runtime can't go while stacks are installed on it; the inactive
+# one takes the stacks a switch left stopped there with it. uninstall-runtime.sh
+# shows the dry-run summary and asks for the runtime's name before it changes
+# anything; it clears RUNTIME= (active runtime only) once verification passes.
+# Then, if the other runtime is installed, this offers to make it active.
 rt_remove_menu() {
     if ! runtime_chosen; then
         ui_warning "No runtime is set up for this project, so there's nothing to remove."
         return 0
     fi
-    local name stack in_use=""
-    name=$(runtime_name "$HOMELAB_RUNTIME")
-    refresh_states
-    if [ "$STATES_KNOWN" = true ]; then
-        for stack in "${STACK_ORDER[@]}"; do
-            stack_installed "$stack" && in_use+="${STACK_NAMES[$stack]}, "
-        done
-    fi
-    # (When states can't be read, the script's own check decides.)
-    if [ -n "$in_use" ]; then
-        ui_error "${name} can't be removed while stacks use it: ${in_use%, }."
-        echo "    Remove them first with Uninstall / Reset (back up anything you want to keep)."
-        echo
-        ui_confirm "Open Uninstall / Reset now?" "Yes" && uninstall_menu
+    if switch_pending; then
+        ui_error "A runtime switch didn't finish. Roll it back first (Container runtime → Roll back unfinished switch)."
         return 0
     fi
-    run_step "$SCRIPT_DIR/uninstall-runtime.sh" --runtime "$HOMELAB_RUNTIME"
+    local -a rts labels=()
+    mapfile -t rts < <(removable_runtimes)
+    [ ${#rts[@]} -gt 0 ] || { ui_warning "No runtime is installed, so there's nothing to remove."; return 0; }
+    local rt="${rts[0]}" r
+    if [ ${#rts[@]} -gt 1 ]; then
+        for r in "${rts[@]}"; do
+            if [ "$r" = "$HOMELAB_RUNTIME" ]; then labels+=("$(runtime_label_of "$r") — the active runtime")
+            else labels+=("$(runtime_label_of "$r") — installed, not active"); fi
+        done
+        pick "Remove which runtime?" "${labels[@]}" || return 0
+        rt="${rts[$PICK]}"
+        echo
+    fi
+
+    local name stack in_use=""
+    name=$(runtime_name "$rt")
+    if [ "$rt" = "$HOMELAB_RUNTIME" ]; then
+        refresh_states
+        if [ "$STATES_KNOWN" = true ]; then
+            for stack in "${STACK_ORDER[@]}"; do
+                stack_installed "$stack" && in_use+="${STACK_NAMES[$stack]}, "
+            done
+        fi
+        # (When states can't be read, the script's own check decides.)
+        if [ -n "$in_use" ]; then
+            ui_error "${name} can't be removed while stacks use it: ${in_use%, }."
+            if runtime_installed "$(other_runtime)"; then
+                echo "    Switch them to $(runtime_name "$(other_runtime)") first (Switch active runtime), or remove them with Uninstall / Reset."
+            else
+                echo "    Remove them first with Uninstall / Reset (back up anything you want to keep)."
+            fi
+            echo
+            ui_confirm "Open Uninstall / Reset now?" "No" && uninstall_menu
+            return 0
+        fi
+    fi
+    run_step "$SCRIPT_DIR/uninstall-runtime.sh" --runtime "$rt"
     reload_runtime_config
     if ! runtime_chosen; then
-        # Back to a fresh server: restart so the header and menu start over.
+        # The active runtime is gone. If the other one is installed, offer it.
+        local other
+        other=$(other_runtime "$rt")
+        if runtime_installed "$other"; then
+            echo
+            if ui_confirm "Make $(runtime_label_of "$other") the active runtime?" "Yes"; then
+                run_step "$SCRIPT_DIR/switch-runtime.sh" --activate "$other"
+            else
+                echo -e "  ${DIM}No active runtime now; \"Set up runtime\" picks one.${NC}"
+            fi
+        fi
+        # Restart so the header and menu start over.
         ui_pause
         exec "$PROJECT_DIR/homelab.sh"
     fi
@@ -1393,9 +1520,8 @@ uninstall_menu() {
         opts+=("Remove leftovers — of stacks this project no longer has (asks before each volume)")
         keys+=(leftovers)
     fi
-    # The next step when starting over with a different runtime.
     if runtime_removable; then
-        opts+=("Remove runtime — uninstall $(runtime_name "$HOMELAB_RUNTIME") completely, then set up again $DESTRUCTIVE_TAG")
+        opts+=("Remove runtime — uninstall Podman or Docker completely $DESTRUCTIVE_TAG")
         keys+=(runtime)
     fi
     pick "Uninstall / Reset" "${opts[@]}" || return 0
@@ -1455,7 +1581,10 @@ update_os_packages() {
 show_about() {
     read_host_info
     local rt_label="none set up"
-    runtime_chosen && rt_label=$(runtime_label)
+    if runtime_chosen; then
+        rt_label="$(runtime_label) (active)"
+        runtime_installed "$(other_runtime)" && rt_label+=", $(runtime_label_of "$(other_runtime)") (installed)"
+    fi
     ui_section "Homelab Containers $HOMELAB_VERSION"
     echo
     printf "  %-16s %s\n" "Project folder" "$PROJECT_DIR"
@@ -1498,10 +1627,15 @@ MENU=(
     "firewall|Firewall (UFW)|Open or close the stack ports in the UFW firewall."
     "osupdate|Update Ubuntu packages|Install security and bug-fix updates for the current Ubuntu release (apt upgrade)."
     "#|Container runtime|"
-    "rt_setup|Set up runtime|Choose this server's runtime (Podman or Docker) once and set it up. Only shown before a runtime is chosen."
-    "rt_check|Check / repair runtime|Check this project's runtime (daemon, lingering, socket) and re-run its setup script."
-    "rt_update|Update runtime packages|Update this project's runtime, or pin a Docker version."
-    "rt_remove|Remove runtime $DESTRUCTIVE_TAG|Completely uninstall this project's runtime (shows what goes, then asks you to type its name), so \"Set up runtime\" can choose Podman or Docker again. Deletes ALL of its containers, images and volumes, including ones made outside this project. Blocked while stacks are installed; safe to run again to finish."
+    "rt_setup|Set up runtime|Pick the runtime the stacks start on (Podman or Docker) and set it up. Only shown before a runtime is set up."
+    "rt_install_podman|Install Podman|Install Podman alongside Docker. Docker stays the active runtime until you switch."
+    "rt_install_docker|Install Docker|Install Docker (rootful or rootless) alongside Podman. Podman stays the active runtime until you switch."
+    "rt_switch|Switch active runtime|Move the installed stacks to the other runtime: stops them on the current one (keeping its containers and volumes), installs them on the other, copies their data (or starts fresh) and checks them. Rolls back if anything fails."
+    "rt_activate|Make the other runtime active|The active runtime isn't installed: record the other installed one as active (offers to start stacks an earlier switch left stopped there)."
+    "rt_rollback|Roll back unfinished switch|A switch was interrupted: stop what was started on the new runtime and bring the stacks back on the previous one."
+    "rt_check|Check / repair runtime|Check the active runtime (daemon, lingering, socket) and re-run its setup script."
+    "rt_update|Update runtime packages|Update an installed runtime's packages, or pin a Docker version."
+    "rt_remove|Remove runtime $DESTRUCTIVE_TAG|Completely uninstall Podman or Docker (shows what goes, then asks you to type its name). Deletes ALL of its containers, images and volumes, including ones made outside this project. The active runtime is blocked while stacks are installed on it; afterwards the menu offers to make the other runtime active. Safe to run again to finish."
     "#|Danger zone|"
     "restore|Restore volumes from backup $DESTRUCTIVE_TAG|Replace a stack's current data with a backup archive."
     "reset|Uninstall / Reset $DESTRUCTIVE_TAG|Preview (dry run) or remove everything this project created here — stacks, data, images, configs, optionally firewall rules and settings — to start from scratch. Keeps the runtime, gum and lingering."
@@ -1513,10 +1647,17 @@ MENU=(
 )
 
 # Which menu entries apply right now: before setup only "Set up runtime";
-# afterwards only the actions on this project's runtime.
+# afterwards installing the missing runtime, switching (both installed),
+# rolling back (a switch was interrupted) and the runtime's upkeep.
 menu_entry_shown() {
     case "$1" in
         rt_setup) ! runtime_chosen ;;
+        rt_install_podman) runtime_chosen && ! runtime_installed podman ;;
+        rt_install_docker) runtime_chosen && ! runtime_installed docker ;;
+        rt_switch) runtime_chosen && ! switch_pending && runtime_installed podman && runtime_installed docker ;;
+        rt_rollback) switch_pending ;;
+        rt_activate) runtime_chosen && ! switch_pending && ! runtime_installed "$HOMELAB_RUNTIME" \
+                         && ! runtime_removal_pending && runtime_installed "$(other_runtime)" ;;
         rt_check|rt_update) runtime_chosen ;;
         rt_remove) runtime_removable ;;
         *) return 0 ;;
@@ -1561,7 +1702,12 @@ handle_action() {
         firewall) run_step "$SCRIPT_DIR/ufw-setup.sh" ;;
         rt_setup) run_step rt_setup_menu ;;
         rt_check) run_step rt_check_menu ;;
-        rt_update) run_step "$SCRIPT_DIR/update-runtime.sh" ;;
+        rt_install_podman) run_step rt_install_menu podman ;;
+        rt_install_docker) run_step rt_install_menu docker ;;
+        rt_switch) run_step rt_switch_menu ;;
+        rt_rollback) run_step rt_rollback_menu ;;
+        rt_activate) run_step rt_activate_menu ;;
+        rt_update) run_step rt_update_menu ;;
         rt_remove) rt_remove_menu ;;
         osupdate) run_step update_os_packages ;;
         restore) confirm_then "Restoring replaces the current data of the stacks you pick. Continue?" "$SCRIPT_DIR/restore.sh" ;;
