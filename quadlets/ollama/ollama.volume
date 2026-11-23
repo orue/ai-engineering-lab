@@ -1,5 +1,0 @@
-[Volume]
-VolumeName=ollama-data
-
-[Install]
-WantedBy=default.target

@@ -92,16 +92,6 @@ for stack in "${STACK_ORDER[@]}"; do
     fi
 done
 
-# Images built from configs/*/Dockerfile pull a base image that isn't any
-# stack's image (e.g. JupyterHub's python base); remove it with the lab.
-BUILD_BASE_IMAGES=()
-for df in "$PROJECT_DIR"/configs/*/Dockerfile; do
-    [ -f "$df" ] || continue
-    while read -r _ img _; do
-        [ -n "$img" ] && BUILD_BASE_IMAGES+=("$img")
-    done < <(grep -iE '^FROM[[:space:]]' "$df")
-done
-
 # Image names as the runtime lists them: Docker drops docker.io/library/.
 norm_image() {
     local i="$1"

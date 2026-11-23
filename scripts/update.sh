@@ -16,11 +16,6 @@ exit_if_no_runtime "update"
 # Quadlet and config files to copy per stack
 declare -A STACK_QUADLET_FILES=(
     [postgresql]="quadlets/postgresql/postgresql.network quadlets/postgresql/postgresql.volume quadlets/postgresql/pgadmin.volume quadlets/postgresql/postgresql.container quadlets/postgresql/pgadmin.container"
-    [webserver]="quadlets/webserver/webserver.network quadlets/webserver/caddy.volume quadlets/webserver/node.volume quadlets/webserver/caddy.container quadlets/webserver/node.container"
-    [mongodb]="quadlets/mongodb/mongodb.network quadlets/mongodb/mongodb.volume quadlets/mongodb/mongodb.container"
-    [ollama]="quadlets/ollama/ollama.network quadlets/ollama/ollama.volume"
-    [jupyterhub]="quadlets/jupyterhub/jupyterhub.network quadlets/jupyterhub/jupyterhub.volume quadlets/jupyterhub/jupyterhub.container"
-    [python]="quadlets/python/python.network quadlets/python/python.volume quadlets/python/python.container"
     [dashboard]="quadlets/dashboard/dashboard.network quadlets/dashboard/dashboard.volume quadlets/dashboard/dashboard-config.volume quadlets/dashboard/dashboard.container"
     [caddy-proxy]="quadlets/caddy-proxy/caddy-proxy.network quadlets/caddy-proxy/caddy-proxy-data.volume quadlets/caddy-proxy/caddy-proxy-config.volume quadlets/caddy-proxy/caddy-proxy.container"
     [monitoring]="quadlets/monitoring/monitoring.network quadlets/monitoring/prometheus-data.volume quadlets/monitoring/grafana-data.volume quadlets/monitoring/prometheus.container quadlets/monitoring/node-exporter.container quadlets/monitoring/podman-exporter.container quadlets/monitoring/grafana.container"
@@ -28,8 +23,6 @@ declare -A STACK_QUADLET_FILES=(
 
 # Extra config files that need special handling (source=destination)
 declare -A STACK_CONFIG_FILES=(
-    [mongodb]="configs/mongodb/mongod.conf=mongod.conf"
-    [jupyterhub]="configs/jupyterhub/jupyterhub_config.py=jupyterlab_config.py"
     [monitoring]="configs/monitoring/prometheus.yml=prometheus.yml,configs/monitoring/grafana-datasource.yml=grafana-datasource.yml"
 )
 
@@ -57,22 +50,13 @@ sync_repo() {
         cfg_dir="$(stack_config_dir "$stack")"
 
         if is_docker; then
-            # Compose files (keeps any recorded overrides, e.g. ollama GPU)
+            # Compose files (keeps any recorded override files)
             stage_stack "$stack"
         else
             # Copy quadlet files
             for file in ${STACK_QUADLET_FILES[$stack]}; do  # word splitting intentional
                 cp "$PROJECT_DIR/$file" "$QUADLET_DIR/"
             done
-        fi
-
-        # Handle ollama GPU vs CPU container
-        if [ "$stack" = "ollama" ] && ! is_docker; then
-            if engine inspect ollama 2>/dev/null | grep -q "nvidia"; then
-                cp "$PROJECT_DIR/quadlets/ollama/ollama-gpu.container" "$QUADLET_DIR/ollama.container"
-            else
-                cp "$PROJECT_DIR/quadlets/ollama/ollama.container" "$QUADLET_DIR/"
-            fi
         fi
 
         # Copy extra config files
@@ -109,10 +93,6 @@ sync_repo() {
 # Image=service pairs for pull-and-restart (unique to update.sh)
 declare -A STACK_PULL=(
     [postgresql]="docker.io/library/postgres:17=postgresql.service,docker.io/dpage/pgadmin4:9.12=pgadmin.service"
-    [webserver]="docker.io/library/caddy:2.11.2-alpine=caddy.service,docker.io/library/node:24-alpine3.23=node.service"
-    [mongodb]="docker.io/library/mongo:8.0=mongodb.service"
-    [ollama]="docker.io/ollama/ollama:0.17.7=ollama.service"
-    [python]="docker.io/library/python:3.13.12-slim=python.service"
     [caddy-proxy]="docker.io/library/caddy:2.11.2-alpine=caddy-proxy.service"
     [monitoring]="docker.io/prom/prometheus:v3.3.0=prometheus.service,docker.io/prom/node-exporter:v1.9.0=node-exporter.service,quay.io/navidys/prometheus-podman-exporter:v1.14.1=podman-exporter.service,docker.io/grafana/grafana:11.6.0=grafana.service"
 )
@@ -180,24 +160,6 @@ update_stack() {
 
 # --- Custom update functions (non-trivial logic) ---
 
-update_jupyterhub() {
-    echo "Updating JupyterHub (rebuilding local image)..."
-    echo "  Building jupyterhub-homelab:latest..."
-    engine build -t localhost/jupyterhub-homelab:latest "$PROJECT_DIR/configs/jupyterhub/"
-    echo "  Updating config..."
-    cp "$PROJECT_DIR/configs/jupyterhub/jupyterhub_config.py" "$(stack_config_dir jupyterhub)/jupyterlab_config.py"
-    echo "  Recreating container from new image..."
-    if is_docker; then
-        compose_cmd jupyterhub up -d --force-recreate
-    else
-        systemctl --user stop jupyterhub.service 2>/dev/null || true
-        engine rm -f jupyterhub 2>/dev/null || true
-        systemctl --user start jupyterhub.service
-    fi
-    echo -e "  ${GREEN}jupyterhub.service restarted${NC}"
-    echo
-}
-
 update_dashboard() {
     echo "Updating Dashboard..."
 
@@ -211,33 +173,20 @@ update_dashboard() {
     local has_config=false
     load_config 2>/dev/null && has_config=true
 
-    local pgadmin_host ollama_host webserver_host python_host jupyterhub_host mongodb_host
+    local pgadmin_host
     pgadmin_host=$(get_stack_host "postgresql")
-    ollama_host=$(get_stack_host "ollama")
-    webserver_host=$(get_stack_host "webserver")
-    python_host=$(get_stack_host "python")
-    jupyterhub_host=$(get_stack_host "jupyterhub")
-    mongodb_host=$(get_stack_host "mongodb")
 
     # Replace localhost with host.containers.internal for Caddy proxy config
-    local pgadmin_proxy="$pgadmin_host" ollama_proxy="$ollama_host"
-    local webserver_proxy="$webserver_host" python_proxy="$python_host" jupyterhub_proxy="$jupyterhub_host"
-    local var
-    for var in pgadmin_proxy ollama_proxy webserver_proxy python_proxy jupyterhub_proxy; do
-        if [ "${!var}" = "localhost" ] || [ "${!var}" = "127.0.0.1" ]; then
-            declare "$var=host.containers.internal"
-        fi
-    done
+    local pgadmin_proxy="$pgadmin_host"
+    if [ "$pgadmin_proxy" = "localhost" ] || [ "$pgadmin_proxy" = "127.0.0.1" ]; then
+        pgadmin_proxy="host.containers.internal"
+    fi
 
     # Prepare Caddyfile with resolved hosts
     local CADDYFILE
     CADDYFILE=$(mktemp) || { echo "Error: failed to create temp file"; return 1; }
     cp "$PROJECT_DIR/configs/dashboard/Caddyfile" "$CADDYFILE"
     sed -i.bak "s|__PGADMIN_HOST__|${pgadmin_proxy}|g" "$CADDYFILE"
-    sed -i.bak "s|__OLLAMA_HOST__|${ollama_proxy}|g" "$CADDYFILE"
-    sed -i.bak "s|__WEBSERVER_HOST__|${webserver_proxy}|g" "$CADDYFILE"
-    sed -i.bak "s|__PYTHON_HOST__|${python_proxy}|g" "$CADDYFILE"
-    sed -i.bak "s|__JUPYTERHUB_HOST__|${jupyterhub_proxy}|g" "$CADDYFILE"
     rm -f "${CADDYFILE}.bak"
 
     # Generate config.json
@@ -252,11 +201,6 @@ update_dashboard() {
 
             printf '  "hosts": {\n'
             printf '    "postgresql": "%s",\n' "$pgadmin_host"
-            printf '    "webserver": "%s",\n'  "$webserver_host"
-            printf '    "mongodb": "%s",\n'    "$mongodb_host"
-            printf '    "ollama": "%s",\n'     "$ollama_host"
-            printf '    "jupyterhub": "%s",\n' "$jupyterhub_host"
-            printf '    "python": "%s",\n'     "$python_host"
             printf '    "pgadmin": "%s"\n'     "$pgadmin_host"
             printf '  },\n'
 
@@ -349,7 +293,7 @@ update_all() {
 
 # --- Custom update handlers ---
 # Stacks with special update logic (function name must be "update_<key>")
-# jupyterhub and dashboard have custom handlers defined above.
+# dashboard has a custom handler defined above.
 
 run_stack_update() {
     local stack="$1"

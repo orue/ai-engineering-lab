@@ -72,15 +72,10 @@ fi
 # All comma-separated. Use IFS=',' to split when needed.
 # ──────────────────────────────────────────────────────────────
 
-STACK_ORDER=("postgresql" "webserver" "mongodb" "ollama" "jupyterhub" "python" "dashboard" "caddy-proxy" "monitoring")
+STACK_ORDER=("postgresql" "dashboard" "caddy-proxy" "monitoring")
 
 declare -A STACK_NAMES=(
     [postgresql]="PostgreSQL + pgAdmin"
-    [webserver]="Web Server (Caddy + Node.js)"
-    [mongodb]="MongoDB"
-    [ollama]="Ollama"
-    [jupyterhub]="JupyterHub"
-    [python]="Python Backend"
     [dashboard]="Dashboard"
     [caddy-proxy]="Caddy Proxy (TLS)"
     [monitoring]="Monitoring (Prometheus + Grafana)"
@@ -88,11 +83,6 @@ declare -A STACK_NAMES=(
 
 declare -A STACK_DESCRIPTIONS=(
     [postgresql]="Database + admin UI"
-    [webserver]="Reverse proxy + Node.js app"
-    [mongodb]="Document database"
-    [ollama]="Local LLM inference"
-    [jupyterhub]="Jupyter notebooks"
-    [python]="FastAPI/Flask/Django backend"
     [dashboard]="Service overview page"
     [caddy-proxy]="TLS reverse proxy"
     [monitoring]="Metrics + dashboards"
@@ -100,11 +90,6 @@ declare -A STACK_DESCRIPTIONS=(
 
 declare -A STACK_SERVICES=(
     [postgresql]="postgresql.service,pgadmin.service"
-    [webserver]="caddy.service,node.service"
-    [mongodb]="mongodb.service"
-    [ollama]="ollama.service"
-    [jupyterhub]="jupyterhub.service"
-    [python]="python.service"
     [dashboard]="dashboard.service"
     [caddy-proxy]="caddy-proxy.service"
     [monitoring]="prometheus.service,grafana.service,node-exporter.service,podman-exporter.service"
@@ -112,11 +97,6 @@ declare -A STACK_SERVICES=(
 
 declare -A STACK_QUADLETS=(
     [postgresql]="postgresql.container,pgadmin.container,postgresql.volume,pgadmin.volume,postgresql.network"
-    [webserver]="caddy.container,node.container,caddy.volume,node.volume,webserver.network"
-    [mongodb]="mongodb.container,mongodb.volume,mongodb.network"
-    [ollama]="ollama.container,ollama.volume,ollama.network"
-    [jupyterhub]="jupyterhub.container,jupyterhub.volume,jupyterhub.network"
-    [python]="python.container,python.volume,python.network"
     [dashboard]="dashboard.container,dashboard.volume,dashboard-config.volume,dashboard.network"
     [caddy-proxy]="caddy-proxy.container,caddy-proxy-data.volume,caddy-proxy-config.volume,caddy-proxy.network"
     [monitoring]="prometheus.container,node-exporter.container,podman-exporter.container,grafana.container,prometheus-data.volume,grafana-data.volume,monitoring.network"
@@ -124,11 +104,6 @@ declare -A STACK_QUADLETS=(
 
 declare -A STACK_VOLUMES=(
     [postgresql]="postgresql-data,pgadmin-data"
-    [webserver]="caddy-config,node-app"
-    [mongodb]="mongodb-data"
-    [ollama]="ollama-data"
-    [jupyterhub]="jupyterhub-data"
-    [python]="python-app"
     [dashboard]="dashboard-app,dashboard-config"
     [caddy-proxy]="caddy-proxy-data,caddy-proxy-config"
     [monitoring]="prometheus-data,grafana-data"
@@ -136,11 +111,6 @@ declare -A STACK_VOLUMES=(
 
 declare -A STACK_IMAGES=(
     [postgresql]="docker.io/library/postgres:17,docker.io/dpage/pgadmin4:9.12"
-    [webserver]="docker.io/library/caddy:2.11.2-alpine,docker.io/library/node:24-alpine3.23"
-    [mongodb]="docker.io/library/mongo:8.0"
-    [ollama]="docker.io/ollama/ollama:0.17.7"
-    [jupyterhub]="localhost/jupyterhub-homelab:latest"
-    [python]="docker.io/library/python:3.13.12-slim"
     [dashboard]="docker.io/library/caddy:2.11.2-alpine"
     [caddy-proxy]="docker.io/library/caddy:2.11.2-alpine"
     [monitoring]="docker.io/prom/prometheus:v3.3.0,docker.io/prom/node-exporter:v1.9.0,quay.io/navidys/prometheus-podman-exporter:v1.14.1,docker.io/grafana/grafana:11.6.0"
@@ -148,11 +118,9 @@ declare -A STACK_IMAGES=(
 
 # Config files an install script copies into ~/.config/containers/systemd/
 # (beyond the quadlets themselves). Removed by destroy_stack. Stacks that seed
-# their config into a volume instead (dashboard, caddy-proxy, webserver) have
-# no entry here.
+# their config into a volume instead (dashboard, caddy-proxy) have no entry
+# here.
 declare -A STACK_CONFIG_FILES=(
-    [mongodb]="mongod.conf"
-    [jupyterhub]="jupyterlab_config.py"
     [monitoring]="prometheus.yml,grafana-datasource.yml,grafana-dashboards.yml"
 )
 
@@ -162,11 +130,6 @@ HELPER_IMAGES=("docker.io/library/alpine:latest")
 
 declare -A STACK_SCRIPTS=(
     [postgresql]="install-postgresql.sh"
-    [webserver]="install-webserver.sh"
-    [mongodb]="install-mongodb.sh"
-    [ollama]="install-ollama.sh"
-    [jupyterhub]="install-jupyterhub.sh"
-    [python]="install-python.sh"
     [dashboard]="install-dashboard.sh"
     [caddy-proxy]="install-caddy-proxy.sh"
     [monitoring]="install-monitoring.sh"
@@ -177,12 +140,6 @@ declare -A STACK_SCRIPTS=(
 declare -A SERVICE_INFO=(
     [postgresql.service]="PostgreSQL:5432:tcp"
     [pgadmin.service]="pgAdmin:5050:http"
-    [caddy.service]="Caddy:8080:http"
-    [node.service]="Node.js::none"
-    [mongodb.service]="MongoDB:27017:tcp"
-    [ollama.service]="Ollama:11434:http"
-    [jupyterhub.service]="JupyterHub:8000:http"
-    [python.service]="Python:8100:http"
     [dashboard.service]="Dashboard:8090:http"
     [caddy-proxy.service]="Caddy Proxy:8443:tcp"
     [prometheus.service]="Prometheus:9090:http"
@@ -196,11 +153,6 @@ declare -A SERVICE_INFO=(
 declare -A SERVICE_UFW_PORTS=(
     [postgresql.service]="5432/tcp"
     [pgadmin.service]="5050/tcp"
-    [caddy.service]="8080/tcp"
-    [mongodb.service]="27017/tcp"
-    [ollama.service]="11434/tcp"
-    [jupyterhub.service]="8000/tcp"
-    [python.service]="8100/tcp"
     [dashboard.service]="8090/tcp"
     [caddy-proxy.service]="8443/tcp"
     [grafana.service]="3000/tcp"
@@ -500,7 +452,7 @@ engine() {
     fi
 }
 
-# Directory a stack's config files (mongod.conf, prometheus.yml, ...) go in.
+# Directory a stack's config files (prometheus.yml, ...) go in.
 stack_config_dir() {
     if is_docker; then
         echo "$COMPOSE_DEPLOY_DIR/$1"
@@ -561,8 +513,8 @@ container_health() {
     fi
 }
 
-# -f flags for a deployed compose project (compose.yaml plus any overrides
-# recorded in .compose-files, e.g. ollama's compose.gpu.yaml).
+# -f flags for a deployed compose project (compose.yaml plus any override
+# files recorded in its .compose-files).
 _compose_file_args() {
     local dir="$COMPOSE_DEPLOY_DIR/$1"
     local f
@@ -581,13 +533,6 @@ compose_cmd() {
     local -a fargs
     mapfile -t fargs < <(_compose_file_args "$stack")
     engine compose -p "$stack" --project-directory "$COMPOSE_DEPLOY_DIR/$stack" "${fargs[@]}" "$@"
-}
-
-# Record extra compose override files for a stack (after stage_stack).
-# Usage: set_compose_overrides ollama compose.gpu.yaml
-set_compose_overrides() {
-    local stack="$1"; shift
-    printf '%s\n' compose.yaml "$@" > "$COMPOSE_DEPLOY_DIR/$stack/.compose-files"
 }
 
 # Copy a stack's definition files into place without starting anything.
@@ -952,7 +897,7 @@ check_install_prereqs() {
 # Copy every quadlet file listed in STACK_QUADLETS for a stack from
 # quadlets/<stack>/ (under PROJECT_DIR) into QUADLET_DIR. Both variables
 # must already be set by the calling script.
-# Usage: copy_stack_quadlets "mongodb"
+# Usage: copy_stack_quadlets "postgresql"
 copy_stack_quadlets() {
     local stack="$1"
     local files
@@ -1082,7 +1027,7 @@ validate_env() {
     local warnings=0
 
     # Check required vars are set and non-empty
-    local required_vars="POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB PGADMIN_DEFAULT_EMAIL PGADMIN_DEFAULT_PASSWORD MONGO_INITDB_ROOT_USERNAME MONGO_INITDB_ROOT_PASSWORD JUPYTER_TOKEN PROXY_DOMAIN GF_SECURITY_ADMIN_PASSWORD"
+    local required_vars="POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB PGADMIN_DEFAULT_EMAIL PGADMIN_DEFAULT_PASSWORD PROXY_DOMAIN GF_SECURITY_ADMIN_PASSWORD"
     for var in $required_vars; do
         if [ -z "${!var:-}" ]; then
             echo -e "  ${YELLOW}!${NC} $var is not set in .env"
@@ -1091,7 +1036,7 @@ validate_env() {
     done
 
     # Warn if passwords still use default changeme_ values
-    local password_vars="POSTGRES_PASSWORD PGADMIN_DEFAULT_PASSWORD MONGO_INITDB_ROOT_PASSWORD JUPYTER_TOKEN GF_SECURITY_ADMIN_PASSWORD"
+    local password_vars="POSTGRES_PASSWORD PGADMIN_DEFAULT_PASSWORD GF_SECURITY_ADMIN_PASSWORD"
     for var in $password_vars; do
         if [[ "${!var:-}" == changeme_* ]]; then
             echo -e "  ${YELLOW}!${NC} $var still uses the default placeholder — change it before production use"

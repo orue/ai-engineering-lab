@@ -1,7 +1,0 @@
-# NVIDIA GPU override for compose.yaml — same CDI device as
-# quadlets/ollama/ollama-gpu.container. Needs the CDI spec from
-# `nvidia-ctk cdi generate` and Docker 28+ (CDI enabled by default).
-services:
-  ollama:
-    devices:
-      - nvidia.com/gpu=all

@@ -1,6 +1,0 @@
-[Network]
-NetworkName=jupyterhub
-Driver=bridge
-
-[Install]
-WantedBy=default.target

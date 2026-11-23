@@ -7,7 +7,7 @@ source "$SCRIPT_DIR/lib-homelab.sh"
 QUADLET_DIR="$HOME/.config/containers/systemd"
 CONF_FILE="$HOMELAB_CONF"
 
-ALL_STACKS="postgresql mongodb ollama webserver python jupyterhub dashboard"
+ALL_STACKS="${STACK_ORDER[*]}"
 
 # --- Helpers ---
 
@@ -79,23 +79,18 @@ update_env_hosts() {
     fi
 
     # Set cross-server host vars based on stack assignments
-    local pg_host mongo_host ollama_host
+    local pg_host
     pg_host=$(get_stack_host "postgresql")
-    mongo_host=$(get_stack_host "mongodb")
-    ollama_host=$(get_stack_host "ollama")
 
-    # Update or append each host var
-    for var_pair in "POSTGRES_HOST=$pg_host" "MONGO_HOST=$mongo_host" "OLLAMA_HOST=$ollama_host"; do
-        local var_name="${var_pair%%=*}"
-        local var_value="${var_pair#*=}"
-        if grep -q "^${var_name}=" "$env_file" 2>/dev/null; then
-            sed -i.bak "s|^${var_name}=.*|${var_name}=${var_value}|" "$env_file"
-        elif grep -q "^#.*${var_name}=" "$env_file" 2>/dev/null; then
-            sed -i.bak "s|^#.*${var_name}=.*|${var_name}=${var_value}|" "$env_file"
-        else
-            echo "${var_name}=${var_value}" >> "$env_file"
-        fi
-    done
+    # Update or append the host var
+    local var_name="POSTGRES_HOST" var_value="$pg_host"
+    if grep -q "^${var_name}=" "$env_file" 2>/dev/null; then
+        sed -i.bak "s|^${var_name}=.*|${var_name}=${var_value}|" "$env_file"
+    elif grep -q "^#.*${var_name}=" "$env_file" 2>/dev/null; then
+        sed -i.bak "s|^#.*${var_name}=.*|${var_name}=${var_value}|" "$env_file"
+    else
+        echo "${var_name}=${var_value}" >> "$env_file"
+    fi
     rm -f "$env_file.bak"
 
     echo -e "${GREEN}Updated cross-server host vars in .env${NC}"
@@ -159,7 +154,7 @@ setup_multi() {
 
     echo "Available stacks: $ALL_STACKS"
     echo "Which stacks should run on THIS machine ($THIS_SERVER)?"
-    echo "(comma-separated, e.g., postgresql,mongodb,ollama)"
+    echo "(comma-separated, e.g., postgresql,monitoring)"
     echo
     # shellcheck disable=SC2034  # read indirectly by write_config
     read -rp "  $THIS_SERVER stacks: " SERVER_1_STACKS

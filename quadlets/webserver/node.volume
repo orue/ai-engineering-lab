@@ -1,5 +1,0 @@
-[Volume]
-VolumeName=node-app
-
-[Install]
-WantedBy=default.target

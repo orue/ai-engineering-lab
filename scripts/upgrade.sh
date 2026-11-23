@@ -19,10 +19,10 @@ exit_if_no_runtime "upgrade"
 # Image helpers
 # ──────────────────────────────────────────────────────────────
 
-# Strip tag: "docker.io/ollama/ollama:0.17.7" → "docker.io/ollama/ollama"
+# Strip tag: "docker.io/grafana/grafana:11.6.0" → "docker.io/grafana/grafana"
 image_base() { echo "${1%:*}"; }
 
-# Get tag: "docker.io/ollama/ollama:0.17.7" → "0.17.7"
+# Get tag: "docker.io/grafana/grafana:11.6.0" → "11.6.0"
 image_tag() {
     local tag="${1##*:}"
     [ "$tag" = "$1" ] && echo "latest" || echo "$tag"
@@ -77,12 +77,6 @@ patch_files() {
 upgrade_image() {
     local old_image="$1"
 
-    # Skip locally-built images
-    if [[ "$old_image" == localhost/* ]]; then
-        echo -e "  ${YELLOW}Skipping local image:${NC} $old_image"
-        return
-    fi
-
     local base
     base=$(image_base "$old_image")
     local latest_ref="${base}:latest"
@@ -94,8 +88,8 @@ upgrade_image() {
     local ver
     ver=$(detect_oci_version "$latest_ref")
 
-    # The label is not always the app version (e.g. ollama inherits the Ubuntu
-    # base image's "24.04"), so only trust it if that tag exists in the
+    # The label is not always the app version (an image can inherit its base
+    # image's label, e.g. an Ubuntu "24.04"), so only trust it if that tag exists in the
     # registry and resolves to the very same image as :latest.
     local new_image=""
     if [ -n "$ver" ]; then
@@ -131,35 +125,12 @@ upgrade_image() {
 # Per-stack upgrade logic
 # ──────────────────────────────────────────────────────────────
 
-upgrade_jupyterhub() {
-    echo -e "${BOLD}Upgrading JupyterHub (local image rebuild)...${NC}"
-    echo
-    engine build -t localhost/jupyterhub-homelab:latest "$PROJECT_DIR/configs/jupyterhub/"
-    echo -e "  ${GREEN}Rebuilt jupyterhub-homelab:latest${NC}"
-    echo
-    if is_docker; then
-        compose_cmd jupyterhub up -d --force-recreate
-    else
-        systemctl --user stop jupyterhub.service 2>/dev/null || true
-        engine rm -f jupyterhub 2>/dev/null || true
-        systemctl --user start jupyterhub.service
-    fi
-    echo -e "  ${GREEN}jupyterhub.service restarted${NC}"
-    echo
-}
-
 upgrade_stack() {
     local key="$1"
 
     if ! is_stack_installed "$key"; then
         echo -e "  ${DIM}${STACK_NAMES[$key]} is not installed — skipping${NC}"
         echo
-        return
-    fi
-
-    # JupyterHub uses a local build
-    if [ "$key" = "jupyterhub" ]; then
-        upgrade_jupyterhub
         return
     fi
 

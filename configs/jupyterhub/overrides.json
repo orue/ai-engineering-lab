@@ -1,7 +1,0 @@
-{
-  "@jupyterlab/apputils-extension:themes": {
-    "theme": "Catppuccin Macchiato",
-    "adaptive-theme": true,
-    "preferred-dark-theme": "Catppuccin Macchiato"
-  }
-}

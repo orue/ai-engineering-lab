@@ -1,6 +1,0 @@
-[Network]
-NetworkName=python
-Driver=bridge
-
-[Install]
-WantedBy=default.target

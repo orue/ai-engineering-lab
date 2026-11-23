@@ -1,6 +1,0 @@
-[Network]
-NetworkName=mongodb
-Driver=bridge
-
-[Install]
-WantedBy=default.target

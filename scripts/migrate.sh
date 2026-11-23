@@ -371,7 +371,7 @@ update_configs() {
         QUADLET_DIR=\$HOME/.config/containers/systemd
         env_file=\$QUADLET_DIR/.env
         if [ -f \"\$env_file\" ] && [ \"\$DEPLOYMENT_MODE\" = \"multi\" ]; then
-            for pair in \"POSTGRES_HOST=\$(get_stack_host postgresql)\" \"MONGO_HOST=\$(get_stack_host mongodb)\" \"OLLAMA_HOST=\$(get_stack_host ollama)\"; do
+            for pair in \"POSTGRES_HOST=\$(get_stack_host postgresql)\"; do
                 vn=\"\${pair%%=*}\"; vv=\"\${pair#*=}\"
                 if grep -q \"^\${vn}=\" \"\$env_file\" 2>/dev/null; then
                     sed -i \"s|^\${vn}=.*|\${vn}=\${vv}|\" \"\$env_file\"
@@ -398,22 +398,17 @@ update_env_hosts() {
         return 0
     fi
 
-    local pg_host mongo_host ollama_host
+    local pg_host
     pg_host=$(get_stack_host "postgresql")
-    mongo_host=$(get_stack_host "mongodb")
-    ollama_host=$(get_stack_host "ollama")
 
-    for var_pair in "POSTGRES_HOST=$pg_host" "MONGO_HOST=$mongo_host" "OLLAMA_HOST=$ollama_host"; do
-        local var_name="${var_pair%%=*}"
-        local var_value="${var_pair#*=}"
-        if grep -q "^${var_name}=" "$env_file" 2>/dev/null; then
-            sed -i.bak "s|^${var_name}=.*|${var_name}=${var_value}|" "$env_file"
-        elif grep -q "^#.*${var_name}=" "$env_file" 2>/dev/null; then
-            sed -i.bak "s|^#.*${var_name}=.*|${var_name}=${var_value}|" "$env_file"
-        else
-            echo "${var_name}=${var_value}" >> "$env_file"
-        fi
-    done
+    local var_name="POSTGRES_HOST" var_value="$pg_host"
+    if grep -q "^${var_name}=" "$env_file" 2>/dev/null; then
+        sed -i.bak "s|^${var_name}=.*|${var_name}=${var_value}|" "$env_file"
+    elif grep -q "^#.*${var_name}=" "$env_file" 2>/dev/null; then
+        sed -i.bak "s|^#.*${var_name}=.*|${var_name}=${var_value}|" "$env_file"
+    else
+        echo "${var_name}=${var_value}" >> "$env_file"
+    fi
     rm -f "$env_file.bak"
 
     echo -e "  ${GREEN}Updated cross-server host vars in .env${NC}"

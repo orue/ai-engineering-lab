@@ -9,30 +9,15 @@
         postgresql: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none"><path d="M17.5 14.2c.2-1 .7-1.3 1.3-1.3.5 0 .9.2 1.1.5.3.5.1 1.2-.3 1.6-.4.4-1 .5-1.5.4l-.3-.1c-.2.8-.5 1.8-.8 2.5-.4.8-.9 1.3-1.6 1.5-.5.2-1 .1-1.3-.1" stroke="currentColor" stroke-width="1.3"/><path d="M6.2 18.5c.4.5 1.2.7 2 .5.8-.2 1.4-.8 1.7-1.6.2-.6.3-1.5.3-2.5" stroke="currentColor" stroke-width="1.3"/><path d="M15.8 3.5C14.5 2.5 13 2 11.5 2 9 2 7 3 5.8 4.8 4.8 6.3 4.5 8.2 5 10c.4 1.5.9 2.7 1.6 3.5.5.6 1 .8 1.5.6.4-.2.7-.6.9-1" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M9 13c0 .8.1 1.8.3 2.5.3.8.8 1.2 1.5 1.2.6 0 1.1-.3 1.4-.8.3-.5.5-1.2.5-2" stroke="currentColor" stroke-width="1.3"/><path d="M15.8 3.5c1 .6 1.7 1.5 2 2.8.3 1.2.2 2.8-.1 4.5-.2 1-.4 1.8-.5 2.4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><circle cx="9.5" cy="7.5" r="0.8" fill="currentColor"/></svg>',
         // pgAdmin — database with gear
         pgadmin: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.3"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v5c0 1.66 3.13 3 7 3"/><path d="M19 6v2"/><circle cx="17" cy="15" r="4"/><circle cx="17" cy="15" r="1.5" fill="currentColor" stroke="none"/><path d="M17 10v1.5M17 18.5V20M21 15h-1.5M13 15h-1.5M19.8 12.2l-1 1M14.2 17.8l-1 1M19.8 17.8l-1-1M14.2 12.2l-1-1" stroke-width="1.1"/></svg>',
-        // MongoDB — leaf
-        mongodb: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none"><path d="M12 2c-.7 2.2-1.8 3.8-3.2 5.2C7 9 6 11 6 13.5 6 17.6 8.7 21 12 21s6-3.4 6-7.5c0-2.5-1-4.5-2.8-6.3C13.8 5.8 12.7 4.2 12 2z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M12 2v19" stroke="currentColor" stroke-width="1.3"/><rect x="11.3" y="19" width="1.4" height="3" rx="0.5" fill="currentColor" opacity="0.5"/></svg>',
-        // Node.js — hexagon with N
-        webserver: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none"><path d="M12 2l8.5 5v10L12 22l-8.5-5V7L12 2z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M9 16V8l6 8V8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-        // Python — two interlocking snakes
-        python: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none"><path d="M11.9 2C9 2 7.5 3.2 7.5 5.2V7.5h5v.8H6c-2 0-3.5 1.5-3.5 4s1.5 4 3.5 4h1.5v-2.5c0-1.8 1.5-3.3 3.3-3.3h4.4c1.5 0 2.8-1.3 2.8-2.8V5.2C17.5 3.2 15 2 11.9 2zM9.5 4a.9.9 0 110 1.8.9.9 0 010-1.8z" fill="currentColor"/><path d="M12.1 22c2.9 0 4.4-1.2 4.4-3.2V16.5h-5v-.8H18c2 0 3.5-1.5 3.5-4s-1.5-4-3.5-4h-1.5v2.5c0 1.8-1.5 3.3-3.3 3.3H8.8c-1.5 0-2.8 1.3-2.8 2.8v2.5C6.5 20.8 9 22 12.1 22zM14.5 20a.9.9 0 110-1.8.9.9 0 010 1.8z" fill="currentColor" opacity="0.55"/></svg>',
-        // Jupyter — three planets / orbital notebook
-        jupyterhub: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none"><ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(-30 12 12)" stroke="currentColor" stroke-width="1.2"/><ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(30 12 12)" stroke="currentColor" stroke-width="1.2"/><ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(90 12 12)" stroke="currentColor" stroke-width="1.2"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg>',
-        // Ollama — llama head
-        ollama: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none"><path d="M7 4c-1 0-2 .5-2 2v3c0 1 .5 2 1.5 2.5L7 15c0 2 1.5 5 5 5s5-3 5-5l.5-3.5c1-.5 1.5-1.5 1.5-2.5V6c0-1.5-1-2-2-2-.5 0-1 .3-1.2.8C15 4 13.5 3.5 12 3.5S9 4 8.2 4.8C8 4.3 7.5 4 7 4z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><circle cx="10" cy="9" r="1" fill="currentColor"/><circle cx="14" cy="9" r="1" fill="currentColor"/><ellipse cx="12" cy="12" rx="2" ry="1.2" stroke="currentColor" stroke-width="1"/><path d="M11 12.5c.3.3.7.5 1 .5s.7-.2 1-.5" stroke="currentColor" stroke-width="0.8" stroke-linecap="round"/></svg>'
     };
 
     // --- Service definitions ---
     var HTTP_SERVICES = [
-        { id: "pgadmin",    name: "pgAdmin",        port: 5050,  healthEndpoint: "/api/health/pgadmin" },
-        { id: "webserver",  name: "Node.js",        port: 8080,  healthEndpoint: "/api/health/webserver" },
-        { id: "python",     name: "Python",         port: 8100,  healthEndpoint: "/api/health/python" },
-        { id: "jupyterhub", name: "JupyterHub",     port: 8000,  healthEndpoint: "/api/health/jupyterhub" },
-        { id: "ollama",     name: "Ollama",         port: 11434, healthEndpoint: "/api/health/ollama" }
+        { id: "pgadmin",    name: "pgAdmin",        port: 5050,  healthEndpoint: "/api/health/pgadmin" }
     ];
 
     var TCP_SERVICES = [
-        { id: "postgresql", name: "PostgreSQL", port: 5432 },
-        { id: "mongodb",    name: "MongoDB",    port: 27017 }
+        { id: "postgresql", name: "PostgreSQL", port: 5432 }
     ];
 
     // --- Documentation files ---
@@ -42,8 +27,6 @@
         { file: "MULTI-SERVER.md",         label: "Multi-Server" },
         { file: "REMOTE-ACCESS.md",        label: "Remote Access" },
         { file: "CONTAINER-NETWORKING.md", label: "Networking" },
-        { file: "PYTHON-BACKEND.md",       label: "Python Backend" },
-        { file: "OLLAMA.md",              label: "Ollama" },
         { file: "INSTALL-PODMAN.md",       label: "Install Podman" }
     ];
 

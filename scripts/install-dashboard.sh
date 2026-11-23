@@ -19,17 +19,11 @@ stage_stack "dashboard"
 load_config 2>/dev/null || true
 
 pgadmin_host=$(get_stack_host "postgresql")
-ollama_host=$(get_stack_host "ollama")
-webserver_host=$(get_stack_host "webserver")
-python_host=$(get_stack_host "python")
-jupyterhub_host=$(get_stack_host "jupyterhub")
 
 # Replace localhost with host.containers.internal (reachable from inside the container)
-for var in pgadmin_host ollama_host webserver_host python_host jupyterhub_host; do
-    if [ "${!var}" = "localhost" ] || [ "${!var}" = "127.0.0.1" ]; then
-        declare "$var=host.containers.internal"
-    fi
-done
+if [ "$pgadmin_host" = "localhost" ] || [ "$pgadmin_host" = "127.0.0.1" ]; then
+    pgadmin_host="host.containers.internal"
+fi
 
 # --- Prepare Caddyfile with resolved hosts ---
 echo "Setting up Caddy configuration..."
@@ -37,10 +31,6 @@ CADDYFILE=$(mktemp) || { echo "Error: failed to create temp file"; exit 1; }
 trap 'rm -f "$CADDYFILE" "$CONFIG_JSON"' EXIT
 cp "$PROJECT_DIR/configs/dashboard/Caddyfile" "$CADDYFILE"
 sed -i.bak "s|__PGADMIN_HOST__|${pgadmin_host}|g" "$CADDYFILE"
-sed -i.bak "s|__OLLAMA_HOST__|${ollama_host}|g" "$CADDYFILE"
-sed -i.bak "s|__WEBSERVER_HOST__|${webserver_host}|g" "$CADDYFILE"
-sed -i.bak "s|__PYTHON_HOST__|${python_host}|g" "$CADDYFILE"
-sed -i.bak "s|__JUPYTERHUB_HOST__|${jupyterhub_host}|g" "$CADDYFILE"
 rm -f "${CADDYFILE}.bak"
 
 # --- Generate config.json from .homelab.conf ---
@@ -56,11 +46,6 @@ if load_config 2>/dev/null; then
         # Build hosts map
         printf '  "hosts": {\n'
         printf '    "postgresql": "%s",\n' "$(get_stack_host postgresql)"
-        printf '    "webserver": "%s",\n'  "$(get_stack_host webserver)"
-        printf '    "mongodb": "%s",\n'    "$(get_stack_host mongodb)"
-        printf '    "ollama": "%s",\n'     "$(get_stack_host ollama)"
-        printf '    "jupyterhub": "%s",\n' "$(get_stack_host jupyterhub)"
-        printf '    "python": "%s",\n'     "$(get_stack_host python)"
         printf '    "pgadmin": "%s"\n'     "$(get_stack_host postgresql)"
         printf '  },\n'
 

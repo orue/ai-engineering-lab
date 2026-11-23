@@ -1,6 +1,0 @@
-[Network]
-NetworkName=webserver
-Driver=bridge
-
-[Install]
-WantedBy=default.target

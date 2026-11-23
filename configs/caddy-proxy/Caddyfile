@@ -15,22 +15,6 @@ pgadmin.__DOMAIN__ {
 	reverse_proxy __PGADMIN_HOST__:5050
 }
 
-jupyter.__DOMAIN__ {
-	reverse_proxy __JUPYTERHUB_HOST__:8000
-}
-
-web.__DOMAIN__ {
-	reverse_proxy __WEBSERVER_HOST__:8080
-}
-
-ollama.__DOMAIN__ {
-	reverse_proxy __OLLAMA_HOST__:11434
-}
-
-python.__DOMAIN__ {
-	reverse_proxy __PYTHON_HOST__:8100
-}
-
 dashboard.__DOMAIN__ {
 	reverse_proxy __DASHBOARD_HOST__:8090
 }

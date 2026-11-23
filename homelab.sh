@@ -895,8 +895,7 @@ show_service_urls() {
     fi
 
     local -A subdomain=(
-        [pgadmin.service]="pgadmin" [jupyterhub.service]="jupyter" [caddy.service]="web"
-        [ollama.service]="ollama" [python.service]="python" [dashboard.service]="dashboard"
+        [pgadmin.service]="pgadmin" [dashboard.service]="dashboard"
         [grafana.service]="grafana" [prometheus.service]="prometheus"
     )
 
