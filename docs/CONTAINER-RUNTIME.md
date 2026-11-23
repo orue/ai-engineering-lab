@@ -23,9 +23,28 @@ The active runtime is stored as `RUNTIME=podman|docker` (plus `DOCKER_MODE=rootf
 | `./scripts/setup-docker.sh [--mode rootful\|rootless]` | Install Docker Engine from Docker's apt repo; record `RUNTIME=docker` |
 | `./scripts/switch-runtime.sh [--to docker\|podman]` | Move the lab from one runtime to the other |
 | `./scripts/update-runtime.sh` | Update the runtime packages, or pin a Docker version |
+| `./scripts/uninstall-runtime.sh --runtime podman\|docker [--dry-run\|--verify]` | Completely remove a runtime and verify nothing is left |
 | `./scripts/upgrade-os.sh [--lts\|--latest]` | Upgrade Ubuntu (also how you get a newer Podman) |
 
-All of them are also under **Container runtime** and **Upgrade Ubuntu** in `./homelab.sh`.
+All of them are also in the **Container runtime** section and under **Upgrade Ubuntu release** in `./homelab.sh`.
+
+The setup scripts record what they change on the host (whether they enabled lingering, created the `docker` group or added you to it, wrote the rootless AppArmor profile, added subuid/subgid ranges) in `~/.config/homelab/install-state`, so an uninstall undoes only what the project did.
+
+## Uninstalling a runtime
+
+```bash
+./scripts/uninstall-runtime.sh --runtime podman --dry-run   # list what would go
+./scripts/uninstall-runtime.sh --runtime podman             # remove it
+./scripts/uninstall-runtime.sh --runtime podman --verify    # just run the checks
+```
+
+It refuses to run while any project stack is still installed on that runtime (run **Uninstall / Reset** first). Then it shows the plan, asks you to type `UNINSTALL PODMAN` (or `UNINSTALL DOCKER`), and runs these steps, logging every action to `~/.local/state/homelab/logs/`:
+
+1. **Stop everything:** all containers and pods, `podman system reset --force` or `docker system prune -a --volumes`, and the runtime's system and user units (`podman.socket`, `podman-auto-update.timer`, `docker.service`, `docker.socket`, `containerd.service`, the rootless user daemon).
+2. **Purge packages** with `apt-get purge` (Podman: podman, buildah, skopeo, conmon, containers-common, netavark, aardvark-dns, slirp4netns, passt, fuse-overlayfs, crun, ...; Docker: docker-ce, docker-ce-cli, containerd.io, the buildx/compose plugins, rootless extras, and Ubuntu's docker.io/containerd/runc). A package is kept if purging it would also remove something else, such as the other runtime. Then autoremove, limited to packages this runtime pulled in. Packages that were already orphaned are left alone, and core system packages (apparmor, git, openssh, systemd, python3, ...) are marked manually installed rather than removed.
+3. **Remove leftover files.** Podman: `/var/lib/containers`, `/etc/containers`, `/run/containers`, `~/.local/share/containers`, `~/.config/containers`, `~/.cache/containers`. Docker: `/var/lib/docker`, `/var/lib/containerd`, `/etc/docker`, `~/.docker`, `~/.local/share/docker`, the rootless user unit, Docker's apt source and keyring, and the compose deploy folder. Because `.env` and `.homelab.conf` live in `~/.config/containers/systemd`, a Podman uninstall copies them to `~/homelab-runtime-backup-<time>/` first.
+4. **Undo system changes:** the runtime's network interfaces (`docker0`, `br-…`, `podman0`, `cni-podman*`) and its iptables/ip6tables chains and nftables tables (UFW's are never touched). Also the AppArmor profile, the `docker` group and lingering, but only when the install record shows the project created them. With no record, you're asked, and the default is to keep them. `/etc/subuid` and `/etc/subgid` are never touched.
+5. **Verify:** `command -v`, dpkg, system and user units, directories, `ip link`, and iptables/nftables each get ✓ or ✗. The script exits non-zero if anything is left. Run it again to finish a partial uninstall: every step skips what's already gone, so on a clean server it changes nothing and the checks still pass.
 
 ## Switching runtimes
 
@@ -37,9 +56,7 @@ It runs these steps:
 
 1. Backs up the volumes of every installed stack to `$BACKUP_DEST/homelab-containers/switch-<timestamp>/`. The default `BACKUP_DEST` is `/mnt/backup`. If that doesn't exist, the script asks for another directory.
 2. Removes all homelab stacks (`reset.sh --yes --keep-settings`).
-3. Uninstalls the old runtime:
-   - **Podman:** `podman system reset` (deletes all Podman data), then purges the packages.
-   - **Docker:** purges the packages, removes Docker's apt source and key, and takes you out of the docker group. It asks whether to delete `/var/lib/docker`.
+3. Uninstalls the old runtime completely with `uninstall-runtime.sh --yes --keep-settings` (see above). Anything the project can't prove it created is kept.
 4. Installs the new runtime.
 5. Reinstalls the same stacks and restores their data.
 
@@ -51,7 +68,7 @@ Options:
 | `--keep-old` | Leave the old runtime installed. Remove it later from the menu. |
 | `--no-backup` | Skip the backup. Stack data is **lost**. |
 | `--yes` | Don't ask questions |
-| `--purge-data` | Delete Docker's data dir without asking |
+| `--purge-data` | No effect: removing a runtime always deletes its data now. Kept so older commands still work. |
 
 `.env`, `.homelab.conf` and your UFW rules are never touched. If a step fails, the script stops and prints where your backup is.
 

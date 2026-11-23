@@ -131,8 +131,12 @@ With gum, use the arrow keys and Enter, and Esc to go back (Esc on the main menu
 | System | Configure servers | Single- or multi-server mode and which stacks run on which server (`scripts/setup-servers.sh`). |
 | | Migrate a stack to another server | Move a stack and its data to another server over SSH (`scripts/migrate.sh`). |
 | | Firewall (UFW) | Open or close the stack ports in UFW (`scripts/ufw-setup.sh`). |
-| | Container runtime | Install Podman or Docker if neither is installed; otherwise check or repair it, update its packages, or switch between them. Switching backs up, removes and reinstalls every stack. |
 | | Update Ubuntu packages | `apt update` + `apt upgrade` for the current release (security and bug fixes). Works with nothing installed; held packages, such as a pinned Docker version, stay held. |
+| Container runtime | Install a runtime | Install Podman (from Ubuntu's apt) or Docker (from Docker's apt repo, rootful or rootless) and set it up for the lab (lingering, rootless setup, socket). Shows what's installed; an installed runtime is checked, not reinstalled. |
+| | Check / repair runtime | Check the runtime's setup and re-run its setup script. |
+| | Update runtime packages | Update Podman or Docker, or pin a Docker version (`scripts/update-runtime.sh`). |
+| | Switch runtime (Podman ⇄ Docker) | Back up the stacks, move them to the other runtime, restore their data, and remove the old runtime (`scripts/switch-runtime.sh`). |
+| | Uninstall a runtime | **Preview**, **Uninstall** or **Verify** the complete removal of Podman or Docker: data, packages, leftover files, interfaces, firewall chains and the project's system changes, with a log and a final check. Blocked while stacks use it (`scripts/uninstall-runtime.sh`). See [docs/CONTAINER-RUNTIME.md](docs/CONTAINER-RUNTIME.md). |
 | Danger zone | Restore volumes from backup | Replace a stack's current data with a backup archive (`scripts/restore.sh`). |
 | | Uninstall / Reset | **Preview** lists, live, everything this project created on the server (services, containers, quadlet/compose and config files, volumes, networks, images, `homelab:` firewall rules, settings) and what's kept, without changing anything. **Uninstall / Reset** removes it all after you confirm and type `RESET`, then checks that nothing is left. Asks before deleting firewall rules and settings (backed up first). Keeps the runtime, gum, lingering, backups and anything the project didn't create (`scripts/reset.sh`, `--dry-run` to preview). |
 | | Upgrade Ubuntu release | Upgrade to the next Ubuntu release. Stops the stacks and reboots (`scripts/upgrade-os.sh`). |
@@ -325,6 +329,7 @@ systemctl --user status podman.socket
 │   ├── setup-docker.sh       # Docker Engine installation (rootful or rootless)
 │   ├── switch-runtime.sh     # Move the lab between Podman and Docker
 │   ├── update-runtime.sh     # Update the runtime packages / pin a Docker version
+│   ├── uninstall-runtime.sh  # Completely remove Podman or Docker (--dry-run, --verify)
 │   ├── upgrade-os.sh         # Ubuntu release upgrade (latest LTS or latest)
 │   ├── setup-servers.sh      # Server configuration wizard
 │   ├── install-gum.sh        # Optional gum terminal UI installer

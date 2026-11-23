@@ -32,6 +32,9 @@ When diagnosing a production issue (failed service, bad config, etc.), ask the u
 # Update the runtime's own packages / pin a Docker version
 ./scripts/update-runtime.sh
 
+# Completely remove a runtime (blocked while stacks use it); logs to ~/.local/state/homelab/logs/
+./scripts/uninstall-runtime.sh --runtime podman|docker [--dry-run|--verify]
+
 # Ubuntu release upgrade (latest LTS or latest); re-run after the reboot to finish
 ./scripts/upgrade-os.sh [--lts|--latest]
 
@@ -94,7 +97,7 @@ Single source of truth for all stack metadata. **Adding or changing a stack requ
 
 It also holds the **runtime abstraction** — every script goes through it instead of calling `podman`/`systemctl` directly:
 
-- `HOMELAB_RUNTIME` (`podman`|`docker`) comes from `RUNTIME=` in `.homelab.conf`, else autodetected; `DOCKER_MODE` (`rootful`|`rootless`) likewise. `is_docker` tests it. `set_config_value`/`get_config_value`/`unset_config_value` edit single keys; `save_runtime_config` re-writes the runtime keys after code that regenerates the whole file (`setup-servers.sh`, `migrate.sh`); it records nothing while the runtime isn't installed. `use_runtime <rt> [mode]` switches the runtime in-process (records it, then `apply_runtime_settings` redoes everything that depends on it: rootless `DOCKER_HOST`, the monitoring overrides). `runtime_status` (ok/not-installed/daemon-down/needs-sudo/no-user-systemd) is a cheap "can we query the runtime" check; `exit_if_no_runtime "<verb>"` lets maintenance scripts exit 0 with a note on a server with no runtime.
+- `HOMELAB_RUNTIME` (`podman`|`docker`) comes from `RUNTIME=` in `.homelab.conf`, else autodetected; `DOCKER_MODE` (`rootful`|`rootless`) likewise. `is_docker` tests it. `set_config_value`/`get_config_value`/`unset_config_value` edit single keys; `save_runtime_config` re-writes the runtime keys after code that regenerates the whole file (`setup-servers.sh`, `migrate.sh`); it records nothing while the runtime isn't installed. `use_runtime <rt> [mode]` switches the runtime in-process (records it, then `apply_runtime_settings` redoes everything that depends on it: rootless `DOCKER_HOST`, the monitoring overrides). `get_state`/`set_state`/`unset_state` edit `~/.config/homelab/install-state`, where the setup scripts record what they changed on the host (lingering, docker group, AppArmor profile, subuids) so `uninstall-runtime.sh` undoes only those. It lives outside `~/.config/containers` because a Podman uninstall deletes that. `runtime_status` (ok/not-installed/daemon-down/needs-sudo/no-user-systemd) is a cheap "can we query the runtime" check; `exit_if_no_runtime "<verb>"` lets maintenance scripts exit 0 with a note on a server with no runtime.
 - `engine …` runs the active CLI (`sudo docker` for rootful Docker until the docker group applies; sets `DOCKER_HOST` for rootless).
 - A *service* (e.g. `postgresql.service`) is a systemd unit under Podman and the container of the same stem under Docker: `service_state` (running/stopped/not-installed), `service_ctl start|stop|restart`, `container_health`.
 - Stack lifecycle: `stage_stack` (copy quadlets, or compose files + `.env` symlink), `start_stack`, `apply_stack` (pick up new definitions/images), `ensure_stack_volumes` (before seeding), `compose_cmd <stack> …`, `stack_config_dir <stack>` (where config files go), `print_status_hint`.
