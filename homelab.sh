@@ -277,44 +277,116 @@ state_icon() {
 # ──────────────────────────────────────────────────────────────
 
 # Values that don't change while the menu is open, read once.
-_HOST="" _IP="" _OS="" _USER=""
-cache_host_info() {
-    [ -n "$_HOST" ] && return 0
-    _HOST=$(hostname -s 2>/dev/null || hostname 2>/dev/null || echo "localhost")
+# Every header value is queried live on each redraw (installs, switches and
+# upgrades change them); these are cheap reads of /proc, /etc and a few
+# --version calls, so redrawing stays fast.
+_HOST="" _IP="" _OS="" _KERNEL="" _USER=""
+read_host_info() {
+    _HOST=$(hostname -s 2>/dev/null || hostname 2>/dev/null || true)
+    _HOST="${_HOST:-unknown}"
     _IP=$(hostname -I 2>/dev/null | awk '{print $1}' || true)
     # shellcheck disable=SC1091
     _OS=$( (. /etc/os-release 2>/dev/null && echo "${PRETTY_NAME:-}") || true)
-    _OS="${_OS:-$(uname -s)}"
+    _OS="${_OS:-unknown OS}"
+    _KERNEL=$(uname -r 2>/dev/null || echo "unknown")
     _USER="${USER:-$(id -un)}"
+}
+
+# Header layout: a 10-character label column, values from column 13, and
+# continuation lines indented to the same column — the same in every state.
+HDR_INDENT="            "
+hdr_line() {  # hdr_line <label> [value]
+    printf '  %b%-10s%b' "$BOLD" "$1" "$NC"
+    [ -n "${2:-}" ] && echo -ne "$2"
+    echo
+}
+hdr_more() { echo -e "${HDR_INDENT}$1"; }
+
+# "CPU 4 cores (load 0.12) · RAM 1.2/15.5 GiB · disk / 23G/98G (24%)"
+resources_line() {
+    local cores load mem disk
+    cores=$(nproc 2>/dev/null || true)
+    load=$(awk '{print $1}' /proc/loadavg 2>/dev/null || true)
+    mem=$(free -b 2>/dev/null | awk '/^Mem:/ {printf "%.1f/%.1f GiB", ($2-$7)/1073741824, $2/1073741824}' || true)
+    disk=$(df -h / 2>/dev/null | awk 'NR==2 {print $3 "/" $2 " (" $5 ")"}' || true)
+    local cpu="CPU unknown"
+    [ -n "$cores" ] && cpu="CPU ${cores} cores${load:+ (load ${load})}"
+    echo -e "${cpu} ${DIM}·${NC} RAM ${mem:-unknown} ${DIM}·${NC} disk / ${disk:-unknown}"
+}
+
+# Server mode, from .homelab.conf (written by "Configure servers").
+mode_line() {
+    case "${DEPLOYMENT_MODE:-}" in
+        multi) echo -e "multi-server ${DIM}·${NC} this is ${THIS_SERVER:-unknown}" ;;
+        single) echo "single server" ;;
+        *) echo -e "single server ${DIM}(servers not configured)${NC}" ;;
+    esac
+}
+
+# "Homelab Containers 0.1.0 · commit 1a2b3c4-dirty"
+project_line() {
+    local ver commit
+    ver=$(cat "$PROJECT_DIR/VERSION" 2>/dev/null || echo "unknown")
+    if [ ! -e "$PROJECT_DIR/.git" ]; then
+        commit="not a git checkout"
+    elif ! command -v git &>/dev/null; then
+        commit="commit unknown (git not installed)"
+    else
+        commit=$(git -C "$PROJECT_DIR" describe --always --dirty --abbrev=7 --exclude='*' 2>/dev/null \
+            || git -C "$PROJECT_DIR" rev-parse --short HEAD 2>/dev/null || echo "unknown")
+        commit="commit ${commit}"
+    fi
+    echo -e "Homelab Containers ${ver} ${DIM}·${NC} ${commit}"
+}
+
+print_host() {
+    local host="$_HOST"
+    [ -n "$_IP" ] && host+=" ($_IP)"
+    hdr_line "Host" "${host} ${DIM}·${NC} ${_OS} ${DIM}·${NC} kernel ${_KERNEL}"
+    hdr_more "$(resources_line)"
+    hdr_more "$(mode_line)"
+    if [ "${DEPLOYMENT_MODE:-}" = "multi" ]; then
+        local i
+        for (( i=1; i<=${SERVER_COUNT:-0}; i++ )); do
+            local name_var="SERVER_${i}_NAME" ip_var="SERVER_${i}_IP" stacks_var="SERVER_${i}_STACKS"
+            local marker="" sk joined=""
+            [ "${!name_var:-}" = "${THIS_SERVER:-}" ] && marker="  ${GREEN}← this server${NC}"
+            local -a keys=()
+            IFS=',' read -ra keys <<< "${!stacks_var:-}"
+            for sk in "${keys[@]}"; do joined+="${STACK_NAMES[$sk]:-$sk}, "; done
+            hdr_more "  $(printf '%-14s %-16s' "${!name_var:-?}" "${!ip_var:-?}")${DIM}${joined%, }${NC}${marker}"
+        done
+    fi
+    hdr_more "$(project_line)"
 }
 
 # Is the active runtime actually installed? (HOMELAB_RUNTIME falls back to
 # "podman" when nothing is installed or recorded.)
 runtime_in_use() { command -v "$HOMELAB_RUNTIME" &>/dev/null; }
 
-# "Podman 4.9.3 (in use) · Docker not installed" — what is really installed,
-# checked on every redraw since installs and switches change it.
+# "Podman 4.9.3 (in use) · Docker 29.1.2 (installed, not used)" — only the
+# runtimes that are installed; empty when there are none.
 runtimes_line() {
     local rt name ver line="" sep=""
     for rt in podman docker; do
-        name="Podman"; [ "$rt" = "docker" ] && name="Docker"
         ver=$(runtime_version "$rt")
-        line+="$sep"
-        if [ -z "$ver" ]; then
-            line+="${DIM}${name} not installed${NC}"
-        elif [ "$rt" = "$HOMELAB_RUNTIME" ]; then
+        [ -n "$ver" ] || continue
+        name="Podman"; [ "$rt" = "docker" ] && name="Docker"
+        line+="${sep}${name} ${ver} "
+        if [ "$rt" = "$HOMELAB_RUNTIME" ]; then
             local detail="in use"
             [ "$rt" = "docker" ] && detail="${DOCKER_MODE}, in use"
-            line+="${name} ${ver} ${GREEN}(${detail})${NC}"
+            line+="${GREEN}(${detail})${NC}"
         else
-            line+="${name} ${ver} ${DIM}(installed, not used)${NC}"
+            line+="${DIM}(installed, not used)${NC}"
         fi
         sep=" ${DIM}·${NC} "
     done
     echo "$line"
 }
 
-# One line of dependency checks, plus a hint for each problem.
+# Checks for what is installed or configured, with a hint for each problem.
+# Nothing installed or configured → the label alone.
 print_checks() {
     local -a parts=() hints=()
     local ok="${GREEN}✓${NC}" warn="${YELLOW}!${NC}" fail="${RED}✗${NC}"
@@ -322,9 +394,7 @@ print_checks() {
     is_docker && rt="Docker"
 
     case "$RT_STATUS" in
-        not-installed)
-            parts+=("$fail no container runtime")
-            hints+=("\"Install a stack\" sets one up — you choose Docker or Podman") ;;
+        not-installed) ;;   # nothing to check; "Install a stack" sets one up
         daemon-down)
             parts+=("$fail Docker not running")
             if [ "$DOCKER_MODE" = "rootless" ]; then hints+=("Start it: systemctl --user start docker")
@@ -347,50 +417,29 @@ print_checks() {
         else parts+=("$fail lingering off"); hints+=("Services won't start at boot: sudo loginctl enable-linger $_USER"); fi
     fi
 
-    if [ ! -f "$HOMELAB_ENV_FILE" ]; then
+    # .env matters once there's a runtime to install stacks with, or once it exists.
+    if [ -f "$HOMELAB_ENV_FILE" ]; then
+        if grep -q '=changeme_' "$HOMELAB_ENV_FILE" 2>/dev/null; then
+            parts+=("$warn default passwords"); hints+=("Replace the changeme_* values: choose \"Edit settings (.env)\"")
+        else
+            parts+=("$ok .env")
+        fi
+    elif runtime_in_use; then
         parts+=("$warn no .env"); hints+=("Create your settings file: choose \"Edit settings (.env)\"")
-    elif grep -q '=changeme_' "$HOMELAB_ENV_FILE" 2>/dev/null; then
-        parts+=("$warn default passwords"); hints+=("Replace the changeme_* values: choose \"Edit settings (.env)\"")
-    else
-        parts+=("$ok .env")
     fi
 
-    if [ "$HAS_GUM" = true ]; then parts+=("$ok gum")
-    else parts+=("${DIM}· gum not installed (optional)${NC}"); fi
+    [ "$HAS_GUM" = true ] && parts+=("$ok gum")
 
     local line="" p
     for p in "${parts[@]}"; do line+="${p}   "; done
-    echo -e "  ${BOLD}Checks${NC}    ${line}"
-    for p in "${hints[@]}"; do echo -e "            ${DIM}→ ${p}${NC}"; done
+    hdr_line "Checks" "${line%   }"
+    for p in "${hints[@]}"; do hdr_more "${DIM}→ ${p}${NC}"; done
 }
 
-print_server_layout() {
-    [ "${DEPLOYMENT_MODE:-single}" = "multi" ] || return 0
-    echo -e "  ${BOLD}Servers${NC}"
-    local i
-    for (( i=1; i<=SERVER_COUNT; i++ )); do
-        local name_var="SERVER_${i}_NAME" ip_var="SERVER_${i}_IP" stacks_var="SERVER_${i}_STACKS"
-        local marker=""
-        [ "${!name_var}" = "$THIS_SERVER" ] && marker="  ${GREEN}← this server${NC}"
-        local -a keys=() names=()
-        IFS=',' read -ra keys <<< "${!stacks_var}"
-        local sk
-        for sk in "${keys[@]}"; do names+=("${STACK_NAMES[$sk]:-$sk}"); done
-        local joined
-        joined=$(IFS=','; echo "${names[*]}")
-        printf "    %-14s %-16s" "${!name_var}" "${!ip_var}"
-        echo -e "${DIM}${joined//,/, }${NC}${marker}"
-    done
-}
-
-# Installed services in three columns.
+# Installed services in three columns. No stacks → the label alone.
 print_services() {
-    if [ "$RT_STATUS" = "not-installed" ]; then
-        echo -e "  ${BOLD}Services${NC}  ${DIM}none — no container runtime is installed yet${NC}"
-        return
-    fi
-    if [ "$STATES_KNOWN" = false ]; then
-        echo -e "  ${BOLD}Services${NC}  ${YELLOW}unknown${NC} ${DIM}— ${STATES_REASON}${NC}"
+    if [ "$RT_STATUS" != "not-installed" ] && [ "$STATES_KNOWN" = false ]; then
+        hdr_line "Services" "${YELLOW}unknown${NC} ${DIM}— ${STATES_REASON}${NC}"
         return
     fi
 
@@ -416,19 +465,19 @@ print_services() {
     done
 
     if [ "$stacks" -eq 0 ]; then
-        echo -e "  ${BOLD}Services${NC}  ${DIM}no stacks installed yet — start with \"Install a stack\"${NC}"
+        hdr_line "Services"
         return
     fi
 
     local summary="${running} running"
     [ "$stopped" -gt 0 ] && summary+=", ${stopped} stopped"
     [ "$failed" -gt 0 ] && summary+=", ${RED}${failed} failed${NC}${DIM}"
-    echo -e "  ${BOLD}Services${NC}  ${DIM}${summary} · ${stacks} of ${#STACK_ORDER[@]} stacks installed${NC}"
-    echo -e "            ${DIM}${GREEN}●${NC}${DIM} running  ${YELLOW}○${NC}${DIM} stopped  ${RED}✗${NC}${DIM} failed${NC}"
+    hdr_line "Services" "${DIM}${summary} · ${stacks} of ${#STACK_ORDER[@]} stacks installed${NC}"
+    hdr_more "${DIM}${GREEN}●${NC}${DIM} running  ${YELLOW}○${NC}${DIM} stopped  ${RED}✗${NC}${DIM} failed${NC}"
 
     local i col
     for (( i=0; i<${#items[@]}; i+=3 )); do
-        local row="           "
+        local row=""
         for col in 0 1 2; do
             local idx=$((i + col))
             [ "$idx" -lt "${#items[@]}" ] || break
@@ -436,35 +485,26 @@ print_services() {
             IFS='|' read -r icon label port <<< "${items[$idx]}"
             text="$label"
             [ -n "$port" ] && text+=" :$port"
-            row+="$(printf ' %b %-22s' "$icon" "$text")"
+            row+="$(printf '%b %-22s ' "$icon" "$text")"
         done
-        echo -e "$row"
+        hdr_more "$row"
     done
 }
 
+# Four labeled sections, always in this order and always present: Host,
+# Runtime, Checks, Services.
 print_header() {
-    cache_host_info
+    read_host_info
+    unset DEPLOYMENT_MODE THIS_SERVER SERVER_COUNT
     load_config 2>/dev/null || true
-    local mode
-    case "${DEPLOYMENT_MODE:-}" in
-        multi) mode="multi-server (this is ${THIS_SERVER})" ;;
-        single) mode="single server" ;;
-        *) mode="single server ${DIM}(servers not configured)${NC}" ;;
-    esac
-    local host="$_HOST"
-    [ -n "$_IP" ] && host+=" ($_IP)"
 
     echo
-    echo -e "  ${CYAN}┬ ┬┌─┐┌┬┐┌─┐┬  ┌─┐┌┐ ${NC}  ${BOLD}Homelab Containers${NC} ${DIM}${HOMELAB_VERSION}${NC}"
-    echo -e "  ${CYAN}├─┤│ ││││├┤ │  ├─┤├┴┐${NC}  ${host} ${DIM}·${NC} ${_OS} ${DIM}·${NC} ${mode}"
-    echo -e "  ${CYAN}┴ ┴└─┘┴ ┴└─┘┴─┘┴ ┴└─┘${NC}  $(runtimes_line)"
+    print_host
+    echo
+    hdr_line "Runtime" "$(runtimes_line)"
     echo
     print_checks
     echo
-    if [ "${DEPLOYMENT_MODE:-single}" = "multi" ]; then
-        print_server_layout
-        echo
-    fi
     print_services
     echo
 }
@@ -1060,6 +1100,20 @@ runtime_menu() {
     esac
 }
 
+# Preview first by default: the dry run lists exactly what a reset would
+# remove (queried live) and changes nothing.
+uninstall_menu() {
+    pick "Uninstall / Reset" \
+        "Preview — list everything that would be removed (dry run, changes nothing)" \
+        "Uninstall / Reset — remove it all $DESTRUCTIVE_TAG" || return 0
+    echo
+    if [ "$PICK" -eq 0 ]; then
+        run_step "$SCRIPT_DIR/reset.sh" --dry-run
+    else
+        confirm_then "This removes everything the lab created on this server. Continue?" "$SCRIPT_DIR/reset.sh"
+    fi
+}
+
 # Destructive sub-scripts ask their own detailed questions; this extra
 # confirmation makes sure nobody gets there by a slip of the arrow key.
 confirm_then() {
@@ -1105,7 +1159,7 @@ update_os_packages() {
 }
 
 show_about() {
-    cache_host_info
+    read_host_info
     local rt_label="none installed"
     runtime_in_use && rt_label=$(runtime_label)
     ui_section "Homelab Containers $HOMELAB_VERSION"
@@ -1148,7 +1202,7 @@ MENU=(
     "osupdate|Update Ubuntu packages|Install security and bug-fix updates for the current Ubuntu release (apt upgrade)."
     "#|Danger zone|"
     "restore|Restore volumes from backup $DESTRUCTIVE_TAG|Replace a stack's current data with a backup archive."
-    "reset|Reset lab: remove ALL stacks $DESTRUCTIVE_TAG|Remove every stack on this server to start over; optionally all runtime data."
+    "reset|Uninstall / Reset $DESTRUCTIVE_TAG|Preview (dry run) or remove everything this project created here — stacks, data, images, configs, optionally firewall rules and settings — to start from scratch. Keeps the runtime, gum and lingering."
     "os|Upgrade Ubuntu release $DESTRUCTIVE_TAG|Upgrade to the next Ubuntu release. Stops all stacks and reboots."
     "#|Help|"
     "help|Help|Show what each option does (this list)."
@@ -1194,7 +1248,7 @@ handle_action() {
         runtime) runtime_menu ;;
         osupdate) run_step update_os_packages ;;
         restore) confirm_then "Restoring replaces the current data of the stacks you pick. Continue?" "$SCRIPT_DIR/restore.sh" ;;
-        reset) confirm_then "This removes every stack on this server. Continue?" "$SCRIPT_DIR/reset.sh" ;;
+        reset) uninstall_menu ;;
         os) confirm_then "This upgrades Ubuntu, stops all stacks and reboots the server. Continue?" "$SCRIPT_DIR/upgrade-os.sh" ;;
         help) show_help ;;
         about) show_about ;;

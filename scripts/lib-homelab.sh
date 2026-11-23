@@ -368,9 +368,10 @@ detect_docker_mode() {
 
 # Version of an installed runtime (empty if it isn't installed).
 runtime_version() {
+    command -v "$1" &>/dev/null || return 0
     case "$1" in
-        podman) podman --version 2>/dev/null | awk '{print $3}' ;;
-        docker) docker --version 2>/dev/null | awk '{print $3}' | tr -d ',' ;;
+        podman) podman --version 2>/dev/null | awk '{print $3}' || true ;;
+        docker) docker --version 2>/dev/null | awk '{print $3}' | tr -d ',' || true ;;
     esac
 }
 
@@ -941,10 +942,15 @@ destroy_stack() {
     done
 
     if ! is_docker; then
+        # .volume quadlets generate <name>-volume.service oneshot units.
+        for f in "${quadlet_files[@]}"; do
+            [[ "$f" == *.volume ]] && systemctl --user stop "${f%.volume}-volume.service" 2>/dev/null || true
+        done
         for f in "${quadlet_files[@]}" "${config_files[@]}"; do
-            rm -f "$qdir/$f"
+            [ -n "$f" ] && rm -f "$qdir/$f"
         done
         systemctl --user daemon-reload
+        systemctl --user reset-failed 2>/dev/null || true
     fi
 
     for vol in "${volumes[@]}"; do
