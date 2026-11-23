@@ -615,6 +615,42 @@ print_status_hint() {
 # upgrade-os.sh)
 # ──────────────────────────────────────────────────────────────
 
+# What a full runtime uninstall purges (only those actually installed; a
+# package the other runtime or anything else still needs is kept).
+PODMAN_PURGE_PACKAGES=(podman podman-docker podman-compose buildah skopeo conmon
+    containers-common golang-github-containers-common golang-github-containers-image
+    containernetworking-plugins netavark aardvark-dns slirp4netns passt
+    fuse-overlayfs catatonit crun uidmap)
+DOCKER_PURGE_PACKAGES=(docker-ce docker-ce-cli containerd.io docker-buildx-plugin
+    docker-compose-plugin docker-ce-rootless-extras docker.io docker-compose
+    docker-compose-v2 docker-doc containerd runc)
+
+# Install state: what the project's setup scripts changed on this host
+# (lingering, docker group, AppArmor profile, ...), so an uninstall undoes
+# only those. Kept outside ~/.config/containers, which a Podman uninstall
+# deletes.
+HOMELAB_STATE_FILE="${HOMELAB_STATE_FILE:-$HOME/.config/homelab/install-state}"
+get_state() {
+    [ -f "$HOMELAB_STATE_FILE" ] || return 1
+    local line
+    line=$(grep -E "^${1}=" "$HOMELAB_STATE_FILE" 2>/dev/null | tail -1) || return 1
+    [ -n "$line" ] || return 1
+    echo "${line#*=}"
+}
+set_state() {
+    mkdir -p "$(dirname "$HOMELAB_STATE_FILE")"
+    touch "$HOMELAB_STATE_FILE"
+    if grep -qE "^${1}=" "$HOMELAB_STATE_FILE"; then
+        sed -i "s|^${1}=.*|${1}=${2}|" "$HOMELAB_STATE_FILE"
+    else
+        echo "${1}=${2}" >> "$HOMELAB_STATE_FILE"
+    fi
+}
+unset_state() {
+    [ -f "$HOMELAB_STATE_FILE" ] || return 0
+    sed -i "/^${1}=/d" "$HOMELAB_STATE_FILE"
+}
+
 PODMAN_PACKAGES=(podman)
 DOCKER_PACKAGES=(docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin)
 DOCKER_ROOTLESS_PACKAGES=(docker-ce-rootless-extras uidmap)

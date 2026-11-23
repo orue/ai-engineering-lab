@@ -31,6 +31,7 @@ else
     echo "  Installing podman from Ubuntu repository..."
     sudo apt update
     sudo apt install -y podman
+    set_state PODMAN_INSTALLED_BY_HOMELAB yes
     ver=$(podman --version | awk '{print $3}')
     echo -e "  ${GREEN}✓${NC} Podman $ver installed"
 fi
@@ -58,6 +59,8 @@ fi
 if [ "$subuid_ok" = false ] || [ "$subgid_ok" = false ]; then
     echo "  Adding subuid/subgid mappings..."
     sudo usermod --add-subuids 100000-165535 --add-subgids 100000-165535 "$USER"
+    # Recorded for information only: an uninstall never touches /etc/subuid.
+    set_state SUBIDS_ADDED_BY_HOMELAB yes
     echo -e "  ${GREEN}✓${NC} subuid/subgid mappings added"
 fi
 echo
@@ -70,6 +73,7 @@ if loginctl show-user "$USER" 2>/dev/null | grep -q "Linger=yes"; then
     echo -e "  ${GREEN}✓${NC} Lingering already enabled"
 else
     sudo loginctl enable-linger "$USER"
+    set_state LINGER_ENABLED_BY_HOMELAB yes
     echo -e "  ${GREEN}✓${NC} Lingering enabled"
 fi
 echo

@@ -80,6 +80,15 @@ echo
 # --- Step 5: Install Docker Engine ---
 
 echo -e "${CYAN}[5/8] Installing Docker Engine...${NC}"
+# The docker-ce package creates the docker group; note whether it was
+# already there so an uninstall removes it only if Docker added it.
+if [ -z "$(get_state DOCKER_GROUP_CREATED_BY_HOMELAB 2>/dev/null || true)" ]; then
+    if getent group docker >/dev/null; then
+        set_state DOCKER_GROUP_CREATED_BY_HOMELAB no
+    else
+        set_state DOCKER_GROUP_CREATED_BY_HOMELAB yes
+    fi
+fi
 pkgs=("${DOCKER_PACKAGES[@]}")
 [ "$mode" = "rootless" ] && pkgs+=("${DOCKER_ROOTLESS_PACKAGES[@]}")
 sudo apt-get install -y "${pkgs[@]}"
@@ -100,6 +109,7 @@ if [ "$mode" = "rootful" ]; then
         echo "  Without it, the lab scripts call docker through sudo."
         if [ "$assume_yes" = true ] || ui_confirm "Add $USER to the docker group?"; then
             sudo usermod -aG docker "$USER"
+            set_state DOCKER_GROUP_USER_ADDED_BY_HOMELAB yes
             ui_success "Added $USER to the docker group (takes effect at next login)"
         fi
     fi
@@ -107,6 +117,8 @@ else
     # subuid/subgid ranges (shared with rootless Podman)
     if ! grep -q "^${USER}:" /etc/subuid 2>/dev/null || ! grep -q "^${USER}:" /etc/subgid 2>/dev/null; then
         sudo usermod --add-subuids 100000-165535 --add-subgids 100000-165535 "$USER"
+        # Recorded for information only: an uninstall never touches /etc/subuid.
+        set_state SUBIDS_ADDED_BY_HOMELAB yes
         ui_success "subuid/subgid mappings added"
     else
         ui_success "subuid/subgid mappings exist"
@@ -121,6 +133,7 @@ else
         printf 'abi <abi/4.0>,\ninclude <tunables/global>\n\n"%s" flags=(unconfined) {\n  userns,\n\n  include if exists <local/%s>\n}\n' \
             "$rk_path" "$(basename "$rk_profile")" | sudo tee "$rk_profile" >/dev/null
         sudo systemctl reload apparmor
+        set_state APPARMOR_PROFILE_BY_HOMELAB "$rk_profile"
         ui_success "AppArmor profile added for rootlesskit ($rk_profile)"
     fi
 
@@ -130,6 +143,7 @@ else
 
     if ! loginctl show-user "$USER" 2>/dev/null | grep -q "Linger=yes"; then
         sudo loginctl enable-linger "$USER"
+        set_state LINGER_ENABLED_BY_HOMELAB yes
     fi
     ui_success "Lingering enabled"
 
