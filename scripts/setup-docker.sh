@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # setup-docker.sh — Install Docker Engine from Docker's official apt repository
-# and make it this lab's container runtime (rootful or rootless).
+# (rootful or rootless). The first runtime set up becomes the lab's active
+# runtime; when Podman is already active, Docker is only installed (make it
+# active with ./homelab.sh → Container runtime → Switch active runtime).
 #
 # Usage: ./scripts/setup-docker.sh [--mode rootful|rootless] [--yes]
 #   --mode   Skip the rootful/rootless question
@@ -34,11 +36,11 @@ ui_header "Docker Setup — Ubuntu"
 
 echo -e "${CYAN}[1/8] Checking OS...${NC}"
 check_supported_os
-refuse_other_runtime docker "$mode"
+refuse_docker_mode_change "$mode"
 # Re-running setup keeps the recorded mode.
-if runtime_chosen && [ -z "$mode" ]; then mode="$DOCKER_MODE"; fi
-if runtime_installed podman; then
-    echo -e "  ${DIM}Podman is also installed. This project won't use or change it.${NC}"
+if [ -z "$mode" ] && [ -n "$_RECORDED_DOCKER_MODE" ] && runtime_installed docker; then mode="$_RECORDED_DOCKER_MODE"; fi
+if [ "$HOMELAB_RUNTIME" = podman ]; then
+    echo -e "  ${DIM}Podman is the active runtime and stays active; Docker is installed alongside it.${NC}"
 fi
 # podman-docker (Podman's `docker` command) conflicts with docker-ce-cli. It
 # belongs to Podman, so it isn't removed here.
@@ -167,8 +169,14 @@ echo
 
 echo -e "${CYAN}[7/8] Recording runtime in $(basename "$HOMELAB_CONF")...${NC}"
 mkdir -p "$HOMELAB_SETTINGS_DIR"
-choose_runtime docker "$mode"
-ui_success "RUNTIME=docker, DOCKER_MODE=$mode"
+record_runtime_setup docker "$mode"
+if is_docker; then
+    ui_success "RUNTIME=docker (active), DOCKER_MODE=$mode"
+else
+    ui_success "DOCKER_MODE=$mode — $(runtime_name "$HOMELAB_RUNTIME") stays the active runtime"
+fi
+# The test below runs Docker, whichever runtime is active.
+act_as_runtime docker
 echo
 
 # Optional: gum
@@ -210,4 +218,8 @@ if [ ! -f "$HOMELAB_ENV_FILE" ]; then
     echo "  • Copy and edit the environment file:"
     echo "      cp .env.example $HOMELAB_ENV_FILE"
 fi
-echo "  • Install stacks: ./homelab.sh"
+if [ "$(_saved_runtime)" = docker ]; then
+    echo "  • Install stacks: ./homelab.sh"
+else
+    echo "  • Make Docker the active runtime: ./homelab.sh → Container runtime → Switch active runtime"
+fi

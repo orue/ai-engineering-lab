@@ -166,12 +166,17 @@ declare -A SERVICE_UFW_PORTS=(
 # ──────────────────────────────────────────────────────────────
 # Container runtime (podman | docker)
 #
-# One runtime per server, chosen once during setup and recorded as RUNTIME=
-# in .homelab.conf (setup-podman.sh / setup-docker.sh write it through
-# choose_runtime). That record is the only source of truth: nothing guesses
-# it from what's installed, and nothing here switches it. Until setup runs,
-# HOMELAB_RUNTIME is empty. To change runtimes: Uninstall / Reset, uninstall
-# the runtime (which clears RUNTIME=), then run setup again.
+# Podman and Docker can both be installed; exactly one is the *active*
+# runtime, recorded as RUNTIME= in .homelab.conf. The first setup script to
+# run records it (record_runtime_setup); installing the second runtime leaves
+# it alone. Only switch-runtime.sh changes it afterwards (set_active_runtime).
+# That record is the only source of truth: nothing guesses it from what's
+# installed. Until setup runs, HOMELAB_RUNTIME is empty. DOCKER_MODE= records
+# how Docker is set up, whether or not it's the active runtime.
+#
+# Every script acts on the active runtime through the helpers below. Only
+# switch-runtime.sh, uninstall-runtime.sh and reset.sh act on the other one,
+# by calling act_as_runtime in their own process (it never writes the record).
 #
 # Podman stacks are quadlets run by systemd --user. Docker stacks are compose
 # projects (compose/<stack>/) named after the stack, with the same container,
@@ -216,8 +221,8 @@ unset_config_value() {
 save_runtime_config() {
     runtime_chosen || return 0
     set_config_value RUNTIME "$HOMELAB_RUNTIME"
-    if is_docker; then
-        set_config_value DOCKER_MODE "$DOCKER_MODE"
+    if [ -n "$_RECORDED_DOCKER_MODE" ]; then
+        set_config_value DOCKER_MODE "$_RECORDED_DOCKER_MODE"
     fi
 }
 
@@ -246,27 +251,35 @@ restore_settings_stash() {
 }
 restore_settings_stash
 
-HOMELAB_RUNTIME="$(_saved_runtime)"
-DOCKER_MODE="$(get_config_value DOCKER_MODE 2>/dev/null || true)"
-case "$DOCKER_MODE" in rootful|rootless) ;; *) DOCKER_MODE=rootful ;; esac
+# The recorded runtime and Docker mode. _RECORDED_DOCKER_MODE is the raw
+# record (empty when Docker was never set up); DOCKER_MODE defaults to rootful.
+_read_runtime_record() {
+    HOMELAB_RUNTIME="$(_saved_runtime)"
+    _RECORDED_DOCKER_MODE="$(get_config_value DOCKER_MODE 2>/dev/null || true)"
+    case "$_RECORDED_DOCKER_MODE" in rootful|rootless) ;; *) _RECORDED_DOCKER_MODE="" ;; esac
+    DOCKER_MODE="${_RECORDED_DOCKER_MODE:-rootful}"
+}
+_read_runtime_record
 
-# Has setup chosen this project's runtime?
+# Has setup chosen this project's (active) runtime?
 runtime_chosen() { [ -n "$HOMELAB_RUNTIME" ]; }
 is_docker() { [ "$HOMELAB_RUNTIME" = "docker" ]; }
 
-# Did a removal of this project's runtime start but not pass verification?
-# uninstall-runtime.sh sets the marker before changing anything and clears
-# it (with RUNTIME=) only when verification passes.
-runtime_removal_pending() {
-    runtime_chosen && [ "$(get_state RUNTIME_REMOVAL_INCOMPLETE 2>/dev/null || true)" = "$HOMELAB_RUNTIME" ]
-}
+# Did a removal of a runtime start but not pass verification?
+# uninstall-runtime.sh sets the marker (to the runtime being removed) before
+# changing anything and clears it only when verification passes.
+# Usage: removal_pending_for podman|docker; runtime_removal_pending = the active one.
+pending_removal_runtime() { get_state RUNTIME_REMOVAL_INCOMPLETE 2>/dev/null || true; }
+removal_pending_for() { [ -n "$1" ] && [ "$(pending_removal_runtime)" = "$1" ]; }
+runtime_removal_pending() { runtime_chosen && removal_pending_for "$HOMELAB_RUNTIME"; }
 
 # Display name: runtime_name podman → Podman
 runtime_name() { case "$1" in docker) echo "Docker" ;; podman) echo "Podman" ;; *) echo "${1^}" ;; esac; }
 
-# The runtime that isn't this project's (empty before setup).
+# The runtime that isn't the given one (default: the active one; empty
+# before setup).
 other_runtime() {
-    case "$HOMELAB_RUNTIME" in
+    case "${1:-$HOMELAB_RUNTIME}" in
         podman) echo docker ;;
         docker) echo podman ;;
     esac
@@ -290,13 +303,23 @@ runtime_installed() { [ -n "$(runtime_version "$1")" ]; }
 # Empty before setup.
 runtime_label() {
     runtime_chosen || return 0
+    runtime_label_of "$HOMELAB_RUNTIME"
+}
+
+# The same for either runtime: runtime_label_of podman|docker
+runtime_label_of() {
     local ver
-    ver=$(runtime_version "$HOMELAB_RUNTIME")
-    if is_docker; then
-        echo "Docker ${ver:-not installed} (${DOCKER_MODE})"
+    ver=$(runtime_version "$1")
+    if [ "$1" = docker ]; then
+        echo "Docker ${ver:-not installed}${ver:+ ($(recorded_docker_mode))}"
     else
         echo "Podman ${ver:-not installed}"
     fi
+}
+
+# How Docker is set up here: the record, else what the host shows.
+recorded_docker_mode() {
+    if [ -n "$_RECORDED_DOCKER_MODE" ]; then echo "$_RECORDED_DOCKER_MODE"; else detect_docker_mode; fi
 }
 
 # Podman's monitoring definitions, kept so apply_runtime_settings can
@@ -306,7 +329,7 @@ _PODMAN_MONITORING_IMAGES="${STACK_IMAGES[monitoring]}"
 _HOMELAB_DOCKER_HOST=""
 
 # Everything that depends on HOMELAB_RUNTIME / DOCKER_MODE. Runs when the
-# library loads and again from choose_runtime during setup.
+# library loads and again whenever the runtime acted on changes.
 apply_runtime_settings() {
     _ENGINE_SUDO=""
 
@@ -432,46 +455,128 @@ apply_image_pins() {
 
 apply_runtime_settings
 
-# How to start over with a different runtime (shown wherever a switch is refused).
-RUNTIME_START_OVER_HINT="To use a different runtime: ./homelab.sh → Uninstall / Reset → Remove runtime → Set up runtime."
-
-# Stop a setup script that would set up a runtime other than the recorded
-# one. Usage: refuse_other_runtime podman|docker [rootful|rootless]
-refuse_other_runtime() {
-    local rt="$1" mode="${2:-}"
-    runtime_chosen || return 0
-    if [ "$rt" != "$HOMELAB_RUNTIME" ]; then
-        ui_error "This project uses $(runtime_name "$HOMELAB_RUNTIME") (RUNTIME=${HOMELAB_RUNTIME} in $HOMELAB_CONF)."
-        echo "    A server runs one runtime, chosen once at setup; $(runtime_name "$rt") isn't set up or used."
-        echo "    $RUNTIME_START_OVER_HINT"
-        exit 1
-    fi
-    if [ "$rt" = docker ] && [ -n "$mode" ] && [ "$mode" != "$DOCKER_MODE" ]; then
-        ui_error "Docker is set up here as ${DOCKER_MODE}; changing to ${mode} means starting over."
-        echo "    $RUNTIME_START_OVER_HINT"
-        exit 1
-    fi
+# Stop setup-docker.sh from changing the mode of a Docker that's already set
+# up (rootful ↔ rootless is a reinstall). Usage: refuse_docker_mode_change <mode>
+refuse_docker_mode_change() {
+    local mode="$1"
+    [ -n "$mode" ] && [ -n "$_RECORDED_DOCKER_MODE" ] && [ "$mode" != "$_RECORDED_DOCKER_MODE" ] || return 0
+    runtime_installed docker || return 0
+    ui_error "Docker is set up here as ${_RECORDED_DOCKER_MODE}; changing it to ${mode} means reinstalling it."
+    echo "    Remove Docker first (./homelab.sh → Container runtime → Remove runtime), then install it again."
+    exit 1
 }
 
-# Record the runtime setup just installed as this project's runtime. Only the
-# setup scripts call this, once; it refuses to replace a different choice.
-# Usage: choose_runtime podman|docker [rootful|rootless]
-choose_runtime() {
-    refuse_other_runtime "$@"
+# Record a runtime a setup script just installed. The first one becomes the
+# active runtime; a second one is only installed — switch-runtime.sh makes it
+# active. Docker's mode is recorded either way.
+# Usage: record_runtime_setup podman|docker [rootful|rootless]
+record_runtime_setup() {
+    if [ "$1" = docker ]; then
+        _RECORDED_DOCKER_MODE="${2:-$DOCKER_MODE}"
+        set_config_value DOCKER_MODE "$_RECORDED_DOCKER_MODE"
+        if is_docker || ! runtime_chosen; then DOCKER_MODE="$_RECORDED_DOCKER_MODE"; fi
+    fi
+    if ! runtime_chosen; then
+        HOMELAB_RUNTIME="$1"
+        set_config_value RUNTIME "$1"
+    fi
+    apply_runtime_settings
+}
+
+# Make an installed runtime the active one (switch-runtime.sh, and the menu
+# after the active runtime was removed). Writes the record.
+# Usage: set_active_runtime podman|docker
+set_active_runtime() {
+    case "$1" in podman|docker) ;; *) return 1 ;; esac
+    set_config_value RUNTIME "$1"
+    if [ "$1" = docker ] && [ -z "$_RECORDED_DOCKER_MODE" ]; then
+        _RECORDED_DOCKER_MODE=$(detect_docker_mode)
+        set_config_value DOCKER_MODE "$_RECORDED_DOCKER_MODE"
+    fi
+    reload_runtime_config
+}
+
+# Act as the given runtime in this process only — the helpers (engine,
+# service_state, stage_stack, ...) then target it. Never writes the record.
+# Usage: act_as_runtime podman|docker
+act_as_runtime() {
     HOMELAB_RUNTIME="$1"
-    [ "$1" = docker ] && DOCKER_MODE="${2:-$DOCKER_MODE}"
-    save_runtime_config
+    if [ "$1" = docker ]; then DOCKER_MODE=$(recorded_docker_mode); fi
     apply_runtime_settings
 }
 
 # Re-read the recorded runtime, e.g. after a setup script (a child process)
 # recorded it. Reads the record; never picks a runtime itself.
 reload_runtime_config() {
-    HOMELAB_RUNTIME="$(_saved_runtime)"
-    DOCKER_MODE="$(get_config_value DOCKER_MODE 2>/dev/null || true)"
-    case "$DOCKER_MODE" in rootful|rootless) ;; *) DOCKER_MODE=rootful ;; esac
+    _read_runtime_record
     apply_runtime_settings
 }
+
+# runtime_status for either runtime (run in a subshell; changes nothing here).
+runtime_status_of() { ( act_as_runtime "$1"; runtime_status ); }
+
+# Which runtimes a stack works on (default: both). A stack that only works
+# on one blocks switching away from it while it's installed.
+declare -A STACK_RUNTIMES=()
+stack_supports() {  # stack_supports <stack> podman|docker
+    [[ ",${STACK_RUNTIMES[$1]:-podman,docker}," == *",$2,"* ]]
+}
+
+# Is a runtime switch under way (or interrupted)? The marker holds
+# "<from> <to> <stack>..." and is cleared when the switch finishes or is
+# rolled back (switch-runtime.sh).
+switch_pending() { [ -n "$(get_state RUNTIME_SWITCH_IN_PROGRESS 2>/dev/null || true)" ]; }
+
+# Stacks kept stopped on an inactive runtime. Podman: the quadlets are moved
+# here (so systemd neither starts them at boot nor shows them), containers go
+# with their units, volumes stay. Docker: `compose stop` (containers and
+# volumes stay; unless-stopped keeps them down after a reboot).
+HOMELAB_PARKED_DIR="${HOMELAB_PARKED_DIR:-$HOME/.config/homelab/parked}"
+
+# Stop a stack on the runtime acted as, keeping its containers' data.
+# Usage: park_stack <stack>
+park_stack() {
+    local stack="$1" svc f qdir="${QUADLET_DIR:-$HOME/.config/containers/systemd}"
+    local -a svcs files
+    if is_docker; then
+        [ -d "$COMPOSE_DEPLOY_DIR/$stack" ] || return 0
+        compose_cmd "$stack" stop
+    else
+        IFS=',' read -ra svcs <<< "${STACK_SERVICES[$stack]}"
+        for svc in "${svcs[@]}"; do systemctl --user stop "$svc" 2>/dev/null || true; done
+        IFS=',' read -ra files <<< "${STACK_QUADLETS[$stack]}"
+        mkdir -p "$HOMELAB_PARKED_DIR/podman/$stack"
+        for f in "${files[@]}"; do
+            [[ "$f" == *.volume ]] && systemctl --user stop "${f%.volume}-volume.service" 2>/dev/null || true
+            [ -f "$qdir/$f" ] && mv -f "$qdir/$f" "$HOMELAB_PARKED_DIR/podman/$stack/"
+        done
+        systemctl --user daemon-reload
+    fi
+}
+
+# Is a stack kept stopped (parked) on the runtime acted as?
+stack_parked() {
+    if is_docker; then
+        [ -d "$COMPOSE_DEPLOY_DIR/$1" ]
+    else
+        [ -n "$(ls -A "$HOMELAB_PARKED_DIR/podman/$1" 2>/dev/null)" ]
+    fi
+}
+
+# Bring a parked stack back and start it on the runtime acted as.
+# Usage: unpark_stack <stack>
+unpark_stack() {
+    local stack="$1" qdir="${QUADLET_DIR:-$HOME/.config/containers/systemd}"
+    if ! is_docker && [ -d "$HOMELAB_PARKED_DIR/podman/$stack" ]; then
+        mkdir -p "$qdir"
+        find "$HOMELAB_PARKED_DIR/podman/$stack" -maxdepth 1 -type f -exec mv -f {} "$qdir/" \;
+        rmdir "$HOMELAB_PARKED_DIR/podman/$stack" 2>/dev/null || true
+    fi
+    start_stack "$stack"
+}
+
+# Forget a parked copy that a fresh deploy has replaced.
+drop_parked_stack() { rm -rf "${HOMELAB_PARKED_DIR:?}/podman/$1"; }
 
 # Docker's mode as set up on this host: rootless if a per-user daemon is
 # set up, else rootful. Used by setup and uninstall, not to pick a runtime.
@@ -519,15 +624,19 @@ runtime_problem() {
     name=$(runtime_name "$HOMELAB_RUNTIME")
     other=$(other_runtime)
     if runtime_installed "$other"; then
-        echo "${name} is this project's runtime (RUNTIME=${HOMELAB_RUNTIME}), but only $(runtime_name "$other") is installed."
+        echo "${name} is the active runtime (RUNTIME=${HOMELAB_RUNTIME}), but only $(runtime_name "$other") is installed."
     else
-        echo "${name} is this project's runtime (RUNTIME=${HOMELAB_RUNTIME}), but it isn't installed."
+        echo "${name} is the active runtime (RUNTIME=${HOMELAB_RUNTIME}), but it isn't installed."
     fi
     if runtime_removal_pending; then
-        echo "Removing ${name} didn't finish. Finish it: ./homelab.sh → Container runtime → Remove runtime (or ./scripts/uninstall-runtime.sh)."
+        echo "Removing ${name} didn't finish. Finish it: ./homelab.sh → Container runtime → Remove runtime (or ./scripts/uninstall-runtime.sh --runtime ${HOMELAB_RUNTIME})."
         return
     fi
-    echo "Reinstall it: ./scripts/setup-${HOMELAB_RUNTIME}.sh — or start over: ./scripts/uninstall-runtime.sh clears the record, then set up again."
+    if runtime_installed "$other"; then
+        echo "Reinstall it (./scripts/setup-${HOMELAB_RUNTIME}.sh) or make $(runtime_name "$other") active: ./scripts/switch-runtime.sh --activate ${other}"
+    else
+        echo "Reinstall it: ./scripts/setup-${HOMELAB_RUNTIME}.sh — or ./scripts/uninstall-runtime.sh clears the record so setup can pick again."
+    fi
 }
 
 # Exit unless the recorded runtime is set up and installed. For scripts that

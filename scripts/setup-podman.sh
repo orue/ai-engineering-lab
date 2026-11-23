@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # setup-podman.sh — Install Podman and configure Quadlets, systemd, and rootless mode on Ubuntu
-# (24.04 or newer), and make it this lab's container runtime.
+# (24.04 or newer). The first runtime set up becomes the lab's active runtime;
+# when Docker is already active, Podman is only installed alongside it.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -14,9 +15,8 @@ ui_header "Podman Setup — Ubuntu"
 echo -e "${CYAN}[1/9] Checking OS...${NC}"
 
 check_supported_os
-refuse_other_runtime podman
-if runtime_installed docker; then
-    echo -e "  ${DIM}Docker is also installed. This project won't use or change it.${NC}"
+if [ "$HOMELAB_RUNTIME" = docker ]; then
+    echo -e "  ${DIM}Docker is the active runtime and stays active; Podman is installed alongside it.${NC}"
 fi
 echo
 
@@ -157,8 +157,8 @@ echo
 if podman run --rm docker.io/library/hello-world; then
     echo
     echo -e "  ${GREEN}✓${NC} Test passed"
-    # Record Podman as this project's runtime (once; never switched later)
-    choose_runtime podman
+    # The first runtime set up becomes the active one; otherwise only installed.
+    record_runtime_setup podman
 else
     echo
     echo -e "  ${RED}✗${NC} Test failed — check the output above"
@@ -173,3 +173,7 @@ echo "  1. Copy and edit the environment file:"
 echo "     cp .env.example ~/.config/containers/systemd/.env"
 echo "  2. Run the interactive installer:"
 echo "     ./homelab.sh"
+if [ "$(_saved_runtime)" = docker ]; then
+    echo "  Docker is still the active runtime. To use Podman:"
+    echo "     ./homelab.sh → Container runtime → Switch active runtime"
+fi
