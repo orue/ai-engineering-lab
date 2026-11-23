@@ -18,6 +18,7 @@ Container infrastructure for a home server using **Podman Quadlets** (default) o
 - [Troubleshooting](#troubleshooting)
 - [Uninstalling](#uninstalling)
 - [Security Notes](#security-notes)
+- [Contributing](#contributing)
 - [Project Structure](#project-structure)
 - [License](#license)
 
@@ -408,6 +409,11 @@ See [docs/LOG-MANAGEMENT.md](docs/LOG-MANAGEMENT.md) for viewing, cleaning, and 
 - **Published ports listen on every interface:** 5432 (PostgreSQL), 5050 (pgAdmin), 8090 (Dashboard), 8443 (Caddy), 9090 (Prometheus) and 3000 (Grafana). Open only what you need with **Firewall (UFW)**, and prefer the HTTPS URLs through Caddy Proxy ([docs/HTTPS-SETUP.md](docs/HTTPS-SETUP.md)) or a VPN for access from outside your network ([docs/REMOTE-ACCESS.md](docs/REMOTE-ACCESS.md)).
 - **Rootful Docker bypasses UFW.** Docker writes its own firewall rules, so ports it publishes are reachable even when UFW would block them ([Docker docs](https://docs.docker.com/engine/network/packet-filtering-firewalls/#docker-and-ufw)). Podman and rootless Docker publish ports as normal user processes, which UFW does filter.
 - **Caddy uses its own certificate authority** for the internal HTTPS URLs. Trust its root certificate only on your own devices ([docs/HTTPS-SETUP.md](docs/HTTPS-SETUP.md#trusting-the-ca-certificate)).
+- **Found a security problem?** Report it privately, as described in [SECURITY.md](SECURITY.md).
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how changes reach a server, the checks CI runs, the code conventions, and checklists for adding a stack, changing an image version or changing the menu.
 
 ## Project Structure
 
@@ -416,6 +422,8 @@ See [docs/LOG-MANAGEMENT.md](docs/LOG-MANAGEMENT.md) for viewing, cleaning, and 
 ├── VERSION                   # Project version shown by the menu and --version
 ├── README.md                 # This file
 ├── CHANGELOG.md              # Notable changes per version
+├── CONTRIBUTING.md           # How to work on the project
+├── SECURITY.md               # Supported versions, reporting a vulnerability
 ├── .env.example              # Template for environment variables
 ├── IMPLEMENTATION-PLAN.md    # UX/UI overhaul plan and progress
 ├── TODO.md                   # Future improvements and features
