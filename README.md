@@ -1,6 +1,6 @@
 # Homelab Containers
 
-Container infrastructure for a home server using **Podman Quadlets** (default) or **Docker Compose** on Ubuntu 24.04 LTS or newer. With Podman, all services run rootless under systemd; Docker can run rootful or rootless. Each server uses one runtime, chosen once at setup — see [docs/CONTAINER-RUNTIME.md](docs/CONTAINER-RUNTIME.md).
+Container infrastructure for a home server using **Podman Quadlets** (default) or **Docker Compose** on Ubuntu 24.04 LTS or newer. With Podman, all services run rootless under systemd; Docker can run rootful or rootless. Both can be installed side by side; one is the active runtime the stacks run on, and you can switch between them later. See [docs/CONTAINER-RUNTIME.md](docs/CONTAINER-RUNTIME.md).
 
 ## Architecture
 
@@ -55,7 +55,7 @@ cd homelab-containers
 `homelab.sh` is the main entry point. It opens the menu straight away, even on a fresh server with nothing installed; the header shows what's missing. From there:
 
 1. Choose **Edit settings (.env)**. It creates `~/.config/containers/systemd/.env` from `.env.example` and opens it in your editor. Replace every `changeme_*` password before you install anything.
-2. Choose **Container runtime → Set up runtime** (or go straight to **Install a stack**, which asks first). Pick Podman or Docker: an installed runtime is offered as the default, and if both are installed you pick one and the other is left alone. The choice is saved (`RUNTIME=` in `.homelab.conf`) and used from then on; switching later means starting over (see [docs/CONTAINER-RUNTIME.md](docs/CONTAINER-RUNTIME.md#starting-over-with-a-different-runtime)). You can also run `./scripts/setup-podman.sh` or `./scripts/setup-docker.sh` directly.
+2. Choose **Container runtime → Set up runtime** (or go straight to **Install a stack**, which asks first). Pick the runtime to start with, Podman or Docker. An installed runtime is offered as the default; if both are installed, you pick one and the other stays installed but unused. The choice is saved as the active runtime (`RUNTIME=` in `.homelab.conf`). Later you can install the other runtime and switch, and the stacks and their data move with you (see [docs/CONTAINER-RUNTIME.md](docs/CONTAINER-RUNTIME.md#switching-the-active-runtime)). You can also run `./scripts/setup-podman.sh` or `./scripts/setup-docker.sh` directly.
 3. Choose **Service URLs** to see where each service is.
 
 Running several servers? Choose **Configure servers** first (or run `./homelab.sh --setup`). Without it the menu assumes a single server.
@@ -86,20 +86,20 @@ The header is pinned to the top of the terminal: the HOMELAB banner, **Host** an
 ╭─ ◆ homelab containers ─────────────────────────────── v0.2.0 · 9ec7b48 ─╮
 │ ┬ ┬┌─┐┌┬┐┌─┐┬  ┌─┐┌┐   Host     srv1 · 192.168.1.10 · Ubuntu 24.04.1 LTS   │
 │ ├─┤│ ││││├┤ │  ├─┤├┴┐           cpu ▰▱▱▱▱ 3%  mem ▰▱▱▱▱ 8%  disk ▰▰▱▱▱ 24%  │
-│ ┴ ┴└─┘┴ ┴└─┘┴─┘┴ ┴└─┘  Runtime  ● Docker 29.1.2 · rootless                  │
+│ ┴ ┴└─┘┴ ┴└─┘┴─┘┴ ┴└─┘  Runtime  ● Podman 4.9.3 (in use) · Docker 29.1.2     │
 ╰──────────────────────────────────────────────── single server · up 12d 4h ─╯
 ```
 
 - **Top border**: the project version and git commit.
 - **Host**: hostname, IP and OS, then CPU load, RAM and disk use as bars (green, yellow over 70%, red over 90%). The kernel is under **About / version**.
-- **Runtime**: this project's runtime and its version, with a dot: green when it's reachable, yellow when it's installed but not responding, red when it's missing (the fix is under **Checks**). Empty before setup. If the other runtime is installed, a dimmed "also installed" note when it fits.
+- **Runtime**: both runtimes. The active one comes first, marked `(in use)`, with a dot: green when it's reachable, yellow when it's installed but not responding, red when it's missing (the fix is under **Checks**). The other one follows, dimmed, with its version or `not installed`. Docker's mode (rootful/rootless) is shown when it fits. Empty before setup.
 - **Bottom border**: the server mode (dimmed until servers are configured; "multi-server · *this server*" in multi-server mode) and uptime.
 
 Below the pinned header, and scrolling with the rest of the screen:
 
 - In multi-server mode, the configured servers and their stacks.
-- **Checks**: runtime ready, lingering, `.env`, gum, with a hint under anything that needs fixing. Empty when nothing is installed or configured.
-- **Services**: a summary, a legend and every installed service with its state, read from `systemctl --user` (Podman) or `docker ps` (Docker). Empty when no stacks are installed. When states can't be read (Docker daemon stopped, no systemd user session) it says **unknown** and why.
+- **Checks**: the active runtime ready, lingering, `.env`, gum, an unfinished runtime switch or removal, with a hint under anything that needs fixing. Empty when nothing is installed or configured.
+- **Services**: a summary, a legend and every service installed on the active runtime with its state, read from `systemctl --user` (Podman) or `docker ps` (Docker). Empty when no stacks are installed. When states can't be read (Docker daemon stopped, no systemd user session) it says **unknown** and why.
 
 With gum, use the arrow keys and Enter, and Esc to go back (Esc on the main menu quits). Without gum, type the option number. `b` goes back, `q` quits from any screen, and `h` shows help. Options marked **(destructive)** ask for confirmation first and can delete data.
 
@@ -121,12 +121,16 @@ With gum, use the arrow keys and Enter, and Esc to go back (Esc on the main menu
 | | Migrate a stack to another server | Move a stack and its data to another server over SSH (`scripts/migrate.sh`). |
 | | Firewall (UFW) | Open or close the stack ports in UFW (`scripts/ufw-setup.sh`). |
 | | Update Ubuntu packages | `apt update` + `apt upgrade` for the current release (security and bug fixes). Works with nothing installed; held packages, such as a pinned Docker version, stay held. |
-| Container runtime | Set up runtime | Only before a runtime is chosen. Choose Podman (Ubuntu's apt) or Docker (Docker's apt repo, rootful or rootless) once for this server and set it up (lingering, rootless setup, socket). An installed runtime is offered as the default and set up, not reinstalled. |
-| | Check / repair runtime | After setup. Check this project's runtime and re-run its setup script. |
-| | Update runtime packages | After setup. Update this project's runtime, or pin a Docker version (`scripts/update-runtime.sh`). |
-| | Remove runtime | Shown once a runtime is chosen and installed, and while an earlier removal hasn't finished. Completely uninstalls this project's runtime: containers, images, volumes, networks, packages, data and config folders, apt source, network interfaces, firewall chains, units, and the system changes the project made. It shows what will go, then asks you to type the runtime's name (`podman` or `docker`). **Deletes all of the runtime's containers and data, including any created outside this project.** Blocked while stacks are installed (offers to open **Uninstall / Reset**). Logs every step, verifies nothing is left, and only then clears the `RUNTIME=` record, so **Set up runtime** offers Podman and Docker again. If it fails partway, the record is kept and running it again finishes the job (`scripts/uninstall-runtime.sh`). This is how you start over with the other runtime — see [docs/CONTAINER-RUNTIME.md](docs/CONTAINER-RUNTIME.md#starting-over-with-a-different-runtime). |
+| Container runtime | Set up runtime | Only before setup. Pick the runtime the stacks start on: Podman (Ubuntu's apt) or Docker (Docker's apt repo, rootful or rootless), and set it up (lingering, rootless setup, socket). An installed runtime is offered as the default and set up, not reinstalled. |
+| | Install Podman / Install Docker | After setup, for whichever runtime isn't installed. Installs it alongside the active one, which stays active (`scripts/setup-podman.sh`, `scripts/setup-docker.sh`). |
+| | Switch active runtime | Shown while both runtimes are installed. Lists the installed stacks and what will happen to them, then (after you type `SWITCH`): stops them on the current runtime, keeping its containers and volumes; makes the other runtime active; installs the same stacks there; copies each volume's data across (or starts fresh, if you choose); and checks every service. Rolls back to the previous runtime if anything fails or you press Ctrl+C. Logs every step (`scripts/switch-runtime.sh`). See [docs/CONTAINER-RUNTIME.md](docs/CONTAINER-RUNTIME.md#switching-the-active-runtime). |
+| | Roll back unfinished switch | Shown only when a switch was interrupted (e.g. by a reboot). Stops what was started on the new runtime and brings the stacks back on the previous one (`scripts/switch-runtime.sh --rollback`). |
+| | Make the other runtime active | Shown when the active runtime isn't installed but the other one is. Records the other one as active and offers to start stacks an earlier switch left stopped there (`scripts/switch-runtime.sh --activate <rt>`). |
+| | Check / repair runtime | After setup. Check the active runtime and re-run its setup script. |
+| | Update runtime packages | After setup. Update an installed runtime (it asks which when both are installed), or pin a Docker version (`scripts/update-runtime.sh`). |
+| | Remove runtime | Completely uninstalls Podman or Docker (it asks which when both are installed): containers, images, volumes, networks, packages, data and config folders, apt source, network interfaces, firewall chains, units, and the system changes the project made. It shows what will go, then asks you to type the runtime's name (`podman` or `docker`). **Deletes all of the runtime's containers and data, including any created outside this project.** The active runtime is blocked while stacks are installed on it (switch them or use **Uninstall / Reset**). Removing the inactive one also deletes the stacks a switch left stopped there. Logs every step and verifies nothing is left. After the active runtime is removed, the menu offers to make the other installed runtime active; otherwise it goes back to **Set up runtime**. If it fails partway, running it again finishes the job (`scripts/uninstall-runtime.sh`). |
 | Danger zone | Restore volumes from backup | Replace a stack's current data with a backup archive (`scripts/restore.sh`). |
-| | Uninstall / Reset | **Preview** lists, live, everything this project created on the server (services, containers, quadlet/compose and config files, volumes, networks, images, `homelab:` firewall rules, settings) and what's kept, without changing anything. **Uninstall / Reset** removes it all after you confirm and type `RESET`, then checks that nothing is left. Asks before deleting firewall rules and settings (backed up first). Keeps the runtime (and its `RUNTIME=` record), gum, lingering, backups and anything the project didn't create (`scripts/reset.sh`, `--dry-run` to preview). **Remove leftovers** appears when the server still has deployed files of stacks this project no longer has (the header's Checks line flags them): it stops and removes their units, containers, networks and files, and asks about each of their volumes separately (`scripts/reset.sh --leftovers`). **Remove runtime** is the same option as under Container runtime, listed here as the next step when starting over. |
+| | Uninstall / Reset | **Preview** lists, live, everything this project created on the server (services, containers, quadlet/compose and config files, volumes, networks, images, `homelab:` firewall rules, settings) and what's kept, without changing anything. **Uninstall / Reset** removes it all after you confirm and type `RESET`, then checks that nothing is left. Asks before deleting firewall rules and settings (backed up first). Also removes stacks a runtime switch left stopped on the inactive runtime. Keeps the runtimes (and the `RUNTIME=` record), gum, lingering, backups and anything the project didn't create (`scripts/reset.sh`, `--dry-run` to preview). **Remove leftovers** appears when the server still has deployed files of stacks this project no longer has (the header's Checks line flags them): it stops and removes their units, containers, networks and files, and asks about each of their volumes separately (`scripts/reset.sh --leftovers`). **Remove runtime** is the same option as under Container runtime. |
 | | Upgrade Ubuntu release | Upgrade to the next Ubuntu release. Stops the stacks and reboots (`scripts/upgrade-os.sh`). |
 | Help | Help / About / Quit | Describe each option, show the version and where settings are stored, or leave. Quitting leaves your services running. |
 
@@ -154,7 +158,7 @@ The setup wizard can spread stacks across several servers. Run it on each server
 
 ### Podman Quadlets
 
-> Using Docker instead? Each stack also has a `compose/<stack>/compose.yaml` with the same container, volume and network names. See [docs/CONTAINER-RUNTIME.md](docs/CONTAINER-RUNTIME.md) for how the two runtimes differ, the one-runtime rule, how to start over with the other runtime, and how to update the runtime or upgrade Ubuntu.
+> Using Docker instead? Each stack also has a `compose/<stack>/compose.yaml` with the same container, volume and network names. See [docs/CONTAINER-RUNTIME.md](docs/CONTAINER-RUNTIME.md) for how the two runtimes differ, how to install both and switch between them, what happens to the stacks and their data, how to remove a runtime, and how to update the runtime or upgrade Ubuntu.
 
 Quadlets are systemd generator files that let you define containers as systemd units. Files placed in `~/.config/containers/systemd/` are automatically converted to systemd services.
 
@@ -307,7 +311,7 @@ systemctl --user status podman.socket
 ├── docs/
 │   ├── AUTO-UPDATE.md        # Container auto-update setup
 │   ├── CONTAINER-NETWORKING.md # Container-to-container networking
-│   ├── CONTAINER-RUNTIME.md  # Podman vs Docker, the one-runtime rule, runtime/OS upgrades
+│   ├── CONTAINER-RUNTIME.md  # Podman vs Docker, switching, removing, runtime/OS upgrades
 │   ├── HTTPS-SETUP.md        # TLS reverse proxy setup
 │   ├── INSTALL-PODMAN.md     # Podman installation guide
 │   ├── LAN-ACCESS.md         # LAN access from macOS
@@ -320,7 +324,8 @@ systemctl --user status podman.socket
 │   ├── setup-podman.sh       # Podman installation and configuration
 │   ├── setup-docker.sh       # Docker Engine installation (rootful or rootless)
 │   ├── update-runtime.sh     # Update the runtime packages / pin a Docker version
-│   ├── uninstall-runtime.sh  # Completely remove this project's runtime (--dry-run, --verify)
+│   ├── switch-runtime.sh     # Switch the active runtime and move the stacks (--fresh, --rollback)
+│   ├── uninstall-runtime.sh  # Completely remove Podman or Docker (--dry-run, --verify)
 │   ├── upgrade-os.sh         # Ubuntu release upgrade (latest LTS or latest)
 │   ├── setup-servers.sh      # Server configuration wizard
 │   ├── install-gum.sh        # Optional gum terminal UI installer
