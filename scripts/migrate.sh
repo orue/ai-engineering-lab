@@ -37,10 +37,10 @@ check_migrate_prerequisites() {
     fi
 
     # container runtime
-    if command -v "$HOMELAB_RUNTIME" &>/dev/null; then
+    if runtime_chosen && runtime_installed "$HOMELAB_RUNTIME"; then
         echo -e "  ${GREEN}✓${NC} $(runtime_label)"
     else
-        echo -e "  ${RED}✗${NC} $HOMELAB_RUNTIME not found"
+        echo -e "  ${RED}✗${NC} $(runtime_problem | head -1)"
         ok=false
     fi
 

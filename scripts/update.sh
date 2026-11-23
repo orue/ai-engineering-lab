@@ -68,7 +68,7 @@ sync_repo() {
 
         # Handle ollama GPU vs CPU container
         if [ "$stack" = "ollama" ] && ! is_docker; then
-            if podman inspect ollama 2>/dev/null | grep -q "nvidia"; then
+            if engine inspect ollama 2>/dev/null | grep -q "nvidia"; then
                 cp "$PROJECT_DIR/quadlets/ollama/ollama-gpu.container" "$QUADLET_DIR/ollama.container"
             else
                 cp "$PROJECT_DIR/quadlets/ollama/ollama.container" "$QUADLET_DIR/"
@@ -191,7 +191,7 @@ update_jupyterhub() {
         compose_cmd jupyterhub up -d --force-recreate
     else
         systemctl --user stop jupyterhub.service 2>/dev/null || true
-        podman rm -f jupyterhub 2>/dev/null || true
+        engine rm -f jupyterhub 2>/dev/null || true
         systemctl --user start jupyterhub.service
     fi
     echo -e "  ${GREEN}jupyterhub.service restarted${NC}"

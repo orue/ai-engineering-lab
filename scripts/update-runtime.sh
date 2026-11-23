@@ -30,11 +30,8 @@ while [ $# -gt 0 ]; do
     shift
 done
 
-if ! command -v "$HOMELAB_RUNTIME" &>/dev/null; then
-    ui_warning "No container runtime is installed, so there is nothing to update."
-    echo "    Install one: ./homelab.sh → Install a runtime (or Install a stack)."
-    exit 0
-fi
+# Only this project's runtime is ever updated; another installed one is left alone.
+exit_if_no_runtime "update"
 
 # Packages that make up the runtime (installed ones only). For Podman this
 # includes the helpers it runs with, so a fix in crun/netavark lands too.

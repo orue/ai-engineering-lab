@@ -34,9 +34,19 @@ ui_header "Docker Setup — Ubuntu"
 
 echo -e "${CYAN}[1/8] Checking OS...${NC}"
 check_supported_os
-if command -v podman &>/dev/null; then
-    ui_warning "Podman is also installed. They can coexist, but this lab runs on one"
-    echo "    runtime at a time — use ./scripts/switch-runtime.sh to move stacks over."
+refuse_other_runtime docker "$mode"
+# Re-running setup keeps the recorded mode.
+if runtime_chosen && [ -z "$mode" ]; then mode="$DOCKER_MODE"; fi
+if runtime_installed podman; then
+    echo -e "  ${DIM}Podman is also installed. This project won't use or change it.${NC}"
+fi
+# podman-docker (Podman's `docker` command) conflicts with docker-ce-cli. It
+# belongs to Podman, so it isn't removed here.
+if [ -n "$(installed_packages podman-docker)" ]; then
+    ui_error "The podman-docker package is installed; it provides a \`docker\` command that conflicts with Docker Engine."
+    echo "    It belongs to Podman, so this setup won't remove it. Remove it yourself, then run this again:"
+    echo "      sudo apt remove podman-docker"
+    exit 1
 fi
 echo
 
@@ -157,13 +167,7 @@ echo
 
 echo -e "${CYAN}[7/8] Recording runtime in $(basename "$HOMELAB_CONF")...${NC}"
 mkdir -p "$HOMELAB_SETTINGS_DIR"
-HOMELAB_RUNTIME="docker"
-DOCKER_MODE="$mode"
-_ENGINE_SUDO=""
-if [ "$mode" = "rootless" ]; then
-    export DOCKER_HOST="unix://${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/docker.sock"
-fi
-save_runtime_config
+choose_runtime docker "$mode"
 ui_success "RUNTIME=docker, DOCKER_MODE=$mode"
 echo
 

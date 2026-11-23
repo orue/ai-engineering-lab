@@ -206,10 +206,15 @@ ui_header "Homelab Containers — Health Check"
 # Without a working runtime every service would read as "not installed";
 # say what's actually wrong instead.
 case "$(runtime_status)" in
-    not-installed)
-        ui_warning "No container runtime is installed, so no stacks are installed."
-        echo "    Install a stack first (./homelab.sh → Install a stack); that sets up Docker or Podman."
+    not-chosen)
+        ui_warning "No container runtime is set up, so no stacks are installed."
+        echo "    Set one up first: ./homelab.sh → Container runtime → Set up runtime."
         exit 0 ;;
+    missing)
+        problem=$(runtime_problem)
+        ui_error "$(head -1 <<< "$problem")"
+        echo "    $(tail -1 <<< "$problem")"
+        exit 1 ;;
     daemon-down)
         ui_error "Can't read service states: the Docker daemon isn't running."
         if [ "$DOCKER_MODE" = "rootless" ]; then echo "    Start it: systemctl --user start docker"

@@ -14,7 +14,10 @@
 #                      docker system prune -a --volumes), not just the lab's
 #   --yes              Skip the level menu and confirmations (defaults to the
 #                      lab-only reset, keeping settings and firewall rules)
-#   --wipe-settings    Back up, then delete .env and .homelab.conf
+#   --wipe-settings    Back up, then delete .env and .homelab.conf (the
+#                      RUNTIME=/DOCKER_MODE= record is kept: the runtime is
+#                      kept too, and uninstalling it is the next step if you
+#                      want to start over with a different one)
 #   --keep-settings    Keep .env and .homelab.conf (don't ask)
 #   --remove-firewall  Delete the UFW rules tagged "homelab:" (don't ask)
 #   --keep-firewall    Keep those UFW rules (don't ask)
@@ -61,8 +64,8 @@ fi
 load_config 2>/dev/null || true
 
 HAVE_RUNTIME=false
-command -v "$HOMELAB_RUNTIME" &>/dev/null && HAVE_RUNTIME=true
-RT_NAME="Podman"; is_docker && RT_NAME="Docker"
+runtime_chosen && runtime_installed "$HOMELAB_RUNTIME" && HAVE_RUNTIME=true
+RT_NAME="$(runtime_name "${HOMELAB_RUNTIME:-podman}")"
 
 # --- Choose reset level ---
 
@@ -233,7 +236,7 @@ inventory() {
         IFS=',' read -ra imgs <<< "${STACK_IMAGES[$stack]}"
         SHARED_IMAGES+=("${imgs[@]}")
     done
-    SHARED_IMAGES+=("${HELPER_IMAGES[@]}" "${BUILD_BASE_IMAGES[@]}")
+    SHARED_IMAGES+=("${HELPER_IMAGES[@]}")
     for img in "${SHARED_IMAGES[@]}"; do
         [ -n "${listed_img[$img]:-}" ] && continue
         if [ -n "${HAVE_IMAGE[$(norm_image "$img")]:-}" ]; then
@@ -273,11 +276,10 @@ print_inventory() {
 
 print_keep() {
     echo -e "  ${BOLD}Kept${NC}"
-    local ver
-    for rt in podman docker; do
-        ver=$(runtime_version "$rt")
-        [ -n "$ver" ] && echo "    ${rt^} ${ver} (the runtime itself, its sockets and timers)"
-    done
+    if runtime_chosen; then
+        echo "    $(runtime_label) — this project's runtime, its sockets and timers, and the RUNTIME= record"
+        echo -e "    ${DIM}To start over with a different runtime, uninstall it next: Container runtime → Uninstall runtime${NC}"
+    fi
     command -v gum &>/dev/null && echo "    gum"
     [ -e "/var/lib/systemd/linger/${USER:-$(id -un)}" ] && echo "    Lingering for ${USER:-$(id -un)}"
     echo "    This repository ($PROJECT_DIR), including uncommitted changes"
@@ -370,7 +372,7 @@ if [ "$HAVE_RUNTIME" = true ]; then
             engine system prune -a -f --volumes
         else
             echo "  Running podman system reset..."
-            podman system reset --force
+            engine system reset --force
         fi
     fi
 
@@ -430,7 +432,10 @@ if [ "$wipe_settings" = true ]; then
         cp -p "$f" "$backup_dir/"
         rm -f "$f"
     done
-    ui_success "Settings backed up to $backup_dir and removed"
+    # The runtime stays installed, so its record stays: it is cleared only by
+    # uninstalling the runtime (Container runtime → Uninstall runtime).
+    save_runtime_config
+    ui_success "Settings backed up to $backup_dir and removed (kept the runtime record)"
 elif [ ${#settings_files[@]} -gt 0 ]; then
     ui_success "Kept .env and .homelab.conf"
 fi

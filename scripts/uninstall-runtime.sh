@@ -4,7 +4,11 @@
 # firewall chains, and the system changes this project made for it. Ends by
 # verifying that no trace is left.
 #
-# Usage: ./scripts/uninstall-runtime.sh --runtime podman|docker [options]
+# Usage: ./scripts/uninstall-runtime.sh [--runtime podman|docker] [options]
+#   --runtime        Defaults to this project's runtime (RUNTIME= in .homelab.conf).
+#                    Only that runtime can be uninstalled; the other one, if
+#                    installed, is not this project's and is left alone. With no
+#                    runtime recorded, any installed one can be picked.
 #   --dry-run        Show everything that would be removed, change nothing
 #   --verify         Only run the verification checks
 #   --yes            No questions or typed confirmation; items the project
@@ -40,12 +44,20 @@ while [ $# -gt 0 ]; do
     shift
 done
 case "$rt" in
-    podman|docker) ;;
-    "")
-        choice=$(ui_choose "Uninstall which runtime?" "Podman" "Docker") || { echo "  Cancelled."; exit 0; }
-        rt="${choice,,}" ;;
+    podman|docker|"") ;;
     *) ui_error "--runtime must be podman or docker"; exit 1 ;;
 esac
+if runtime_chosen; then
+    [ -n "$rt" ] || rt="$HOMELAB_RUNTIME"
+    if [ "$rt" != "$HOMELAB_RUNTIME" ] && [ "$mode" = "run" ]; then
+        ui_error "$(runtime_name "$rt") isn't this project's runtime — $(runtime_name "$HOMELAB_RUNTIME") is (RUNTIME=${HOMELAB_RUNTIME})."
+        echo "    This project leaves other runtimes alone. Uninstall $(runtime_name "$rt") with apt yourself if you want it gone."
+        exit 1
+    fi
+elif [ -z "$rt" ]; then
+    choice=$(ui_choose "Uninstall which runtime?" "Podman" "Docker") || { echo "  Cancelled."; exit 0; }
+    rt="${choice,,}"
+fi
 
 RT_NAME="${rt^}"
 OTHER="docker"; [ "$rt" = "docker" ] && OTHER="podman"
@@ -54,7 +66,8 @@ ME="${USER:-$(id -un)}"
 UID_NUM="$(id -u)"
 RUN_USER_DIR="/run/user/${UID_NUM}"
 
-# Act as the runtime being removed, whatever .homelab.conf says.
+# Act as the runtime being removed (this project's runtime, or — with none
+# recorded — the one picked above).
 HOMELAB_RUNTIME="$rt"
 if [ "$rt" = "docker" ]; then DOCKER_MODE=$(detect_docker_mode); fi
 apply_runtime_settings
@@ -95,7 +108,7 @@ STEP_NAMES=(
 pkg_installed() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q "install ok installed"; }
 user_unit_known() { systemctl --user cat "$1" &>/dev/null; }
 system_unit_known() { systemctl cat "$1" &>/dev/null; }
-other_installed() { command -v "$OTHER" &>/dev/null; }
+other_installed() { runtime_installed "$OTHER"; }
 # Does the other runtime still need lingering? (Podman always; Docker rootless.)
 other_needs_linger() {
     other_installed || return 1
@@ -626,7 +639,15 @@ if [ "$real_actions" -eq 0 ]; then
     ui_success "Nothing to remove — ${RT_NAME} isn't on this server."
     for n in "${NOTES[@]}"; do echo -e "    ${DIM}${n}${NC}"; done
     echo
-    if [ "$mode" = "run" ]; then verify; [ "$VERIFY_FAIL" -eq 0 ]; exit; fi
+    if [ "$mode" = "run" ]; then
+        # Still clear the record, so setup can choose a runtime again.
+        if [ "$(get_config_value RUNTIME 2>/dev/null || true)" = "$rt" ]; then
+            unset_config_value RUNTIME
+            unset_config_value DOCKER_MODE
+            ui_success "Cleared RUNTIME=${rt} — run setup to choose this server's runtime again."
+        fi
+        verify; [ "$VERIFY_FAIL" -eq 0 ]; exit
+    fi
     exit 0
 fi
 

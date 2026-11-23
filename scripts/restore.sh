@@ -180,10 +180,10 @@ restore_stack() {
     if ! is_docker; then
         for vol in "${vols[@]}"; do
             local containers
-            containers=$(podman ps -a --filter "volume=$vol" --format '{{.Names}}' 2>/dev/null || true)
+            containers=$(engine ps -a --filter "volume=$vol" --format '{{.Names}}' 2>/dev/null || true)
             for ctr in $containers; do
                 echo -e "  ${DIM}Removing container $ctr...${NC}"
-                podman rm -f "$ctr" 2>/dev/null || true
+                engine rm -f "$ctr" 2>/dev/null || true
             done
         done
     fi

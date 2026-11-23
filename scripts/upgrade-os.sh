@@ -84,18 +84,21 @@ finish_upgrade() {
     echo
 
     # do-release-upgrade disables third-party sources (Docker's included).
-    if [ -f "$DOCKER_APT_SOURCE" ] || command -v docker &>/dev/null; then
+    # Only this project's runtime is touched; an unused Docker is left alone.
+    if is_docker; then
         echo -e "${CYAN}Re-enabling Docker's apt repository...${NC}"
         write_docker_apt_source
         echo
     fi
 
-    if command -v "$HOMELAB_RUNTIME" &>/dev/null; then
+    if ! runtime_chosen; then
+        :   # no runtime set up for this project; nothing to update
+    elif runtime_installed "$HOMELAB_RUNTIME"; then
         echo -e "${CYAN}Updating the container runtime...${NC}"
         "$SCRIPT_DIR/update-runtime.sh" --update --yes || ui_warning "Runtime update reported a problem — check above"
         echo
     else
-        ui_warning "$HOMELAB_RUNTIME is no longer installed — reinstall it with ./scripts/setup-${HOMELAB_RUNTIME}.sh"
+        ui_warning "$(runtime_name "$HOMELAB_RUNTIME") is no longer installed — reinstall it with ./scripts/setup-${HOMELAB_RUNTIME}.sh"
     fi
 
     if [ "$(get_config_value OS_UPGRADE_UFW_1022 2>/dev/null || true)" = "true" ]; then
@@ -141,7 +144,9 @@ finish_upgrade() {
 
 start_upgrade() {
     echo -e "  Current release: ${BOLD}$(os_pretty)${NC}"
-    echo -e "  Runtime:         ${BOLD}$(runtime_label)${NC}"
+    local rt_label
+    rt_label=$(runtime_label)
+    echo -e "  Runtime:         ${BOLD}${rt_label:-none set up}${NC}"
     echo
 
     if [ -z "$target" ]; then

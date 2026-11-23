@@ -141,7 +141,7 @@ upgrade_jupyterhub() {
         compose_cmd jupyterhub up -d --force-recreate
     else
         systemctl --user stop jupyterhub.service 2>/dev/null || true
-        podman rm -f jupyterhub 2>/dev/null || true
+        engine rm -f jupyterhub 2>/dev/null || true
         systemctl --user start jupyterhub.service
     fi
     echo -e "  ${GREEN}jupyterhub.service restarted${NC}"

@@ -185,11 +185,11 @@ if [ -f "$CONF_FILE" ]; then
 fi
 
 # The server layout doesn't depend on the runtime, so this works before one
-# is installed ("Install a stack" sets it up).
-if command -v "$HOMELAB_RUNTIME" &>/dev/null; then
+# is set up ("Install a stack" asks for one first).
+if runtime_chosen && runtime_installed "$HOMELAB_RUNTIME"; then
     echo -e "  ${GREEN}✓${NC} $(runtime_label)"
 else
-    echo -e "  ${DIM}·${NC} No container runtime yet — \"Install a stack\" sets one up"
+    echo -e "  ${DIM}· $(runtime_problem | head -1)${NC}"
 fi
 echo
 

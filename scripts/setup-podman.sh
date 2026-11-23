@@ -14,9 +14,9 @@ ui_header "Podman Setup — Ubuntu"
 echo -e "${CYAN}[1/9] Checking OS...${NC}"
 
 check_supported_os
-if command -v docker &>/dev/null; then
-    ui_warning "Docker is also installed. They can coexist, but this lab runs on one"
-    echo "    runtime at a time — use ./scripts/switch-runtime.sh to move stacks over."
+refuse_other_runtime podman
+if runtime_installed docker; then
+    echo -e "  ${DIM}Docker is also installed. This project won't use or change it.${NC}"
 fi
 echo
 
@@ -157,9 +157,8 @@ echo
 if podman run --rm docker.io/library/hello-world; then
     echo
     echo -e "  ${GREEN}✓${NC} Test passed"
-    # Record Podman as this lab's runtime
-    HOMELAB_RUNTIME="podman"
-    save_runtime_config
+    # Record Podman as this project's runtime (once; never switched later)
+    choose_runtime podman
 else
     echo
     echo -e "  ${RED}✗${NC} Test failed — check the output above"
