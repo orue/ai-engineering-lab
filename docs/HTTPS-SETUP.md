@@ -13,8 +13,8 @@ Browser                    Caddy Proxy (:8443)              Backend Services
   |----------------------------->|  reverse_proxy localhost:5050   |
   |                              |------------------------------->|
   |                              |                                |
-  |  https://jupyter.homelab.local:8443                           |
-  |----------------------------->|  reverse_proxy localhost:8000   |
+  |  https://grafana.homelab.local:8443                           |
+  |----------------------------->|  reverse_proxy localhost:3000   |
   |                              |------------------------------->|
 ```
 
@@ -47,11 +47,9 @@ Add entries to `/etc/hosts` on each client machine (Mac, Linux, Windows):
 ```bash
 # Replace 10.0.0.10 with your server's actual IP
 10.0.0.10  pgadmin.homelab.local
-10.0.0.10  jupyter.homelab.local
-10.0.0.10  web.homelab.local
-10.0.0.10  ollama.homelab.local
-10.0.0.10  python.homelab.local
 10.0.0.10  dashboard.homelab.local
+10.0.0.10  grafana.homelab.local
+10.0.0.10  prometheus.homelab.local
 ```
 
 On macOS/Linux, edit with:
@@ -127,11 +125,9 @@ Once DNS and CA trust are configured:
 | Service | URL |
 |---------|-----|
 | pgAdmin | https://pgadmin.homelab.local:8443 |
-| JupyterHub | https://jupyter.homelab.local:8443 |
-| Web Server | https://web.homelab.local:8443 |
-| Ollama API | https://ollama.homelab.local:8443 |
-| Python Backend | https://python.homelab.local:8443 |
 | Dashboard | https://dashboard.homelab.local:8443 |
+| Grafana | https://grafana.homelab.local:8443 |
+| Prometheus | https://prometheus.homelab.local:8443 |
 
 ## Using Port 443 (Optional)
 
@@ -236,9 +232,9 @@ The current setup uses Caddy's internal CA, which is perfect for LAN-only access
            reverse_proxy host.containers.internal:5050
        }
 
-       @jupyter host jupyter.homelab.example.com
-       handle @jupyter {
-           reverse_proxy host.containers.internal:8000
+       @grafana host grafana.homelab.example.com
+       handle @grafana {
+           reverse_proxy host.containers.internal:3000
        }
 
        # ... other services

@@ -49,39 +49,16 @@ Repeat on each server, selecting the correct "this machine" during setup.
 
 ## Cross-Server Communication
 
-Apps on one server reach services on another through **LAN IP and published ports**. The setup wizard sets `POSTGRES_HOST`, `MONGO_HOST`, and `OLLAMA_HOST` in your `.env` automatically.
+Apps on one server reach services on another through **LAN IP and published ports**. The setup wizard sets `POSTGRES_HOST` in your `.env` automatically, and the Dashboard and Caddy Proxy are configured with the right server for each stack when you install them.
 
 > **Important:** `host.containers.internal` only resolves to the **same host**. For cross-server connections, use the remote server's LAN IP or the environment variables from `.env`.
 
-### Example: Python → PostgreSQL (different server)
+### Example: your app → PostgreSQL (different server)
 
-```python
-import os
+An app container of your own that reads the lab's `.env` (`EnvironmentFile=%h/.config/containers/systemd/.env`) gets `POSTGRES_HOST` and can build its connection string from it, falling back to `host.containers.internal` on a single server:
 
-# Uses POSTGRES_HOST from .env (set by the setup wizard)
-db_host = os.environ.get("POSTGRES_HOST", "host.containers.internal")
-DATABASE_URL = f"postgresql://postgres:password@{db_host}:5432/mydb"
-```
-
-### Example: Python → MongoDB (different server)
-
-```python
-import os
-
-mongo_host = os.environ.get("MONGO_HOST", "host.containers.internal")
-MONGO_URL = f"mongodb://admin:password@{mongo_host}:27017/"
-```
-
-### Example: Python → Ollama (different server)
-
-```python
-import os
-
-ollama_host = os.environ.get("OLLAMA_HOST", "host.containers.internal")
-response = requests.post(
-    f"http://{ollama_host}:11434/api/generate",
-    json={"model": "llama3", "prompt": "Hello!"},
-)
+```text
+postgresql://postgres:password@${POSTGRES_HOST}:5432/mydb
 ```
 
 ## Firewall Rules
@@ -89,17 +66,15 @@ response = requests.post(
 Open the required ports on each server for LAN access. Only open ports for the stacks that server hosts:
 
 ```bash
-# Database / compute stacks
+# Database stack
 sudo ufw allow from 10.0.0.0/24 to any port 5432 proto tcp   # PostgreSQL
 sudo ufw allow from 10.0.0.0/24 to any port 5050 proto tcp   # pgAdmin
-sudo ufw allow from 10.0.0.0/24 to any port 27017 proto tcp  # MongoDB
-sudo ufw allow from 10.0.0.0/24 to any port 11434 proto tcp  # Ollama API
 
-# Application stacks
-sudo ufw allow from 10.0.0.0/24 to any port 8080 proto tcp   # Caddy
-sudo ufw allow from 10.0.0.0/24 to any port 8100 proto tcp   # Python Backend
-sudo ufw allow from 10.0.0.0/24 to any port 8000 proto tcp   # JupyterHub
+# Web and monitoring stacks
 sudo ufw allow from 10.0.0.0/24 to any port 8090 proto tcp   # Dashboard
+sudo ufw allow from 10.0.0.0/24 to any port 8443 proto tcp   # Caddy Proxy (HTTPS)
+sudo ufw allow from 10.0.0.0/24 to any port 3000 proto tcp   # Grafana
+sudo ufw allow from 10.0.0.0/24 to any port 9090 proto tcp   # Prometheus
 ```
 
 Adjust the subnet (`10.0.0.0/24`) to match your network.
@@ -116,21 +91,17 @@ pg_isready -h your-server-ip -p 5432
 # or
 nc -zv your-server-ip 5432
 
-# MongoDB
-nc -zv your-server-ip 27017
-
-# Ollama
-curl http://your-server-ip:11434/api/tags
+# Prometheus
+curl http://your-server-ip:9090/-/healthy
 ```
 
 ### From your Mac — check any server
 
 ```bash
 curl http://your-server-ip:5050    # pgAdmin
-curl http://your-server-ip:11434   # Ollama
-curl http://your-server-ip:8080    # Caddy
-curl http://your-server-ip:8100    # Python Backend
-curl http://your-server-ip:8000    # JupyterHub
+curl http://your-server-ip:8090    # Dashboard
+curl http://your-server-ip:3000    # Grafana
+curl http://your-server-ip:9090    # Prometheus
 ```
 
 ## Service Reference
@@ -139,16 +110,13 @@ curl http://your-server-ip:8000    # JupyterHub
 |---------|------|----------|
 | PostgreSQL | 5432 | TCP |
 | pgAdmin | 5050 | HTTP |
-| MongoDB | 27017 | TCP |
-| Ollama API | 11434 | HTTP |
-| Web Server | 8080 | HTTP |
-| Python Backend | 8100 | HTTP |
-| JupyterHub | 8000 | HTTP |
 | Dashboard | 8090 | HTTP |
+| Caddy Proxy | 8443 | HTTPS |
+| Grafana | 3000 | HTTP |
+| Prometheus | 9090 | HTTP |
 
 ## Related Docs
 
 - [LAN-ACCESS.md](LAN-ACCESS.md) — accessing services from your Mac
 - [CONTAINER-NETWORKING.md](CONTAINER-NETWORKING.md) — intra-host and cross-host networking details
 - [REMOTE-ACCESS.md](REMOTE-ACCESS.md) — SSH tunnels and VPN for remote access
-- [PYTHON-BACKEND.md](PYTHON-BACKEND.md) — Python app cross-server connection examples

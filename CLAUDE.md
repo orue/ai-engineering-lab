@@ -59,6 +59,9 @@ When diagnosing a production issue (failed service, bad config, etc.), ask the u
 # asks before deleting homelab: UFW rules and .env/.homelab.conf)
 ./scripts/reset.sh [--dry-run]
 
+# Remove only what's left of stacks the project no longer has (asks per volume)
+./scripts/reset.sh --leftovers
+
 # Migrate a stack from one server to another (multi-server setups)
 ./scripts/migrate.sh
 
@@ -103,7 +106,7 @@ It also holds the **runtime abstraction** — every script goes through it inste
 - Under Docker, `STACK_SERVICES`/`STACK_IMAGES` for monitoring are overridden: cAdvisor replaces podman-exporter.
 - Host helpers for the runtime scripts: `check_supported_os`, `installed_packages`, `write_docker_apt_source`, the `*_PACKAGES` arrays.
 
-It also defines the UI wrapper functions (`ui_choose`, `ui_confirm`, `ui_spin`, `ui_input`, `ui_header`, `ui_success/warning/error`) that use `gum` when available and fall back to plain bash otherwise (`HOMELAB_NO_GUM=1` forces plain; colors are blanked when `NO_COLOR` is set, `TERM=dumb`, or stdout is not a terminal), plus `check_install_prereqs` (runtime installed/reachable + lingering where needed) and `copy_stack_quadlets <stack>` (used by `stage_stack` under Podman). It also holds `destroy_stack <stack>` (idempotent teardown for either runtime: services/compose project, containers, quadlets or compose dir, copied config files, networks, volumes, images), shared by `destroy.sh`, `reset.sh` and the menu's "Remove a stack".
+It also defines the UI wrapper functions (`ui_choose`, `ui_confirm`, `ui_spin`, `ui_input`, `ui_header`, `ui_success/warning/error`) that use `gum` when available and fall back to plain bash otherwise (`HOMELAB_NO_GUM=1` forces plain; colors are blanked when `NO_COLOR` is set, `TERM=dumb`, or stdout is not a terminal), plus `check_install_prereqs` (runtime installed/reachable + lingering where needed) and `copy_stack_quadlets <stack>` (used by `stage_stack` under Podman). It also holds `destroy_stack <stack>` (idempotent teardown for either runtime: services/compose project, containers, quadlets or compose dir, copied config files, networks, volumes, images), shared by `destroy.sh`, `reset.sh` and the menu's "Remove a stack". For stacks dropped from the project, `leftover_definitions` (filesystem only, used by the header) finds deployed quadlet files / compose folders no stack in `STACK_ORDER` owns, and `collect_leftovers`/`remove_leftovers`/`remove_leftover_volumes` find and remove what they created — by what is deployed, never by a list of old stack names; volumes are only deleted one by one after asking (`reset.sh --leftovers`).
 
 ### Quadlet Files: `quadlets/<stack>/`
 
@@ -111,7 +114,7 @@ Declarative systemd unit definitions (`*.container`, `*.volume`, `*.network`). I
 
 ### Compose Files: `compose/<stack>/`
 
-Docker equivalents of the quadlets — **keep the two in sync** when changing a stack (ports, volumes, env, health checks, image tags; `upgrade.sh` patches image tags in both). Container, volume (`name:`) and network names must match the quadlets so backups, `migrate.sh` and the `STACK_*` arrays work on both runtimes. Deployed by `stage_stack` to `~/.config/homelab/compose/<stack>/` and run as compose project `<stack>`; overrides (ollama's `compose.gpu.yaml`) are listed in that dir's `.compose-files`.
+Docker equivalents of the quadlets — **keep the two in sync** when changing a stack (ports, volumes, env, health checks, image tags; `upgrade.sh` patches image tags in both). Container, volume (`name:`) and network names must match the quadlets so backups, `migrate.sh` and the `STACK_*` arrays work on both runtimes. Deployed by `stage_stack` to `~/.config/homelab/compose/<stack>/` and run as compose project `<stack>`; any extra override files are listed in that dir's `.compose-files`.
 
 ### Install Scripts: `scripts/install-<stack>.sh`
 
@@ -122,13 +125,13 @@ All follow the same pattern, sharing the boilerplate via `lib-homelab.sh` (see a
 4. `start_stack "<stack>"`
 5. Print access URLs and `print_status_hint "<stack>"`
 
-Beyond that shared skeleton, each script still has real per-stack logic that's deliberately *not* factored out: `install-ollama.sh` does GPU/CDI detection (quadlet swap under Podman, `compose.gpu.yaml` under Docker), `install-dashboard.sh`/`install-caddy-proxy.sh` template Caddyfiles and seed volumes, `install-monitoring.sh` downloads Grafana dashboards, `install-jupyterhub.sh` builds a custom image.
+Beyond that shared skeleton, each script still has real per-stack logic that's deliberately *not* factored out: `install-dashboard.sh`/`install-caddy-proxy.sh` template Caddyfiles and seed volumes, `install-monitoring.sh` downloads Grafana dashboards.
 
 ### Config Files: `configs/<stack>/`
 
-Static configuration templates for services that need config beyond env vars (Caddyfiles, `prometheus.yml`, `mongod.conf`, `jupyterhub_config.py`, Grafana provisioning YAML, etc.). Destination depends on the stack, **not** a uniform `$HOME/containers/<stack>/` path:
-- Most (`mongodb`, `monitoring`, `jupyterhub`) copy the file into `stack_config_dir` — `~/.config/containers/systemd/` alongside the quadlets under Podman, the stack's compose dir under Docker. Monitoring uses `prometheus.docker.yml` (scrapes cAdvisor) under Docker.
-- `dashboard` and `caddy-proxy` `sed`-template placeholders (e.g. `__OLLAMA_HOST__`) into a tempfile with resolved multi-server hostnames, then seed it into the stack's named volume via a one-shot `engine run ... cp` (not written to the host filesystem at all). Never read/write a volume's `Mountpoint` directly — it isn't accessible under rootful Docker; use a helper container (as `backup.sh`/`restore.sh`/`migrate.sh` do).
+Static configuration templates for services that need config beyond env vars (Caddyfiles, `prometheus.yml`, Grafana provisioning YAML, etc.). Destination depends on the stack, **not** a uniform `$HOME/containers/<stack>/` path:
+- `monitoring` copies its files into `stack_config_dir` — `~/.config/containers/systemd/` alongside the quadlets under Podman, the stack's compose dir under Docker. Monitoring uses `prometheus.docker.yml` (scrapes cAdvisor) under Docker.
+- `dashboard` and `caddy-proxy` `sed`-template placeholders (e.g. `__PGADMIN_HOST__`) into a tempfile with resolved multi-server hostnames, then seed it into the stack's named volume via a one-shot `engine run ... cp` (not written to the host filesystem at all). Never read/write a volume's `Mountpoint` directly — it isn't accessible under rootful Docker; use a helper container (as `backup.sh`/`restore.sh`/`migrate.sh` do).
 
 ### Environment Variables
 

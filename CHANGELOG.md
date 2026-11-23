@@ -1,0 +1,38 @@
+# Changelog
+
+Notable changes to this project. The version is in `VERSION`.
+
+## 0.2.0 — 2026-11-22
+
+### Removed
+
+- **Five stacks: MongoDB, Python Backend, JupyterHub, Web Server (Caddy + Node.js) and Ollama.** This removes:
+  - their quadlets, compose files, configs and install scripts
+  - their entries in `scripts/lib-homelab.sh` (menus, header, health, backup, update and upgrade)
+  - the Caddy Proxy subdomains `jupyter.`, `web.`, `ollama.` and `python.`
+  - the Dashboard tiles and health checks for those services
+  - the `MONGO_*`, `JUPYTER_TOKEN`, `MONGO_HOST` and `OLLAMA_HOST` variables in `.env.example`
+  - the guides `docs/OLLAMA.md` and `docs/PYTHON-BACKEND.md`, and the sample app in `examples/python-fastapi/`
+
+  The lab now has four stacks: PostgreSQL + pgAdmin, Dashboard, Caddy Proxy (TLS) and Monitoring. Caddy Proxy is a separate stack from the removed Web Server and stays.
+- Helpers that only those stacks used:
+  - `set_compose_overrides` (the GPU compose override)
+  - the locally built image handling in `upgrade.sh`
+  - the Dockerfile base-image cleanup in `reset.sh`
+- Ports these stacks used are no longer opened or listed: 8000, 8080, 8100, 11434 and 27017.
+
+### Added
+
+- **Leftover cleanup for servers that already ran a removed stack.** A server updated with `git pull` still has those stacks' deployed quadlet files (or compose project folders), and their containers keep running. The rest of the menu no longer sees them.
+  - The header's Checks line now flags them as *leftovers of removed stacks*.
+  - **Uninstall / Reset → Remove leftovers** (`./scripts/reset.sh --leftovers`) stops and removes their units, containers, networks, definitions and mounted config files.
+  - **Their volumes are never deleted unasked.** Each one is listed with its size and gets its own yes/no prompt. Under `--yes` they are kept, and the command to remove each one by hand is printed.
+  - The full Uninstall / Reset and its dry run include them too.
+  - Detection works from what is deployed: any quadlet file or compose project folder that no current stack owns counts as a leftover. It does not use a list of old stack names.
+
+### Upgrading a server that ran a removed stack
+
+1. `git pull` in the repo clone on the server.
+2. Run `./homelab.sh` and choose **Uninstall / Reset → Remove leftovers**. Use `./scripts/reset.sh --leftovers --dry-run` to preview first.
+3. Answer the per-volume questions. The menu's backup no longer covers the removed stacks, so to keep the data, export the volume first, for example `podman volume export <volume> > <volume>.tar`.
+4. Firewall rules tagged `homelab:` for the old ports stay until you delete them (`sudo ufw status numbered`, then `sudo ufw delete <n>`) or run a full Uninstall / Reset.

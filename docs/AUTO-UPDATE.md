@@ -6,8 +6,8 @@ Podman can automatically pull newer container images and restart services using 
 
 Each quadlet `.container` file includes an `AutoUpdate` directive:
 
-- **`AutoUpdate=registry`** — Podman checks the remote registry for a newer image digest. If one exists, it pulls the new image and restarts the container. Used by most stacks.
-- **`AutoUpdate=local`** — Podman checks if the local image has been rebuilt (e.g., `podman build`). Used by JupyterHub since it uses a custom-built image.
+- **`AutoUpdate=registry`** — Podman checks the remote registry for a newer image digest. If one exists, it pulls the new image and restarts the container. Used by every stack.
+- **`AutoUpdate=local`** — Podman checks if the local image has been rebuilt (e.g., `podman build`). Only useful for images you build yourself; no stack in this project uses it.
 
 ## Enable Auto-Update
 
@@ -62,7 +62,7 @@ podman auto-update --dry-run --format "{{.Unit}} {{.Image}} {{.Policy}} {{.Updat
 
 ## Pinned Versions
 
-This project pins images to specific versions (e.g., `postgres:17`, `ollama:0.17.7`). Auto-update will only pull a new image if the same tag points to a newer digest — it won't jump to a new major version.
+This project pins images to specific versions (e.g., `postgres:17`, `grafana:11.6.0`). Auto-update will only pull a new image if the same tag points to a newer digest — it won't jump to a new major version.
 
 To upgrade to a new version, update the image tag in the quadlet file and run:
 

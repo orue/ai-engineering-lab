@@ -24,11 +24,6 @@ Improve all scripts for consistency, visual appeal, and usability using [Gum](ht
   ```bash
   declare -A STACK_DESCRIPTIONS=(
       [postgresql]="Database + admin UI"
-      [webserver]="Reverse proxy + Node.js app"
-      [mongodb]="Document database"
-      [ollama]="Local LLM inference"
-      [jupyterhub]="Jupyter notebooks"
-      [python]="FastAPI/Flask/Django backend"
       [dashboard]="Service overview page"
       [caddy-proxy]="TLS reverse proxy"
       [monitoring]="Metrics + dashboards"
@@ -179,12 +174,12 @@ Improve all scripts for consistency, visual appeal, and usability using [Gum](ht
 - Install menu uses `gum choose` with descriptions:
   ```
   PostgreSQL + pgAdmin           Database + admin UI
-  Web Server (Caddy + Node.js)   Reverse proxy + Node.js app  ✓ installed
-  MongoDB                        Document database
+  Dashboard                      Service overview page        ✓ installed
+  Caddy Proxy (TLS)              TLS reverse proxy
   ```
 - Show ✓ next to already-installed stacks
-- Uninstall menu only lists installed stacks (currently shows all 9)
-- Add `gum confirm` before uninstall: "Uninstall MongoDB? Volumes will be preserved."
+- Uninstall menu only lists installed stacks (currently shows all of them)
+- Add `gum confirm` before uninstall: "Uninstall PostgreSQL + pgAdmin? Volumes will be preserved."
 - Install ALL uses `gum spin` per stack for progress
 
 ---
@@ -197,8 +192,8 @@ Improve all scripts for consistency, visual appeal, and usability using [Gum](ht
 - Multi-server mode uses `gum table` for server overview:
   ```
   Server     IP            Stacks                        Status
-  ziggy      10.0.0.10     postgresql, mongodb, ollama    ● this machine
-  app-srv    10.0.0.11     webserver, dashboard
+  ziggy      10.0.0.10     postgresql, monitoring         ● this machine
+  app-srv    10.0.0.11     dashboard, caddy-proxy
   ```
 - Single-server mode shows a clean one-liner
 - Architecture toggle uses `gum confirm` instead of raw read
@@ -236,7 +231,7 @@ Improve all scripts for consistency, visual appeal, and usability using [Gum](ht
   Service           Status    Health    Port     Memory     Uptime
   postgresql        ● run     ✓ pass    :5432    234.5MB    14d 3h
   pgadmin           ● run     ✓ pass    :5050    128.2MB    14d 3h
-  mongodb           ● stop    ✗ fail    :27017   n/a        —
+  grafana           ● stop    ✗ fail    :3000    n/a        —
   ```
 - Add uptime column (`podman inspect --format '{{.State.StartedAt}}'`)
 - Color memory values (green < 256MB, yellow < 512MB, red > 512MB)
@@ -265,9 +260,9 @@ Improve all scripts for consistency, visual appeal, and usability using [Gum](ht
   ```
   ╔═══════════════════════════════════════════╗
   ║  ⚠  This will permanently delete:        ║
-  ║     Stack:   MongoDB                      ║
-  ║     Volumes: mongodb-data                 ║
-  ║     Images:  docker.io/library/mongo:8.0  ║
+  ║     Stack:   PostgreSQL + pgAdmin         ║
+  ║     Volumes: postgresql-data              ║
+  ║     Images:  docker.io/library/postgres:17║
   ╚═══════════════════════════════════════════╝
   ```
 - Double-confirmation for "destroy ALL" via `gum input --placeholder "type YES"`
@@ -291,7 +286,6 @@ Improve all scripts for consistency, visual appeal, and usability using [Gum](ht
   Grafana        http://localhost:3000    https://grafana.homelab.local:8443
   Prometheus     http://localhost:9090    https://prometheus.homelab.local:8443
   pgAdmin        http://localhost:5050    —
-  JupyterHub     http://localhost:8000    https://jupyter.homelab.local:8443
   Dashboard      http://localhost:8090    https://dashboard.homelab.local:8443
   ```
 - Output via `gum table` or formatted printf

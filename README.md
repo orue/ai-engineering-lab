@@ -9,23 +9,11 @@ Container infrastructure for a home server using **Podman Quadlets** (default) o
 │  Your Server · Ubuntu 24.04 LTS · Podman 4.9+   │
 │                                                  │
 │  ┌──────────────┐  ┌──────────────┐             │
-│  │ PostgreSQL   │  │ Web Server   │             │
-│  │  postgres    │  │  caddy :8080 │             │
-│  │  :5432       │  │  node.js     │             │
-│  │  pgadmin     │  │              │             │
-│  │  :5050       │  │              │             │
-│  └──────────────┘  └──────────────┘             │
-│                                                  │
-│  ┌──────────────┐  ┌──────────────┐             │
-│  │ MongoDB      │  │ Python       │             │
-│  │  mongod      │  │  python      │             │
-│  │  :27017      │  │  :8100       │             │
-│  └──────────────┘  └──────────────┘             │
-│                                                  │
-│  ┌──────────────┐  ┌──────────────┐             │
-│  │ Ollama (LLM) │  │ JupyterHub   │             │
-│  │  ollama      │  │  jupyterhub  │             │
-│  │  :11434      │  │  :8000       │             │
+│  │ PostgreSQL   │  │ Monitoring   │             │
+│  │  postgres    │  │  prometheus  │             │
+│  │  :5432       │  │  :9090       │             │
+│  │  pgadmin     │  │  grafana     │             │
+│  │  :5050       │  │  :3000       │             │
 │  └──────────────┘  └──────────────┘             │
 │                                                  │
 │  ┌──────────────┐  ┌──────────────┐             │
@@ -33,14 +21,6 @@ Container infrastructure for a home server using **Podman Quadlets** (default) o
 │  │  dashboard   │  │  caddy-proxy │             │
 │  │  :8090       │  │  :8443 (TLS) │             │
 │  └──────────────┘  └──────────────┘             │
-│                                                  │
-│  ┌──────────────┐                               │
-│  │ Monitoring   │                               │
-│  │  prometheus  │                               │
-│  │  :9090       │                               │
-│  │  grafana     │                               │
-│  │  :3000       │                               │
-│  └──────────────┘                               │
 └─────────────────────────────────────────────────┘
 ```
 
@@ -49,11 +29,6 @@ Container infrastructure for a home server using **Podman Quadlets** (default) o
 | Stack          | Containers        | Ports      | Description                                                             |
 |----------------|-------------------|------------|-------------------------------------------------------------------------|
 | **PostgreSQL** | postgres, pgadmin | 5432, 5050 | Relational database with web admin                                      |
-| **MongoDB**    | mongo             | 27017      | Document database with auth                                             |
-| **Ollama**     | ollama            | 11434      | Local LLM inference (CPU or GPU)                                        |
-| **Web Server** | caddy, node       | 8080       | Caddy reverse proxy + Node.js backend                                   |
-| **Python**     | python            | 8100       | Python backend (FastAPI/Flask/Django) — [guide](docs/PYTHON-BACKEND.md) |
-| **JupyterHub** | jupyterhub        | 8000       | Multi-user notebooks (Python + R)                                       |
 | **Dashboard**  | dashboard         | 8090       | Web dashboard with service health, config, and docs                     |
 | **Caddy Proxy** | caddy-proxy      | 8443       | TLS reverse proxy for all services — [guide](docs/HTTPS-SETUP.md)      |
 | **Monitoring** | prometheus, grafana, node-exporter | 9090, 3000 | Metrics collection and dashboards               |
@@ -63,7 +38,7 @@ Container infrastructure for a home server using **Podman Quadlets** (default) o
 - **OS:** Ubuntu Server 24.04 LTS or newer (the scripts use `apt`, systemd and bash 5; other distros and macOS are not supported)
 - **Container runtime:** Podman 4.9+ (default) or Docker Engine with the compose plugin. The setup scripts below install either one.
 - **systemd user lingering** for rootless Podman/Docker, so services start at boot (the setup scripts turn it on)
-- **Memory:** 4 GB RAM minimum, 8 GB+ if you run Ollama
+- **Memory:** 4 GB RAM minimum
 - **Access:** a user account with `sudo` (for installing packages and the firewall), and `git`
 - **Optional:** [gum](https://github.com/charmbracelet/gum) for arrow-key menus and spinners. Everything works without it. Install it with `./scripts/install-gum.sh`, or let `setup-podman.sh` do it.
 
@@ -137,7 +112,7 @@ With gum, use the arrow keys and Enter, and Esc to go back (Esc on the main menu
 | | Update runtime packages | After setup. Update this project's runtime, or pin a Docker version (`scripts/update-runtime.sh`). |
 | | Uninstall runtime | After setup. **Preview**, **Uninstall** or **Verify** the complete removal of this project's runtime: data, packages, leftover files, interfaces, firewall chains and the project's system changes, with a log and a final check. Clears the runtime record. Blocked while stacks use it (`scripts/uninstall-runtime.sh`). This is how you start over with the other runtime — see [docs/CONTAINER-RUNTIME.md](docs/CONTAINER-RUNTIME.md#starting-over-with-a-different-runtime). |
 | Danger zone | Restore volumes from backup | Replace a stack's current data with a backup archive (`scripts/restore.sh`). |
-| | Uninstall / Reset | **Preview** lists, live, everything this project created on the server (services, containers, quadlet/compose and config files, volumes, networks, images, `homelab:` firewall rules, settings) and what's kept, without changing anything. **Uninstall / Reset** removes it all after you confirm and type `RESET`, then checks that nothing is left. Asks before deleting firewall rules and settings (backed up first). Keeps the runtime (and its `RUNTIME=` record), gum, lingering, backups and anything the project didn't create (`scripts/reset.sh`, `--dry-run` to preview). |
+| | Uninstall / Reset | **Preview** lists, live, everything this project created on the server (services, containers, quadlet/compose and config files, volumes, networks, images, `homelab:` firewall rules, settings) and what's kept, without changing anything. **Uninstall / Reset** removes it all after you confirm and type `RESET`, then checks that nothing is left. Asks before deleting firewall rules and settings (backed up first). Keeps the runtime (and its `RUNTIME=` record), gum, lingering, backups and anything the project didn't create (`scripts/reset.sh`, `--dry-run` to preview). **Remove leftovers** appears when the server still has deployed files of stacks this project no longer has (the header's Checks line flags them): it stops and removes their units, containers, networks and files, and asks about each of their volumes separately (`scripts/reset.sh --leftovers`). |
 | | Upgrade Ubuntu release | Upgrade to the next Ubuntu release. Stops the stacks and reboots (`scripts/upgrade-os.sh`). |
 | Help | Help / About / Quit | Describe each option, show the version and where settings are stored, or leave. Quitting leaves your services running. |
 
@@ -303,6 +278,7 @@ systemctl --user status podman.socket
 ├── homelab.sh                # Main entry point — interactive menu
 ├── VERSION                   # Project version shown by the menu and --version
 ├── README.md                 # This file
+├── CHANGELOG.md              # Notable changes per version
 ├── .env.example              # Template for environment variables
 ├── IMPLEMENTATION-PLAN.md    # UX/UI overhaul plan and progress
 ├── TODO.md                   # Future improvements and features
@@ -316,11 +292,7 @@ systemctl --user status podman.socket
 │   ├── LAN-ACCESS.md         # LAN access from macOS
 │   ├── LOG-MANAGEMENT.md     # Log viewing and cleanup
 │   ├── MULTI-SERVER.md       # Multi-server deployment guide
-│   ├── OLLAMA.md             # Ollama LLM setup and usage
-│   ├── PYTHON-BACKEND.md     # Python backend guide
 │   └── REMOTE-ACCESS.md      # Remote access setup
-├── examples/
-│   └── python-fastapi/       # Sample FastAPI app
 ├── scripts/
 │   ├── install.sh            # Deprecated shim — runs ../homelab.sh
 │   ├── lib-homelab.sh        # Shared library (stack data, UI helpers, Catppuccin theme)
@@ -344,18 +316,10 @@ systemctl --user status podman.socket
 ├── compose/                  # Docker Compose definitions (same stacks as quadlets/)
 ├── quadlets/                 # Podman quadlet definitions
 │   ├── postgresql/
-│   ├── webserver/
-│   ├── mongodb/
-│   ├── ollama/
-│   ├── jupyterhub/
-│   ├── python/
 │   ├── dashboard/
 │   ├── caddy-proxy/
 │   └── monitoring/
 └── configs/                  # Configuration files
-    ├── webserver/
-    ├── jupyterhub/
-    ├── mongodb/
     ├── dashboard/
     ├── caddy-proxy/
     └── monitoring/

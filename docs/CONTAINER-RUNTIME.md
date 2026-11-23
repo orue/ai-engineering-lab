@@ -72,10 +72,6 @@ It acts on the recorded runtime (`--runtime` may name it explicitly; naming the 
 
   Known limits: cAdvisor sees less detail, and containers reach host ports through `host.containers.internal` less reliably than under rootful Docker.
 
-## GPU (Ollama)
-
-Both runtimes use the same NVIDIA CDI device (`nvidia.com/gpu=all`) from `nvidia-ctk cdi generate`. Under Docker, `install-ollama.sh` adds `compose/ollama/compose.gpu.yaml`. That needs Docker 28 or newer, where CDI is enabled by default.
-
 ## Updating the runtime
 
 ```bash

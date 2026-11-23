@@ -66,11 +66,10 @@ By default, rootless Podman publishes ports on all interfaces — but UFW may bl
 ```bash
 # Allow from your local subnet only (adjust the subnet to match yours)
 sudo ufw allow from 10.0.0.0/24 to any port 5050 proto tcp   # pgAdmin
-sudo ufw allow from 10.0.0.0/24 to any port 8080 proto tcp   # Caddy
-sudo ufw allow from 10.0.0.0/24 to any port 8000 proto tcp   # JupyterHub
-sudo ufw allow from 10.0.0.0/24 to any port 8100 proto tcp   # Python Backend
-sudo ufw allow from 10.0.0.0/24 to any port 11434 proto tcp  # Ollama API
 sudo ufw allow from 10.0.0.0/24 to any port 8090 proto tcp   # Dashboard
+sudo ufw allow from 10.0.0.0/24 to any port 8443 proto tcp   # Caddy Proxy (HTTPS)
+sudo ufw allow from 10.0.0.0/24 to any port 3000 proto tcp   # Grafana
+sudo ufw allow from 10.0.0.0/24 to any port 9090 proto tcp   # Prometheus
 ```
 
 For database ports, consider whether you really need them open on the LAN:
@@ -78,7 +77,6 @@ For database ports, consider whether you really need them open on the LAN:
 ```bash
 # Only if you need direct database access from your Mac
 sudo ufw allow from 10.0.0.0/24 to any port 5432 proto tcp   # PostgreSQL
-sudo ufw allow from 10.0.0.0/24 to any port 27017 proto tcp  # MongoDB
 ```
 
 Verify with:
@@ -96,13 +94,10 @@ Replace `your-server-ip` with each server's actual IP. If using multiple servers
 | Service | URL |
 |---------|-----|
 | pgAdmin | http://your-server-ip:5050 |
-| Web Server | http://your-server-ip:8080 |
-| Python Backend | http://your-server-ip:8100 |
-| JupyterHub | http://your-server-ip:8000 |
-| Ollama API | http://your-server-ip:11434 |
 | Dashboard | http://your-server-ip:8090 |
+| Grafana | http://your-server-ip:3000 |
+| Prometheus | http://your-server-ip:9090 |
 | PostgreSQL | `psql -h your-server-ip -p 5432 -U postgres` |
-| MongoDB | `mongosh mongodb://admin:password@your-server-ip:27017` |
 
 ## macOS Tips
 
@@ -118,7 +113,7 @@ sudo systemctl enable --now avahi-daemon
 By default, Avahi advertises the server's hostname with a `.local` suffix. If your server's hostname is `homelab`, you can access services at:
 
 ```
-http://homelab.local:8080
+http://homelab.local:8090
 http://homelab.local:5050
 ```
 
@@ -144,10 +139,10 @@ From your Mac terminal:
 ping 10.0.0.x
 
 # Check if a port is open
-nc -zv 10.0.0.x 8080
+nc -zv 10.0.0.x 8090
 
 # Or using curl
-curl http://10.0.0.x:8080
+curl http://10.0.0.x:8090
 ```
 
 ## Security Considerations
@@ -157,7 +152,7 @@ curl http://10.0.0.x:8080
 However, keep in mind:
 
 - **Any device on your LAN can reach these ports** — this includes IoT devices, guests on your Wi-Fi, etc.
-- **Database ports (5432, 27017) carry more risk** — if exposed, ensure you have strong passwords. Consider accessing databases through pgAdmin or your application rather than opening them directly.
+- **The database port (5432) carries more risk** — if exposed, ensure you have strong passwords. Consider accessing databases through pgAdmin or your application rather than opening them directly.
 - **SSH tunnels are still better when:**
   - You're on an untrusted or shared network
   - You want zero open ports on the server

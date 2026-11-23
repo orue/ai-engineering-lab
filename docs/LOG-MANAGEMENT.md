@@ -109,20 +109,20 @@ Find which service generates the most logs:
 ```bash
 # List log sizes per unit
 journalctl --user --output=short -u postgresql.service --disk-usage
-journalctl --user --output=short -u ollama.service --disk-usage
-journalctl --user --output=short -u mongodb.service --disk-usage
+journalctl --user --output=short -u grafana.service --disk-usage
+journalctl --user --output=short -u prometheus.service --disk-usage
 ```
 
 To reduce log verbosity for a noisy container, add environment variables in the quadlet `.container` file. For example:
 
 ```ini
-# Reduce Ollama log verbosity
-Environment=OLLAMA_LOG_LEVEL=warn
+# Reduce Grafana log verbosity
+Environment=GF_LOG_LEVEL=warn
 ```
 
 Then reload and restart:
 
 ```bash
 systemctl --user daemon-reload
-systemctl --user restart ollama.service
+systemctl --user restart grafana.service
 ```

@@ -39,20 +39,14 @@ Both containers are on `postgresql.network`, so pgAdmin connects to Postgres at 
 Containers on **different** networks cannot reach each other directly. Instead, they connect through the host's published ports using the special hostname `host.containers.internal`.
 
 ```
-python container → host.containers.internal:5432 → host → postgres container
+dashboard container → host.containers.internal:5050 → host → pgadmin container
 ```
 
-This is the pattern used in the [Python Backend guide](PYTHON-BACKEND.md#connecting-to-other-stacks):
+This is how the Dashboard's health checks and the Caddy Proxy reach the other stacks (see `configs/dashboard/Caddyfile` and `configs/caddy-proxy/Caddyfile`). Your own app containers can do the same:
 
-```python
-# Python app connecting to PostgreSQL (different stack)
-DATABASE_URL = "postgresql://postgres:password@host.containers.internal:5432/mydb"
-
-# Python app connecting to MongoDB (different stack)
-MONGO_URL = "mongodb://admin:password@host.containers.internal:27017/"
-
-# Python app connecting to Ollama (different stack)
-OLLAMA_URL = "http://host.containers.internal:11434/api/generate"
+```ini
+# Connection string for an app in its own stack, reaching PostgreSQL
+DATABASE_URL=postgresql://postgres:password@host.containers.internal:5432/mydb
 ```
 
 **Trade-offs:**
@@ -64,22 +58,22 @@ OLLAMA_URL = "http://host.containers.internal:11434/api/generate"
 
 For higher performance or when you don't want to publish a port, you can attach a container to a second network. Add another `Network=` line in the container's quadlet file.
 
-**Example:** Connect the Python backend directly to the PostgreSQL network:
+**Example:** Connect an app container of your own directly to the PostgreSQL network:
 
 ```ini
-# python.container
+# my-app.container
 [Container]
-ContainerName=python
-Network=python.network
+ContainerName=my-app
+Network=my-app.network
 Network=postgresql.network
-PublishPort=8100:8000
+PublishPort=8200:8000
 ```
 
-After reloading (`systemctl --user daemon-reload && systemctl --user restart python.service`), the Python container can reach Postgres by container name:
+After reloading (`systemctl --user daemon-reload && systemctl --user restart my-app.service`), the app can reach Postgres by container name:
 
-```python
+```ini
 # Direct connection — no host routing
-DATABASE_URL = "postgresql://postgres:password@postgresql:5432/mydb"
+DATABASE_URL=postgresql://postgres:password@postgresql:5432/mydb
 ```
 
 **When to use shared networks:**
@@ -87,7 +81,7 @@ DATABASE_URL = "postgresql://postgres:password@postgresql:5432/mydb"
 - You don't want to expose a service port on the host
 - You want direct container-to-container DNS resolution across stacks
 
-**Caveat:** Shared networks increase coupling between stacks. If you restart the PostgreSQL network, it may affect the Python container too.
+**Caveat:** Shared networks increase coupling between stacks. If you restart the PostgreSQL network, it may affect your app container too.
 
 ## Cross-Server
 
@@ -100,17 +94,18 @@ For the full deployment guide, see [MULTI-SERVER.md](MULTI-SERVER.md). Run `./ho
 > **Important:** `host.containers.internal` only resolves to the **same host**. For cross-server connections, you must use the remote server's LAN IP.
 
 ```
-server-a (python) → 10.0.0.x:5432 → server-b (postgres)
+server-a (my-app) → 10.0.0.x:5432 → server-b (postgres)
 ```
 
-**Example:** Python backend connecting to PostgreSQL on a different server:
+**Example:** an app container connecting to PostgreSQL on a different server, using `POSTGRES_HOST` (set to the remote server's IP in `.env` by the setup wizard):
 
-```python
-import os
-
-# Use POSTGRES_HOST env var (set to the remote server's IP in .env)
-db_host = os.environ.get("POSTGRES_HOST", "host.containers.internal")
-DATABASE_URL = f"postgresql://postgres:password@{db_host}:5432/mydb"
+```ini
+# my-app.container
+[Container]
+EnvironmentFile=%h/.config/containers/systemd/.env
+# The app builds its URL from POSTGRES_HOST, falling back to
+# host.containers.internal when it isn't set (single server):
+#   postgresql://postgres:password@${POSTGRES_HOST}:5432/mydb
 ```
 
 This requires:
@@ -134,9 +129,9 @@ If your servers are on different networks (e.g., different physical locations), 
 
 With either option, containers connect to the remote server's overlay IP just like a LAN IP:
 
-```python
+```ini
 # Using Tailscale IP for a remote PostgreSQL server
-DATABASE_URL = "postgresql://postgres:password@100.64.0.2:5432/mydb"
+DATABASE_URL=postgresql://postgres:password@100.64.0.2:5432/mydb
 ```
 
 ## Connection Method Reference
