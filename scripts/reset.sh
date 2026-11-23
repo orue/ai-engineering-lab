@@ -1,55 +1,75 @@
 #!/usr/bin/env bash
-# reset.sh — Reset the lab: tear down every homelab stack on this server so it
-# can be reinstalled from scratch. Optionally wipes all runtime data and the
-# .env / .homelab.conf settings files.
+# reset.sh — Uninstall / reset the lab: remove everything this project created
+# on this server (stacks with their containers, volumes, networks, images,
+# quadlets/compose files and config files; optionally its firewall rules and
+# settings) so it can be reinstalled from scratch. The container runtime,
+# gum, lingering, backups and anything the project didn't create are kept.
 #
-# Usage: ./scripts/reset.sh [--full] [--yes] [--wipe-settings | --keep-settings]
-#   --full            Also wipe ALL runtime data (podman system reset, or
-#                     docker system prune -a --volumes), not just homelab stacks
-#   --yes             Skip the level menu and confirmations (defaults to the
-#                     homelab-only reset unless --full is given)
-#   --wipe-settings   Back up, then delete .env and .homelab.conf
-#   --keep-settings   Keep .env and .homelab.conf (don't ask)
+# Usage: ./scripts/reset.sh [--dry-run] [--full] [--yes]
+#                           [--wipe-settings | --keep-settings]
+#                           [--remove-firewall | --keep-firewall]
+#   --dry-run          List what would be removed and kept, then exit;
+#                      changes nothing
+#   --full             Also wipe ALL runtime data (podman system reset, or
+#                      docker system prune -a --volumes), not just the lab's
+#   --yes              Skip the level menu and confirmations (defaults to the
+#                      lab-only reset, keeping settings and firewall rules)
+#   --wipe-settings    Back up, then delete .env and .homelab.conf
+#   --keep-settings    Keep .env and .homelab.conf (don't ask)
+#   --remove-firewall  Delete the UFW rules tagged "homelab:" (don't ask)
+#   --keep-firewall    Keep those UFW rules (don't ask)
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 QUADLET_DIR="$HOME/.config/containers/systemd"
 ENV_FILE="$QUADLET_DIR/.env"
 
 source "$SCRIPT_DIR/lib-homelab.sh"
 
-RT_NAME="Podman"; is_docker && RT_NAME="Docker"
-LEVEL_HOMELAB="Homelab reset — remove all homelab stacks (keeps other ${RT_NAME} data)"
-LEVEL_FULL="Full ${RT_NAME} reset — homelab stacks + all ${RT_NAME} data (deletes EVERYTHING)"
-
 level=""
+dry_run=false
 assume_yes=false
 settings_mode="ask"   # ask | wipe | keep
+firewall_mode="ask"   # ask | remove | keep
 
 while [ $# -gt 0 ]; do
     case "$1" in
+        --dry-run|-n) dry_run=true ;;
         --full) level="full" ;;
         --yes|-y) assume_yes=true ;;
         --wipe-settings) settings_mode="wipe" ;;
         --keep-settings) settings_mode="keep" ;;
+        --remove-firewall) firewall_mode="remove" ;;
+        --keep-firewall) firewall_mode="keep" ;;
         -h|--help)
-            sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
+            sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
             exit 0 ;;
         *) ui_error "Unknown option: $1"; exit 1 ;;
     esac
     shift
 done
+# Under --yes, leave firewall rules alone unless asked to remove them.
+[ "$assume_yes" = true ] && [ "$firewall_mode" = "ask" ] && firewall_mode="keep"
 
-ui_header "Homelab Containers — Lab Reset"
-
-exit_if_no_runtime "reset"
+if [ "$dry_run" = true ]; then
+    ui_header "Homelab Containers — Uninstall / Reset (dry run)"
+else
+    ui_header "Homelab Containers — Uninstall / Reset"
+fi
 
 load_config 2>/dev/null || true
 
+HAVE_RUNTIME=false
+command -v "$HOMELAB_RUNTIME" &>/dev/null && HAVE_RUNTIME=true
+RT_NAME="Podman"; is_docker && RT_NAME="Docker"
+
 # --- Choose reset level ---
 
+LEVEL_HOMELAB="Lab only — remove everything this project created (keeps other ${RT_NAME} data)"
+LEVEL_FULL="Full ${RT_NAME} reset — the lab + ALL other ${RT_NAME} containers, images and volumes"
 if [ -z "$level" ]; then
-    if [ "$assume_yes" = true ]; then
+    if [ "$assume_yes" = true ] || [ "$dry_run" = true ] || [ "$HAVE_RUNTIME" = false ]; then
         level="homelab"
     else
         choice=$(ui_choose "How far should the reset go?" "$LEVEL_HOMELAB" "$LEVEL_FULL") || { echo "  Cancelled."; exit 0; }
@@ -60,7 +80,7 @@ if [ -z "$level" ]; then
     fi
 fi
 
-# --- Stacks to reset (all known stacks, installed or not) ---
+# --- Stacks in scope (all known stacks assigned to this server) ---
 
 to_reset=()
 for stack in "${STACK_ORDER[@]}"; do
@@ -69,27 +89,243 @@ for stack in "${STACK_ORDER[@]}"; do
     fi
 done
 
-# --- Warning + confirmation ---
-
-echo
-if [ "${DEPLOYMENT_MODE:-single}" = "multi" ]; then
-    echo -e "  ${CYAN}Multi-server mode: resetting stacks assigned to this server (${THIS_SERVER}).${NC}"
-    echo
-fi
-echo -e "  ${RED}╔══════════════════════════════════════════════╗${NC}"
-echo -e "  ${RED}║  LAB RESET — this will permanently delete:  ║${NC}"
-for stack in "${to_reset[@]}"; do
-    printf "  ${RED}║${NC}    ${BOLD}%-40s${NC}${RED}║${NC}\n" "${STACK_NAMES[$stack]}"
+# Images built from configs/*/Dockerfile pull a base image that isn't any
+# stack's image (e.g. JupyterHub's python base); remove it with the lab.
+BUILD_BASE_IMAGES=()
+for df in "$PROJECT_DIR"/configs/*/Dockerfile; do
+    [ -f "$df" ] || continue
+    while read -r _ img _; do
+        [ -n "$img" ] && BUILD_BASE_IMAGES+=("$img")
+    done < <(grep -iE '^FROM[[:space:]]' "$df")
 done
-printf "  ${RED}║${NC}  %-44s${RED}║${NC}\n" "+ their volumes, images, networks, configs"
-if [ "$level" = "full" ]; then
-    printf "  ${RED}║${NC}  ${BOLD}%-44s${NC}${RED}║${NC}\n" "+ ALL other ${RT_NAME} containers/images/volumes"
-fi
-echo -e "  ${RED}╚══════════════════════════════════════════════╝${NC}"
+
+# Image names as the runtime lists them: Docker drops docker.io/library/.
+norm_image() {
+    local i="$1"
+    i="${i#docker.io/library/}"
+    i="${i#docker.io/}"
+    echo "$i"
+}
+
+# --- Live inventory ---
+# Everything this project created that exists right now, queried from the
+# runtime, systemd, the filesystem and UFW — not from stored state. Fills
+# FOUND (one "kind|item|stack" per entry) and KEEP (lines to show as kept).
+
+declare -A HAVE_CONTAINER=() HAVE_VOLUME=() HAVE_NETWORK=() HAVE_IMAGE=() HAVE_UNIT=()
+FOUND=()
+SHARED_IMAGES=()
+UFW_RULES=()      # "number|rule text", highest number first
+UFW_STATUS=""     # "", "unavailable", "inactive", "no-sudo"
+
+query_runtime() {
+    HAVE_CONTAINER=() HAVE_VOLUME=() HAVE_NETWORK=() HAVE_IMAGE=() HAVE_UNIT=()
+    [ "$HAVE_RUNTIME" = true ] || return 0
+    local x
+    while read -r x; do [ -n "$x" ] && HAVE_CONTAINER["$x"]=1; done \
+        < <(engine ps -a --format '{{.Names}}' 2>/dev/null || true)
+    while read -r x; do [ -n "$x" ] && HAVE_VOLUME["$x"]=1; done \
+        < <(engine volume ls --format '{{.Name}}' 2>/dev/null || true)
+    while read -r x; do [ -n "$x" ] && HAVE_NETWORK["$x"]=1; done \
+        < <(engine network ls --format '{{.Name}}' 2>/dev/null || true)
+    while read -r x; do [ -n "$x" ] && HAVE_IMAGE["$(norm_image "$x")"]=1; done \
+        < <(engine images --format '{{.Repository}}:{{.Tag}}' 2>/dev/null || true)
+    if ! is_docker; then
+        local -a units=()
+        local stack f
+        local -a svcs qfiles
+        for stack in "${to_reset[@]}"; do
+            IFS=',' read -ra svcs <<< "${STACK_SERVICES[$stack]}"
+            IFS=',' read -ra qfiles <<< "${STACK_QUADLETS[$stack]}"
+            units+=("${svcs[@]}")
+            for f in "${qfiles[@]}"; do
+                case "$f" in
+                    *.volume) units+=("${f%.volume}-volume.service") ;;
+                    *.network) units+=("${f%.network}-network.service") ;;
+                esac
+            done
+        done
+        local key val id="" load=""
+        while IFS='=' read -r key val; do
+            case "$key" in
+                Id) id="$val" ;;
+                LoadState) load="$val" ;;
+                "") [ -n "$id" ] && [ "$load" != "not-found" ] && HAVE_UNIT["$id"]=1; id="" load="" ;;
+            esac
+        done < <(systemctl --user show -p Id,LoadState "${units[@]}" 2>/dev/null || true; echo)
+    fi
+}
+
+query_firewall() {
+    UFW_RULES=()
+    UFW_STATUS=""
+    if ! command -v ufw &>/dev/null; then UFW_STATUS="unavailable"; return 0; fi
+    local out
+    if ! out=$(sudo -n ufw status numbered 2>/dev/null); then
+        if [ "$assume_yes" = true ] && [ "$firewall_mode" = "keep" ]; then
+            UFW_STATUS="no-sudo"; return 0
+        fi
+        echo -e "  ${DIM}Checking the firewall rules (needs sudo)...${NC}"
+        out=$(sudo ufw status numbered 2>/dev/null) || { UFW_STATUS="no-sudo"; return 0; }
+    fi
+    if grep -q '^Status: inactive' <<< "$out"; then UFW_STATUS="inactive"; return 0; fi
+    local n rule
+    while IFS= read -r line; do
+        [[ "$line" =~ ^\[\ *([0-9]+)\]\ (.*#\ homelab:.*)$ ]] || continue
+        n="${BASH_REMATCH[1]}"
+        rule=$(echo "${BASH_REMATCH[2]}" | tr -s ' ')
+        UFW_RULES=("${n}|${rule}" "${UFW_RULES[@]}")
+    done <<< "$out"
+}
+
+inventory() {
+    FOUND=()
+    SHARED_IMAGES=()
+    query_runtime
+    local stack f svc vol img net c n_before
+    local -a svcs vols imgs qfiles cfiles
+    local -A listed_img=()
+    for stack in "${to_reset[@]}"; do
+        n_before=${#FOUND[@]}
+        IFS=',' read -ra svcs <<< "${STACK_SERVICES[$stack]}"
+        IFS=',' read -ra vols <<< "${STACK_VOLUMES[$stack]}"
+        IFS=',' read -ra imgs <<< "${STACK_IMAGES[$stack]}"
+        IFS=',' read -ra qfiles <<< "${STACK_QUADLETS[$stack]}"
+        IFS=',' read -ra cfiles <<< "${STACK_CONFIG_FILES[$stack]:-}"
+        for svc in "${svcs[@]}"; do
+            [ -n "${HAVE_UNIT[$svc]:-}" ] && FOUND+=("Service|$svc|$stack")
+            c=$(svc_container "$svc")
+            [ -n "${HAVE_CONTAINER[$c]:-}" ] && FOUND+=("Container|$c|$stack")
+        done
+        if is_docker; then
+            [ -d "$COMPOSE_DEPLOY_DIR/$stack" ] && FOUND+=("Compose folder|$COMPOSE_DEPLOY_DIR/$stack|$stack")
+        else
+            for f in "${qfiles[@]}"; do
+                [ -f "$QUADLET_DIR/$f" ] && FOUND+=("Quadlet file|$QUADLET_DIR/$f|$stack")
+            done
+        fi
+        for f in "${cfiles[@]}"; do
+            [ -n "$f" ] || continue
+            [ -f "$(stack_config_dir "$stack")/$f" ] && FOUND+=("Config file|$(stack_config_dir "$stack")/$f|$stack")
+        done
+        for vol in "${vols[@]}"; do
+            [ -n "${HAVE_VOLUME[$vol]:-}" ] && FOUND+=("Volume (data)|$vol|$stack")
+        done
+        for f in "${qfiles[@]}"; do
+            [[ "$f" == *.network ]] || continue
+            net="${f%.network}"
+            [ -n "${HAVE_NETWORK[$net]:-}" ] && FOUND+=("Network|$net|$stack")
+        done
+        # Images go under a stack only when the stack itself is installed;
+        # an image several stacks use (caddy) is listed once.
+        [ ${#FOUND[@]} -gt "$n_before" ] || continue
+        for img in "${imgs[@]}"; do
+            [ -n "${listed_img[$img]:-}" ] && continue
+            if [ -n "${HAVE_IMAGE[$(norm_image "$img")]:-}" ]; then
+                FOUND+=("Image|$img|$stack")
+                listed_img["$img"]=1
+            fi
+        done
+    done
+    # Images of stacks that aren't installed any more, plus helper and
+    # build-base images: removed in the shared cleanup.
+    for stack in "${to_reset[@]}"; do
+        IFS=',' read -ra imgs <<< "${STACK_IMAGES[$stack]}"
+        SHARED_IMAGES+=("${imgs[@]}")
+    done
+    SHARED_IMAGES+=("${HELPER_IMAGES[@]}" "${BUILD_BASE_IMAGES[@]}")
+    for img in "${SHARED_IMAGES[@]}"; do
+        [ -n "${listed_img[$img]:-}" ] && continue
+        if [ -n "${HAVE_IMAGE[$(norm_image "$img")]:-}" ]; then
+            FOUND+=("Image|$img|helper")
+            listed_img["$img"]=1
+        fi
+    done
+    local r
+    for r in "${UFW_RULES[@]}"; do FOUND+=("Firewall rule|${r#*|}|firewall"); done
+    [ -f "$ENV_FILE" ] && FOUND+=("Settings|$ENV_FILE|settings")
+    [ -f "$HOMELAB_CONF" ] && FOUND+=("Settings|$HOMELAB_CONF|settings")
+    return 0
+}
+
+print_inventory() {
+    local entry kind item stack last_stack="" label
+    if [ ${#FOUND[@]} -eq 0 ]; then
+        echo -e "  ${GREEN}Nothing from this project is left on this server.${NC}"
+        return
+    fi
+    for entry in "${FOUND[@]}"; do
+        IFS='|' read -r kind item stack <<< "$entry"
+        if [ "$stack" != "$last_stack" ]; then
+            case "$stack" in
+                helper) label="Other images (shared, helper or build base)" ;;
+                firewall) label="Firewall (UFW) rules added by ufw-setup.sh" ;;
+                settings) label="Settings (backed up before deletion; you're asked first)" ;;
+                *) label="${STACK_NAMES[$stack]}" ;;
+            esac
+            echo
+            echo -e "  ${BOLD}${label}${NC}"
+            last_stack="$stack"
+        fi
+        printf "    %-15s %s\n" "$kind" "$item"
+    done
+}
+
+print_keep() {
+    echo -e "  ${BOLD}Kept${NC}"
+    local ver
+    for rt in podman docker; do
+        ver=$(runtime_version "$rt")
+        [ -n "$ver" ] && echo "    ${rt^} ${ver} (the runtime itself, its sockets and timers)"
+    done
+    command -v gum &>/dev/null && echo "    gum"
+    [ -e "/var/lib/systemd/linger/${USER:-$(id -un)}" ] && echo "    Lingering for ${USER:-$(id -un)}"
+    echo "    This repository ($PROJECT_DIR), including uncommitted changes"
+    local d
+    for d in "${BACKUP_DEST:-/mnt/backup}" "$HOME/homelab-backups" "$HOME"/homelab-reset-backup-*; do
+        [ -d "$d" ] && echo "    Backups in $d"
+    done
+    case "$UFW_STATUS" in
+        no-sudo) echo -e "    ${DIM}Firewall rules: not checked (needs sudo)${NC}" ;;
+        inactive) echo -e "    ${DIM}Firewall: UFW is inactive — no rules to remove${NC}" ;;
+    esac
+    if [ "$level" = "full" ]; then
+        echo -e "  ${RED}Full reset: ALL other ${RT_NAME} containers, images and volumes are deleted too.${NC}"
+    else
+        echo "    Containers, images and volumes that this project didn't create"
+    fi
+}
+
+# --- Show what will happen ---
+
+query_firewall
+inventory
 echo
+if [ "$dry_run" = true ]; then
+    echo -e "  ${BOLD}Would remove:${NC}"
+else
+    echo -e "  ${BOLD}Will remove:${NC}"
+fi
+print_inventory
+echo
+print_keep
+echo
+
+if [ "$dry_run" = true ]; then
+    ui_success "Dry run — nothing was changed."
+    echo "    To remove these: ./homelab.sh → Uninstall / Reset, or ./scripts/reset.sh"
+    exit 0
+fi
+
+if [ ${#FOUND[@]} -eq 0 ] && [ "$level" != "full" ]; then
+    ui_success "Nothing to remove — this server is already clean."
+    exit 0
+fi
+
+# --- Confirmation ---
 
 if [ "$assume_yes" != true ]; then
-    if ! ui_confirm "Permanently delete all of this? This cannot be undone."; then
+    if ! ui_confirm "Permanently delete the items above? This cannot be undone."; then
         echo "  Aborted."
         exit 0
     fi
@@ -109,36 +345,62 @@ fi
 
 # --- Tear down stacks ---
 
-for stack in "${to_reset[@]}"; do
-    destroy_stack --no-confirm "$stack"
-done
+if [ "$HAVE_RUNTIME" = true ]; then
+    for stack in "${to_reset[@]}"; do
+        found_here=false
+        for entry in "${FOUND[@]}"; do
+            [ "${entry##*|}" = "$stack" ] && { found_here=true; break; }
+        done
+        [ "$found_here" = true ] && destroy_stack --no-confirm "$stack"
+    done
 
-# --- Leftovers ---
+    echo "Cleaning up remaining images..."
+    for img in "${SHARED_IMAGES[@]}"; do
+        # Fails (and is kept) if something else still uses it.
+        engine rmi "$img" &>/dev/null && echo "  Removed image $img" || true
+    done
+    engine network prune -f &>/dev/null || true
+    engine image prune -f &>/dev/null || true
 
-echo "Cleaning up leftovers..."
-for img in "${HELPER_IMAGES[@]}"; do
-    engine rmi "$img" &>/dev/null && echo "  Removed helper image $img" || true
-done
-engine network prune -f &>/dev/null || true
-engine image prune -f &>/dev/null || true
-
-if [ "$level" = "full" ]; then
-    if is_docker; then
-        echo "  Removing all Docker containers, images, volumes and networks..."
-        # shellcheck disable=SC2046
-        engine rm -f $(engine ps -aq) &>/dev/null || true
-        engine system prune -a -f --volumes
-    else
-        echo "  Running podman system reset..."
-        podman system reset --force
+    if [ "$level" = "full" ]; then
+        if is_docker; then
+            echo "  Removing all Docker containers, images, volumes and networks..."
+            # shellcheck disable=SC2046
+            engine rm -f $(engine ps -aq) &>/dev/null || true
+            engine system prune -a -f --volumes
+        else
+            echo "  Running podman system reset..."
+            podman system reset --force
+        fi
     fi
+
+    if ! is_docker; then
+        systemctl --user daemon-reload
+        systemctl --user reset-failed 2>/dev/null || true
+    fi
+    echo
 fi
 
-if ! is_docker; then
-    systemctl --user daemon-reload
-    systemctl --user reset-failed 2>/dev/null || true
+# --- Firewall rules ---
+
+if [ ${#UFW_RULES[@]} -gt 0 ]; then
+    remove_fw=false
+    case "$firewall_mode" in
+        remove) remove_fw=true ;;
+        keep) remove_fw=false ;;
+        ask) ui_confirm "Also delete the ${#UFW_RULES[@]} firewall rule(s) tagged \"homelab:\"? (SSH stays open)" && remove_fw=true ;;
+    esac
+    if [ "$remove_fw" = true ]; then
+        # Highest number first, so the remaining numbers don't shift.
+        for r in "${UFW_RULES[@]}"; do
+            sudo ufw --force delete "${r%%|*}" >/dev/null && echo "  Deleted firewall rule: ${r#*|}"
+        done
+        ui_success "Firewall rules removed"
+    else
+        ui_success "Kept the firewall rules"
+    fi
+    echo
 fi
-echo
 
 # --- Settings files ---
 
@@ -173,18 +435,17 @@ elif [ ${#settings_files[@]} -gt 0 ]; then
     ui_success "Kept .env and .homelab.conf"
 fi
 
-# --- Summary ---
+# --- Verify ---
 
 echo
-ui_success "Lab reset complete"
+ui_section "What's left"
+UFW_RULES_BEFORE=${#UFW_RULES[@]}
+if [ "$UFW_RULES_BEFORE" -gt 0 ]; then query_firewall; fi
+inventory
+print_inventory
+echo
+ui_success "Uninstall / reset complete"
 echo
 ui_section "Next steps"
-if [ "$wipe_settings" = true ]; then
-    echo "    1. Recreate settings:  cp .env.example $ENV_FILE  (then edit it)"
-    echo "       Multi-server only:  ./scripts/setup-servers.sh"
-    echo "    2. Reinstall stacks:   ./homelab.sh"
-else
-    echo "    Reinstall stacks:      ./homelab.sh"
-fi
-echo -e "    ${DIM}UFW rules were left untouched — manage them with ./scripts/ufw-setup.sh${NC}"
+echo "    Reinstall from scratch:  ./homelab.sh"
 echo
