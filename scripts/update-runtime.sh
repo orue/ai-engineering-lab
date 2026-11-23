@@ -32,7 +32,7 @@ done
 
 if ! command -v "$HOMELAB_RUNTIME" &>/dev/null; then
     ui_warning "No container runtime is installed, so there is nothing to update."
-    echo "    Install one: ./homelab.sh → Container runtime (or Install a stack)."
+    echo "    Install one: ./homelab.sh → Install a runtime (or Install a stack)."
     exit 0
 fi
 

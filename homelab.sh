@@ -1059,45 +1059,112 @@ edit_env() {
     echo -e "  ${DIM}Running stacks pick up changes after a restart (\"Restart a service\").${NC}"
 }
 
-runtime_menu() {
-    if ! runtime_in_use; then
-        echo -e "  Installed: $(runtimes_line)"
-        echo
-        if [ -n "$(runtime_version podman)$(runtime_version docker)" ]; then
-            # One is installed but unused (e.g. the recorded one was removed).
-            prepare_install_runtime || return 0
-            return 0
-        fi
-        echo "  No container runtime is installed. \"Install a stack\" also offers this."
-        echo
-        choose_runtime_to_install || return 0
+# "Podman 4.9.3" / "Docker (not installed)" for runtime pickers.
+rt_choice_label() {
+    local rt="$1" extra="${2:-}" ver name="${1^}"
+    ver=$(runtime_version "$rt")
+    if [ -n "$ver" ]; then echo "${name} ${ver} — installed${extra}"
+    else echo "${name} — not installed${extra}"; fi
+}
+
+# Container runtime → Install a runtime. An installed runtime is checked,
+# not reinstalled.
+rt_install_menu() {
+    echo -e "  Installed now: $( [ -n "$(runtimes_line)" ] && runtimes_line || echo -e "${DIM}none${NC}")"
+    echo
+    local pv dv
+    pv=$(runtime_version podman); dv=$(runtime_version docker)
+    pick "Install which runtime?" \
+        "Podman${pv:+ ${pv} (installed)} — rootless; stacks run as systemd services (recommended)" \
+        "Docker (rootful)${dv:+ ${dv} (installed)} — Docker's standard system daemon" \
+        "Docker (rootless)${dv:+ ${dv} (installed)} — a per-user Docker daemon" || return 0
+    echo
+    local rt mode=""
+    case "$PICK" in
+        0) rt=podman ;;
+        1) rt=docker; mode=rootful ;;
+        2) rt=docker; mode=rootless ;;
+    esac
+
+    # Stacks already run on the other runtime: installing this one would
+    # make it the lab's runtime underneath them.
+    if runtime_in_use && [ "$rt" != "$HOMELAB_RUNTIME" ] && [ "$STATES_KNOWN" = true ] && any_stack_installed; then
+        ui_warning "Stacks are installed with $(runtime_label)."
+        echo "    To move them to ${rt^}, use \"Switch runtime\" — it backs up, reinstalls and restores them."
         return 0
     fi
 
-    local rt="Podman"
-    is_docker && rt="Docker"
-    echo -e "  Current runtime: ${BOLD}$(runtime_label)${NC}"
-    pick "Container runtime" \
-        "Check / repair ${rt} setup" \
-        "Update ${rt} packages" \
-        "Switch runtime (Podman ⇄ Docker) — backs up, removes and reinstalls all stacks $DESTRUCTIVE_TAG" || return 0
+    if ! command -v "$rt" &>/dev/null; then
+        echo "  Installing ${rt^} from $([ "$rt" = podman ] && echo "Ubuntu's apt repository" || echo "Docker's official apt repository") (needs sudo)..."
+        echo
+        install_runtime "$rt" ${mode:+"$mode"}
+        return
+    fi
+
+    ui_success "${rt^} $(runtime_version "$rt") is already installed — not reinstalling it."
+    if [ "$rt" = "docker" ] && [ "$(detect_docker_mode)" != "$mode" ]; then
+        ui_warning "It's set up as $(detect_docker_mode) Docker. To change modes, uninstall it and install it again."
+        mode=$(detect_docker_mode)
+    fi
+    use_runtime "$rt" ${mode:+"$mode"}
+    refresh_states
+    local missing
+    if missing=$(runtime_ready); then
+        ui_success "$(runtime_label) is set up and ready for this lab."
+    else
+        ui_warning "$(runtime_label) isn't fully set up: ${missing}."
+        if ui_confirm "Run the ${rt^} setup script to finish setting it up?" "Yes"; then
+            echo
+            install_runtime "$rt" ${mode:+"$mode"}
+        fi
+    fi
+}
+
+# Container runtime → Check / repair runtime
+rt_check_menu() {
+    if ! runtime_in_use; then
+        ui_warning "No container runtime is in use. Choose \"Install a runtime\"."
+        return 0
+    fi
+    local rt="${HOMELAB_RUNTIME^}"
+    echo -e "  Runtime: ${BOLD}$(runtime_label)${NC}"
+    echo
+    check_prerequisites || true
+    echo
+    if ui_confirm "Run the full ${rt} setup script to repair it?"; then
+        local mode=""
+        is_docker && mode="$DOCKER_MODE"
+        install_runtime "$HOMELAB_RUNTIME" ${mode:+"$mode"}
+    fi
+}
+
+# Container runtime → Uninstall a runtime: preview, uninstall, or verify.
+rt_uninstall_menu() {
+    pick "Uninstall which runtime?" "$(rt_choice_label podman)" "$(rt_choice_label docker)" || return 0
+    local rt=podman
+    [ "$PICK" -eq 1 ] && rt=docker
+    pick "Uninstall ${rt^}" \
+        "Preview — list everything that would be removed (dry run, changes nothing)" \
+        "Uninstall ${rt^} completely — packages, data, files, network rules $DESTRUCTIVE_TAG" \
+        "Verify — check that no trace of ${rt^} is left" || return 0
     echo
     case "$PICK" in
-        0)
-            check_prerequisites || true
-            echo
-            if ui_confirm "Run the full ${rt} setup script?"; then
-                run_step "$SCRIPT_DIR/setup-${HOMELAB_RUNTIME}.sh"
-            fi
-            ;;
-        1) run_step "$SCRIPT_DIR/update-runtime.sh" ;;
-        2)
-            run_step "$SCRIPT_DIR/switch-runtime.sh"
+        0) run_step "$SCRIPT_DIR/uninstall-runtime.sh" --runtime "$rt" --dry-run ;;
+        1)
+            run_step "$SCRIPT_DIR/uninstall-runtime.sh" --runtime "$rt"
             ui_pause
-            # The runtime may have changed under this process; start fresh.
+            # The runtime this menu was using may be gone; start fresh.
             exec "$PROJECT_DIR/homelab.sh"
             ;;
+        2) run_step "$SCRIPT_DIR/uninstall-runtime.sh" --runtime "$rt" --verify ;;
     esac
+}
+
+rt_switch() {
+    run_step "$SCRIPT_DIR/switch-runtime.sh"
+    ui_pause
+    # The runtime may have changed under this process; start fresh.
+    exec "$PROJECT_DIR/homelab.sh"
 }
 
 # Preview first by default: the dry run lists exactly what a reset would
@@ -1198,8 +1265,13 @@ MENU=(
     "servers|Configure servers|Choose single- or multi-server mode and which stacks run on which server."
     "migrate|Migrate a stack to another server|Move a stack and its data to another server over SSH."
     "firewall|Firewall (UFW)|Open or close the stack ports in the UFW firewall."
-    "runtime|Container runtime|Install Podman or Docker, check or repair it, update it, or switch between them."
     "osupdate|Update Ubuntu packages|Install security and bug-fix updates for the current Ubuntu release (apt upgrade)."
+    "#|Container runtime|"
+    "rt_install|Install a runtime|Install Podman (Ubuntu apt) or Docker (Docker's apt repo) and set it up for this lab. An installed one is checked, not reinstalled."
+    "rt_check|Check / repair runtime|Check the runtime's setup (daemon, lingering, socket) and re-run its setup script."
+    "rt_update|Update runtime packages|Update Podman or Docker, or pin a Docker version."
+    "rt_switch|Switch runtime (Podman ⇄ Docker) $DESTRUCTIVE_TAG|Back up the stacks, move them to the other runtime and restore their data."
+    "rt_uninstall|Uninstall a runtime $DESTRUCTIVE_TAG|Preview, completely remove, or verify removal of Podman or Docker. Blocked while stacks use it."
     "#|Danger zone|"
     "restore|Restore volumes from backup $DESTRUCTIVE_TAG|Replace a stack's current data with a backup archive."
     "reset|Uninstall / Reset $DESTRUCTIVE_TAG|Preview (dry run) or remove everything this project created here — stacks, data, images, configs, optionally firewall rules and settings — to start from scratch. Keeps the runtime, gum and lingering."
@@ -1245,7 +1317,11 @@ handle_action() {
         servers) run_step "$SCRIPT_DIR/setup-servers.sh" ;;
         migrate) run_step "$SCRIPT_DIR/migrate.sh" ;;
         firewall) run_step "$SCRIPT_DIR/ufw-setup.sh" ;;
-        runtime) runtime_menu ;;
+        rt_install) run_step rt_install_menu ;;
+        rt_check) run_step rt_check_menu ;;
+        rt_update) run_step "$SCRIPT_DIR/update-runtime.sh" ;;
+        rt_switch) rt_switch ;;
+        rt_uninstall) rt_uninstall_menu ;;
         osupdate) run_step update_os_packages ;;
         restore) confirm_then "Restoring replaces the current data of the stacks you pick. Continue?" "$SCRIPT_DIR/restore.sh" ;;
         reset) uninstall_menu ;;
