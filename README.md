@@ -351,4 +351,4 @@ systemctl --user status podman.socket
 
 ## License
 
-MIT
+[MIT](LICENSE)
