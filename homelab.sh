@@ -440,6 +440,15 @@ print_checks() {
         parts+=("$warn no .env"); hints+=("Create your settings file: choose \"Edit settings (.env)\"")
     fi
 
+    # Deployed definitions of stacks this project no longer has: nothing
+    # else in the menu sees them, and their containers may still be running.
+    local n_left
+    n_left=$(leftover_definitions | wc -l)
+    if [ "$n_left" -gt 0 ]; then
+        parts+=("$warn leftovers of removed stacks")
+        hints+=("${n_left// /} deployed file(s) no stack uses any more: choose Uninstall / Reset → \"Remove leftovers\"")
+    fi
+
     [ "$HAS_GUM" = true ] && parts+=("$ok gum")
 
     local line="" p
@@ -1112,15 +1121,22 @@ rt_uninstall_menu() {
 # Preview first by default: the dry run lists exactly what a reset would
 # remove (queried live) and changes nothing.
 uninstall_menu() {
-    pick "Uninstall / Reset" \
-        "Preview — list everything that would be removed (dry run, changes nothing)" \
-        "Uninstall / Reset — remove it all $DESTRUCTIVE_TAG" || return 0
+    local -a opts=(
+        "Preview — list everything that would be removed (dry run, changes nothing)"
+        "Uninstall / Reset — remove it all $DESTRUCTIVE_TAG"
+    )
+    # Stacks dropped from the project leave their deployed files behind.
+    local has_leftovers=false
+    [ -n "$(leftover_definitions)" ] && has_leftovers=true
+    [ "$has_leftovers" = true ] && \
+        opts+=("Remove leftovers — of stacks this project no longer has (asks before each volume)")
+    pick "Uninstall / Reset" "${opts[@]}" || return 0
     echo
-    if [ "$PICK" -eq 0 ]; then
-        run_step "$SCRIPT_DIR/reset.sh" --dry-run
-    else
-        confirm_then "This removes everything the lab created on this server. Continue?" "$SCRIPT_DIR/reset.sh"
-    fi
+    case "$PICK" in
+        0) run_step "$SCRIPT_DIR/reset.sh" --dry-run ;;
+        1) confirm_then "This removes everything the lab created on this server. Continue?" "$SCRIPT_DIR/reset.sh" ;;
+        2) run_step "$SCRIPT_DIR/reset.sh" --leftovers ;;
+    esac
 }
 
 # Destructive sub-scripts ask their own detailed questions; this extra

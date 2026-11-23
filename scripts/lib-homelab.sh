@@ -1013,6 +1013,205 @@ destroy_stack() {
 }
 
 # ──────────────────────────────────────────────────────────────
+# Leftovers from stacks this project no longer defines
+# ──────────────────────────────────────────────────────────────
+# A server that ran a stack before it was dropped from the project still has
+# its deployed definitions (quadlet files, or a compose project folder) and
+# whatever they created. The menu, health checks and destroy_stack only know
+# the stacks in STACK_ORDER, so these are found from what is deployed rather
+# than from a list of old names.
+
+# Deployed definitions no stack in STACK_ORDER owns, one path per line:
+# quadlet unit files (Podman) or compose project folders (Docker).
+# Filesystem only, so it's cheap enough for the menu header.
+leftover_definitions() {
+    if is_docker; then
+        local d name
+        for d in "$COMPOSE_DEPLOY_DIR"/*/; do
+            [ -d "$d" ] || continue
+            name=$(basename "$d")
+            [ -n "${STACK_NAMES[$name]:-}" ] || echo "${d%/}"
+        done
+    else
+        local qdir="${QUADLET_DIR:-$HOMELAB_SETTINGS_DIR}"
+        local -A known=()
+        local stack f
+        local -a files
+        for stack in "${STACK_ORDER[@]}"; do
+            IFS=',' read -ra files <<< "${STACK_QUADLETS[$stack]}"
+            for f in "${files[@]}"; do known["$f"]=1; done
+        done
+        for f in "$qdir"/*.container "$qdir"/*.volume "$qdir"/*.network; do
+            [ -f "$f" ] || continue
+            [ -n "${known[$(basename "$f")]:-}" ] || echo "$f"
+        done
+    fi
+}
+
+# First value of Key= in a quadlet file.
+_quadlet_value() {
+    sed -n "s/^$2=//p" "$1" | head -1
+}
+
+# Fill the LEFTOVER_* arrays with what the leftover definitions created and
+# still exists. Needs a reachable runtime (runtime_status = ok).
+#   LEFTOVER_DEFS        quadlet files / compose folders
+#   LEFTOVER_UNITS       generated systemd units (Podman)
+#   LEFTOVER_CONTAINERS, LEFTOVER_NETWORKS, LEFTOVER_VOLUMES
+#   LEFTOVER_FILES       config files the quadlets mounted from the quadlet dir
+collect_leftovers() {
+    LEFTOVER_DEFS=() LEFTOVER_UNITS=() LEFTOVER_CONTAINERS=()
+    LEFTOVER_NETWORKS=() LEFTOVER_VOLUMES=() LEFTOVER_FILES=()
+    mapfile -t LEFTOVER_DEFS < <(leftover_definitions)
+    [ ${#LEFTOVER_DEFS[@]} -gt 0 ] || return 0
+
+    local qdir="${QUADLET_DIR:-$HOMELAB_SETTINGS_DIR}"
+    local -a cands_c=() cands_n=() cands_v=()
+    local def stem x
+    if is_docker; then
+        local p label
+        for def in "${LEFTOVER_DEFS[@]}"; do
+            p=$(basename "$def")
+            label="label=com.docker.compose.project=$p"
+            mapfile -t -O "${#cands_c[@]}" cands_c < <(engine ps -a --filter "$label" --format '{{.Names}}' 2>/dev/null || true)
+            mapfile -t -O "${#cands_n[@]}" cands_n < <(engine network ls --filter "$label" --format '{{.Name}}' 2>/dev/null || true)
+            mapfile -t -O "${#cands_v[@]}" cands_v < <(engine volume ls -q --filter "$label" 2>/dev/null || true)
+        done
+    else
+        # Config files the lab still uses stay, even if a leftover mounted one.
+        local -A keep_files=()
+        local stack f
+        local -a files
+        for stack in "${STACK_ORDER[@]}"; do
+            IFS=',' read -ra files <<< "${STACK_CONFIG_FILES[$stack]:-}"
+            for f in "${files[@]}"; do [ -n "$f" ] && keep_files["$f"]=1; done
+        done
+        for def in "${LEFTOVER_DEFS[@]}"; do
+            stem=$(basename "${def%.*}")
+            case "$def" in
+                *.container)
+                    LEFTOVER_UNITS+=("$stem.service")
+                    x=$(_quadlet_value "$def" ContainerName)
+                    cands_c+=("${x:-systemd-$stem}")
+                    while read -r x; do
+                        x="${x%%:*}"
+                        [[ -n "$x" && "$x" != */* && -z "${keep_files[$x]:-}" && -f "$qdir/$x" ]] \
+                            && LEFTOVER_FILES+=("$qdir/$x")
+                    done < <(sed -n 's/^Volume=%h\/\.config\/containers\/systemd\///p' "$def")
+                    ;;
+                *.volume)
+                    LEFTOVER_UNITS+=("$stem-volume.service")
+                    x=$(_quadlet_value "$def" VolumeName)
+                    cands_v+=("${x:-systemd-$stem}")
+                    ;;
+                *.network)
+                    LEFTOVER_UNITS+=("$stem-network.service")
+                    x=$(_quadlet_value "$def" NetworkName)
+                    cands_n+=("${x:-systemd-$stem}")
+                    ;;
+            esac
+        done
+    fi
+
+    local -A seen=()
+    for x in "${cands_c[@]}"; do
+        [ -n "$x" ] && [ -z "${seen[c:$x]:-}" ] || continue
+        seen["c:$x"]=1
+        engine container inspect "$x" &>/dev/null || continue
+        LEFTOVER_CONTAINERS+=("$x")
+        # Named volumes the container mounts, declared in a .volume file or not.
+        mapfile -t -O "${#cands_v[@]}" cands_v < <(engine container inspect "$x" \
+            --format '{{range .Mounts}}{{if eq .Type "volume"}}{{println .Name}}{{end}}{{end}}' 2>/dev/null || true)
+    done
+    for x in "${cands_n[@]}"; do
+        [ -n "$x" ] && [ -z "${seen[n:$x]:-}" ] || continue
+        seen["n:$x"]=1
+        engine network inspect "$x" &>/dev/null && LEFTOVER_NETWORKS+=("$x")
+    done
+    for x in "${cands_v[@]}"; do
+        [ -n "$x" ] && [ -z "${seen[v:$x]:-}" ] || continue
+        seen["v:$x"]=1
+        engine volume inspect "$x" &>/dev/null && LEFTOVER_VOLUMES+=("$x")
+    done
+    return 0
+}
+
+# Print the LEFTOVER_* arrays (after collect_leftovers).
+print_leftovers() {
+    local x
+    for x in "${LEFTOVER_DEFS[@]}";       do printf "    %-15s %s\n" "Definition" "$x"; done
+    for x in "${LEFTOVER_UNITS[@]}";      do printf "    %-15s %s\n" "Service" "$x"; done
+    for x in "${LEFTOVER_CONTAINERS[@]}"; do printf "    %-15s %s\n" "Container" "$x"; done
+    for x in "${LEFTOVER_NETWORKS[@]}";   do printf "    %-15s %s\n" "Network" "$x"; done
+    for x in "${LEFTOVER_FILES[@]}";      do printf "    %-15s %s\n" "Config file" "$x"; done
+    for x in "${LEFTOVER_VOLUMES[@]}";    do printf "    %-15s %s  ${DIM}(asked separately)${NC}\n" "Volume (data)" "$x"; done
+}
+
+# Stop and remove everything collect_leftovers found except the volumes.
+remove_leftovers() {
+    local x
+    if is_docker; then
+        for x in "${LEFTOVER_DEFS[@]}"; do
+            echo "  Stopping compose project $(basename "$x")..."
+            compose_cmd "$(basename "$x")" down --remove-orphans &>/dev/null || true
+        done
+    else
+        for x in "${LEFTOVER_UNITS[@]}"; do
+            systemctl --user stop "$x" 2>/dev/null || true
+        done
+    fi
+    for x in "${LEFTOVER_CONTAINERS[@]}"; do
+        echo "  Removing container $x..."
+        engine rm -f "$x" &>/dev/null || true
+    done
+    for x in "${LEFTOVER_NETWORKS[@]}"; do
+        echo "  Removing network $x..."
+        engine network rm "$x" &>/dev/null || true
+    done
+    for x in "${LEFTOVER_DEFS[@]}" "${LEFTOVER_FILES[@]}"; do
+        echo "  Removing $x"
+        rm -rf "${x:?}"
+    done
+    if ! is_docker; then
+        systemctl --user daemon-reload
+        systemctl --user reset-failed 2>/dev/null || true
+    fi
+}
+
+# Disk use of a volume, read through a helper container that is never pulled
+# for this (empty if it isn't already present).
+volume_size() {
+    engine run --rm --pull=never -v "$1:/v:ro" "$HELPER_IMAGE" du -sh /v 2>/dev/null | cut -f1
+}
+
+# Ask about each leftover volume on its own; never delete one unasked.
+# With --keep, only list them with the command to remove each by hand.
+remove_leftover_volumes() {
+    local keep=false
+    [ "${1:-}" = "--keep" ] && keep=true
+    local vol size cli
+    # Runs engine once in this shell so _ENGINE_SUDO is known for the hint.
+    engine volume ls -q &>/dev/null || true
+    for vol in "${LEFTOVER_VOLUMES[@]}"; do
+        size=$(volume_size "$vol")
+        cli="podman"
+        if is_docker; then
+            cli="docker"
+            [ "${_ENGINE_SUDO:-}" = true ] && cli="sudo docker"
+        fi
+        if [ "$keep" = false ] && ui_confirm "Delete volume ${vol}${size:+ ($size)}? Its data can't be recovered."; then
+            if engine volume rm "$vol" &>/dev/null; then
+                echo "  Removed volume $vol"
+            else
+                ui_warning "Couldn't remove volume $vol (still in use?)"
+            fi
+        else
+            echo -e "  Kept volume ${BOLD}${vol}${NC}${size:+ ($size)}. To remove it later: ${cli} volume rm ${vol}"
+        fi
+    done
+}
+
+# ──────────────────────────────────────────────────────────────
 # Validation helpers
 # ──────────────────────────────────────────────────────────────
 

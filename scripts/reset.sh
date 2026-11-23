@@ -5,15 +5,19 @@
 # settings) so it can be reinstalled from scratch. The container runtime,
 # gum, lingering, backups and anything the project didn't create are kept.
 #
-# Usage: ./scripts/reset.sh [--dry-run] [--full] [--yes]
+# Usage: ./scripts/reset.sh [--dry-run] [--full] [--yes] [--leftovers]
 #                           [--wipe-settings | --keep-settings]
 #                           [--remove-firewall | --keep-firewall]
 #   --dry-run          List what would be removed and kept, then exit;
 #                      changes nothing
+#   --leftovers        Only remove what's left of stacks this project no
+#                      longer has (their units, containers, networks and
+#                      files); each of their volumes is asked about on its own
 #   --full             Also wipe ALL runtime data (podman system reset, or
 #                      docker system prune -a --volumes), not just the lab's
 #   --yes              Skip the level menu and confirmations (defaults to the
-#                      lab-only reset, keeping settings and firewall rules)
+#                      lab-only reset, keeping settings and firewall rules,
+#                      and keeping the volumes of removed stacks)
 #   --wipe-settings    Back up, then delete .env and .homelab.conf (the
 #                      RUNTIME=/DOCKER_MODE= record is kept: the runtime is
 #                      kept too, and uninstalling it is the next step if you
@@ -33,6 +37,7 @@ source "$SCRIPT_DIR/lib-homelab.sh"
 level=""
 dry_run=false
 assume_yes=false
+leftovers_only=false
 settings_mode="ask"   # ask | wipe | keep
 firewall_mode="ask"   # ask | remove | keep
 
@@ -41,12 +46,13 @@ while [ $# -gt 0 ]; do
         --dry-run|-n) dry_run=true ;;
         --full) level="full" ;;
         --yes|-y) assume_yes=true ;;
+        --leftovers) leftovers_only=true ;;
         --wipe-settings) settings_mode="wipe" ;;
         --keep-settings) settings_mode="keep" ;;
         --remove-firewall) firewall_mode="remove" ;;
         --keep-firewall) firewall_mode="keep" ;;
         -h|--help)
-            sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
+            sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'
             exit 0 ;;
         *) ui_error "Unknown option: $1"; exit 1 ;;
     esac
@@ -55,10 +61,12 @@ done
 # Under --yes, leave firewall rules alone unless asked to remove them.
 [ "$assume_yes" = true ] && [ "$firewall_mode" = "ask" ] && firewall_mode="keep"
 
+title="Uninstall / Reset"
+[ "$leftovers_only" = true ] && title="Remove leftovers of removed stacks"
 if [ "$dry_run" = true ]; then
-    ui_header "Homelab Containers — Uninstall / Reset (dry run)"
+    ui_header "Homelab Containers — $title (dry run)"
 else
-    ui_header "Homelab Containers — Uninstall / Reset"
+    ui_header "Homelab Containers — $title"
 fi
 
 load_config 2>/dev/null || true
@@ -66,6 +74,85 @@ load_config 2>/dev/null || true
 HAVE_RUNTIME=false
 runtime_chosen && runtime_installed "$HOMELAB_RUNTIME" && HAVE_RUNTIME=true
 RT_NAME="$(runtime_name "${HOMELAB_RUNTIME:-podman}")"
+
+# --- Leftovers of stacks this project no longer has ---
+# Their deployed definitions and what those created; the stack inventory
+# below can't see them. See collect_leftovers in lib-homelab.sh.
+
+find_leftovers() {
+    LEFTOVER_DEFS=() LEFTOVER_UNITS=() LEFTOVER_CONTAINERS=()
+    LEFTOVER_NETWORKS=() LEFTOVER_VOLUMES=() LEFTOVER_FILES=()
+    if [ "$HAVE_RUNTIME" = true ] && [ "$(runtime_status)" = ok ]; then
+        collect_leftovers
+    else
+        mapfile -t LEFTOVER_DEFS < <(leftover_definitions)
+    fi
+}
+
+show_leftovers() {
+    [ ${#LEFTOVER_DEFS[@]} -gt 0 ] || return 0
+    echo
+    echo -e "  ${BOLD}Leftovers of stacks this project no longer has${NC}"
+    print_leftovers
+}
+
+# Remove the leftovers (after the caller's confirmation); volumes are asked
+# about one by one, or only listed under --yes.
+clear_leftovers() {
+    [ ${#LEFTOVER_DEFS[@]} -gt 0 ] || return 0
+    echo "Removing leftovers of removed stacks..."
+    if [ "$HAVE_RUNTIME" = true ]; then
+        remove_leftovers
+    else
+        # Nothing runs without the runtime; only the deployed files are left.
+        local x
+        for x in "${LEFTOVER_DEFS[@]}"; do
+            echo "  Removing $x"
+            rm -rf "${x:?}"
+        done
+        is_docker || systemctl --user daemon-reload 2>/dev/null || true
+    fi
+    if [ "$HAVE_RUNTIME" = true ] && [ ${#LEFTOVER_VOLUMES[@]} -gt 0 ]; then
+        echo
+        echo -e "  ${BOLD}Volumes of removed stacks${NC} ${DIM}(never deleted without asking)${NC}"
+        if [ "${level:-}" = "full" ]; then
+            echo "    ${LEFTOVER_VOLUMES[*]}"
+            echo "    These go with the full ${RT_NAME} reset you chose (it deletes every volume)."
+        elif [ "$assume_yes" = true ]; then
+            remove_leftover_volumes --keep
+        else
+            remove_leftover_volumes
+        fi
+    fi
+    echo
+}
+
+find_leftovers
+
+if [ "$leftovers_only" = true ]; then
+    if [ ${#LEFTOVER_DEFS[@]} -eq 0 ]; then
+        ui_success "No leftovers of removed stacks on this server."
+        exit 0
+    fi
+    show_leftovers
+    echo
+    if [ "$dry_run" = true ]; then
+        ui_success "Dry run — nothing was changed."
+        exit 0
+    fi
+    if [ "$HAVE_RUNTIME" = false ]; then
+        ui_warning "${RT_NAME} isn't installed, so only the files above can be removed."
+    fi
+    if [ "$assume_yes" != true ] && \
+       ! ui_confirm "Stop and remove the items above? (each volume is asked about separately)"; then
+        echo "  Aborted."
+        exit 0
+    fi
+    echo
+    clear_leftovers
+    ui_success "Leftovers removed"
+    exit 0
+fi
 
 # --- Choose reset level ---
 
@@ -299,6 +386,7 @@ else
     echo -e "  ${BOLD}Will remove:${NC}"
 fi
 print_inventory
+show_leftovers
 echo
 print_keep
 echo
@@ -309,7 +397,7 @@ if [ "$dry_run" = true ]; then
     exit 0
 fi
 
-if [ ${#FOUND[@]} -eq 0 ] && [ "$level" != "full" ]; then
+if [ ${#FOUND[@]} -eq 0 ] && [ ${#LEFTOVER_DEFS[@]} -eq 0 ] && [ "$level" != "full" ]; then
     ui_success "Nothing to remove — this server is already clean."
     exit 0
 fi
@@ -317,7 +405,7 @@ fi
 # --- Confirmation ---
 
 if [ "$assume_yes" != true ]; then
-    if ! ui_confirm "Permanently delete the items above? This cannot be undone."; then
+    if ! ui_confirm "Permanently delete the items above? This cannot be undone. (Volumes of removed stacks are asked about separately.)"; then
         echo "  Aborted."
         exit 0
     fi
@@ -336,6 +424,9 @@ if [ "$assume_yes" != true ]; then
 fi
 
 # --- Tear down stacks ---
+
+# Leftovers first, while their definitions still say what they created.
+clear_leftovers
 
 if [ "$HAVE_RUNTIME" = true ]; then
     for stack in "${to_reset[@]}"; do
@@ -438,6 +529,8 @@ UFW_RULES_BEFORE=${#UFW_RULES[@]}
 if [ "$UFW_RULES_BEFORE" -gt 0 ]; then query_firewall; fi
 inventory
 print_inventory
+find_leftovers
+show_leftovers
 echo
 ui_success "Uninstall / reset complete"
 echo
