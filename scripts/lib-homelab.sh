@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # lib-homelab.sh — Shared helper functions and stack data for homelab-containers
 # Source this file from all scripts in scripts/.
+# Its data arrays are read by the scripts that source it, not here.
+# shellcheck disable=SC2034
 
 HOMELAB_CONF="${HOMELAB_CONF:-$HOME/.config/containers/systemd/.homelab.conf}"
 
@@ -30,12 +32,21 @@ COMPOSE_DEPLOY_DIR="${COMPOSE_DEPLOY_DIR:-$HOME/.config/homelab/compose}"
 : "${BOLD:=\033[1m}"
 : "${NC:=\033[0m}"
 
+# No colors when asked (https://no-color.org), on dumb terminals, or when
+# output isn't a terminal (piped to a file or pager).
+if [ -n "${NO_COLOR:-}" ] || [ "${TERM:-}" = "dumb" ] || [ ! -t 1 ]; then
+    RED="" GREEN="" YELLOW="" BLUE="" MAUVE="" CYAN="" MAGENTA="" LAVENDER="" WHITE="" DIM="" BOLD="" NC=""
+fi
+
 # ──────────────────────────────────────────────────────────────
 # Gum detection and Catppuccin Macchiato theme
 # ──────────────────────────────────────────────────────────────
 
+# HOMELAB_NO_GUM=1 forces the plain numbered menus.
 HAS_GUM=false
-command -v gum &>/dev/null && HAS_GUM=true
+if [ -z "${HOMELAB_NO_GUM:-}" ] && command -v gum &>/dev/null; then
+    HAS_GUM=true
+fi
 
 if [ "$HAS_GUM" = true ]; then
     # Catppuccin Macchiato theme for gum components
@@ -242,7 +253,7 @@ unset_config_value() {
 }
 
 # Write the in-memory runtime choice back to .homelab.conf. Call after any
-# code that rewrites the whole file (setup-servers.sh, install.sh, migrate.sh).
+# code that rewrites the whole file (setup-servers.sh, migrate.sh).
 save_runtime_config() {
     set_config_value RUNTIME "$HOMELAB_RUNTIME"
     if is_docker; then

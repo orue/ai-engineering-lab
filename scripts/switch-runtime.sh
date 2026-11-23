@@ -279,7 +279,7 @@ switch_to() {
                 "$SCRIPT_DIR/restore.sh" --from "$backup_path" --all --yes
             fi
         else
-            echo "  Reinstall later with ./scripts/install.sh"
+            echo "  Reinstall later with ./homelab.sh"
             [ -n "$backup_path" ] && echo "  then restore with: BACKUP_DEST=$BACKUP_DEST ./scripts/restore.sh --from $backup_path --all"
         fi
     fi

@@ -141,10 +141,11 @@ setup_multi() {
     read -rp "  Server 1 name [$DETECTED_HOSTNAME]: " input_name
     SERVER_1_NAME="${input_name:-$DETECTED_HOSTNAME}"
     read -rp "  Server 1 IP [$DETECTED_IP]: " input_ip
+    # SERVER_<n>_* are read indirectly (${!name_var}) by write_config.
+    # shellcheck disable=SC2034
     SERVER_1_IP="${input_ip:-$DETECTED_IP}"
     echo
     THIS_SERVER="$SERVER_1_NAME"
-    local this_choice=1
 
     echo "Define the other server(s):"
     echo
@@ -160,6 +161,7 @@ setup_multi() {
     echo "Which stacks should run on THIS machine ($THIS_SERVER)?"
     echo "(comma-separated, e.g., postgresql,mongodb,ollama)"
     echo
+    # shellcheck disable=SC2034  # read indirectly by write_config
     read -rp "  $THIS_SERVER stacks: " SERVER_1_STACKS
 
     # Other servers get empty stacks — they'll pick their own when setup runs there
@@ -251,4 +253,4 @@ write_config
 update_env_hosts
 
 echo
-echo -e "${GREEN}Setup complete.${NC} Run ${CYAN}./scripts/install.sh${NC} to install stacks."
+echo -e "${GREEN}Setup complete.${NC} Run ${CYAN}./homelab.sh${NC} to install stacks."

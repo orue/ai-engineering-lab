@@ -1,0 +1,3 @@
+# Let shellcheck follow `source "$SCRIPT_DIR/lib-homelab.sh"`.
+source-path=SCRIPTDIR
+external-sources=true

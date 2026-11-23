@@ -192,4 +192,4 @@ if [ ! -f "$HOMELAB_ENV_FILE" ]; then
     echo "  • Copy and edit the environment file:"
     echo "      cp .env.example $HOMELAB_ENV_FILE"
 fi
-echo "  • Install stacks: ./scripts/install.sh"
+echo "  • Install stacks: ./homelab.sh"

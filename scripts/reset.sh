@@ -185,9 +185,9 @@ ui_section "Next steps"
 if [ "$wipe_settings" = true ]; then
     echo "    1. Recreate settings:  cp .env.example $ENV_FILE  (then edit it)"
     echo "       Multi-server only:  ./scripts/setup-servers.sh"
-    echo "    2. Reinstall stacks:   ./scripts/install.sh"
+    echo "    2. Reinstall stacks:   ./homelab.sh"
 else
-    echo "    Reinstall stacks:      ./scripts/install.sh"
+    echo "    Reinstall stacks:      ./homelab.sh"
 fi
 echo -e "    ${DIM}UFW rules were left untouched — manage them with ./scripts/ufw-setup.sh${NC}"
 echo
