@@ -1627,10 +1627,11 @@ MENU=(
     "firewall|Firewall (UFW)|Open or close the stack ports in the UFW firewall."
     "osupdate|Update Ubuntu packages|Install security and bug-fix updates for the current Ubuntu release (apt upgrade)."
     "#|Container runtime|"
+    "rt_status|Runtime status|Show Podman and Docker side by side (installed, active, running, enabled at boot, containers, volumes) and flag conflicts: both running, the inactive one starting at boot, the podman-docker shim, a stray DOCKER_HOST. Changes nothing."
     "rt_setup|Set up runtime|Pick the runtime the stacks start on (Podman or Docker) and set it up. Only shown before a runtime is set up."
     "rt_install_podman|Install Podman|Install Podman alongside Docker. Docker stays the active runtime until you switch."
     "rt_install_docker|Install Docker|Install Docker (rootful or rootless) alongside Podman. Podman stays the active runtime until you switch."
-    "rt_switch|Switch active runtime|Move the installed stacks to the other runtime: stops them on the current one (keeping its containers and volumes), installs them on the other, copies their data (or starts fresh) and checks them. Rolls back if anything fails."
+    "rt_switch|Switch active runtime|Move the installed stacks to the other runtime: stops them on the current one (keeping its containers and volumes), installs them on the other, copies their data (or starts fresh) and checks them, then stops the old runtime and disables it at boot (never uninstalls it). Rolls back if anything fails."
     "rt_activate|Make the other runtime active|The active runtime isn't installed: record the other installed one as active (offers to start stacks an earlier switch left stopped there)."
     "rt_rollback|Roll back unfinished switch|A switch was interrupted: stop what was started on the new runtime and bring the stacks back on the previous one."
     "rt_check|Check / repair runtime|Check the active runtime (daemon, lingering, socket) and re-run its setup script."
@@ -1659,6 +1660,7 @@ menu_entry_shown() {
         rt_activate) runtime_chosen && ! switch_pending && ! runtime_installed "$HOMELAB_RUNTIME" \
                          && ! runtime_removal_pending && runtime_installed "$(other_runtime)" ;;
         rt_check|rt_update) runtime_chosen ;;
+        rt_status) runtime_chosen || runtime_installed podman || runtime_installed docker ;;
         rt_remove) runtime_removable ;;
         *) return 0 ;;
     esac
@@ -1700,6 +1702,7 @@ handle_action() {
         servers) run_step "$SCRIPT_DIR/setup-servers.sh" ;;
         migrate) run_step "$SCRIPT_DIR/migrate.sh" ;;
         firewall) run_step "$SCRIPT_DIR/ufw-setup.sh" ;;
+        rt_status) run_step "$SCRIPT_DIR/runtime-status.sh" ;;
         rt_setup) run_step rt_setup_menu ;;
         rt_check) run_step rt_check_menu ;;
         rt_install_podman) run_step rt_install_menu podman ;;
