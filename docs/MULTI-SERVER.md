@@ -2,7 +2,7 @@
 
 This guide covers deploying homelab containers across multiple servers on your LAN.
 
-> **Single-server setup?** You can run everything on one machine — just run `./homelab.sh` and choose "Single server" during setup.
+> **Single-server setup?** You can run everything on one machine — just run `./homelab.sh`. Without a server configuration it assumes a single server.
 
 ## Setup
 

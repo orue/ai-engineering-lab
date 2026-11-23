@@ -74,15 +74,16 @@ On the server, as your normal (non-root) user:
 ```bash
 git clone https://github.com/orue/homelab-containers.git
 cd homelab-containers
-./scripts/setup-podman.sh      # or: ./scripts/setup-docker.sh
 ./homelab.sh
 ```
 
-`homelab.sh` is the main entry point. The first time you run it, it:
+`homelab.sh` is the main entry point. It opens the menu straight away, even on a fresh server with nothing installed; the header shows what's missing. From there:
 
-1. Asks whether this is a **single server** or one of **several servers**, and which stacks run where.
-2. Offers to create your settings file `~/.config/containers/systemd/.env` from `.env.example` and opens it in your editor. Replace every `changeme_*` password before you install anything.
-3. Opens the menu. Choose **Install a stack** (or **Install all stacks for this server**), then **Service URLs** to see where each service is.
+1. Choose **Edit settings (.env)**. It creates `~/.config/containers/systemd/.env` from `.env.example` and opens it in your editor. Replace every `changeme_*` password before you install anything.
+2. Choose **Install a stack** (or **Install all stacks for this server**). The first step picks the container runtime: if neither Podman nor Docker is installed, you choose one and it's installed and set up for you; if one is installed it's used; if both are, you pick. (You can also install a runtime up front with `./scripts/setup-podman.sh` or `./scripts/setup-docker.sh`.)
+3. Choose **Service URLs** to see where each service is.
+
+Running several servers? Choose **Configure servers** first (or run `./homelab.sh --setup`). Without it the menu assumes a single server.
 
 You can run `homelab.sh` from any directory, or link it onto your `PATH`:
 
@@ -104,14 +105,14 @@ Other options:
 
 ## Menu Reference
 
-The header shows the version, host and OS, the runtime, single- or multi-server mode, a dependency check line (runtime, lingering, `.env`, gum) with a hint for anything missing, and the state of every installed service.
+The header shows the version, host and OS, single- or multi-server mode, which runtimes are installed and which one is in use, a dependency check line (runtime, lingering, `.env`, gum) with a hint for anything missing, and the state of every installed service. States are read live from `systemctl --user` (Podman) or `docker ps` (Docker) each time the menu is drawn; when they can't be read (Docker daemon stopped, no systemd user session) the header says **unknown** and why, rather than "nothing installed".
 
 With gum, use the arrow keys and Enter, and Esc to go back (Esc on the main menu quits). Without gum, type the option number. `b` goes back, `q` quits from any screen, and `h` shows help. Options marked **(destructive)** ask for confirmation first and can delete data.
 
 | Group | Option | What it does |
 |---|---|---|
-| Stacks | Install a stack | Install or reinstall one stack. |
-| | Install all stacks for this server | Install every stack assigned to this server (all of them on a single server). |
+| Stacks | Install a stack | Install or reinstall one stack. The first step settles the runtime: once stacks are installed it keeps the current one; otherwise it uses the installed runtime, asks if both are installed, or installs the one you pick. |
+| | Install all stacks for this server | Install every stack assigned to this server (all of them on a single server). Starts with the same runtime step. |
 | | Remove a stack | Remove one stack. Choose **Keep data** (volumes and images stay, so a reinstall picks the data back up) or **Delete everything** (also deletes its volumes and images). |
 | Services | Health check | Table of each service's state, health check and port (`scripts/health.sh`). |
 | | Service URLs | Web and network addresses of the installed services, including HTTPS URLs when Caddy Proxy is installed. |
@@ -125,11 +126,14 @@ With gum, use the arrow keys and Enter, and Esc to go back (Esc on the main menu
 | System | Configure servers | Single- or multi-server mode and which stacks run on which server (`scripts/setup-servers.sh`). |
 | | Migrate a stack to another server | Move a stack and its data to another server over SSH (`scripts/migrate.sh`). |
 | | Firewall (UFW) | Open or close the stack ports in UFW (`scripts/ufw-setup.sh`). |
-| | Container runtime | Check or repair Podman/Docker, update its packages, or switch between them. Switching backs up, removes and reinstalls every stack. |
+| | Container runtime | Install Podman or Docker if neither is installed; otherwise check or repair it, update its packages, or switch between them. Switching backs up, removes and reinstalls every stack. |
+| | Update Ubuntu packages | `apt update` + `apt upgrade` for the current release (security and bug fixes). Works with nothing installed; held packages, such as a pinned Docker version, stay held. |
 | Danger zone | Restore volumes from backup | Replace a stack's current data with a backup archive (`scripts/restore.sh`). |
 | | Reset lab: remove ALL stacks | Remove every stack on this server, and optionally all runtime data and settings (`scripts/reset.sh`). |
 | | Upgrade Ubuntu release | Upgrade to the next Ubuntu release. Stops the stacks and reboots (`scripts/upgrade-os.sh`). |
 | Help | Help / About / Quit | Describe each option, show the version and where settings are stored, or leave. Quitting leaves your services running. |
+
+Options that need installed stacks (remove, logs, restart, URLs, update, upgrade, back up, restore, migrate, reset) say so and return to the menu when there are none. Every other option works on a fresh server.
 
 Every option is also a script in `scripts/` that you can run on its own. `scripts/destroy.sh` (remove stacks and their data, including "destroy all") is available that way but isn't in the menu, because **Remove a stack** and **Reset lab** cover it.
 
