@@ -1671,6 +1671,39 @@ if [ ! -t 0 ]; then
     exit 1
 fi
 
+# gum gives the menus arrow keys and spinners. The first time the menu starts
+# without it, install it (Charm's apt repository, needs sudo) and restart the
+# menu so it's used. If that fails or is cancelled, carry on with the plain
+# menus and don't try again: ./scripts/install-gum.sh installs it by hand.
+GUM_AUTO_INSTALL_MARK="$HOME/.config/homelab/gum-auto-install-failed"
+auto_install_gum() {
+    [ "$HAS_GUM" = false ] || return 0
+    [ -z "${HOMELAB_NO_GUM:-}" ] || return 0
+    [ -z "${HOMELAB_GUM_RESTARTED:-}" ] || return 0   # this run is the restart
+    [ -t 1 ] || return 0
+    [ ! -e "$GUM_AUTO_INSTALL_MARK" ] || return 0
+    command -v apt-get &>/dev/null || return 0
+
+    echo -e "  ${BOLD}gum isn't installed.${NC} Installing it for arrow-key menus (needs sudo)..."
+    echo -e "  ${DIM}Skip this with HOMELAB_NO_GUM=1; Ctrl+C to cancel and use the plain menus.${NC}"
+    echo
+    local rc=0
+    trap 'true' INT
+    "$SCRIPT_DIR/install-gum.sh" --yes || rc=$?
+    default_int_trap
+    if [ "$rc" -eq 0 ] && command -v gum &>/dev/null; then
+        echo
+        echo "  Restarting the menu with gum..."
+        exec env HOMELAB_GUM_RESTARTED=1 "$PROJECT_DIR/homelab.sh" "$@"
+    fi
+    mkdir -p "$(dirname "$GUM_AUTO_INSTALL_MARK")"
+    touch "$GUM_AUTO_INSTALL_MARK"
+    echo
+    echo -e "  ${YELLOW}!${NC} Continuing with the plain menus. To install gum later: ./scripts/install-gum.sh"
+    sleep 2
+}
+auto_install_gum "$@"
+
 # Restore the terminal however the menu ends; redraw the header on resize.
 trap restore_terminal EXIT
 default_int_trap
@@ -1678,7 +1711,7 @@ trap 'exit 143' TERM
 trap 'exit 129' HUP
 trap repaint_header WINCH
 
-# Straight into the menu: nothing is installed or checked up front. The
-# header shows what's missing; "Set up runtime" (or the first "Install a
+# Straight into the menu: apart from gum above, nothing is installed or
+# checked up front. The header shows what's missing; "Set up runtime" (or the first "Install a
 # stack") chooses the runtime.
 main_menu

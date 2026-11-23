@@ -40,7 +40,7 @@ Container infrastructure for a home server using **Podman Quadlets** (default) o
 - **systemd user lingering** for rootless Podman/Docker, so services start at boot (the setup scripts turn it on)
 - **Memory:** 4 GB RAM minimum
 - **Access:** a user account with `sudo` (for installing packages and the firewall), and `git`
-- **Optional:** [gum](https://github.com/charmbracelet/gum) for arrow-key menus and spinners. Everything works without it. Install it with `./scripts/install-gum.sh`, or let `setup-podman.sh` do it.
+- **Optional:** [gum](https://github.com/charmbracelet/gum) for arrow-key menus and spinners. `./homelab.sh` installs it the first time it starts without it (Charm's apt repository, needs sudo) and restarts the menu to use it; if that fails or you cancel, the plain menus are used and it isn't tried again. Install it later with `./scripts/install-gum.sh`. Everything works without it.
 
 ## Quick Start
 
@@ -137,7 +137,7 @@ Every option is also a script in `scripts/` that you can run on its own. `script
 Environment variables:
 
 - `NO_COLOR=1` turns colors off. Colors are also off on `TERM=dumb` terminals and when output is piped.
-- `HOMELAB_NO_GUM=1` uses the plain numbered menus even when gum is installed.
+- `HOMELAB_NO_GUM=1` uses the plain numbered menus even when gum is installed, and skips installing it on first start.
 - `HOMELAB_NO_STICKY=1` lets the header scroll away instead of pinning it. It is never pinned when output isn't a terminal, the terminal can't set a scroll region, or it is shorter than 20 rows.
 
 Pinning uses a terminal scroll region, which has a few side effects:

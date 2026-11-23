@@ -18,6 +18,19 @@ Notable changes to this project. The version is in `VERSION`.
 - gum lists are capped to the space under the header so they never scroll it away.
 - `setup-podman.sh` uses `apt-get` instead of `apt`, whose progress bar would reset the pinned header's scroll region.
 
+## 0.3.0 — 2026-11-23
+
+### Changed
+
+- **`upgrade.sh` no longer edits files in the repository.** It used to write new image tags into `scripts/lib-homelab.sh`, `scripts/update.sh` and the repo's quadlets and compose files. That left local changes on the server, which made the next `git pull` conflict.
+  - It now records each version it chooses in `~/.config/homelab/image-pins`, outside the repo, and updates only the deployed quadlets or compose files.
+  - The pins are applied whenever a stack is installed or updated, and `update.sh` pulls the pinned versions.
+  - When the repo later commits a newer default tag, the server's older pin is ignored automatically.
+- **The menu installs gum on first start.** If gum is missing, `./homelab.sh` installs it from Charm's apt repository (needs sudo) and restarts itself with gum's arrow-key menus.
+  - If the install fails or you cancel it, the menu continues in plain mode and doesn't try again. Run `./scripts/install-gum.sh` to install it later.
+  - `HOMELAB_NO_GUM=1` skips the install.
+- **`install-gum.sh` is all or nothing.** It downloads and checks Charm's key before changing apt, refreshes only Charm's source, and removes the source and key again if the install fails or is interrupted. `--yes` installs without asking, or does nothing if gum is already installed.
+
 ## 0.2.0 — 2026-11-22
 
 ### Removed
