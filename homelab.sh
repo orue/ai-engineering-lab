@@ -12,6 +12,7 @@
 # Environment:
 #   NO_COLOR=1        plain output without colors
 #   HOMELAB_NO_GUM=1  use the plain numbered menus even if gum is installed
+#   HOMELAB_NO_STICKY=1  don't pin the header to the top of the terminal
 set -euo pipefail
 
 if [ -z "${BASH_VERSINFO:-}" ] || [ "${BASH_VERSINFO[0]}" -lt 4 ]; then
@@ -51,6 +52,7 @@ Options:
 Environment:
   NO_COLOR=1        Disable colors
   HOMELAB_NO_GUM=1  Use plain numbered menus even if gum is installed
+  HOMELAB_NO_STICKY=1  Let the header scroll away instead of pinning it
 
 Docs: $REPO_URL
 EOF
@@ -73,16 +75,22 @@ HOMELAB_VERSION="$(homelab_version)"
 # Small helpers
 # ──────────────────────────────────────────────────────────────
 
-clear_screen() { clear 2>/dev/null || printf '\n\n'; }
-
 quit() { echo; echo "  Bye."; exit 0; }
 
 # Read one line from the terminal. Quits cleanly on end of input (Ctrl+D).
+# Waits in 1-second slices: bash runs the resize (WINCH) trap only between
+# reads, so this lets the header repaint while a prompt is open. Typed
+# characters aren't lost — the terminal holds the line until Enter.
 read_line() {
-    local prompt="$1" __var="$2" __val=""
-    if ! read -rp "$prompt" __val; then
+    local prompt="$1" __var="$2" __val="" __rc
+    printf '%s' "$prompt"
+    while true; do
+        __rc=0
+        read -r -t 1 __val || __rc=$?
+        [ "$__rc" -eq 0 ] && break
+        [ "$__rc" -gt 128 ] && continue   # timed out: keep waiting
         quit
-    fi
+    done
     printf -v "$__var" '%s' "$__val"
 }
 
@@ -92,7 +100,8 @@ run_step() {
     local rc=0
     trap 'true' INT
     "$@" || rc=$?
-    trap - INT
+    default_int_trap
+    repaint_header
     echo
     case "$rc" in
         0) ui_success "Done." ;;
@@ -115,8 +124,11 @@ pick() {
 
     if [ "$HAS_GUM" = true ]; then
         local sel
+        local h=$((n + 2)) max
+        max=$(ui_max_height)
+        [ "$h" -gt "$max" ] && h=$max
         sel=$(printf '%s\n' "${opts[@]}" | gum choose \
-            --header="$header  (Esc to go back)" --height=$((n + 2))) || { WENT_BACK=true; return 1; }
+            --header="$header  (Esc to go back)" --height="$h") || { WENT_BACK=true; return 1; }
         for (( i=0; i<n; i++ )); do
             [ "${opts[$i]}" = "$sel" ] && { PICK=$i; return 0; }
         done
@@ -277,13 +289,10 @@ state_icon() {
 }
 
 # ──────────────────────────────────────────────────────────────
-# Header / status area
+# Header — the banner, Host and Runtime, pinned to the top of the
+# terminal. Checks and Services print below it and scroll.
 # ──────────────────────────────────────────────────────────────
 
-# Values that don't change while the menu is open, read once.
-# Every header value is queried live on each redraw (installs and upgrades
-# change them); these are cheap reads of /proc, /etc and a few
-# --version calls, so redrawing stays fast.
 _HOST="" _IP="" _OS="" _KERNEL="" _USER=""
 read_host_info() {
     _HOST=$(hostname -s 2>/dev/null || hostname 2>/dev/null || true)
@@ -296,8 +305,8 @@ read_host_info() {
     _USER="${USER:-$(id -un)}"
 }
 
-# Header layout: a 10-character label column, values from column 13, and
-# continuation lines indented to the same column — the same in every state.
+# Label column for Checks and Services: a 10-character label, values from
+# column 13, continuation lines indented to the same column.
 HDR_INDENT="            "
 hdr_line() {  # hdr_line <label> [value]
     printf '  %b%-10s%b' "$BOLD" "$1" "$NC"
@@ -306,83 +315,328 @@ hdr_line() {  # hdr_line <label> [value]
 }
 hdr_more() { echo -e "${HDR_INDENT}$1"; }
 
-# "CPU 4 cores (load 0.12) · RAM 1.2/15.5 GiB · disk / 23G/98G (24%)"
-resources_line() {
-    local cores load mem disk
-    cores=$(nproc 2>/dev/null || true)
-    load=$(awk '{print $1}' /proc/loadavg 2>/dev/null || true)
-    mem=$(free -b 2>/dev/null | awk '/^Mem:/ {printf "%.1f/%.1f GiB", ($2-$7)/1073741824, $2/1073741824}' || true)
-    disk=$(df -h / 2>/dev/null | awk 'NR==2 {print $3 "/" $2 " (" $5 ")"}' || true)
-    local cpu="CPU unknown"
-    [ -n "$cores" ] && cpu="CPU ${cores} cores${load:+ (load ${load})}"
-    echo -e "${cpu} ${DIM}·${NC} RAM ${mem:-unknown} ${DIM}·${NC} disk / ${disk:-unknown}"
-}
-
-# Server mode, from .homelab.conf (written by "Configure servers").
-mode_line() {
-    case "${DEPLOYMENT_MODE:-}" in
-        multi) echo -e "multi-server ${DIM}·${NC} this is ${THIS_SERVER:-unknown}" ;;
-        single) echo "single server" ;;
-        *) echo -e "single server ${DIM}(servers not configured)${NC}" ;;
-    esac
-}
-
-# "Homelab Containers 0.1.0 · commit 1a2b3c4-dirty"
-project_line() {
-    local ver commit
-    ver=$(cat "$PROJECT_DIR/VERSION" 2>/dev/null || echo "unknown")
+# "9ec7b48-dirty", or why there is no commit to show.
+project_commit() {
     if [ ! -e "$PROJECT_DIR/.git" ]; then
-        commit="not a git checkout"
+        echo "no git checkout"
     elif ! command -v git &>/dev/null; then
-        commit="commit unknown (git not installed)"
+        echo "git not installed"
     else
-        commit=$(git -C "$PROJECT_DIR" describe --always --dirty --abbrev=7 --exclude='*' 2>/dev/null \
-            || git -C "$PROJECT_DIR" rev-parse --short HEAD 2>/dev/null || echo "unknown")
-        commit="commit ${commit}"
+        git -C "$PROJECT_DIR" describe --always --dirty --abbrev=7 --exclude='*' 2>/dev/null \
+            || git -C "$PROJECT_DIR" rev-parse --short HEAD 2>/dev/null || echo "unknown"
     fi
-    echo -e "Homelab Containers ${ver} ${DIM}·${NC} ${commit}"
 }
 
-print_host() {
-    local host="$_HOST"
-    [ -n "$_IP" ] && host+=" ($_IP)"
-    hdr_line "Host" "${host} ${DIM}·${NC} ${_OS} ${DIM}·${NC} kernel ${_KERNEL}"
-    hdr_more "$(resources_line)"
-    hdr_more "$(mode_line)"
-    if [ "${DEPLOYMENT_MODE:-}" = "multi" ]; then
-        local i
-        for (( i=1; i<=${SERVER_COUNT:-0}; i++ )); do
-            local name_var="SERVER_${i}_NAME" ip_var="SERVER_${i}_IP" stacks_var="SERVER_${i}_STACKS"
-            local marker="" sk joined=""
-            [ "${!name_var:-}" = "${THIS_SERVER:-}" ] && marker="  ${GREEN}← this server${NC}"
-            local -a keys=()
-            IFS=',' read -ra keys <<< "${!stacks_var:-}"
-            for sk in "${keys[@]}"; do joined+="${STACK_NAMES[$sk]:-$sk}, "; done
-            hdr_more "  $(printf '%-14s %-16s' "${!name_var:-?}" "${!ip_var:-?}")${DIM}${joined%, }${NC}${marker}"
-        done
-    fi
-    hdr_more "$(project_line)"
+# "12d 4h", "3h 20m" or "7m" from /proc/uptime; empty if unknown.
+uptime_short() {
+    local s
+    s=$(cut -d. -f1 /proc/uptime 2>/dev/null || true)
+    [[ "$s" =~ ^[0-9]+$ ]] || return 0
+    local d=$((s / 86400)) h=$((s % 86400 / 3600)) m=$((s % 3600 / 60))
+    if [ "$d" -gt 0 ]; then echo "${d}d ${h}h"
+    elif [ "$h" -gt 0 ]; then echo "${h}h ${m}m"
+    else echo "${m}m"; fi
 }
+
+# Header values. They are queried live each time the main menu is shown
+# (installs and upgrades change them) and kept for redraws in between —
+# a resize or the next submenu repaints them without querying again.
+HI_VERSION="" HI_COMMIT="" HI_UPTIME=""
+HI_CPU="" HI_MEM="" HI_DISK=""            # percentages; empty if unknown
+HI_MODE="" HI_MODE_COLOR=""
+HI_RT_TEXT="" HI_RT_DOT="" HI_RT_MODE="" HI_RT_NOTE=""
+collect_header_info() {
+    read_host_info
+    unset DEPLOYMENT_MODE THIS_SERVER SERVER_COUNT
+    load_config 2>/dev/null || true
+
+    HI_VERSION=$(cat "$PROJECT_DIR/VERSION" 2>/dev/null || echo "?")
+    HI_COMMIT=$(project_commit)
+    HI_UPTIME=$(uptime_short)
+
+    local cores
+    cores=$(nproc 2>/dev/null || echo 1)
+    HI_CPU=$(awk -v c="$cores" '{printf "%d", $1 / c * 100 + 0.5}' /proc/loadavg 2>/dev/null || true)
+    HI_MEM=$(free -b 2>/dev/null | awk '/^Mem:/ && $2 > 0 {printf "%d", ($2 - $7) / $2 * 100 + 0.5}' || true)
+    HI_DISK=$(df -P / 2>/dev/null | awk 'NR == 2 {sub(/%/, "", $5); print $5}' || true)
+
+    case "${DEPLOYMENT_MODE:-}" in
+        multi) HI_MODE="multi-server · ${THIS_SERVER:-?}" HI_MODE_COLOR="$CYAN" ;;
+        single) HI_MODE="single server" HI_MODE_COLOR="$CYAN" ;;
+        *) HI_MODE="single server" HI_MODE_COLOR="$DIM" ;;   # servers not configured yet
+    esac
+
+    # Runtime: only the one this project uses; empty before setup. The other
+    # runtime is at most a dimmed note, shown when it fits.
+    HI_RT_TEXT="" HI_RT_DOT="" HI_RT_MODE="" HI_RT_NOTE=""
+    runtime_chosen || return 0
+    local name other
+    name=$(runtime_name "$HOMELAB_RUNTIME")
+    if runtime_installed "$HOMELAB_RUNTIME"; then
+        HI_RT_TEXT="$name $(runtime_version "$HOMELAB_RUNTIME")"
+        if [ "$RT_STATUS" = ok ] && [ "$STATES_KNOWN" = true ]; then HI_RT_DOT="$GREEN"
+        else HI_RT_DOT="$YELLOW"; fi   # installed but not reachable: Checks says why
+    else
+        HI_RT_TEXT="$name not installed" HI_RT_DOT="$RED"
+    fi
+    if is_docker; then HI_RT_MODE="$DOCKER_MODE"; fi
+    other=$(other_runtime)
+    if [ -n "$(runtime_version "$other")" ]; then
+        HI_RT_NOTE="($(runtime_name "$other") also installed)"
+    fi
+}
+
+# Colors and glyphs only the header uses. Colors are blank when the library
+# turned them off (NO_COLOR, TERM=dumb, not a terminal).
+if [ -n "$NC" ]; then
+    FRAME='\033[38;5;239m'                          # Catppuccin Surface1 (#494d64)
+    BANNER_COLORS=(183 147 111 117 116 151 150)     # Mauve → Lavender → Blue → Sapphire → Teal → Green
+else
+    FRAME="" BANNER_COLORS=()
+fi
+# The original banner (thin box-drawing letters), one entry per row; each
+# letter is 3 columns wide.
+BANNER=("┬ ┬┌─┐┌┬┐┌─┐┬  ┌─┐┌┐ " "├─┤│ ││││├┤ │  ├─┤├┴┐" "┴ ┴└─┘┴ ┴└─┘┴─┘┴ ┴└─┘")
+FRAME_WIDTH=80      # the framed header needs this many columns
+HDR_UTF8=false      # box drawing needs a UTF-8 locale; otherwise plain ASCII
+case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in
+    *[Uu][Tt][Ff]-8*|*[Uu][Tt][Ff]8*) HDR_UTF8=true ;;
+esac
+if [ "$HDR_UTF8" = true ]; then
+    G_SEP=" · " G_DOT="●" G_ON="▰" G_OFF="▱" G_ELL="…" G_RULE="─"
+else
+    G_SEP=" - " G_DOT="*" G_ON="#" G_OFF="-" G_ELL="~" G_RULE="-"
+fi
+
+hrep() {  # hrep <char> <count>
+    local s="" n="$2"
+    [ "$n" -gt 0 ] || return 0
+    printf -v s '%*s' "$n" ''
+    printf '%s' "${s// /$1}"
+}
+
+# Header lines are built from colored segments within a column budget; a
+# segment that doesn't fit is cut with an ellipsis, so lines never wrap.
+_HP="" _HS="" _HROOM=0      # plain text, styled text, columns left
+hseg() {  # hseg <color> <text>
+    local c="$1" t="$2"
+    [ "$_HROOM" -gt 0 ] || return 0
+    if [ "${#t}" -gt "$_HROOM" ]; then t="${t:0:$((_HROOM - 1))}${G_ELL}"; fi
+    _HP+="$t"
+    _HS+="${c}${t}${NC}"
+    _HROOM=$((_HROOM - ${#t}))
+}
+
+# A usage bar: green under 70%, yellow under 90%, red above.
+hbar() {  # hbar <percent> <width>
+    local pct="$1" n="$2" f=0 c="$GREEN"
+    if [[ "$pct" =~ ^[0-9]+$ ]]; then
+        f=$(((pct * n + 50) / 100))
+        if [ "$f" -lt 1 ]; then f=1; fi
+        if [ "$f" -gt "$n" ]; then f=$n; fi
+        if [ "$pct" -ge 90 ]; then c="$RED"; elif [ "$pct" -ge 70 ]; then c="$YELLOW"; fi
+    fi
+    hseg "$c" "$(hrep "$G_ON" "$f")"
+    hseg "$FRAME" "$(hrep "$G_OFF" $((n - f)))"
+}
+
+hv_host() {
+    hseg "$BOLD" "$_HOST"
+    if [ -n "$_IP" ]; then hseg "$DIM" "$G_SEP"; hseg "$CYAN" "$_IP"; fi
+    hseg "$DIM" "$G_SEP"
+    hseg "" "$_OS"
+}
+
+HDR_BAR=5
+hv_usage_one() {  # hv_usage_one <name> <percent>
+    hseg "$DIM" "$1 "
+    hbar "$2" "$HDR_BAR"
+    hseg "" " ${2:-?}%"
+}
+hv_usage() {
+    hv_usage_one cpu "$HI_CPU"
+    hseg "" "  "
+    hv_usage_one mem "$HI_MEM"
+    hseg "" "  "
+    hv_usage_one disk "$HI_DISK"
+}
+
+hv_runtime() {
+    [ -n "$HI_RT_TEXT" ] || return 0
+    hseg "$HI_RT_DOT" "$G_DOT "
+    hseg "$BOLD" "$HI_RT_TEXT"
+    if [ -n "$HI_RT_MODE" ]; then hseg "$DIM" "$G_SEP"; hseg "" "$HI_RT_MODE"; fi
+    if [ -n "$HI_RT_NOTE" ] && [ $((${#HI_RT_NOTE} + 2)) -le "$_HROOM" ]; then
+        hseg "$DIM" "  $HI_RT_NOTE"
+    fi
+}
+
+# One labeled row exactly <width> columns wide. Result in ROW_TEXT.
+ROW_TEXT=""
+hdr_row() {  # hdr_row <width> <label> <value-function>
+    _HP="" _HS="" _HROOM="$1"
+    hseg "$BOLD" "$(printf '%-9s' "$2")"
+    "$3"
+    ROW_TEXT="${_HS}$(hrep ' ' $(($1 - ${#_HP})))"
+}
+
+banner_row() {  # banner_row <0-2>: one banner row, a color per letter
+    local row="${BANNER[$1]}" k out=""
+    if [ ${#BANNER_COLORS[@]} -eq 0 ]; then printf '%s' "$row"; return 0; fi
+    for k in 0 1 2 3 4 5 6; do
+        out+="\033[38;5;${BANNER_COLORS[$k]}m${row:$((k * 3)):3}"
+    done
+    printf '%s' "${out}${NC}"
+}
+
+# Fills HDR_LINES for the current width from the HI_* values (no queries).
+# 80+ columns with UTF-8: the banner in a rounded frame. Otherwise a compact
+# one-line HOMELAB label. Both are 6 lines, the first one blank.
+HDR_LINES=()
+TERM_ROWS=24 TERM_COLS=80
+render_header() {
+    HDR_LINES=("")
+    local tail=" ${HI_MODE}${HI_UPTIME:+${G_SEP}up ${HI_UPTIME}}"
+    local tail_s=" ${HI_MODE_COLOR}${HI_MODE}${NC}${HI_UPTIME:+${DIM}${G_SEP}up ${HI_UPTIME}${NC}}"
+
+    if [ "$HDR_UTF8" = true ] && [ "$TERM_COLS" -ge "$FRAME_WIDTH" ]; then
+        local W=$FRAME_WIDTH i
+        local -a labels=("Host" "" "Runtime") fns=(hv_host hv_usage hv_runtime)
+        local tl="╭─ ◆ homelab containers " tr=" v${HI_VERSION}${G_SEP}${HI_COMMIT} ─╮"
+        local tr_s=" v${HI_VERSION}${DIM}${G_SEP}${HI_COMMIT}${NC}${FRAME} ─╮"
+        HDR_LINES+=("${FRAME}╭─${NC} ${MAUVE}◆${NC} ${BOLD}homelab containers${NC} ${FRAME}$(hrep ─ $((W - ${#tl} - ${#tr})))${NC}${tr_s}${NC}")
+        HDR_BAR=5
+        for i in 0 1 2; do
+            hdr_row $((W - 4 - 21 - 2)) "${labels[$i]}" "${fns[$i]}"
+            HDR_LINES+=("${FRAME}│${NC} $(banner_row "$i")  ${ROW_TEXT}${FRAME} │${NC}")
+        done
+        HDR_LINES+=("${FRAME}╰$(hrep ─ $((W - 1 - ${#tail} - 3)))${NC}${tail_s}${FRAME} ─╯${NC}")
+    else
+        local w=$((TERM_COLS - 3))
+        if [ "$w" -lt 30 ]; then w=30; fi
+        HDR_BAR=4
+        _HP="" _HS="" _HROOM=$w
+        hseg "${BOLD}${MAUVE}" "HOMELAB"
+        hseg "" "  v${HI_VERSION}"
+        hseg "$DIM" "${G_SEP}${HI_COMMIT}"
+        HDR_LINES+=("  ${_HS}")
+        hdr_row "$w" "Host" hv_host;       HDR_LINES+=("  ${ROW_TEXT}")
+        hdr_row "$w" "" hv_usage;          HDR_LINES+=("  ${ROW_TEXT}")
+        hdr_row "$w" "Runtime" hv_runtime; HDR_LINES+=("  ${ROW_TEXT}")
+        HDR_LINES+=("  ${FRAME}$(hrep "$G_RULE" 2)${NC}${tail_s} ${FRAME}$(hrep "$G_RULE" $((w - 2 - ${#tail} - 1)))${NC}")
+    fi
+}
+
+# Multi-server mode: one row per server, at the top of the scrolling area
+# (kept out of the pinned header so its height never changes).
+print_servers() {
+    [ "${DEPLOYMENT_MODE:-}" = "multi" ] || return 0
+    local i
+    for (( i=1; i<=${SERVER_COUNT:-0}; i++ )); do
+        local name_var="SERVER_${i}_NAME" ip_var="SERVER_${i}_IP" stacks_var="SERVER_${i}_STACKS"
+        local marker="" sk joined=""
+        [ "${!name_var:-}" = "${THIS_SERVER:-}" ] && marker="  ${GREEN}← this server${NC}"
+        local -a keys=()
+        IFS=',' read -ra keys <<< "${!stacks_var:-}"
+        for sk in "${keys[@]}"; do joined+="${STACK_NAMES[$sk]:-$sk}, "; done
+        hdr_more "$(printf '%-14s %-16s' "${!name_var:-?}" "${!ip_var:-?}")${DIM}${joined%, }${NC}${marker}"
+    done
+    echo
+}
+
+# ──────────────────────────────────────────────────────────────
+# Pinning — a terminal scroll region keeps the header on screen
+# while menus, prompts and command output scroll below it.
+# Falls back to a header that scrolls away when the output isn't a
+# terminal, the terminal can't set a scroll region, it is shorter
+# than 20 rows, or HOMELAB_NO_STICKY is set.
+# ──────────────────────────────────────────────────────────────
+
+STICKY=false    # a scroll region is set right now
+
+term_size() {
+    local r="" c=""
+    read -r r c < <(stty size </dev/tty 2>/dev/null) || true
+    if [[ "$r" =~ ^[0-9]+$ ]] && [ "$r" -gt 0 ]; then
+        TERM_ROWS=$r TERM_COLS=$c
+    else
+        TERM_ROWS=$(tput lines 2>/dev/null || echo 24)
+        TERM_COLS=$(tput cols 2>/dev/null || echo 80)
+    fi
+}
+
+can_pin() {
+    [ -z "${HOMELAB_NO_STICKY:-}" ] && [ -t 0 ] && [ -t 1 ] && [ "${TERM:-dumb}" != "dumb" ] \
+        && [ "$TERM_ROWS" -ge 20 ] && tput csr 0 1 >/dev/null 2>&1
+}
+
+# Limit scrolling to the rows under the header. gum lists are capped to
+# HOMELAB_ROWS (see ui_max_height), also in sub-scripts.
+set_region() {
+    tput csr "${#HDR_LINES[@]}" $((TERM_ROWS - 1))
+    STICKY=true
+    export HOMELAB_ROWS=$((TERM_ROWS - ${#HDR_LINES[@]}))
+}
+
+unpin() {
+    if [ "$STICKY" = true ]; then tput csr 0 $((TERM_ROWS - 1)) 2>/dev/null || true; fi
+    STICKY=false
+    unset HOMELAB_ROWS
+}
+
+# Start a screen: clear it, draw the header and put the cursor under it.
+draw_header() {
+    term_size
+    render_header
+    if can_pin; then
+        tput csr 0 $((TERM_ROWS - 1))
+        tput clear
+        printf '%b\n' "${HDR_LINES[@]}"
+        set_region
+        tput cup "${#HDR_LINES[@]}" 0
+    else
+        unpin
+        if [ -t 1 ]; then clear 2>/dev/null || true; fi
+        printf '%b\n' "${HDR_LINES[@]}"
+    fi
+}
+
+# Repaint the header in place, keeping what's below it and the cursor.
+# Used after a resize and after a command that may have reset the scroll
+# region (an editor, a pager, apt's progress bar).
+repaint_header() {
+    [ "$STICKY" = true ] || return 0
+    term_size
+    if ! can_pin; then unpin; return 0; fi
+    render_header
+    local i
+    printf '\e7'                                    # save the cursor
+    tput csr 0 $((TERM_ROWS - 1))
+    for i in "${!HDR_LINES[@]}"; do
+        tput cup "$i" 0
+        printf '%b\033[K' "${HDR_LINES[$i]}"
+    done
+    set_region                                      # moves the cursor home…
+    printf '\e8'                                    # …so put it back
+}
+
+# Leave the terminal as we found it: full-screen scrolling, cursor shown.
+restore_terminal() {
+    if [ "$STICKY" = true ]; then
+        printf '\e7'
+        tput csr 0 $((TERM_ROWS - 1)) 2>/dev/null || true
+        printf '\e8'
+        STICKY=false
+    fi
+    tput cnorm 2>/dev/null || true
+}
+
+# Ctrl+C outside a running step quits; a step sets its own INT trap and
+# calls default_int_trap when it's done.
+default_int_trap() { trap 'exit 130' INT; }
 
 # Is this project's runtime set up and installed?
 runtime_in_use() { runtime_chosen && runtime_installed "$HOMELAB_RUNTIME"; }
-
-# The Runtime header value: only this project's runtime, e.g. "Podman 4.9.3"
-# or "Docker 29.1.2 (rootless)". Empty before setup. An installed runtime the
-# project doesn't use is at most a dimmed note — never an option.
-runtime_line() {
-    runtime_chosen || return 0
-    local line other ver
-    if runtime_installed "$HOMELAB_RUNTIME"; then
-        line="$(runtime_label)"
-    else
-        line="${RED}$(runtime_name "$HOMELAB_RUNTIME") — not installed${NC}"
-    fi
-    other=$(other_runtime)
-    ver=$(runtime_version "$other")
-    [ -n "$ver" ] && line+="  ${DIM}($(runtime_name "$other") ${ver} also installed, not used)${NC}"
-    echo -e "$line"
-}
 
 # Checks for what is installed or configured, with a hint for each problem.
 # Nothing installed or configured → the label alone.
@@ -512,24 +766,6 @@ print_services() {
     done
 }
 
-# Four labeled sections, always in this order and always present: Host,
-# Runtime, Checks, Services.
-print_header() {
-    read_host_info
-    unset DEPLOYMENT_MODE THIS_SERVER SERVER_COUNT
-    load_config 2>/dev/null || true
-
-    echo
-    print_host
-    echo
-    hdr_line "Runtime" "$(runtime_line)"
-    echo
-    print_checks
-    echo
-    print_services
-    echo
-}
-
 # ──────────────────────────────────────────────────────────────
 # Full prerequisite check (startup and "Container runtime" menu)
 # ──────────────────────────────────────────────────────────────
@@ -654,7 +890,7 @@ run_runtime_setup() {
     [ "$rt" = docker ] && [ -n "$mode" ] && args+=(--mode "$mode")
     trap 'true' INT
     "$SCRIPT_DIR/setup-${rt}.sh" "${args[@]}" || rc=$?
-    trap - INT
+    default_int_trap
     echo
     reload_runtime_config
     if [ "$rc" -ne 0 ] || [ "$HOMELAB_RUNTIME" != "$rt" ] || ! runtime_installed "$rt"; then
@@ -776,7 +1012,7 @@ install_all() {
         [ "$rc" -eq 130 ] && { failed+=("${STACK_NAMES[$stack]} (cancelled)"); break; }
         [ "$rc" -ne 0 ] && failed+=("${STACK_NAMES[$stack]}")
     done
-    trap - INT
+    default_int_trap
 
     echo
     if [ ${#failed[@]} -eq 0 ]; then
@@ -1033,7 +1269,7 @@ view_service_logs() {
         else
             journalctl --user -u "$unit" -f 2>/dev/null || true
         fi
-        trap - INT
+        default_int_trap
     fi
 }
 
@@ -1190,6 +1426,8 @@ show_about() {
     ui_section "Homelab Containers $HOMELAB_VERSION"
     echo
     printf "  %-16s %s\n" "Project folder" "$PROJECT_DIR"
+    printf "  %-16s %s\n" "Commit" "$(project_commit)"
+    printf "  %-16s %s\n" "Host" "${_HOST}${_IP:+ ($_IP)} · ${_OS} · kernel ${_KERNEL}"
     printf "  %-16s %s\n" "Runtime" "$rt_label"
     printf "  %-16s %s\n" "Settings (.env)" "$HOMELAB_ENV_FILE"
     printf "  %-16s %s\n" "Server config" "$HOMELAB_CONF"
@@ -1322,11 +1560,14 @@ choose_action_gum() {
     done
     # Put the cursor back on the last action.
     [ -n "$ACTION_LABEL" ] && args+=(--selected="   ${ACTION_LABEL}")
-    local sel i
+    local sel i h max
+    h=${#labels[@]}
+    max=$(ui_max_height)
+    [ "$h" -gt "$max" ] && h=$max
     while true; do
         sel=$(printf '%s\n' "${labels[@]}" | gum choose "${args[@]}" \
             --header="What would you like to do?  (Esc to quit)" \
-            --height="${#labels[@]}") || return 1
+            --height="$h") || return 1
         for (( i=0; i<${#labels[@]}; i++ )); do
             if [ "${labels[$i]}" = "$sel" ] && [ "${keys[$i]}" != "#" ]; then
                 ACTION_KEY="${keys[$i]}"
@@ -1382,9 +1623,16 @@ choose_action_plain() {
 main_menu() {
     local rc
     while true; do
-        clear_screen
+        # Header values are re-read only here, each time the main menu shows.
         refresh_states --no-sudo
-        print_header
+        collect_header_info
+        draw_header
+        echo
+        print_servers
+        print_checks
+        echo
+        print_services
+        echo
 
         if [ "$HAS_GUM" = true ]; then
             choose_action_gum || quit
@@ -1393,7 +1641,7 @@ main_menu() {
         fi
         [ "$ACTION_KEY" = "quit" ] && quit
 
-        clear_screen
+        draw_header
         echo
         echo -e "  ${BLUE}▸${NC} ${BOLD}${ACTION_LABEL}${NC}"
         echo
@@ -1403,6 +1651,7 @@ main_menu() {
         rc=0
         WENT_BACK=false
         handle_action "$ACTION_KEY" || rc=$?
+        repaint_header   # an editor, pager or apt may have reset the scroll region
         [ "$rc" -ne 0 ] && ui_error "Something went wrong (exit code $rc). See the output above."
         # Going back from a submenu returns straight to the main menu.
         [ "$WENT_BACK" = true ] || ui_pause
@@ -1421,6 +1670,13 @@ if [ ! -t 0 ]; then
     echo "homelab.sh is interactive; run it in a terminal (see --help)." >&2
     exit 1
 fi
+
+# Restore the terminal however the menu ends; redraw the header on resize.
+trap restore_terminal EXIT
+default_int_trap
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+trap repaint_header WINCH
 
 # Straight into the menu: nothing is installed or checked up front. The
 # header shows what's missing; "Set up runtime" (or the first "Install a

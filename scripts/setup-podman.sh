@@ -29,8 +29,8 @@ if command -v podman &>/dev/null; then
     echo -e "  ${GREEN}✓${NC} Podman $ver already installed"
 else
     echo "  Installing podman from Ubuntu repository..."
-    sudo apt update
-    sudo apt install -y podman
+    sudo apt-get update
+    sudo apt-get install -y podman
     set_state PODMAN_INSTALLED_BY_HOMELAB yes
     ver=$(podman --version | awk '{print $3}')
     echo -e "  ${GREEN}✓${NC} Podman $ver installed"
@@ -139,8 +139,8 @@ else
         sudo mkdir -p /etc/apt/keyrings
         curl -fsSL https://repo.charm.sh/apt/gpg.key | sudo gpg --dearmor -o /etc/apt/keyrings/charm.gpg 2>/dev/null
         echo "deb [signed-by=/etc/apt/keyrings/charm.gpg] https://repo.charm.sh/apt/ * *" | sudo tee /etc/apt/sources.list.d/charm.list >/dev/null
-        sudo apt update -qq
-        sudo apt install -y gum
+        sudo apt-get update -qq
+        sudo apt-get install -y gum
         echo -e "  ${GREEN}✓${NC} gum installed"
     else
         echo -e "  ${DIM}Skipped — scripts will use standard bash menus${NC}"

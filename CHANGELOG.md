@@ -2,6 +2,22 @@
 
 Notable changes to this project. The version is in `VERSION`.
 
+## Unreleased
+
+### Added
+
+- **The HOMELAB banner is back, and the header stays on screen.** The thin box-drawing banner from before the menu overhaul is restored, framed together with Host and Runtime in a 6-line header that is pinned to the top of the terminal on every screen: menus, prompts and long command output scroll below it. It is redrawn on resize and the terminal is always restored on quit, Ctrl+C or errors.
+  - Host shows CPU, RAM and disk use as colored bars; Runtime has a status dot (green, yellow or red).
+  - The version and commit sit in the frame's top border; server mode and uptime in the bottom border.
+  - Under 80 columns, or without a UTF-8 locale, a compact one-line `HOMELAB` header is used instead. `NO_COLOR` keeps the same layout without colors.
+  - `HOMELAB_NO_STICKY=1` turns pinning off. It is also off when output isn't a terminal or the terminal is under 20 rows.
+
+### Changed
+
+- The kernel version moved from the header to **About / version**, and in multi-server mode the server list now prints under the header instead of inside it, so the pinned header keeps a fixed height.
+- gum lists are capped to the space under the header so they never scroll it away.
+- `setup-podman.sh` uses `apt-get` instead of `apt`, whose progress bar would reset the pinned header's scroll region.
+
 ## 0.2.0 — 2026-11-22
 
 ### Removed

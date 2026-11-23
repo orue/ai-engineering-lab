@@ -1265,13 +1265,28 @@ validate_env() {
 # Choose from a list of options. Returns the selected option on stdout.
 # Usage: result=$(ui_choose "Header text" "Option 1" "Option 2" ...)
 # Separator items containing only "─" are displayed but not selectable (gum only).
+# Rows a gum list may use: the space under homelab.sh's pinned header
+# (it exports HOMELAB_ROWS), else the terminal height, minus room for the
+# list's own header line. A taller list would scroll the region and garble
+# gum's redraw.
+ui_max_height() {
+    local rows="${HOMELAB_ROWS:-}"
+    [[ "$rows" =~ ^[0-9]+$ ]] || rows=$(tput lines 2>/dev/null || echo 24)
+    rows=$((rows - 3))
+    [ "$rows" -lt 3 ] && rows=3
+    echo "$rows"
+}
+
 ui_choose() {
     local header="$1"
     shift
     local options=("$@")
 
     if [ "$HAS_GUM" = true ]; then
-        printf '%s\n' "${options[@]}" | gum filter --header="$header" --header.foreground="111" --limit=1
+        local h=$(( ${#options[@]} + 1 )) max
+        max=$(ui_max_height)
+        [ "$h" -gt "$max" ] && h=$max
+        printf '%s\n' "${options[@]}" | gum filter --header="$header" --header.foreground="111" --limit=1 --height="$h"
     else
         # Fallback: numbered menu (read from /dev/tty so it works inside $(...))
         echo -e "  ${BOLD}${header}${NC}" >&2
@@ -1405,7 +1420,17 @@ ui_error() { echo -e "  ${RED}✗${NC} $1"; }
 ui_section() { echo -e "  ${BOLD}$1${NC}"; }
 
 # Pause and wait for Enter before continuing.
-ui_pause() { echo; echo -e "  ${DIM}Press Enter to continue...${NC}"; read -r; }
+# Waits in 1-second slices so homelab.sh can repaint its header on a resize.
+ui_pause() {
+    echo
+    echo -e "  ${DIM}Press Enter to continue...${NC}"
+    local rc line
+    while true; do
+        rc=0
+        read -r -t 1 line || rc=$?
+        [ "$rc" -gt 128 ] || break
+    done
+}
 
 # Return a colored tag for menu display: [this server] or [servername]
 stack_marker() {

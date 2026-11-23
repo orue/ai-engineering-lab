@@ -80,10 +80,24 @@ Other options:
 
 ## Menu Reference
 
-The header always has four labeled sections in the same order and layout, whether or not anything is installed. Every value is read live each time the menu is drawn:
+The header is pinned to the top of the terminal: the HOMELAB banner, **Host** and **Runtime** stay visible on every screen, including while menus, prompts and long command output scroll below them. On a terminal 80 columns or wider it is the banner in a rounded frame; narrower terminals, or a locale without UTF-8, get a compact one-line `HOMELAB` label instead. Either way it is 6 lines. The values are read live each time you return to the main menu.
 
-- **Host**: hostname and IP, OS and kernel, CPU (cores and load), RAM and disk use, server mode (and the configured servers, or "servers not configured"), and the project version and git commit.
-- **Runtime**: this project's runtime and its version (e.g. "Podman 4.9.3"). Empty before setup. If the other runtime is installed, a dimmed "also installed, not used" note; if the recorded runtime is missing, an error (with the fix under **Checks**).
+```
+╭─ ◆ homelab containers ─────────────────────────────── v0.2.0 · 9ec7b48 ─╮
+│ ┬ ┬┌─┐┌┬┐┌─┐┬  ┌─┐┌┐   Host     srv1 · 192.168.1.10 · Ubuntu 24.04.1 LTS   │
+│ ├─┤│ ││││├┤ │  ├─┤├┴┐           cpu ▰▱▱▱▱ 3%  mem ▰▱▱▱▱ 8%  disk ▰▰▱▱▱ 24%  │
+│ ┴ ┴└─┘┴ ┴└─┘┴─┘┴ ┴└─┘  Runtime  ● Docker 29.1.2 · rootless                  │
+╰──────────────────────────────────────────────── single server · up 12d 4h ─╯
+```
+
+- **Top border**: the project version and git commit.
+- **Host**: hostname, IP and OS, then CPU load, RAM and disk use as bars (green, yellow over 70%, red over 90%). The kernel is under **About / version**.
+- **Runtime**: this project's runtime and its version, with a dot: green when it's reachable, yellow when it's installed but not responding, red when it's missing (the fix is under **Checks**). Empty before setup. If the other runtime is installed, a dimmed "also installed" note when it fits.
+- **Bottom border**: the server mode (dimmed until servers are configured; "multi-server · *this server*" in multi-server mode) and uptime.
+
+Below the pinned header, and scrolling with the rest of the screen:
+
+- In multi-server mode, the configured servers and their stacks.
 - **Checks**: runtime ready, lingering, `.env`, gum, with a hint under anything that needs fixing. Empty when nothing is installed or configured.
 - **Services**: a summary, a legend and every installed service with its state, read from `systemctl --user` (Podman) or `docker ps` (Docker). Empty when no stacks are installed. When states can't be read (Docker daemon stopped, no systemd user session) it says **unknown** and why.
 
@@ -124,6 +138,13 @@ Environment variables:
 
 - `NO_COLOR=1` turns colors off. Colors are also off on `TERM=dumb` terminals and when output is piped.
 - `HOMELAB_NO_GUM=1` uses the plain numbered menus even when gum is installed.
+- `HOMELAB_NO_STICKY=1` lets the header scroll away instead of pinning it. It is never pinned when output isn't a terminal, the terminal can't set a scroll region, or it is shorter than 20 rows.
+
+Pinning uses a terminal scroll region, which has a few side effects:
+
+- Output that scrolls under the pinned header doesn't reach your terminal's scrollback.
+- Resizing the window while a gum list or a long command is running can disturb the header until that finishes; it is then redrawn.
+- Quitting, Ctrl+C and errors always restore normal scrolling.
 
 ### Multi-Server Deployments
 
