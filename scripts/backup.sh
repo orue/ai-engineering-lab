@@ -2,7 +2,7 @@
 # backup.sh — Archive stack volumes to $BACKUP_DEST/homelab-containers/<timestamp>/
 #
 # Usage: ./scripts/backup.sh [--all]
-#   --all   Back up every stack without asking (used by switch-runtime.sh)
+#   --all   Back up every stack without asking
 # Env: BACKUP_DEST (default /mnt/backup), MAX_BACKUPS (default 7),
 #      TIMESTAMP (default now — lets a caller know the output dir)
 set -euo pipefail
