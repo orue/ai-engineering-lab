@@ -14,6 +14,10 @@ HOMELAB_ENV_FILE="$HOMELAB_SETTINGS_DIR/.env"
 # Where Docker compose projects are deployed (one subdir per stack).
 COMPOSE_DEPLOY_DIR="${COMPOSE_DEPLOY_DIR:-$HOME/.config/homelab/compose}"
 
+# Image versions upgrade.sh chose on this server, kept outside the repo so
+# `git pull` never conflicts with them. One "<repo ref> <chosen ref>" per line.
+HOMELAB_IMAGE_PINS="${HOMELAB_IMAGE_PINS:-$HOME/.config/homelab/image-pins}"
+
 # ──────────────────────────────────────────────────────────────
 # Colors — Catppuccin Macchiato palette (256-color approximations)
 # ──────────────────────────────────────────────────────────────
@@ -310,7 +314,98 @@ apply_runtime_settings() {
         STACK_SERVICES[monitoring]="$_PODMAN_MONITORING_SERVICES"
         STACK_IMAGES[monitoring]="$_PODMAN_MONITORING_IMAGES"
     fi
+
+    pin_stack_images
 }
+
+# ──────────────────────────────────────────────────────────────
+# Image pins — versions upgrade.sh chose, stored outside the repo
+# ──────────────────────────────────────────────────────────────
+# The repo's quadlets, compose files and STACK_IMAGES hold the default image
+# refs. A pin maps one default ref to the version upgrade.sh chose on this
+# server; it's applied to STACK_IMAGES when the library loads and to every
+# definition file as it's deployed. When the repo's default moves on (a newer
+# tag is committed), the old pin no longer matches anything and is ignored.
+
+# The ref to use for a repo default ref (the pinned one, or the ref itself).
+pinned_image() {
+    local ref="$1" pinned=""
+    [ -f "$HOMELAB_IMAGE_PINS" ] && pinned=$(awk -v r="$ref" '$1 == r { p = $2 } END { print p }' "$HOMELAB_IMAGE_PINS")
+    echo "${pinned:-$ref}"
+}
+
+# The repo default a ref came from (the ref itself if it isn't a pinned one).
+pin_default_of() {
+    local ref="$1" def=""
+    [ -f "$HOMELAB_IMAGE_PINS" ] && def=$(awk -v r="$ref" '$2 == r { d = $1 } END { print d }' "$HOMELAB_IMAGE_PINS")
+    echo "${def:-$ref}"
+}
+
+# Record (or, when chosen = default, drop) the pin for a repo default ref.
+# Written to a temp file and moved into place, so it's never half-written.
+set_image_pin() {
+    local def="$1" chosen="$2" tmp
+    mkdir -p "$(dirname "$HOMELAB_IMAGE_PINS")"
+    tmp=$(mktemp "${HOMELAB_IMAGE_PINS}.XXXXXX")
+    if [ -f "$HOMELAB_IMAGE_PINS" ]; then
+        awk -v r="$def" '$1 != r' "$HOMELAB_IMAGE_PINS" > "$tmp"
+    fi
+    [ "$chosen" != "$def" ] && echo "$def $chosen" >> "$tmp"
+    mv "$tmp" "$HOMELAB_IMAGE_PINS"
+}
+
+# Map every STACK_IMAGES entry through its pin. Idempotent.
+pin_stack_images() {
+    [ -f "$HOMELAB_IMAGE_PINS" ] || return 0
+    local stack img out
+    local -a imgs
+    for stack in "${!STACK_IMAGES[@]}"; do
+        IFS=',' read -ra imgs <<< "${STACK_IMAGES[$stack]}"
+        out=""
+        for img in "${imgs[@]}"; do out+="${out:+,}$(pinned_image "$img")"; done
+        STACK_IMAGES[$stack]="$out"
+    done
+}
+
+# Swap one ref for another in STACK_IMAGES (every stack that uses it).
+swap_stack_image() {
+    local old="$1" new="$2" stack img out
+    local -a imgs
+    for stack in "${!STACK_IMAGES[@]}"; do
+        IFS=',' read -ra imgs <<< "${STACK_IMAGES[$stack]}"
+        out=""
+        for img in "${imgs[@]}"; do
+            [ "$img" = "$old" ] && img="$new"
+            out+="${out:+,}$img"
+        done
+        STACK_IMAGES[$stack]="$out"
+    done
+}
+
+# Replace one image ref with another in the given files. Matches the whole
+# ref only (so "postgres:17" never rewrites "postgres:17.6").
+# Usage: replace_image_ref <old> <new> <file>...
+replace_image_ref() {
+    local old="$1" new="$2" f re
+    shift 2
+    # Image refs never contain "#", so it's the sed delimiter.
+    re=$(printf '%s' "$old" | sed 's/[][\.*^$|+?(){}]/\\&/g')
+    for f in "$@"; do
+        grep -qF "$old" "$f" 2>/dev/null || continue
+        sed -i -E "s#${re}([^A-Za-z0-9_.-]|\$)#${new}\1#g" "$f"
+    done
+}
+
+# Apply every pin to freshly deployed definition files.
+# Usage: apply_image_pins <file>...
+apply_image_pins() {
+    [ -f "$HOMELAB_IMAGE_PINS" ] || return 0
+    local def chosen
+    while read -r def chosen; do
+        [ -n "$def" ] && [ -n "$chosen" ] && replace_image_ref "$def" "$chosen" "$@"
+    done < "$HOMELAB_IMAGE_PINS"
+}
+
 apply_runtime_settings
 
 # How to start over with a different runtime (shown wherever a switch is refused).
@@ -535,7 +630,8 @@ compose_cmd() {
     engine compose -p "$stack" --project-directory "$COMPOSE_DEPLOY_DIR/$stack" "${fargs[@]}" "$@"
 }
 
-# Copy a stack's definition files into place without starting anything.
+# Copy a stack's definition files into place without starting anything,
+# with this server's image pins applied.
 #   Podman: quadlets -> ~/.config/containers/systemd/
 #   Docker: compose/<stack>/*.yaml -> ~/.config/homelab/compose/<stack>/
 # Needs PROJECT_DIR (and QUADLET_DIR for Podman) set by the caller.
@@ -545,6 +641,7 @@ stage_stack() {
         local dir="$COMPOSE_DEPLOY_DIR/$stack"
         mkdir -p "$dir"
         cp "$PROJECT_DIR/compose/$stack/"*.yaml "$dir/"
+        apply_image_pins "$dir/"*.yaml
         # Compose reads .env in the project dir for ${VAR} interpolation, and
         # the compose files use it as env_file too.
         ln -sfn "$HOMELAB_ENV_FILE" "$dir/.env"
@@ -904,6 +1001,7 @@ copy_stack_quadlets() {
     IFS=',' read -ra files <<< "${STACK_QUADLETS[$stack]}"
     for f in "${files[@]}"; do
         cp "$PROJECT_DIR/quadlets/$stack/$f" "$QUADLET_DIR/"
+        apply_image_pins "$QUADLET_DIR/$f"
     done
 }
 

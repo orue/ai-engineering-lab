@@ -13,14 +13,6 @@ exit_if_no_runtime "update"
 
 # --- Sync repo and quadlet files ---
 
-# Quadlet and config files to copy per stack
-declare -A STACK_QUADLET_FILES=(
-    [postgresql]="quadlets/postgresql/postgresql.network quadlets/postgresql/postgresql.volume quadlets/postgresql/pgadmin.volume quadlets/postgresql/postgresql.container quadlets/postgresql/pgadmin.container"
-    [dashboard]="quadlets/dashboard/dashboard.network quadlets/dashboard/dashboard.volume quadlets/dashboard/dashboard-config.volume quadlets/dashboard/dashboard.container"
-    [caddy-proxy]="quadlets/caddy-proxy/caddy-proxy.network quadlets/caddy-proxy/caddy-proxy-data.volume quadlets/caddy-proxy/caddy-proxy-config.volume quadlets/caddy-proxy/caddy-proxy.container"
-    [monitoring]="quadlets/monitoring/monitoring.network quadlets/monitoring/prometheus-data.volume quadlets/monitoring/grafana-data.volume quadlets/monitoring/prometheus.container quadlets/monitoring/node-exporter.container quadlets/monitoring/podman-exporter.container quadlets/monitoring/grafana.container"
-)
-
 # Extra config files that need special handling (source=destination)
 declare -A STACK_CONFIG_FILES=(
     [monitoring]="configs/monitoring/prometheus.yml=prometheus.yml,configs/monitoring/grafana-datasource.yml=grafana-datasource.yml"
@@ -49,15 +41,8 @@ sync_repo() {
         local cfg_dir
         cfg_dir="$(stack_config_dir "$stack")"
 
-        if is_docker; then
-            # Compose files (keeps any recorded override files)
-            stage_stack "$stack"
-        else
-            # Copy quadlet files
-            for file in ${STACK_QUADLET_FILES[$stack]}; do  # word splitting intentional
-                cp "$PROJECT_DIR/$file" "$QUADLET_DIR/"
-            done
-        fi
+        # Quadlets or compose files, with this server's image pins applied
+        stage_stack "$stack"
 
         # Copy extra config files
         if [ -n "${STACK_CONFIG_FILES[$stack]:-}" ]; then
@@ -90,7 +75,8 @@ sync_repo() {
 
 # STACK_NAMES, STACK_SERVICES, etc. are defined in lib-homelab.sh
 
-# Image=service pairs for pull-and-restart (unique to update.sh)
+# Image=service pairs for pull-and-restart (unique to update.sh). These are
+# the repo defaults; pinned_image maps each to this server's chosen version.
 declare -A STACK_PULL=(
     [postgresql]="docker.io/library/postgres:17=postgresql.service,docker.io/dpage/pgadmin4:9.12=pgadmin.service"
     [caddy-proxy]="docker.io/library/caddy:2.11.2-alpine=caddy-proxy.service"
@@ -151,8 +137,9 @@ update_stack() {
     IFS=',' read -ra pairs <<< "${STACK_PULL[$key]:-}"
 
     for pair in "${pairs[@]}"; do
-        local image="${pair%%=*}"
-        local service="${pair#*=}"
+        local image service
+        image=$(pinned_image "${pair%%=*}")
+        service="${pair#*=}"
         pull_and_restart "$image" "$service"
     done
     echo
@@ -164,7 +151,7 @@ update_dashboard() {
     echo "Updating Dashboard..."
 
     # Pull newer Caddy image (no restart yet — re-seed volumes first)
-    pull_and_restart "docker.io/library/caddy:2.11.2-alpine"
+    pull_and_restart "$(pinned_image docker.io/library/caddy:2.11.2-alpine)"
 
     # --- Re-seed volumes (same logic as install-dashboard.sh) ---
     echo "  Re-seeding dashboard volumes..."

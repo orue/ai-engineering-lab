@@ -114,7 +114,7 @@ With gum, use the arrow keys and Enter, and Esc to go back (Esc on the main menu
 | | Restart a service | Restart one service or all of them, for example after editing `.env`. |
 | | Resource usage | Disk, memory, image and per-stack volume usage. |
 | Maintenance | Update containers | Re-pull the pinned image versions and restart what changed (`scripts/update.sh`). |
-| | Upgrade images to the latest versions | Look up the newest image versions, update the pinned tags and restart (`scripts/upgrade.sh`). |
+| | Upgrade images to the latest versions | Look up the newest image versions, record them for this server in `~/.config/homelab/image-pins` (outside the repo, so `git pull` never conflicts), update the deployed stacks and restart (`scripts/upgrade.sh`). |
 | | Back up volumes | Save stack volumes as `.tar.gz` archives (`scripts/backup.sh`). |
 | | Edit settings (.env) | Open your `.env` in `$VISUAL`/`$EDITOR` (or nano/vim/vi). Creates it from the template if it doesn't exist. |
 | System | Configure servers | Single- or multi-server mode and which stacks run on which server (`scripts/setup-servers.sh`). |
@@ -197,8 +197,8 @@ Pick a stack or "Upgrade All" from the menu. The script:
 
 1. Pulls `:latest` from the registry
 2. Detects the actual version from the image's OCI label (e.g. `0.18.0`) — falls back to `:latest` if no label is found
-3. Updates all references in the quadlet files, `lib-homelab.sh`, and `update.sh`
-4. Reloads systemd and restarts the affected services
+3. Records the version for this server in `~/.config/homelab/image-pins` and updates the deployed quadlet or compose files. Files in the repo are never changed, so `git pull` keeps working. Later installs and updates use the recorded versions.
+4. Reloads systemd (or recreates the compose project) and restarts the affected services
 5. Prunes dangling old images
 
 This is also available in the menu under **Upgrade images to the latest versions**.

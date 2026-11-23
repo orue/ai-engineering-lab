@@ -2,8 +2,11 @@
 set -euo pipefail
 
 # upgrade.sh — Upgrade a stack's images to the latest available version,
-#               update all references (quadlets + lib-homelab.sh + update.sh),
-#               clean the image cache, and restart services.
+#               record the chosen versions as image pins outside the repo
+#               (~/.config/homelab/image-pins), update the deployed quadlets or
+#               compose files, clean the image cache, and restart services.
+#               It never edits files in this repository, so `git pull` on the
+#               server can't conflict with an upgrade.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
@@ -34,43 +37,30 @@ detect_oci_version() {
     engine image inspect "$image" --format '{{index .Labels "org.opencontainers.image.version"}}' 2>/dev/null || true
 }
 
-# Update every file in FILES_TO_PATCH that contains old_image, replacing with new_image
-patch_files() {
+# Record the new version and switch the deployed definitions to it. The
+# repo's own files are left alone: the pin is applied whenever they're
+# deployed again (stage_stack).
+record_upgrade() {
     local old_image="$1"
     local new_image="$2"
 
-    # List of files to search and patch
-    local -a targets=(
-        "$SCRIPT_DIR/lib-homelab.sh"
-        "$SCRIPT_DIR/update.sh"
-    )
+    set_image_pin "$(pin_default_of "$old_image")" "$new_image"
+    swap_stack_image "$old_image" "$new_image"
+    echo -e "    ${DIM}Recorded in $HOMELAB_IMAGE_PINS${NC}"
 
-    # Add installed quadlet files
-    for f in "$QUADLET_DIR"/*.container; do
-        [ -f "$f" ] && targets+=("$f")
+    local -a targets=()
+    local f
+    for f in "$QUADLET_DIR"/*.container "$COMPOSE_DEPLOY_DIR"/*/*.yaml; do
+        [ -f "$f" ] && grep -qF "$old_image" "$f" && targets+=("$f")
     done
-
-    # Add repo quadlet files
-    for f in "$PROJECT_DIR"/quadlets/*/*.container; do
-        [ -f "$f" ] && targets+=("$f")
+    if [ ${#targets[@]} -eq 0 ]; then
+        echo -e "    ${DIM}(no deployed files referenced ${old_image})${NC}"
+        return
+    fi
+    replace_image_ref "$old_image" "$new_image" "${targets[@]}"
+    for f in "${targets[@]}"; do
+        echo -e "    ${DIM}Updated $f${NC}"
     done
-
-    # Add repo and deployed compose files
-    for f in "$PROJECT_DIR"/compose/*/*.yaml "$COMPOSE_DEPLOY_DIR"/*/*.yaml; do
-        [ -f "$f" ] && targets+=("$f")
-    done
-
-    local patched=0
-    for file in "${targets[@]}"; do
-        if grep -qF "$old_image" "$file" 2>/dev/null; then
-            # Use | as sed delimiter; image refs never contain |
-            sed -i "s|${old_image}|${new_image}|g" "$file"
-            echo -e "    ${DIM}Updated $(basename "$file")${NC}"
-            patched=$((patched + 1))
-        fi
-    done
-
-    [ "$patched" -eq 0 ] && echo -e "    ${DIM}(no files referenced ${old_image})${NC}"
 }
 
 # Pull latest for one image, detect version, update files.
@@ -116,7 +106,7 @@ upgrade_image() {
         echo -e "  ${GREEN}Already at latest${NC} (${old_image})"
     else
         echo -e "  ${CYAN}${old_image}${NC} → ${GREEN}${new_image}${NC}"
-        patch_files "$old_image" "$new_image"
+        record_upgrade "$old_image" "$new_image"
     fi
     echo
 }
