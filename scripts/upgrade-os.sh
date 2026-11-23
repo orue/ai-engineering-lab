@@ -32,6 +32,7 @@ done
 RELEASE_UPGRADES="/etc/update-manager/release-upgrades"
 MIN_FREE_GB=5
 
+# shellcheck disable=SC1091
 os_pretty() { (source /etc/os-release && echo "$PRETTY_NAME"); }
 
 # Stacks installed on this server
@@ -286,6 +287,7 @@ start_upgrade() {
 
 ui_header "Homelab Containers — Ubuntu Release Upgrade"
 
+# shellcheck disable=SC1091
 if ! (source /etc/os-release 2>/dev/null && [ "${ID:-}" = "ubuntu" ]); then
     ui_error "This script only upgrades Ubuntu."
     exit 1

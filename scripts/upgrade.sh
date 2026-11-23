@@ -77,15 +77,12 @@ patch_files() {
 }
 
 # Pull latest for one image, detect version, update files.
-# Sets global NEW_IMAGE to the resulting image ref.
-NEW_IMAGE=""
 upgrade_image() {
     local old_image="$1"
 
     # Skip locally-built images
     if [[ "$old_image" == localhost/* ]]; then
         echo -e "  ${YELLOW}Skipping local image:${NC} $old_image"
-        NEW_IMAGE="$old_image"
         return
     fi
 
@@ -131,8 +128,6 @@ upgrade_image() {
         patch_files "$old_image" "$new_image"
     fi
     echo
-
-    NEW_IMAGE="$new_image"
 }
 
 # ──────────────────────────────────────────────────────────────

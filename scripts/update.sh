@@ -81,9 +81,8 @@ sync_repo() {
 
         # Copy extra config files
         if [ -n "${STACK_CONFIG_FILES[$stack]:-}" ]; then
-            local IFS=','
-            local -a pairs=(${STACK_CONFIG_FILES[$stack]})
-            unset IFS
+            local -a pairs
+            IFS=',' read -ra pairs <<< "${STACK_CONFIG_FILES[$stack]:-}"
             for pair in "${pairs[@]}"; do
                 local src="${pair%%=*}"
                 local dst="${pair#*=}"
@@ -172,9 +171,8 @@ update_stack() {
         return
     fi
 
-    local IFS=','
-    local -a pairs=(${STACK_PULL[$key]})
-    unset IFS
+    local -a pairs
+    IFS=',' read -ra pairs <<< "${STACK_PULL[$key]:-}"
 
     for pair in "${pairs[@]}"; do
         local image="${pair%%=*}"

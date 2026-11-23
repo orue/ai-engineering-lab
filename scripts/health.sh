@@ -133,7 +133,6 @@ color_memory() {
 # Tracking vars for summary
 total_installed=0
 total_running=0
-total_mem_bytes=0
 
 print_service() {
     local name="$1" unit="$2" port="$3" proto="$4"

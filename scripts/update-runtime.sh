@@ -108,6 +108,7 @@ do_update() {
         echo -e "    ${GREEN}Everything is up to date${NC} ($before)"
         if ! is_docker; then
             echo
+            # shellcheck disable=SC1091
             echo -e "  ${DIM}Ubuntu $(. /etc/os-release && echo "$VERSION_ID") keeps the Podman version it was released with (fixes only)."
             echo -e "  For a newer Podman major, choose \"Newer Podman (upgrade Ubuntu)\".${NC}"
         fi
@@ -164,6 +165,7 @@ do_pin_docker() {
 do_newer_podman() {
     local ver rel
     ver=$(podman --version 2>/dev/null | awk '{print $3}')
+    # shellcheck disable=SC1091
     rel=$(. /etc/os-release && echo "$PRETTY_NAME")
     echo
     echo -e "  Installed: ${BOLD}Podman ${ver}${NC} on ${rel}"

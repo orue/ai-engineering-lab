@@ -59,9 +59,8 @@ select_stack() {
     local options=()
     for stack in "${STACK_ORDER[@]}"; do
         if is_local_stack "$stack"; then
-            local IFS=','
-            local -a services=(${STACK_SERVICES[$stack]})
-            unset IFS
+            local -a services
+            IFS=',' read -ra services <<< "${STACK_SERVICES[$stack]:-}"
             local installed=false
             for svc in "${services[@]}"; do
                 if [ "$(service_state "$svc")" != "not-installed" ]; then
@@ -224,9 +223,8 @@ verify_ssh() {
 # --- Confirmation ---
 
 confirm_migration() {
-    local IFS=','
-    local -a volumes=(${STACK_VOLUMES[$SELECTED_STACK]})
-    unset IFS
+    local -a volumes
+    IFS=',' read -ra volumes <<< "${STACK_VOLUMES[$SELECTED_STACK]:-}"
 
     ui_section "Migration Summary"
     echo
@@ -250,9 +248,8 @@ confirm_migration() {
 stop_source_stack() {
     echo -e "${CYAN}Step 1/4: Stopping ${STACK_NAMES[$SELECTED_STACK]} on source...${NC}"
 
-    local IFS=','
-    local -a services=(${STACK_SERVICES[$SELECTED_STACK]})
-    unset IFS
+    local -a services
+    IFS=',' read -ra services <<< "${STACK_SERVICES[$SELECTED_STACK]:-}"
 
     for svc in "${services[@]}"; do
         echo "  Stopping $svc..."
@@ -268,9 +265,8 @@ stop_source_stack() {
 transfer_volumes() {
     echo -e "${CYAN}Step 2/4: Transferring volume data...${NC}"
 
-    local IFS=','
-    local -a volumes=(${STACK_VOLUMES[$SELECTED_STACK]})
-    unset IFS
+    local -a volumes
+    IFS=',' read -ra volumes <<< "${STACK_VOLUMES[$SELECTED_STACK]:-}"
 
     # Stream each volume as a tar archive through helper containers on both
     # ends. The destination runs its own lib-homelab.sh, so it uses whichever
@@ -287,6 +283,7 @@ transfer_volumes() {
         remote_cmd+=" && engine run --rm -i -v '$vol:/data' \"\$HELPER_IMAGE\" tar xzf - -C /data"
 
         echo "  Transferring $vol → ${SSH_TARGET}..."
+        # shellcheck disable=SC2029  # remote_cmd is built locally and quoted with %q
         engine run --rm -v "$vol:/data:ro" "$HELPER_IMAGE" tar czf - -C /data . \
             | ssh "$SSH_TARGET" "bash -c $(printf '%q' "$remote_cmd")"
 
@@ -303,6 +300,7 @@ install_on_destination() {
 
     local install_script="${STACK_SCRIPTS[$SELECTED_STACK]}"
 
+    # shellcheck disable=SC2029  # expanded locally on purpose
     ssh "$SSH_TARGET" "cd '${REMOTE_PROJECT_DIR}' && ./scripts/${install_script}"
 
     echo -e "  ${GREEN}Stack installed on ${DEST_SERVER_NAME}.${NC}"
@@ -360,6 +358,7 @@ update_configs() {
     echo "  Updating config on ${DEST_SERVER_NAME}..."
     local saved_this_server="$THIS_SERVER"
     THIS_SERVER="$DEST_SERVER_NAME"
+    # shellcheck disable=SC2029  # REMOTE_PROJECT_DIR is expanded locally on purpose
     generate_config | ssh "$SSH_TARGET" "
         conf=\$HOME/.config/containers/systemd/.homelab.conf
         mkdir -p \"\$(dirname \"\$conf\")\"

@@ -55,6 +55,7 @@ DASHBOARDS_DIR=$(mktemp -d) || { echo "Error: failed to create temp dir"; exit 1
 trap 'rm -rf "$DASHBOARDS_DIR"' EXIT
 
 # Node Exporter Full (ID 1860)
+# shellcheck disable=SC2016  # ${DS_PROMETHEUS} is a literal placeholder
 if curl -sfL "https://grafana.com/api/dashboards/1860/revisions/latest/download" \
     | sed 's/${DS_PROMETHEUS}/Prometheus/g' \
     > "$DASHBOARDS_DIR/node-exporter-full.json" 2>/dev/null; then
@@ -70,6 +71,7 @@ if is_docker; then
 else
     ctr_dash_id=21397; ctr_dash_name="Podman Exporter"; ctr_dash_file="podman-exporter.json"
 fi
+# shellcheck disable=SC2016  # ${DS_PROMETHEUS} is a literal placeholder
 if curl -sfL "https://grafana.com/api/dashboards/${ctr_dash_id}/revisions/latest/download" \
     | sed 's/${DS_PROMETHEUS}/Prometheus/g' \
     > "$DASHBOARDS_DIR/$ctr_dash_file" 2>/dev/null; then

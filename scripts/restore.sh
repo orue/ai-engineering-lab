@@ -66,7 +66,7 @@ select_backup() {
         name=$(basename "$dir")
         size=$(du -sh "$dir" 2>/dev/null | awk '{print $1}' || echo "?")
         local vols
-        vols=$(find "$dir" -maxdepth 1 -mindepth 1 \( -type d -o -name '*.tar.gz' \) -printf '%f ' 2>/dev/null | sed 's/\.tar\.gz//g' || ls -1 "$dir" | tr '\n' ' ')
+        vols=$(find "$dir" -maxdepth 1 -mindepth 1 \( -type d -o -name '*.tar.gz' \) -printf '%f ' 2>/dev/null | sed 's/\.tar\.gz//g')
         backup_labels+=("$name  (${size})  ${vols}")
     done < <(list_backups)
 
