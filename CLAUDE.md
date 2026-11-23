@@ -83,7 +83,7 @@ When diagnosing a production issue (failed service, bad config, etc.), ask the u
 cspell --config cspell.json .
 ```
 
-There is no build step, no linting beyond `cspell` (and `shellcheck` if you have it), and no automated tests.
+There is no build step and no automated tests. CI (`.github/workflows/lint.yml`, on pushes to main and PRs) runs ShellCheck (pinned to v0.11.0) on `homelab.sh scripts/*.sh`, `cspell`, and `docker compose config -q` for each stack; run `shellcheck homelab.sh scripts/*.sh` and `cspell` before pushing. New words go in `cspell.json`.
 
 ## Architecture
 

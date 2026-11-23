@@ -159,6 +159,11 @@
     "retargets",
     "subshell",
     "Subshells",
-    "unpark"
+    "unpark",
+    "fastapi",
+    "ollama",
+    "println",
+    "sourcelist",
+    "sourceparts"
   ]
 }
