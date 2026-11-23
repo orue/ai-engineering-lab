@@ -15,7 +15,7 @@ jobs:
     env:
       SHELLCHECK_VERSION: v0.11.0
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       # A pinned release, so a new ShellCheck version can't fail the build on
       # its own. .shellcheckrc lets it follow `source` into lib-homelab.sh.
       - name: Install ShellCheck ${{ env.SHELLCHECK_VERSION }}
@@ -30,8 +30,8 @@ jobs:
     name: Spelling (cspell)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: Run cspell
@@ -41,7 +41,7 @@ jobs:
     name: Compose files
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       # Parses and validates each stack's compose file; no daemon needed. The
       # .env they use is optional (required: false), so none is created here.
       - name: Validate compose files
