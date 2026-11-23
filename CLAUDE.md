@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Container infrastructure for a home server on Ubuntu 24.04 LTS or newer. Each server runs **one container runtime**: **Podman Quadlets** (default, rootless under systemd) or **Docker Compose** (rootful or rootless). Every stack is defined for both. The project is entirely **bash scripts** plus YAML/quadlet definitions — no compiled code, no package manager, no test runner.
+Container infrastructure for a home server on Ubuntu 24.04 LTS or newer. Each server runs **one container runtime**: **Podman Quadlets** (default, rootless under systemd) or **Docker Compose** (rootful or rootless). Every stack is defined for both. The runtime is chosen **once** at setup and recorded as `RUNTIME=` in `.homelab.conf`; switching in place is deliberately not supported (no migration feature) — the only path is Uninstall / Reset → uninstall the runtime → set up again. Never add code that guesses the runtime, offers the other one after setup, or touches the unchosen runtime. The project is entirely **bash scripts** plus YAML/quadlet definitions — no compiled code, no package manager, no test runner.
 
 ## Development vs. Deployment
 
@@ -22,18 +22,17 @@ When diagnosing a production issue (failed service, bad config, etc.), ask the u
 # Main entry point — interactive menu for all operations
 ./homelab.sh
 
-# Initial runtime setup (run once on a new server) — records RUNTIME in .homelab.conf
+# Initial runtime setup (run once on a new server) — records RUNTIME in .homelab.conf;
+# refuses if the other runtime is already recorded
 ./scripts/setup-podman.sh
 ./scripts/setup-docker.sh [--mode rootful|rootless]
-
-# Switch the lab between runtimes (backup → reset → swap runtime → reinstall → restore)
-./scripts/switch-runtime.sh [--to docker|podman]
 
 # Update the runtime's own packages / pin a Docker version
 ./scripts/update-runtime.sh
 
-# Completely remove a runtime (blocked while stacks use it); logs to ~/.local/state/homelab/logs/
-./scripts/uninstall-runtime.sh --runtime podman|docker [--dry-run|--verify]
+# Completely remove this project's runtime and clear RUNTIME= (blocked while stacks use it;
+# refuses the other runtime); logs to ~/.local/state/homelab/logs/
+./scripts/uninstall-runtime.sh [--dry-run|--verify]
 
 # Ubuntu release upgrade (latest LTS or latest); re-run after the reboot to finish
 ./scripts/upgrade-os.sh [--lts|--latest]
@@ -79,7 +78,7 @@ There is no build step, no linting beyond `cspell` (and `shellcheck` if you have
 
 ### Entry Point: `homelab.sh`
 
-The interactive menu lives in `homelab.sh` at the project root (it resolves its own path with `readlink -f`, so it runs from any directory or through a symlink). `scripts/install.sh` is a deprecated shim that `exec`s it. The menu's entries, help text and destructive markers are all in its `MENU` array (`key|label|help`); `handle_action` maps keys to actions. It opens straight into the menu with no install step or blocking checks — keep it that way; problems show up as header hints. The header (`print_header`) always prints four labeled sections — Host, Runtime, Checks, Services — via `hdr_line`/`hdr_more` so the label column and alignment never change; an empty section keeps its label. Every header value is queried live on each redraw (nothing cached). Service states for the header and submenus come from one batched live query per screen (`refresh_states`: `systemctl --user show` or `docker ps`), not per-service calls and never from stored config — keep startup fast. When the query can't run (`runtime_status` isn't `ok`), states are *unknown* with a reason (`STATES_KNOWN`/`STATES_REASON`), not "nothing installed"; listing screens guard with `states_or_explain`. "Install a stack"/"Install all" start with `prepare_install_runtime`: keep the runtime once stacks exist, otherwise use the installed one, ask if both are installed, or install the chosen one via `setup-<runtime>.sh`. Sub-scripts run through `run_step`, so a failure or Ctrl+C returns to the menu. The version is in `VERSION`. When you add, rename or remove a menu option, update the "Menu reference" table in README.md too.
+The interactive menu lives in `homelab.sh` at the project root (it resolves its own path with `readlink -f`, so it runs from any directory or through a symlink). `scripts/install.sh` is a deprecated shim that `exec`s it. The menu's entries, help text and destructive markers are all in its `MENU` array (`key|label|help`); `handle_action` maps keys to actions. It opens straight into the menu with no install step or blocking checks — keep it that way; problems show up as header hints. The header (`print_header`) always prints four labeled sections — Host, Runtime, Checks, Services — via `hdr_line`/`hdr_more` so the label column and alignment never change; an empty section keeps its label. Every header value is queried live on each redraw (nothing cached). Service states for the header and submenus come from one batched live query per screen (`refresh_states`: `systemctl --user show` or `docker ps`), not per-service calls and never from stored config — keep startup fast. When the query can't run (`runtime_status` isn't `ok`), states are *unknown* with a reason (`STATES_KNOWN`/`STATES_REASON`), not "nothing installed"; listing screens guard with `states_or_explain`. "Install a stack"/"Install all" start with `prepare_install_runtime`: before setup it runs `choose_project_runtime` (the same picker as Container runtime → "Set up runtime": an installed runtime is the default, both installed → pick one, then `run_runtime_setup` runs `setup-<runtime>.sh` and `reload_runtime_config` re-reads the record); afterwards it only checks the recorded runtime. `menu_entry_shown` hides "Set up runtime" once a runtime is recorded and the check/update/uninstall entries before. The Runtime header (`runtime_line`) shows only the recorded runtime — empty before setup, the other runtime at most as a dimmed note. Sub-scripts run through `run_step`, so a failure or Ctrl+C returns to the menu. The version is in `VERSION`. When you add, rename or remove a menu option, update the "Menu reference" table in README.md too.
 
 ### Central Library: `scripts/lib-homelab.sh`
 
@@ -97,7 +96,7 @@ Single source of truth for all stack metadata. **Adding or changing a stack requ
 
 It also holds the **runtime abstraction** — every script goes through it instead of calling `podman`/`systemctl` directly:
 
-- `HOMELAB_RUNTIME` (`podman`|`docker`) comes from `RUNTIME=` in `.homelab.conf`, else autodetected; `DOCKER_MODE` (`rootful`|`rootless`) likewise. `is_docker` tests it. `set_config_value`/`get_config_value`/`unset_config_value` edit single keys; `save_runtime_config` re-writes the runtime keys after code that regenerates the whole file (`setup-servers.sh`, `migrate.sh`); it records nothing while the runtime isn't installed. `use_runtime <rt> [mode]` switches the runtime in-process (records it, then `apply_runtime_settings` redoes everything that depends on it: rootless `DOCKER_HOST`, the monitoring overrides). `get_state`/`set_state`/`unset_state` edit `~/.config/homelab/install-state`, where the setup scripts record what they changed on the host (lingering, docker group, AppArmor profile, subuids) so `uninstall-runtime.sh` undoes only those. It lives outside `~/.config/containers` because a Podman uninstall deletes that. `runtime_status` (ok/not-installed/daemon-down/needs-sudo/no-user-systemd) is a cheap "can we query the runtime" check; `exit_if_no_runtime "<verb>"` lets maintenance scripts exit 0 with a note on a server with no runtime.
+- `HOMELAB_RUNTIME` (`podman`|`docker`) comes only from `RUNTIME=` in `.homelab.conf` — empty before setup, never autodetected; `DOCKER_MODE` (`rootful`|`rootless`) likewise. `runtime_chosen` tests for a record. `is_docker` tests it. `set_config_value`/`get_config_value`/`unset_config_value` edit single keys; `save_runtime_config` re-writes the runtime keys after code that regenerates the whole file (`setup-servers.sh`, `migrate.sh`); it records nothing before setup. `choose_runtime <rt> [mode]` is called only by the setup scripts: it records the runtime once and runs `apply_runtime_settings` (rootless `DOCKER_HOST`, the monitoring overrides); `refuse_other_runtime` (also used up front by the setup scripts) exits if a different runtime or Docker mode is recorded. `runtime_installed`/`runtime_version <rt>` ignore Podman's `podman-docker` shim. `get_state`/`set_state`/`unset_state` edit `~/.config/homelab/install-state`, where the setup scripts record what they changed on the host (lingering, docker group, AppArmor profile, subuids) so `uninstall-runtime.sh` undoes only those. It lives outside `~/.config/containers` because a Podman uninstall deletes that. `runtime_status` (ok/not-chosen/missing/daemon-down/needs-sudo/no-user-systemd) is a cheap "can we query the runtime" check; `missing` means the recorded runtime isn't installed, and `runtime_problem` prints the error + fix shown in the header, Checks and scripts. `require_runtime` exits 1 on those (`check_install_prereqs` calls it); `exit_if_no_runtime "<verb>"` lets maintenance scripts exit 0 with a note before setup and fails like `require_runtime` otherwise.
 - `engine …` runs the active CLI (`sudo docker` for rootful Docker until the docker group applies; sets `DOCKER_HOST` for rootless).
 - A *service* (e.g. `postgresql.service`) is a systemd unit under Podman and the container of the same stem under Docker: `service_state` (running/stopped/not-installed), `service_ctl start|stop|restart`, `container_health`.
 - Stack lifecycle: `stage_stack` (copy quadlets, or compose files + `.env` symlink), `start_stack`, `apply_stack` (pick up new definitions/images), `ensure_stack_volumes` (before seeding), `compose_cmd <stack> …`, `stack_config_dir <stack>` (where config files go), `print_status_hint`.
