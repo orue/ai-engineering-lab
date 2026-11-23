@@ -10,7 +10,7 @@ check_server_hint "postgresql"
 
 ui_header "PostgreSQL + pgAdmin Installer"
 
-check_install_prereqs
+check_install_prereqs postgresql
 
 # Check for environment file
 if [ ! -f "$QUADLET_DIR/.env" ]; then

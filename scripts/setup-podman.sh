@@ -165,6 +165,17 @@ else
     exit 1
 fi
 
+# Only the active runtime runs (docs/CONTAINER-RUNTIME.md): a second runtime
+# stays stopped and disabled at boot until a switch makes it active.
+if [ "$(_saved_runtime)" = docker ]; then
+    echo
+    if sleep_runtime podman; then
+        echo -e "  ${GREEN}✓${NC} Podman's socket and auto-update timer are stopped and disabled until you switch to Podman"
+    else
+        ui_warning "Couldn't stop Podman's units. Stop them: $(runtime_stop_hint podman)"
+    fi
+fi
+
 echo
 ui_success "Podman setup complete!"
 echo

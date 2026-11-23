@@ -78,15 +78,19 @@ show_pending() {
 restart_after_update() {
     echo "Restarting the runtime and stacks..."
     if is_docker; then
+        # The inactive runtime is kept stopped (docs/CONTAINER-RUNTIME.md):
+        # restart it only if it runs.
+        local how=restart
+        updating_active || how=try-restart
         if [ "$DOCKER_MODE" = "rootless" ]; then
-            systemctl --user restart docker
+            systemctl --user "$how" docker
         else
             # The package postinst normally restarts it already; make sure.
-            sudo systemctl restart docker
+            sudo systemctl "$how" docker
         fi
         # Containers use restart: unless-stopped and come back with the daemon.
     else
-        systemctl --user restart podman.socket 2>/dev/null || true
+        systemctl --user try-restart podman.socket 2>/dev/null || true
         local stack
         for stack in "${STACK_ORDER[@]}"; do
             if is_stack_installed "$stack"; then

@@ -10,7 +10,7 @@ check_server_hint "monitoring"
 
 ui_header "Monitoring Stack Installer (Prometheus + Grafana)"
 
-check_install_prereqs
+check_install_prereqs monitoring
 
 # Check .env has Grafana password
 ENV_FILE="$QUADLET_DIR/.env"

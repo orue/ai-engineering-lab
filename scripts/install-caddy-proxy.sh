@@ -10,7 +10,7 @@ check_server_hint "caddy-proxy"
 
 ui_header "Caddy TLS Reverse Proxy Installer"
 
-check_install_prereqs
+check_install_prereqs caddy-proxy
 
 echo "Staging stack files..."
 stage_stack "caddy-proxy"

@@ -8,6 +8,8 @@
 #                        instead of copying their volumes over
 #   --yes                No questions or typed confirmation (copies data
 #                        unless --fresh)
+#   --dry-run            Run the checks and show what would happen; change
+#                        nothing
 #   --rollback           Roll back a switch that was interrupted
 #   --activate RUNTIME   Make RUNTIME active without moving stacks — only when
 #                        the active runtime isn't installed or runs no stacks
@@ -20,7 +22,11 @@
 # runtime's stacks are stopped (their volumes kept), the old runtime is
 # recorded as active again and its stacks are started. Volumes the new
 # runtime already had (from an earlier switch) are backed up before they're
-# overwritten. Every step is logged to ~/.local/state/homelab/logs/.
+# overwritten. Only one runtime runs at a time: the new one is enabled at
+# boot, and once the stacks are up the old one is stopped and disabled at
+# boot (never uninstalled). A reboot afterwards clears the old runtime's
+# firewall rules. Every step is logged to ~/.local/state/homelab/logs/.
+# See docs/CONTAINER-RUNTIME.md.
 set -Eeuo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -33,6 +39,7 @@ source "$SCRIPT_DIR/lib-homelab.sh"
 mode="switch"         # switch | rollback | activate
 fresh=false
 assume_yes=false
+dry_run=false
 activate_rt=""
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -41,11 +48,21 @@ while [ $# -gt 0 ]; do
         --rollback) mode="rollback" ;;
         --activate) mode="activate"; activate_rt="${2:-}"; shift ;;
         --activate=*) mode="activate"; activate_rt="${1#*=}" ;;
-        -h|--help) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --dry-run|-n) dry_run=true ;;
+        -h|--help) sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) ui_error "Unknown option: $1"; exit 1 ;;
     esac
     shift
 done
+
+if [ "$dry_run" = true ] && [ "$mode" != switch ]; then
+    ui_error "--dry-run only works with a switch."
+    exit 1
+fi
+
+# Both runtimes are up while the stacks move; the install scripts' preflight
+# (runtime_preflight) must not stop on that.
+export HOMELAB_IN_SWITCH=1
 
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/homelab"
 LOG_DIR="$STATE_DIR/logs"
@@ -228,6 +245,10 @@ rollback() {  # rollback <from> <to> <stack>...
                 || failed=$((failed + 1))
         done
     fi
+    if ! runtime_running "$from"; then
+        step "Start $(runtime_name "$from") and enable it at boot" wake_runtime "$from" --enable \
+            || failed=$((failed + 1))
+    fi
 
     set_active_runtime "$from"
     log "Recorded RUNTIME=$from"
@@ -241,6 +262,11 @@ rollback() {  # rollback <from> <to> <stack>...
         wait_stacks_up 180 "${stacks[@]}" || failed=$((failed + 1))
     fi
     echo
+
+    if runtime_installed "$to"; then
+        step "Stop $(runtime_name "$to") and disable it at boot (nothing is removed)" sleep_runtime "$to" \
+            || ui_warning "Couldn't stop $(runtime_name "$to"); stop it yourself: $(runtime_stop_hint "$to")"
+    fi
 
     if [ "$failed" -eq 0 ]; then
         unset_state RUNTIME_SWITCH_IN_PROGRESS
@@ -311,9 +337,17 @@ if [ "$mode" = "activate" ]; then
     fi
     open_log "switch-activate"
     prev="${HOMELAB_RUNTIME:-none}"
+    if ! runtime_running "$activate_rt" || [ -n "$(get_state "RUNTIME_DISABLED_${activate_rt}" 2>/dev/null || true)" ]; then
+        step "Start $(runtime_name "$activate_rt") and enable it at boot" wake_runtime "$activate_rt" --enable \
+            || { ui_error "Couldn't start $(runtime_name "$activate_rt")."; exit 1; }
+    fi
     set_active_runtime "$activate_rt"
     log "Recorded RUNTIME=$activate_rt (was $prev)"
     ui_success "$(runtime_label) is now the active runtime."
+    if [ "$prev" != none ] && runtime_installed "$prev"; then
+        step "Stop $(runtime_name "$prev") and disable it at boot (nothing is removed)" sleep_runtime "$prev" \
+            || ui_warning "Couldn't stop $(runtime_name "$prev"); stop it yourself: $(runtime_stop_hint "$prev")"
+    fi
 
     # Stacks kept stopped here by an earlier switch: offer to bring them back.
     kept=()
@@ -363,12 +397,40 @@ if ! runtime_installed "$FROM"; then
     exit 1
 fi
 
+# The inactive runtime is normally stopped and disabled at boot. Start it
+# (without enabling it) so it can be checked; if the switch doesn't go ahead,
+# it's stopped again. A dry run doesn't start it, and skips its checks.
+TO_CHECKED=true
+TO_STARTED_FOR_CHECK=false
+SWITCH_COMMITTED=false
+revert_check_start() {
+    if [ "$TO_STARTED_FOR_CHECK" = true ] && [ "$SWITCH_COMMITTED" != true ]; then
+        stop_woken_units
+    fi
+}
+if ! runtime_running "$TO"; then
+    if [ "$dry_run" = true ]; then
+        TO_CHECKED=false
+    else
+        echo -e "  ${DIM}${TO_NAME} is stopped (it isn't the active runtime). Starting it to check it; it's stopped again if you don't switch.${NC}"
+        if ! wake_runtime "$TO"; then
+            ui_error "Couldn't start ${TO_NAME}. Start it yourself ($(runtime_wake_hint "$TO")) and try again."
+            exit 1
+        fi
+        TO_STARTED_FOR_CHECK=true
+        trap revert_check_start EXIT
+        echo
+    fi
+fi
+
 # Both runtimes must be reachable: the old one to stop its stacks, the new one to start them.
 problem=""
 st=$(runtime_status_of "$FROM")
 [ "$st" = ok ] || [ "$st" = needs-sudo ] || problem+="${FROM_NAME}: ${st}. "
-st=$(runtime_status_of "$TO")
-[ "$st" = ok ] || [ "$st" = needs-sudo ] || problem+="${TO_NAME}: ${st}. "
+if [ "$TO_CHECKED" = true ]; then
+    st=$(runtime_status_of "$TO")
+    [ "$st" = ok ] || [ "$st" = needs-sudo ] || problem+="${TO_NAME}: ${st}. "
+fi
 if [ -n "$problem" ]; then
     ui_error "A runtime isn't reachable — ${problem% }"
     echo "    Fix it first (Container runtime → Check / repair runtime), then switch."
@@ -377,7 +439,7 @@ fi
 prime_sudo_for_docker
 
 # The new runtime must be fully set up (compose plugin, daemon, lingering).
-if ! ( act_as_runtime "$TO"; check_install_prereqs ) >/dev/null 2>&1; then
+if [ "$TO_CHECKED" = true ] && ! ( act_as_runtime "$TO"; check_install_prereqs ) >/dev/null 2>&1; then
     ui_error "${TO_NAME} isn't fully set up:"
     ( act_as_runtime "$TO"; check_install_prereqs ) 2>&1 | sed 's/^/  /' || true
     echo "    Run ./scripts/setup-${TO}.sh to finish setting it up."
@@ -403,14 +465,31 @@ if [ ${#STACKS[@]} -gt 0 ] && [ ! -f "$HOMELAB_ENV_FILE" ]; then
     exit 1
 fi
 
-act_as_runtime "$TO"
-mapfile -t TARGET_VOLS < <(existing_volumes "${STACKS[@]}")
-kept_on_target=()
+# Everything running / stored on the old runtime, and what of it isn't the lab's.
+mapfile -t FROM_RUNNING < <(engine ps --format '{{.Names}}' 2>/dev/null || true)
+mapfile -t FROM_VOLS < <(engine volume ls -q 2>/dev/null || true)
+declare -A LAB_CONTAINERS=() LAB_VOLUMES=()
 for stack in "${STACK_ORDER[@]}"; do
-    [[ " ${STACKS[*]} " == *" $stack "* ]] && continue
-    stack_parked "$stack" && kept_on_target+=("$stack")
+    IFS=',' read -ra _svcs <<< "${STACK_SERVICES[$stack]}"
+    for _s in "${_svcs[@]}"; do LAB_CONTAINERS[$(svc_container "$_s")]=1; done
+    IFS=',' read -ra _vols <<< "${STACK_VOLUMES[$stack]}"
+    for _v in "${_vols[@]}"; do LAB_VOLUMES[$_v]=1; done
 done
-act_as_runtime "$FROM"
+OTHER_RUNNING=() OTHER_VOLS=()
+for _c in "${FROM_RUNNING[@]}"; do [ -n "$_c" ] && [ -z "${LAB_CONTAINERS[$_c]:-}" ] && OTHER_RUNNING+=("$_c"); done
+for _v in "${FROM_VOLS[@]}"; do [ -n "$_v" ] && [ -z "${LAB_VOLUMES[$_v]:-}" ] && OTHER_VOLS+=("$_v"); done
+
+TARGET_VOLS=()
+kept_on_target=()
+if [ "$TO_CHECKED" = true ]; then
+    act_as_runtime "$TO"
+    mapfile -t TARGET_VOLS < <(existing_volumes "${STACKS[@]}")
+    for stack in "${STACK_ORDER[@]}"; do
+        [[ " ${STACKS[*]} " == *" $stack "* ]] && continue
+        stack_parked "$stack" && kept_on_target+=("$stack")
+    done
+    act_as_runtime "$FROM"
+fi
 
 # --- Summary ---
 echo -e "  Active runtime: ${BOLD}$(runtime_label_of "$FROM")${NC}"
@@ -429,6 +508,8 @@ else
     echo "    3. Each volume's data is copied from ${FROM_NAME} to ${TO_NAME} (or, if you choose,"
     echo "       they start with empty data)."
     echo "    4. Every service is checked. If anything fails, it rolls back to ${FROM_NAME}."
+    echo "    5. ${FROM_NAME} is stopped and disabled at boot (not uninstalled); ${TO_NAME}"
+    echo "       is enabled at boot."
     if [ ${#TARGET_VOLS[@]} -gt 0 ]; then
         echo
         echo -e "  ${YELLOW}${TO_NAME} already has these volumes (from an earlier switch):${NC} ${TARGET_VOLS[*]}"
@@ -440,6 +521,26 @@ if [ ${#kept_on_target[@]} -gt 0 ]; then
     echo -e "  ${DIM}Kept stopped on ${TO_NAME} from an earlier switch (stays that way): $(stack_list_names "${kept_on_target[@]}")${NC}"
 fi
 echo
+echo "  On ${FROM_NAME} now: ${#FROM_RUNNING[@]} running container(s), ${#FROM_VOLS[@]} volume(s)."
+echo -e "  ${YELLOW}Data doesn't carry over between runtimes on its own.${NC} Each runtime keeps its"
+echo "  own volumes, images and networks. Only the lab stacks' volumes are copied (unless"
+echo "  you start fresh); everything else stays on ${FROM_NAME} and isn't available on ${TO_NAME}."
+if [ ${#OTHER_RUNNING[@]} -gt 0 ]; then
+    echo -e "  ${YELLOW}Not from this project, running — stopped with ${FROM_NAME} (not deleted):${NC} ${OTHER_RUNNING[*]}"
+fi
+if [ ${#OTHER_VOLS[@]} -gt 0 ]; then
+    echo -e "  ${YELLOW}Not from this project, volumes — stay on ${FROM_NAME} only:${NC} ${OTHER_VOLS[*]}"
+fi
+echo -e "  ${DIM}Moving data by hand: docs/CONTAINER-RUNTIME.md#migrating-data-by-hand${NC}"
+echo
+
+if [ "$dry_run" = true ]; then
+    if [ "$TO_CHECKED" != true ]; then
+        ui_warning "${TO_NAME} is stopped, so it wasn't checked (a real switch starts it first)."
+    fi
+    ui_success "Dry run — nothing was changed. Run without --dry-run to switch."
+    exit 0
+fi
 
 if [ ${#STACKS[@]} -gt 0 ] && [ "$assume_yes" != true ] && [ "$fresh" != true ]; then
     COPY_OPT="Copy their data to ${TO_NAME} (recommended)"
@@ -471,6 +572,13 @@ fi
 
 open_log "switch-${FROM}-to-${TO}"
 log "Stacks: ${STACKS[*]:-none}; data: $([ "$fresh" = true ] && echo fresh || echo copy); existing target volumes: ${TARGET_VOLS[*]:-none}"
+log "On ${FROM} before the switch: running: ${FROM_RUNNING[*]:-none}; volumes: ${FROM_VOLS[*]:-none}"
+# Starting / stopping system units needs sudo; ask now, not in a piped step.
+if { [ "$(recorded_docker_mode)" = rootful ] || _unit_enabled system podman.socket; } && ! sudo -n true 2>/dev/null; then
+    sudo -v || { ui_error "sudo is needed to start and stop the runtimes' system services."; exit 1; }
+fi
+SWITCH_COMMITTED=true
+trap - EXIT
 set_state RUNTIME_SWITCH_IN_PROGRESS "$FROM $TO ${STACKS[*]}"
 
 MAIN_PID=$BASHPID
@@ -488,6 +596,9 @@ trap on_failure ERR
 trap 'echo; log "Interrupted"; on_failure' INT TERM
 
 ui_section "Switching ${FROM_NAME} → ${TO_NAME}"
+
+# 0. The new runtime runs from now on, at boot too.
+step "Start ${TO_NAME} and enable it at boot" wake_runtime "$TO" --enable
 
 # 1. Back up volumes the new runtime already has before anything overwrites them.
 if [ ${#TARGET_VOLS[@]} -gt 0 ]; then
@@ -552,6 +663,17 @@ fi
 trap - ERR INT TERM
 unset_state RUNTIME_SWITCH_IN_PROGRESS
 log "Switch complete"
+
+# 7. Only one runtime runs: stop the old one and keep it from starting at
+# boot. Nothing is removed. Its stacks are already stopped; anything else it
+# still runs is stopped too (Docker: with its daemon; Podman has none).
+act_as_runtime "$FROM"
+old_stopped=true
+if ! is_docker && [ -n "$(engine ps -q 2>/dev/null)" ]; then
+    step "Stop the other containers still running on ${FROM_NAME} (not removed)" engine stop --all || old_stopped=false
+fi
+step "Stop ${FROM_NAME} and disable it at boot (not uninstalled)" sleep_runtime "$FROM" || old_stopped=false
+act_as_runtime "$TO"
 echo
 ui_success "${TO_NAME} is now the active runtime${STACKS[*]:+ and runs $(stack_list_names "${STACKS[@]}")}."
 if [ ${#STACKS[@]} -gt 0 ]; then
@@ -559,4 +681,16 @@ if [ ${#STACKS[@]} -gt 0 ]; then
     echo "    To free the space, remove ${FROM_NAME}: ./homelab.sh → Container runtime → Remove runtime."
 fi
 [ -n "${SNAP_DIR:-}" ] && echo "    Backups of ${TO_NAME}'s earlier volumes: $SNAP_DIR"
+if [ "$old_stopped" != true ]; then
+    ui_warning "${FROM_NAME} couldn't be fully stopped. Stop it yourself: $(runtime_stop_hint "$FROM")"
+fi
+if [ "$FROM" = podman ] && [ -n "$(quadlet_counts)" ]; then
+    ui_warning "Podman quadlets that aren't this project's still start containers at boot: $(quadlet_counts | awk '{print $2}' | paste -sd' ' -)"
+    echo "    Move them out of that folder if Podman should stay off."
+fi
+echo
+echo -e "  ${BOLD}Reboot recommended:${NC} ${FROM_NAME}'s firewall rules and network interfaces"
+echo "  stay until the next boot. This script doesn't touch iptables or nftables."
+[ "$FROM" = docker ] && echo "  (Docker sets the FORWARD policy to DROP, which can cut Podman containers off.)"
+echo "  Check afterwards: ./scripts/runtime-status.sh"
 echo -e "  ${DIM}Log: $LOG${NC}"

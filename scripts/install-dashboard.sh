@@ -10,7 +10,7 @@ check_server_hint "dashboard"
 
 ui_header "Dashboard Installer"
 
-check_install_prereqs
+check_install_prereqs dashboard
 
 echo "Staging stack files..."
 stage_stack "dashboard"

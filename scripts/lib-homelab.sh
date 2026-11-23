@@ -326,7 +326,14 @@ recorded_docker_mode() {
 # restore them.
 _PODMAN_MONITORING_SERVICES="${STACK_SERVICES[monitoring]}"
 _PODMAN_MONITORING_IMAGES="${STACK_IMAGES[monitoring]}"
-_HOMELAB_DOCKER_HOST=""
+# DOCKER_HOST as this process found it, unless a parent homelab script set it
+# (it exports _HOMELAB_DOCKER_HOST alongside). Anything else is the user's or
+# a profile's and can send docker commands to the wrong runtime.
+HOMELAB_FOREIGN_DOCKER_HOST=""
+if [ -n "${DOCKER_HOST:-}" ] && [ "$DOCKER_HOST" != "${_HOMELAB_DOCKER_HOST:-}" ]; then
+    HOMELAB_FOREIGN_DOCKER_HOST="$DOCKER_HOST"
+fi
+_HOMELAB_DOCKER_HOST="${_HOMELAB_DOCKER_HOST:-}"
 
 # Everything that depends on HOMELAB_RUNTIME / DOCKER_MODE. Runs when the
 # library loads and again whenever the runtime acted on changes.
@@ -341,7 +348,7 @@ apply_runtime_settings() {
         export HOMELAB_DOCKER_SOCK="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/docker.sock"
         export HOMELAB_DOCKER_ROOT="${XDG_DATA_HOME:-$HOME/.local/share}/docker"
         if [ -z "${DOCKER_HOST:-}" ]; then
-            _HOMELAB_DOCKER_HOST="unix://$HOMELAB_DOCKER_SOCK"
+            export _HOMELAB_DOCKER_HOST="unix://$HOMELAB_DOCKER_SOCK"
             export DOCKER_HOST="$_HOMELAB_DOCKER_HOST"
         fi
     else
@@ -1212,31 +1219,401 @@ check_server_hint() {
 # ──────────────────────────────────────────────────────────────
 
 # Check the recorded runtime is installed and usable (Podman: lingering on;
-# Docker: daemon reachable, plus lingering when rootless). Exits 1 if not.
+# Docker: daemon reachable, plus lingering when rootless), then run the
+# one-active-runtime preflight (runtime_preflight). Exits 1 if not.
+# Usage: check_install_prereqs [stack]   (with a stack, its ports are checked too)
 check_install_prereqs() {
     require_runtime
-    if is_docker; then
-        if ! engine compose version &>/dev/null; then
-            ui_error "The docker compose plugin is missing. Run ./scripts/setup-docker.sh"
-            exit 1
+    if is_docker && ! engine compose version &>/dev/null; then
+        ui_error "The docker compose plugin is missing. Run ./scripts/setup-docker.sh"
+        exit 1
+    fi
+    ensure_runtime_running || exit 1
+    if is_docker && ! engine info &>/dev/null; then
+        ui_error "The Docker daemon is not reachable."
+        if [ "$DOCKER_MODE" = "rootless" ]; then
+            echo "    Check it: systemctl --user status docker"
+        else
+            echo "    Check it: sudo systemctl status docker"
         fi
-        if ! engine info &>/dev/null; then
-            ui_error "The Docker daemon is not reachable."
-            if [ "$DOCKER_MODE" = "rootless" ]; then
-                echo "    Run: systemctl --user start docker"
-            else
-                echo "    Run: sudo systemctl start docker"
-            fi
-            exit 1
-        fi
-        [ "$DOCKER_MODE" = "rootless" ] || return 0
+        exit 1
     fi
 
-    if ! loginctl show-user "$USER" 2>/dev/null | grep -q "Linger=yes"; then
+    if { ! is_docker || [ "$DOCKER_MODE" = "rootless" ]; } \
+        && ! loginctl show-user "$USER" 2>/dev/null | grep -q "Linger=yes"; then
         ui_error "User lingering is not enabled."
         echo "    Run: sudo loginctl enable-linger $USER"
         exit 1
     fi
+    runtime_preflight "${1:-}"
+}
+
+# ──────────────────────────────────────────────────────────────
+# One active runtime: boot units, conflicts, stopping and starting a runtime
+# ──────────────────────────────────────────────────────────────
+# Both runtimes may be installed, but only the active one (RUNTIME=) may run.
+# The other one is kept stopped and disabled at boot (sleep_runtime): its
+# containers would clash on ports, Docker's firewall rules break Podman's
+# networking, and both restart their containers on their own at boot.
+# switch-runtime.sh moves the "awake" state along with RUNTIME=.
+
+# systemctl for a scope: _unit_ctl user|system <args...> (sudo for system
+# changes only; queries never need it).
+_unit_ctl() {
+    local scope="$1"; shift
+    if [ "$scope" = user ]; then
+        systemctl --user "$@"
+    else
+        case "$1" in
+            is-*|show|status|cat|list-*) systemctl "$@" ;;
+            *) sudo systemctl "$@" ;;
+        esac
+    fi
+}
+_unit_exists() {  # _unit_exists <scope> <unit>
+    [ -n "$(_unit_ctl "$1" list-unit-files --no-legend "$2" 2>/dev/null)" ]
+}
+_unit_enabled() {  # _unit_enabled <scope> <unit> (enabled, not just static)
+    case "$(_unit_ctl "$1" is-enabled "$2" 2>/dev/null)" in
+        enabled|enabled-runtime) return 0 ;;
+    esac
+    return 1
+}
+_unit_active() { _unit_ctl "$1" is-active --quiet "$2" 2>/dev/null; }
+
+# Units that make a runtime run, "<scope> <unit>" per line. Docker follows
+# its recorded mode; system podman.socket is only ever disabled, never
+# enabled, by the project.
+runtime_units() {
+    case "$1" in
+        docker)
+            if [ "$(recorded_docker_mode)" = rootless ]; then
+                echo "user docker.service"
+            else
+                printf 'system %s\n' docker.service docker.socket containerd.service
+            fi ;;
+        podman) printf '%s\n' "user podman.socket" "user podman-auto-update.timer" "system podman.socket" ;;
+    esac
+}
+
+# Units of a runtime that are enabled at boot / running, "<scope> <unit>" per line.
+runtime_enabled_units() {
+    local scope unit
+    while read -r scope unit; do
+        _unit_enabled "$scope" "$unit" && echo "$scope $unit"
+    done < <(runtime_units "$1")
+    return 0
+}
+runtime_active_units() {
+    local scope unit
+    while read -r scope unit; do
+        _unit_active "$scope" "$unit" && echo "$scope $unit"
+    done < <(runtime_units "$1")
+    return 0
+}
+
+# Podman quadlets outside the project's control start containers at boot too.
+# Prints "<count> <dir>" for each quadlet dir that has container definitions.
+quadlet_counts() {
+    local d n
+    for d in "${QUADLET_DIR:-$HOME/.config/containers/systemd}" /etc/containers/systemd; do
+        [ -d "$d" ] || continue
+        n=$(find "$d" -maxdepth 2 -type f \( -name '*.container' -o -name '*.pod' -o -name '*.kube' \) 2>/dev/null | wc -l)
+        [ "${n// /}" -gt 0 ] && echo "${n// /} $d"
+    done
+    return 0
+}
+
+# Does the runtime start at boot? Docker: its daemon or socket is enabled.
+# Podman: its socket/timer is enabled, or quadlets would start containers.
+runtime_boot_enabled() {
+    [ -n "$(runtime_enabled_units "$1")" ] && return 0
+    [ "$1" = podman ] && [ -n "$(quadlet_counts)" ]
+}
+
+# Is the runtime running? Docker: its daemon. Podman (no daemon): its user
+# API socket, which podman-exporter uses.
+runtime_running() {
+    case "$1" in
+        docker)
+            if [ "$(recorded_docker_mode)" = rootless ]; then
+                _unit_active user docker.service
+            else
+                _unit_active system docker.service
+            fi ;;
+        podman) _unit_active user podman.socket ;;
+        *) return 1 ;;
+    esac
+}
+
+# Query a runtime directly, whichever is active and whatever DOCKER_HOST
+# says, without ever prompting (rootful Docker without the docker group needs
+# cached sudo). Fails when the runtime can't be queried.
+# Usage: runtime_query <rt> <cli args...>
+runtime_query() {
+    local rt="$1" sock; shift
+    runtime_installed "$rt" || return 1
+    if [ "$rt" = podman ]; then
+        podman "$@"
+        return
+    fi
+    sock=/var/run/docker.sock
+    [ "$(recorded_docker_mode)" = rootless ] && sock="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/docker.sock"
+    [ -S "$sock" ] || return 1
+    if [ -w "$sock" ]; then
+        DOCKER_HOST="unix://$sock" docker "$@"
+    else
+        sudo -n env DOCKER_HOST="unix://$sock" docker "$@" 2>/dev/null
+    fi
+}
+
+# Running container names / counts of a runtime. Empty output (names) or
+# an empty count means it couldn't be queried (stopped, or needs sudo).
+runtime_running_names() { runtime_query "$1" ps --format '{{.Names}}' 2>/dev/null || true; }
+runtime_container_count() {
+    local out
+    out=$(runtime_query "$1" ps -q 2>/dev/null) || return 0
+    printf '%s\n' "$out" | grep -c . || true
+}
+runtime_volume_count() {
+    local out
+    out=$(runtime_query "$1" volume ls -q 2>/dev/null) || return 0
+    printf '%s\n' "$out" | grep -c . || true
+}
+
+# Command that stops a runtime and keeps it from starting at boot.
+runtime_stop_hint() {
+    case "$1" in
+        docker)
+            if [ "$(recorded_docker_mode)" = rootless ]; then
+                echo "systemctl --user disable --now docker.service"
+            else
+                echo "sudo systemctl disable --now docker.service docker.socket containerd.service"
+            fi ;;
+        podman) echo "podman stop --all && systemctl --user disable --now podman.socket podman-auto-update.timer" ;;
+    esac
+}
+
+# Podman's docker-compatible `docker` command, if that's what `docker` is.
+# Prints what was found.
+podman_docker_shim() {
+    local d out
+    d=$(command -v docker 2>/dev/null) || return 1
+    if dpkg-query -W -f='${Status}' podman-docker 2>/dev/null | grep -q 'ok installed'; then
+        echo "the podman-docker package is installed ($d runs Podman)"
+        return 0
+    fi
+    out=$("$d" --version 2>/dev/null || true)
+    if [[ "${out,,}" == *podman* ]]; then
+        echo "$d reports \"$out\""
+        return 0
+    fi
+    return 1
+}
+
+# A DOCKER_HOST the lab didn't set that sends docker commands somewhere other
+# than Docker's own socket (e.g. Podman's). Prints it.
+foreign_docker_host() {
+    local h="$HOMELAB_FOREIGN_DOCKER_HOST"
+    [ -n "$h" ] || return 1
+    if [[ "$h" != *podman* ]] && [ "$(recorded_docker_mode)" = rootless ] \
+        && [ "$h" = "unix://${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/docker.sock" ]; then
+        return 1   # the rootless Docker socket, as docs/CONTAINER-RUNTIME.md suggests
+    fi
+    echo "$h"
+}
+
+# Warnings about an ambiguous docker command. Never fails.
+runtime_conflict_warnings() {
+    local s
+    if s=$(podman_docker_shim); then
+        ui_warning "\`docker\` is Podman's shim: $s."
+        echo "    The lab never uses it, but docker commands you type go to Podman. Remove it: sudo apt-get remove podman-docker"
+    fi
+    if s=$(foreign_docker_host); then
+        ui_warning "DOCKER_HOST is set to $s, so docker commands may reach the wrong runtime."
+        echo "    Unset it (check ~/.bashrc, ~/.profile and /etc/environment); the lab sets it itself when it needs it."
+    fi
+    return 0
+}
+
+# Host ports a stack publishes that something else already listens on. A
+# service already running on the active runtime holds its own port, so it's
+# skipped. Exits 1 when a port is taken. Usage: check_stack_ports <stack>
+check_stack_ports() {
+    local stack="$1" svc p busy="" ports=""
+    local -a svcs
+    command -v ss &>/dev/null || return 0
+    IFS=',' read -ra svcs <<< "${STACK_SERVICES[$stack]}"
+    for svc in "${svcs[@]}"; do
+        p=$(service_port "$svc")
+        [[ "$p" =~ ^[0-9]+$ ]] || continue
+        [ "$(service_state "$svc")" = running ] && continue
+        if [ -n "$(ss -Hltn "sport = :$p" 2>/dev/null)" ]; then
+            busy+="$p ($(service_display_name "$svc")), "
+            ports+="sport = :$p or "
+        fi
+    done
+    [ -z "$busy" ] && return 0
+    ui_error "Ports the ${STACK_NAMES[$stack]} stack needs are already in use: ${busy%, }"
+    echo "    See what listens on them: sudo ss -ltnp '${ports% or }'"
+    echo "    If it's the other container runtime: ./scripts/runtime-status.sh"
+    exit 1
+}
+
+# Preflight before installing or starting stacks (check_install_prereqs runs
+# it): only the active runtime may run containers. Exits 1 when the other
+# runtime runs containers or the stack's ports are taken; warns when the
+# other runtime is running or starts at boot, and about an ambiguous docker
+# command. switch-runtime.sh sets HOMELAB_IN_SWITCH=1, since both runtimes
+# are up while it moves the stacks. Usage: runtime_preflight [stack]
+runtime_preflight() {
+    local stack="${1:-}" other names
+    other=$(other_runtime)
+    if [ -z "${HOMELAB_IN_SWITCH:-}" ] && [ -n "$other" ] && runtime_installed "$other"; then
+        names=$(runtime_running_names "$other")
+        if [ -n "$names" ]; then
+            ui_error "Both runtimes are running containers. $(runtime_name "$other") isn't the active runtime but runs: $(echo "$names" | paste -sd' ' -)"
+            echo "    Only one runtime may run at a time (port clashes, firewall conflicts, containers coming back at boot)."
+            echo "    Stop it:  $(runtime_stop_hint "$other")"
+            echo "    Or move the lab to $(runtime_name "$other"): ./scripts/switch-runtime.sh"
+            echo "    Details:  ./scripts/runtime-status.sh"
+            exit 1
+        fi
+        if runtime_running "$other"; then
+            ui_warning "$(runtime_name "$other") is running, but $(runtime_name "$HOMELAB_RUNTIME") is the active runtime."
+            echo "    Stop it: $(runtime_stop_hint "$other")"
+            [ "$other" = docker ] && echo "    Docker's firewall rules can break Podman's networking until the next reboot."
+        elif runtime_boot_enabled "$other"; then
+            ui_warning "$(runtime_name "$other") isn't the active runtime, but starts at boot."
+            echo "    Disable it: $(runtime_stop_hint "$other")"
+            [ "$other" = podman ] && [ -n "$(quadlet_counts)" ] \
+                && echo "    Podman quadlets outside this project also start at boot: $(quadlet_counts | awk '{print $2}' | paste -sd' ' -)"
+        fi
+    fi
+    runtime_conflict_warnings
+    if [ -n "$stack" ]; then check_stack_ports "$stack"; fi
+    return 0
+}
+
+# Make sure the active runtime runs (Docker's daemon, Podman's socket). If it
+# doesn't, offer to start it and enable it at boot; HOMELAB_ASSUME_YES=1 says
+# yes without asking. Fails when it's declined or can't be asked.
+ensure_runtime_running() {
+    local rt="$HOMELAB_RUNTIME" name
+    runtime_running "$rt" && return 0
+    name=$(runtime_name "$rt")
+    # Rootful Docker run by hand (not by systemd) is fine too.
+    if is_docker && engine info &>/dev/null; then return 0; fi
+    ui_warning "${name}, the active runtime, isn't running."
+    if [ "${HOMELAB_ASSUME_YES:-}" = 1 ] \
+        || { [ -t 0 ] && [ -z "${HOMELAB_IN_SWITCH:-}" ] && ui_confirm "Start ${name} and enable it at boot?" "Yes"; }; then
+        if wake_runtime "$rt" --enable; then
+            ui_success "${name} started and enabled at boot."
+            return 0
+        fi
+        ui_error "Couldn't start ${name}."
+        return 1
+    fi
+    ui_error "${name} isn't running. Start it, then try again:"
+    echo "    $(runtime_wake_hint "$rt")"
+    echo "    (or set HOMELAB_ASSUME_YES=1 to let the lab start it)"
+    return 1
+}
+
+runtime_wake_hint() {
+    case "$1" in
+        docker)
+            if [ "$(recorded_docker_mode)" = rootless ]; then
+                echo "systemctl --user enable --now docker.service"
+            else
+                echo "sudo systemctl enable --now docker.service docker.socket containerd.service"
+            fi ;;
+        podman) echo "systemctl --user enable --now podman.socket podman-auto-update.timer" ;;
+    esac
+}
+
+# Stop a runtime and keep it from starting at boot: disable --now the units
+# that are enabled, stop the ones that only run. Records what it disabled
+# (RUNTIME_DISABLED_<rt> in install-state) so wake_runtime brings back
+# exactly those. Removes nothing; Podman quadlets are parked by
+# switch-runtime.sh, not here. Usage: sleep_runtime <rt>
+sleep_runtime() {
+    local rt="$1" scope unit rec rc=0
+    local -a en_user=() en_sys=() run_user=() run_sys=() disabled=() old=()
+    while read -r scope unit; do
+        if _unit_enabled "$scope" "$unit"; then
+            if [ "$scope" = user ]; then en_user+=("$unit"); else en_sys+=("$unit"); fi
+            disabled+=("$scope:$unit")
+        elif _unit_active "$scope" "$unit"; then
+            if [ "$scope" = user ]; then run_user+=("$unit"); else run_sys+=("$unit"); fi
+        fi
+    done < <(runtime_units "$rt")
+    [ ${#en_user[@]} -gt 0 ] && { _unit_ctl user disable --now "${en_user[@]}" || rc=1; }
+    [ ${#en_sys[@]} -gt 0 ] && { _unit_ctl system disable --now "${en_sys[@]}" || rc=1; }
+    [ ${#run_user[@]} -gt 0 ] && { _unit_ctl user stop "${run_user[@]}" || rc=1; }
+    [ ${#run_sys[@]} -gt 0 ] && { _unit_ctl system stop "${run_sys[@]}" || rc=1; }
+    if [ ${#disabled[@]} -gt 0 ]; then
+        rec=$(get_state "RUNTIME_DISABLED_${rt}" 2>/dev/null || true)
+        IFS=',' read -ra old <<< "$rec"
+        rec=$(printf '%s\n' "${old[@]}" "${disabled[@]}" | grep . | sort -u | paste -sd, -)
+        set_state "RUNTIME_DISABLED_${rt}" "$rec"
+    fi
+    return "$rc"
+}
+
+# Start a runtime: the units sleep_runtime disabled, or its usual ones. With
+# --enable they're also enabled at boot and the record is cleared (it's the
+# active runtime now); without, it runs only until it's stopped again (for a
+# check or cleanup on the inactive runtime). Sets WOKEN_UNITS to the units it
+# started, for stop_woken_units. Usage: wake_runtime <rt> [--enable]
+WOKEN_UNITS=()
+wake_runtime() {
+    local rt="$1" enable=false item scope unit rec i
+    local -a items=() user_u=() sys_u=()
+    [ "${2:-}" = --enable ] && enable=true
+    WOKEN_UNITS=()
+    rec=$(get_state "RUNTIME_DISABLED_${rt}" 2>/dev/null || true)
+    if [ -n "$rec" ]; then
+        IFS=',' read -ra items <<< "$rec"
+    else
+        while read -r scope unit; do
+            [ "$rt:$scope:$unit" = "podman:system:podman.socket" ] && continue
+            items+=("$scope:$unit")
+        done < <(runtime_units "$rt")
+    fi
+    for item in "${items[@]}"; do
+        scope="${item%%:*}" unit="${item#*:}"
+        _unit_exists "$scope" "$unit" || continue
+        _unit_active "$scope" "$unit" || WOKEN_UNITS+=("$item")
+        if [ "$scope" = user ]; then user_u+=("$unit"); else sys_u+=("$unit"); fi
+    done
+    if [ "$enable" = true ]; then
+        [ ${#user_u[@]} -gt 0 ] && { _unit_ctl user enable --now "${user_u[@]}" || return 1; }
+        [ ${#sys_u[@]} -gt 0 ] && { _unit_ctl system enable --now "${sys_u[@]}" || return 1; }
+        unset_state "RUNTIME_DISABLED_${rt}"
+    else
+        [ ${#user_u[@]} -gt 0 ] && { _unit_ctl user start "${user_u[@]}" || return 1; }
+        [ ${#sys_u[@]} -gt 0 ] && { _unit_ctl system start "${sys_u[@]}" || return 1; }
+    fi
+    _ENGINE_SUDO=""
+    # Docker's socket can take a moment to appear.
+    if [ "$rt" = docker ]; then
+        for i in 1 2 3 4 5 6 7 8 9 10; do
+            [ "$(runtime_status_of docker)" = daemon-down ] || break
+            sleep 1
+        done
+    fi
+    return 0
+}
+
+# Stop what the last wake_runtime started (a temporary wake).
+stop_woken_units() {
+    local item
+    for item in "${WOKEN_UNITS[@]}"; do
+        _unit_ctl "${item%%:*}" stop "${item#*:}" 2>/dev/null || true
+    done
+    WOKEN_UNITS=()
 }
 
 # Copy every quadlet file listed in STACK_QUADLETS for a stack from

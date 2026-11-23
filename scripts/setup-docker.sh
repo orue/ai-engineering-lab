@@ -202,6 +202,17 @@ else
     exit 1
 fi
 
+# Only the active runtime runs (docs/CONTAINER-RUNTIME.md): a second runtime
+# stays stopped and disabled at boot until a switch makes it active.
+if [ "$(_saved_runtime)" != docker ]; then
+    echo
+    if sleep_runtime docker; then
+        ui_success "Docker is stopped and disabled at boot until you switch to it"
+    else
+        ui_warning "Couldn't stop Docker. Stop it: $(runtime_stop_hint docker)"
+    fi
+fi
+
 echo
 ui_success "Docker setup complete!"
 echo

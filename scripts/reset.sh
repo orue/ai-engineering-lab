@@ -88,6 +88,16 @@ find_inactive_kept() {
     INACTIVE_KEPT=()
     INACTIVE_RT=$(other_runtime)
     [ -n "$INACTIVE_RT" ] && runtime_installed "$INACTIVE_RT" || return 0
+    # The inactive runtime is normally stopped; start it for the cleanup only
+    # (it's stopped again when this script exits).
+    if [ "$(runtime_status_of "$INACTIVE_RT")" = daemon-down ]; then
+        if [ "$dry_run" = true ]; then
+            ui_warning "$(runtime_name "$INACTIVE_RT") (inactive) is stopped, so stacks a switch left on it aren't listed. A real run starts it to remove them."
+            return 0
+        fi
+        wake_runtime "$INACTIVE_RT" || return 0
+        trap stop_woken_units EXIT
+    fi
     [ "$(runtime_status_of "$INACTIVE_RT")" = ok ] || return 0
     mapfile -t INACTIVE_KEPT < <(
         act_as_runtime "$INACTIVE_RT"
