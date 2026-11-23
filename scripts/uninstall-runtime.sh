@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2329  # step functions run through eval in the plan loop
 # uninstall-runtime.sh — Completely remove Podman or Docker from this server:
 # containers and data, packages, leftover files, network interfaces and
 # firewall chains, and the system changes this project made for it. Ends by
@@ -13,11 +14,14 @@
 #   --verify         Only run the verification checks
 #   --yes            No questions or typed confirmation; items the project
 #                    can't prove it created (lingering, docker group, ...) are kept
-#   --keep-settings  Keep .env and .homelab.conf (a Podman uninstall would
-#                    otherwise back them up and delete them with ~/.config/containers)
 #
-# Every action is logged to ~/.local/state/homelab/logs/. Safe to re-run: on
-# a clean server it changes nothing and the verification still passes.
+# Deletes EVERY container, image, volume and network of the runtime, including
+# ones created outside this project. Blocked while project stacks are installed.
+# .env and .homelab.conf are kept (deleting them is Uninstall / Reset's job).
+# RUNTIME= is cleared only when the final verification passes; until then the
+# record stays and re-running finishes the job. Every action is logged to
+# ~/.local/state/homelab/logs/. Safe to re-run: on a clean server it changes
+# nothing and the verification still passes.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -29,7 +33,6 @@ source "$SCRIPT_DIR/lib-homelab.sh"
 rt=""
 mode="run"            # run | dry-run | verify
 assume_yes=false
-keep_settings=false
 while [ $# -gt 0 ]; do
     case "$1" in
         --runtime) rt="${2:-}"; shift ;;
@@ -37,8 +40,8 @@ while [ $# -gt 0 ]; do
         --dry-run|-n) mode="dry-run" ;;
         --verify) mode="verify" ;;
         --yes|-y) assume_yes=true ;;
-        --keep-settings) keep_settings=true ;;
-        -h|--help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --keep-settings) ;;   # settings are always kept now; accepted for old habits
+        -h|--help) sed -n '3,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) ui_error "Unknown option: $1"; exit 1 ;;
     esac
     shift
@@ -276,21 +279,40 @@ plan_packages() {
     return 0
 }
 
+# .env and .homelab.conf live in ~/.config/containers/systemd, which a
+# Podman removal deletes. They are kept: copied aside before anything
+# changes and put back right after the delete.
+SETTINGS_NAMES=(.env .homelab.conf)
 SETTINGS_FILES=()
+settings_present() {
+    local f
+    SETTINGS_FILES=()
+    for f in "${SETTINGS_NAMES[@]}"; do
+        [ -f "$HOMELAB_SETTINGS_DIR/$f" ] && SETTINGS_FILES+=("$HOMELAB_SETTINGS_DIR/$f")
+    done
+    return 0
+}
+
+# What's in ~/.config/containers besides the kept settings files.
+config_containers_left() {
+    [ -d "$HOME/.config/containers" ] || return 0
+    local keep=() f
+    for f in "${SETTINGS_NAMES[@]}"; do keep+=(! -path "$HOMELAB_SETTINGS_DIR/$f"); done
+    find "$HOME/.config/containers" -mindepth 1 ! -path "$HOMELAB_SETTINGS_DIR" "${keep[@]}" 2>/dev/null | head -5
+}
+
 plan_files() {
     local -a dirs=() d
     if [ "$rt" = "podman" ]; then
         dirs=(/var/lib/containers /etc/containers /run/containers
-              "$HOME/.local/share/containers" "$HOME/.config/containers" "$HOME/.cache/containers"
+              "$HOME/.local/share/containers" "$HOME/.cache/containers"
               "$RUN_USER_DIR/containers" "$RUN_USER_DIR/libpod")
-        # Settings live in ~/.config/containers/systemd.
-        local f
-        for f in "$HOMELAB_ENV_FILE" "$HOMELAB_CONF"; do [ -f "$f" ] && SETTINGS_FILES+=("$f"); done
-        if [ ${#SETTINGS_FILES[@]} -gt 0 ]; then
-            if [ "$keep_settings" = true ]; then
-                plan 3 "Keep .env/.homelab.conf (moved aside, put back after)" stash_settings
-            else
-                plan 3 "Back up .env/.homelab.conf to ~/homelab-runtime-backup-<time>/ (they live in ~/.config/containers)" backup_settings
+        settings_present
+        if [ -n "$(config_containers_left)" ]; then
+            plan 3 "Delete $HOME/.config/containers" sudo rm -rf "$HOME/.config/containers"
+            if [ ${#SETTINGS_FILES[@]} -gt 0 ]; then
+                plan 3 "Put .env/.homelab.conf back into $HOMELAB_SETTINGS_DIR" restore_settings_stash
+                note "Kept .env and .homelab.conf — copied to $HOMELAB_SETTINGS_STASH while ~/.config/containers is deleted, then put back"
             fi
         fi
     else
@@ -311,36 +333,20 @@ plan_files() {
             plan 3 "Delete $d" sudo rm -rf "$d"
         fi
     done
-    if [ "$rt" = "podman" ] && [ "$keep_settings" = true ] && [ ${#SETTINGS_FILES[@]} -gt 0 ]; then
-        plan 3 "Put .env/.homelab.conf back" unstash_settings
-    fi
     plan 3 "Reload systemd (system and user)" reload_systemd
     return 0
 }
 
-STASH_DIR=""
+# Copy the settings aside before anything changes. A durable folder, not
+# /tmp: if the run dies, the EXIT trap (or the next library load) puts them back.
 stash_settings() {
-    STASH_DIR=$(mktemp -d)
-    cp -p "${SETTINGS_FILES[@]}" "$STASH_DIR/"
-}
-unstash_settings() {
-    [ -n "$STASH_DIR" ] || return 0
-    mkdir -p "$QUADLET_DIR"
-    cp -a "$STASH_DIR/." "$QUADLET_DIR/"
-    rm -rf "$STASH_DIR"
-    # The removed runtime is no longer this lab's runtime.
-    if [ "$(get_config_value RUNTIME 2>/dev/null || true)" = "$rt" ]; then
-        unset_config_value RUNTIME
-        unset_config_value DOCKER_MODE
-    fi
-}
-backup_settings() {
-    local dir
-    dir="$HOME/homelab-runtime-backup-$(date +%Y%m%d-%H%M%S)"
-    mkdir -p "$dir"
-    chmod 700 "$dir"
-    cp -p "${SETTINGS_FILES[@]}" "$dir/"
-    echo "Settings backed up to $dir"
+    [ ${#SETTINGS_FILES[@]} -gt 0 ] || return 0
+    rm -rf "$HOMELAB_SETTINGS_STASH"
+    mkdir -p "$HOMELAB_SETTINGS_STASH"
+    chmod 700 "$HOMELAB_SETTINGS_STASH"
+    cp -p "${SETTINGS_FILES[@]}" "$HOMELAB_SETTINGS_STASH/"
+    trap restore_settings_stash EXIT
+    log "Settings copied to $HOMELAB_SETTINGS_STASH"
 }
 reload_systemd() {
     sudo systemctl daemon-reload || true
@@ -400,7 +406,7 @@ remove_firewall_chains() {
     done < <(command -v nft &>/dev/null && sudo nft list tables 2>/dev/null | awk '{print $2" "$3}' | grep -E "$(nft_pattern)" || true)
 }
 
-ASK_LINGER=false ASK_GROUP=false ASK_APPARMOR=""
+ASK_GROUP=false ASK_APPARMOR=""
 plan_system() {
     local i
     while read -r i; do
@@ -455,7 +461,7 @@ plan_system() {
         elif [ "$(get_state LINGER_ENABLED_BY_HOMELAB 2>/dev/null || true)" = "yes" ]; then
             plan 4 "Turn off lingering for $ME (enabled by this project)" sudo loginctl disable-linger "$ME"
         else
-            ASK_LINGER=true
+            note "Kept lingering — no record that this project enabled it"
         fi
     fi
 
@@ -473,13 +479,6 @@ remove_apparmor() {
 resolve_questions() {
     local interactive=true
     [ "$assume_yes" = true ] || [ "$mode" != "run" ] && interactive=false
-    if [ "$ASK_LINGER" = true ]; then
-        if [ "$interactive" = true ] && ui_confirm "Lingering is on for $ME, but there's no record of who turned it on. Turn it off?" "No"; then
-            plan 4 "Turn off lingering for $ME (you chose to)" sudo loginctl disable-linger "$ME"
-        else
-            note "Kept lingering — no record that this project enabled it$([ "$mode" = "dry-run" ] && echo " (you'll be asked)")"
-        fi
-    fi
     if [ "$ASK_GROUP" = true ]; then
         if [ "$interactive" = true ] && ui_confirm "The docker group exists, but there's no record of whether it was there before Docker. Delete it?" "No"; then
             plan 4 "Delete the docker group (you chose to)" sudo groupdel docker
@@ -544,9 +543,11 @@ verify() {
     local d left=""
     if [ "$rt" = "podman" ]; then
         for d in /var/lib/containers /etc/containers /run/containers "$HOME/.local/share/containers" \
-                 "$HOME/.config/containers" "$HOME/.cache/containers" "$RUN_USER_DIR/containers" "$RUN_USER_DIR/libpod"; do
+                 "$HOME/.cache/containers" "$RUN_USER_DIR/containers" "$RUN_USER_DIR/libpod"; do
             [ -e "$d" ] && left+="$d "
         done
+        # Only the kept .env/.homelab.conf may remain there.
+        while IFS= read -r d; do [ -n "$d" ] && left+="$d "; done < <(config_containers_left)
     else
         for d in /var/lib/docker /etc/docker /run/docker "$HOME/.docker" "$HOME/.local/share/docker" \
                  "$DOCKER_APT_SOURCE" "$DOCKER_APT_KEY" /etc/apt/sources.list.d/docker.list; do
@@ -575,9 +576,37 @@ verify() {
     if [ "$VERIFY_FAIL" -eq 0 ]; then
         ui_success "${RT_NAME} is completely gone."
     else
-        ui_error "${VERIFY_FAIL} check(s) failed.${LOG:+ Details in $LOG}"
-        echo "    Re-run this uninstall to finish it; each step skips what's already done."
+        ui_error "${VERIFY_FAIL} check(s) failed — the items marked ✗ above are left.${LOG:+ Details in $LOG}"
+        echo "    Run Remove runtime again (./scripts/uninstall-runtime.sh) to finish; each step skips what's already done."
     fi
+}
+
+# Clear the record only once verification passed. Otherwise RUNTIME= and the
+# RUNTIME_REMOVAL_INCOMPLETE marker stay, so the menu keeps offering
+# "Remove runtime" and a re-run finishes the job.
+finish_removal() {
+    if [ "$VERIFY_FAIL" -ne 0 ]; then
+        echo "    RUNTIME=${rt} is kept until the removal is complete."
+        log "Verification failed; RUNTIME=${rt} kept"
+        return 1
+    fi
+    if [ "$(get_config_value RUNTIME 2>/dev/null || true)" = "$rt" ]; then
+        unset_config_value RUNTIME
+        unset_config_value DOCKER_MODE
+        ui_success "Cleared RUNTIME=${rt}. \"Set up runtime\" offers Podman and Docker again."
+        log "Cleared RUNTIME=${rt}"
+    fi
+    # Its install-state entries no longer apply.
+    if [ "$rt" = "docker" ]; then
+        unset_state DOCKER_GROUP_CREATED_BY_HOMELAB
+        unset_state DOCKER_GROUP_USER_ADDED_BY_HOMELAB
+        unset_state APPARMOR_PROFILE_BY_HOMELAB
+    else
+        unset_state PODMAN_INSTALLED_BY_HOMELAB
+    fi
+    [ -e "/var/lib/systemd/linger/$ME" ] || unset_state LINGER_ENABLED_BY_HOMELAB
+    unset_state RUNTIME_REMOVAL_INCOMPLETE
+    return 0
 }
 
 # ──────────────────────────────────────────────────────────────
@@ -585,9 +614,9 @@ verify() {
 # ──────────────────────────────────────────────────────────────
 
 case "$mode" in
-    dry-run) ui_header "Uninstall ${RT_NAME} (dry run)" ;;
-    verify)  ui_header "Verify ${RT_NAME} is uninstalled" ;;
-    *)       ui_header "Uninstall ${RT_NAME}" ;;
+    dry-run) ui_header "Remove ${RT_NAME} (dry run)" ;;
+    verify)  ui_header "Verify ${RT_NAME} is removed" ;;
+    *)       ui_header "Remove ${RT_NAME}" ;;
 esac
 
 if [ "$mode" = "verify" ]; then
@@ -640,13 +669,10 @@ if [ "$real_actions" -eq 0 ]; then
     for n in "${NOTES[@]}"; do echo -e "    ${DIM}${n}${NC}"; done
     echo
     if [ "$mode" = "run" ]; then
-        # Still clear the record, so setup can choose a runtime again.
-        if [ "$(get_config_value RUNTIME 2>/dev/null || true)" = "$rt" ]; then
-            unset_config_value RUNTIME
-            unset_config_value DOCKER_MODE
-            ui_success "Cleared RUNTIME=${rt} — run setup to choose this server's runtime again."
-        fi
-        verify; [ "$VERIFY_FAIL" -eq 0 ]; exit
+        # Verify, then clear the record so setup can choose a runtime again.
+        verify
+        finish_removal
+        exit
     fi
     exit 0
 fi
@@ -676,8 +702,9 @@ fi
 
 # Typed confirmation
 if [ "$assume_yes" != true ]; then
-    word="UNINSTALL ${RT_NAME^^}"
-    echo -e "  ${YELLOW}This permanently deletes ${RT_NAME} and all of its data. Type ${BOLD}${word}${NC}${YELLOW} to continue:${NC}"
+    word="$rt"
+    echo -e "  ${YELLOW}This permanently deletes ${RT_NAME} and ALL of its containers, images and volumes —"
+    echo -e "  including any created outside this project. Type ${BOLD}${word}${NC}${YELLOW} to continue:${NC}"
     typed=""
     if [ "$HAS_GUM" = true ]; then
         typed=$(gum input --placeholder "$word" --width 30) || typed=""
@@ -692,8 +719,12 @@ if [ "$assume_yes" != true ]; then
     echo
 fi
 
-# Execute
+# Execute. The marker says a removal is under way until verification passes.
 log "Plan confirmed: ${#ACT_CMD[@]} actions"
+set_state RUNTIME_REMOVAL_INCOMPLETE "$rt"
+if [ "$rt" = "podman" ]; then
+    stash_settings || { ui_error "Couldn't copy .env/.homelab.conf aside — nothing was removed."; exit 1; }
+fi
 failed=0
 for (( i=0; i<${#ACT_CMD[@]}; i++ )); do
     echo -e "  ${CYAN}→${NC} ${ACT_DESC[$i]}"
@@ -709,28 +740,16 @@ for (( i=0; i<${#ACT_CMD[@]}; i++ )); do
 done
 echo
 
-# The removed runtime is no longer recorded as this lab's runtime, and its
-# install-state entries no longer apply.
-if [ -f "$HOMELAB_CONF" ] && [ "$(get_config_value RUNTIME 2>/dev/null || true)" = "$rt" ]; then
-    unset_config_value RUNTIME
-    unset_config_value DOCKER_MODE
-fi
-if [ "$rt" = "docker" ]; then
-    unset_state DOCKER_GROUP_CREATED_BY_HOMELAB
-    unset_state DOCKER_GROUP_USER_ADDED_BY_HOMELAB
-    unset_state APPARMOR_PROFILE_BY_HOMELAB
-else
-    unset_state PODMAN_INSTALLED_BY_HOMELAB
-fi
-if [ ! -e "/var/lib/systemd/linger/$ME" ]; then unset_state LINGER_ENABLED_BY_HOMELAB; fi
-if [ "$keep_settings" != true ] && [ "$rt" = "podman" ]; then
-    for f in "${SETTINGS_FILES[@]}"; do [ -e "$f" ] && rm -f "$f"; done
-fi
+# Put the settings back if a step skipped it (no-op when already done).
+restore_settings_stash
+trap - EXIT
 
 verify
 if [ "$failed" -gt 0 ] && [ "$VERIFY_FAIL" -eq 0 ]; then
     ui_warning "${failed} step(s) reported an error, but nothing of ${RT_NAME} is left (see the log)."
 fi
-echo -e "  ${DIM}Log: $LOG${NC}"
 # Verification decides: a step that failed but left nothing behind is fine.
-[ "$VERIFY_FAIL" -eq 0 ]
+rc=0
+finish_removal || rc=1
+echo -e "  ${DIM}Log: $LOG${NC}"
+exit "$rc"

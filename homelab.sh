@@ -683,8 +683,18 @@ print_checks() {
         else parts+=("$fail lingering off"); hints+=("Services won't start at boot: sudo loginctl enable-linger $_USER"); fi
     fi
 
-    # .env matters once there's a runtime to install stacks with, or once it exists.
-    if [ -f "$HOMELAB_ENV_FILE" ]; then
+    # A removal that didn't pass verification (while the runtime still runs;
+    # once it's gone, the "missing" case above says the same).
+    if runtime_removal_pending && runtime_installed "$HOMELAB_RUNTIME"; then
+        parts+=("$warn runtime removal unfinished")
+        hints+=("Choose Container runtime → \"Remove runtime\" again to finish removing ${rt}")
+    fi
+
+    # .env matters once a runtime is chosen (before that, as on a fresh server,
+    # Checks stays empty even if a kept .env is there).
+    if ! runtime_chosen; then
+        :
+    elif [ -f "$HOMELAB_ENV_FILE" ]; then
         if grep -q '=changeme_' "$HOMELAB_ENV_FILE" 2>/dev/null; then
             parts+=("$warn default passwords"); hints+=("Replace the changeme_* values: choose \"Edit settings (.env)\"")
         else
@@ -1328,30 +1338,47 @@ rt_check_menu() {
     fi
 }
 
-# Container runtime → Uninstall runtime: preview, uninstall, or verify. Only
-# this project's runtime; another installed one isn't touched.
-rt_uninstall_menu() {
+# Should "Remove runtime" be offered? Once a runtime is chosen and installed,
+# and also while an earlier removal hasn't finished (packages may already be
+# gone), so running it again can finish the job.
+runtime_removable() {
+    runtime_chosen || return 1
+    runtime_installed "$HOMELAB_RUNTIME" || runtime_removal_pending
+}
+
+# Remove runtime (Container runtime, and the last step of Uninstall / Reset):
+# completely uninstall this project's runtime so setup can choose again.
+# Blocked while stacks are installed. uninstall-runtime.sh shows the dry-run
+# summary and asks for the runtime's name before it changes anything; it
+# clears RUNTIME= only once its verification passes.
+rt_remove_menu() {
     if ! runtime_chosen; then
-        ui_warning "No runtime is set up for this project, so there's nothing to uninstall here."
+        ui_warning "No runtime is set up for this project, so there's nothing to remove."
         return 0
     fi
-    local name
+    local name stack in_use=""
     name=$(runtime_name "$HOMELAB_RUNTIME")
-    pick "Uninstall ${name} ($(runtime_label))" \
-        "Preview — list everything that would be removed (dry run, changes nothing)" \
-        "Uninstall ${name} completely — packages, data, files, network rules $DESTRUCTIVE_TAG" \
-        "Verify — check that no trace of ${name} is left" || return 0
-    echo
-    case "$PICK" in
-        0) run_step "$SCRIPT_DIR/uninstall-runtime.sh" --runtime "$HOMELAB_RUNTIME" --dry-run ;;
-        1)
-            run_step "$SCRIPT_DIR/uninstall-runtime.sh" --runtime "$HOMELAB_RUNTIME"
-            ui_pause
-            # The runtime record may be gone; start fresh.
-            exec "$PROJECT_DIR/homelab.sh"
-            ;;
-        2) run_step "$SCRIPT_DIR/uninstall-runtime.sh" --runtime "$HOMELAB_RUNTIME" --verify ;;
-    esac
+    refresh_states
+    if [ "$STATES_KNOWN" = true ]; then
+        for stack in "${STACK_ORDER[@]}"; do
+            stack_installed "$stack" && in_use+="${STACK_NAMES[$stack]}, "
+        done
+    fi
+    # (When states can't be read, the script's own check decides.)
+    if [ -n "$in_use" ]; then
+        ui_error "${name} can't be removed while stacks use it: ${in_use%, }."
+        echo "    Remove them first with Uninstall / Reset (back up anything you want to keep)."
+        echo
+        ui_confirm "Open Uninstall / Reset now?" "Yes" && uninstall_menu
+        return 0
+    fi
+    run_step "$SCRIPT_DIR/uninstall-runtime.sh" --runtime "$HOMELAB_RUNTIME"
+    reload_runtime_config
+    if ! runtime_chosen; then
+        # Back to a fresh server: restart so the header and menu start over.
+        ui_pause
+        exec "$PROJECT_DIR/homelab.sh"
+    fi
 }
 
 # Preview first by default: the dry run lists exactly what a reset would
@@ -1360,18 +1387,24 @@ uninstall_menu() {
     local -a opts=(
         "Preview — list everything that would be removed (dry run, changes nothing)"
         "Uninstall / Reset — remove it all $DESTRUCTIVE_TAG"
-    )
+    ) keys=(preview reset)
     # Stacks dropped from the project leave their deployed files behind.
-    local has_leftovers=false
-    [ -n "$(leftover_definitions)" ] && has_leftovers=true
-    [ "$has_leftovers" = true ] && \
+    if [ -n "$(leftover_definitions)" ]; then
         opts+=("Remove leftovers — of stacks this project no longer has (asks before each volume)")
+        keys+=(leftovers)
+    fi
+    # The next step when starting over with a different runtime.
+    if runtime_removable; then
+        opts+=("Remove runtime — uninstall $(runtime_name "$HOMELAB_RUNTIME") completely, then set up again $DESTRUCTIVE_TAG")
+        keys+=(runtime)
+    fi
     pick "Uninstall / Reset" "${opts[@]}" || return 0
     echo
-    case "$PICK" in
-        0) run_step "$SCRIPT_DIR/reset.sh" --dry-run ;;
-        1) confirm_then "This removes everything the lab created on this server. Continue?" "$SCRIPT_DIR/reset.sh" ;;
-        2) run_step "$SCRIPT_DIR/reset.sh" --leftovers ;;
+    case "${keys[$PICK]}" in
+        preview) run_step "$SCRIPT_DIR/reset.sh" --dry-run ;;
+        reset) confirm_then "This removes everything the lab created on this server. Continue?" "$SCRIPT_DIR/reset.sh" ;;
+        leftovers) run_step "$SCRIPT_DIR/reset.sh" --leftovers ;;
+        runtime) rt_remove_menu ;;
     esac
 }
 
@@ -1468,7 +1501,7 @@ MENU=(
     "rt_setup|Set up runtime|Choose this server's runtime (Podman or Docker) once and set it up. Only shown before a runtime is chosen."
     "rt_check|Check / repair runtime|Check this project's runtime (daemon, lingering, socket) and re-run its setup script."
     "rt_update|Update runtime packages|Update this project's runtime, or pin a Docker version."
-    "rt_uninstall|Uninstall runtime $DESTRUCTIVE_TAG|Preview, completely remove, or verify removal of this project's runtime. Blocked while stacks use it. The way to start over with a different runtime."
+    "rt_remove|Remove runtime $DESTRUCTIVE_TAG|Completely uninstall this project's runtime (shows what goes, then asks you to type its name), so \"Set up runtime\" can choose Podman or Docker again. Deletes ALL of its containers, images and volumes, including ones made outside this project. Blocked while stacks are installed; safe to run again to finish."
     "#|Danger zone|"
     "restore|Restore volumes from backup $DESTRUCTIVE_TAG|Replace a stack's current data with a backup archive."
     "reset|Uninstall / Reset $DESTRUCTIVE_TAG|Preview (dry run) or remove everything this project created here — stacks, data, images, configs, optionally firewall rules and settings — to start from scratch. Keeps the runtime, gum and lingering."
@@ -1484,7 +1517,8 @@ MENU=(
 menu_entry_shown() {
     case "$1" in
         rt_setup) ! runtime_chosen ;;
-        rt_check|rt_update|rt_uninstall) runtime_chosen ;;
+        rt_check|rt_update) runtime_chosen ;;
+        rt_remove) runtime_removable ;;
         *) return 0 ;;
     esac
 }
@@ -1528,7 +1562,7 @@ handle_action() {
         rt_setup) run_step rt_setup_menu ;;
         rt_check) run_step rt_check_menu ;;
         rt_update) run_step "$SCRIPT_DIR/update-runtime.sh" ;;
-        rt_uninstall) rt_uninstall_menu ;;
+        rt_remove) rt_remove_menu ;;
         osupdate) run_step update_os_packages ;;
         restore) confirm_then "Restoring replaces the current data of the stacks you pick. Continue?" "$SCRIPT_DIR/restore.sh" ;;
         reset) uninstall_menu ;;

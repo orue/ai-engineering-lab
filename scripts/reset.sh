@@ -355,7 +355,7 @@ print_keep() {
     echo -e "  ${BOLD}Kept${NC}"
     if runtime_chosen; then
         echo "    $(runtime_label) — this project's runtime, its sockets and timers, and the RUNTIME= record"
-        echo -e "    ${DIM}To start over with a different runtime, uninstall it next: Container runtime → Uninstall runtime${NC}"
+        echo -e "    ${DIM}To start over with a different runtime, remove it next: Uninstall / Reset → Remove runtime${NC}"
     fi
     command -v gum &>/dev/null && echo "    gum"
     [ -e "/var/lib/systemd/linger/${USER:-$(id -un)}" ] && echo "    Lingering for ${USER:-$(id -un)}"
@@ -514,7 +514,7 @@ if [ "$wipe_settings" = true ]; then
         rm -f "$f"
     done
     # The runtime stays installed, so its record stays: it is cleared only by
-    # uninstalling the runtime (Container runtime → Uninstall runtime).
+    # removing the runtime (Uninstall / Reset → Remove runtime).
     save_runtime_config
     ui_success "Settings backed up to $backup_dir and removed (kept the runtime record)"
 elif [ ${#settings_files[@]} -gt 0 ]; then

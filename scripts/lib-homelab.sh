@@ -229,6 +229,23 @@ _saved_runtime() {
     esac
 }
 
+# A Podman removal (uninstall-runtime.sh) deletes ~/.config/containers, where
+# .env and .homelab.conf live. It copies them here first and puts them back
+# right after; if it was killed in between, this puts back whatever is
+# missing (never overwriting) before the runtime record is read.
+HOMELAB_SETTINGS_STASH="${XDG_STATE_HOME:-$HOME/.local/state}/homelab/runtime-removal"
+restore_settings_stash() {
+    [ -d "$HOMELAB_SETTINGS_STASH" ] || return 0
+    local f
+    mkdir -p "$HOMELAB_SETTINGS_DIR"
+    for f in .env .homelab.conf; do
+        [ -f "$HOMELAB_SETTINGS_STASH/$f" ] || continue
+        [ -e "$HOMELAB_SETTINGS_DIR/$f" ] || cp -p "$HOMELAB_SETTINGS_STASH/$f" "$HOMELAB_SETTINGS_DIR/$f"
+    done
+    rm -rf "$HOMELAB_SETTINGS_STASH"
+}
+restore_settings_stash
+
 HOMELAB_RUNTIME="$(_saved_runtime)"
 DOCKER_MODE="$(get_config_value DOCKER_MODE 2>/dev/null || true)"
 case "$DOCKER_MODE" in rootful|rootless) ;; *) DOCKER_MODE=rootful ;; esac
@@ -236,6 +253,13 @@ case "$DOCKER_MODE" in rootful|rootless) ;; *) DOCKER_MODE=rootful ;; esac
 # Has setup chosen this project's runtime?
 runtime_chosen() { [ -n "$HOMELAB_RUNTIME" ]; }
 is_docker() { [ "$HOMELAB_RUNTIME" = "docker" ]; }
+
+# Did a removal of this project's runtime start but not pass verification?
+# uninstall-runtime.sh sets the marker before changing anything and clears
+# it (with RUNTIME=) only when verification passes.
+runtime_removal_pending() {
+    runtime_chosen && [ "$(get_state RUNTIME_REMOVAL_INCOMPLETE 2>/dev/null || true)" = "$HOMELAB_RUNTIME" ]
+}
 
 # Display name: runtime_name podman → Podman
 runtime_name() { case "$1" in docker) echo "Docker" ;; podman) echo "Podman" ;; *) echo "${1^}" ;; esac; }
@@ -409,7 +433,7 @@ apply_image_pins() {
 apply_runtime_settings
 
 # How to start over with a different runtime (shown wherever a switch is refused).
-RUNTIME_START_OVER_HINT="To use a different runtime: ./homelab.sh → Uninstall / Reset, then Container runtime → Uninstall runtime, then set up again."
+RUNTIME_START_OVER_HINT="To use a different runtime: ./homelab.sh → Uninstall / Reset → Remove runtime → Set up runtime."
 
 # Stop a setup script that would set up a runtime other than the recorded
 # one. Usage: refuse_other_runtime podman|docker [rootful|rootless]
@@ -498,6 +522,10 @@ runtime_problem() {
         echo "${name} is this project's runtime (RUNTIME=${HOMELAB_RUNTIME}), but only $(runtime_name "$other") is installed."
     else
         echo "${name} is this project's runtime (RUNTIME=${HOMELAB_RUNTIME}), but it isn't installed."
+    fi
+    if runtime_removal_pending; then
+        echo "Removing ${name} didn't finish. Finish it: ./homelab.sh → Container runtime → Remove runtime (or ./scripts/uninstall-runtime.sh)."
+        return
     fi
     echo "Reinstall it: ./scripts/setup-${HOMELAB_RUNTIME}.sh — or start over: ./scripts/uninstall-runtime.sh clears the record, then set up again."
 }
