@@ -22,6 +22,8 @@ Container infrastructure for a home server using **Podman Quadlets** (default) o
 - [Project Structure](#project-structure)
 - [License](#license)
 
+All the guides in `docs/` are listed in [docs/README.md](docs/README.md).
+
 ## What it looks like
 
 `./homelab.sh` on a fresh server, before anything is installed (plain menus; with [gum](https://github.com/charmbracelet/gum) the same options are an arrow-key list):
@@ -425,11 +427,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how changes reach a server, the check
 ├── CONTRIBUTING.md           # How to work on the project
 ├── SECURITY.md               # Supported versions, reporting a vulnerability
 ├── .env.example              # Template for environment variables
-├── IMPLEMENTATION-PLAN.md    # UX/UI overhaul plan and progress
 ├── TODO.md                   # Future improvements and features
 ├── cspell.json               # Spell-check word list
 ├── .github/workflows/lint.yml # CI: ShellCheck, cspell, compose file checks
 ├── docs/
+│   ├── README.md             # Index of the guides below
 │   ├── AUTO-UPDATE.md        # Container auto-update setup
 │   ├── CONTAINER-NETWORKING.md # Container-to-container networking
 │   ├── CONTAINER-RUNTIME.md  # Podman vs Docker, switching, removing, runtime/OS upgrades

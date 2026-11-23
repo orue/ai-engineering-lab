@@ -11,6 +11,7 @@ Notable changes to this project. The version is in `VERSION`.
   - The version and commit sit in the frame's top border; server mode and uptime in the bottom border.
   - Under 80 columns, or without a UTF-8 locale, a compact one-line `HOMELAB` header is used instead. `NO_COLOR` keeps the same layout without colors.
   - `HOMELAB_NO_STICKY=1` turns pinning off. It is also off when output isn't a terminal or the terminal is under 20 rows.
+- **A docs index,** `docs/README.md`, lists every guide with what it covers. GitHub shows it when you open the `docs/` folder; the dashboard's README tab still shows the project README.
 - **CONTRIBUTING.md and SECURITY.md.** How to work on the project (deployment flow, checks, conventions, checklists for adding a stack, changing an image version or the menu), and how to report a security problem privately.
 - **CI checks on every push to main and every pull request** (`.github/workflows/lint.yml`): ShellCheck (pinned to v0.11.0), spelling (`cspell`) and `docker compose config` for each stack.
 
@@ -28,6 +29,10 @@ Notable changes to this project. The version is in `VERSION`.
 - The stack install scripts and `install-gum.sh` now stop with an error if the shared library can't be loaded, instead of carrying on and failing later with a confusing message.
 - **`update.sh` skips stacks that aren't installed.** "Update All" used to pull images for every stack and restart their services; under Podman the restart of a stack that wasn't installed failed and stopped the update. Under Docker, updating the dashboard when it wasn't installed created its volumes.
 - `update.sh` now also refreshes Grafana's `grafana-dashboards.yml` provisioning file; before, only a fresh install copied it.
+
+### Removed
+
+- `IMPLEMENTATION-PLAN.md`, the finished plan for the menu overhaul. Every step was done; it stays in the git history.
 
 ## 0.3.0 — 2026-11-23
 

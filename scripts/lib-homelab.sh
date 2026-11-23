@@ -936,6 +936,8 @@ ENDJSON
         "$HELPER_IMAGE" \
         cp /src/Caddyfile /data/Caddyfile
 
+    # The project README is copied after docs/*.md, so it replaces the docs
+    # index (docs/README.md) on the dashboard's README tab.
     engine run --rm \
         -v dashboard-app:/data:Z \
         -v "$PROJECT_DIR/configs/dashboard:/src:ro" \
@@ -948,8 +950,8 @@ ENDJSON
             cp /src/marked.min.js /src/purify.min.js /data/
             cp /src-config/config.json /data/
             mkdir -p /data/docs
-            cp /src-readme/README.md /data/docs/
             cp /src-docs/*.md /data/docs/ 2>/dev/null || true
+            cp /src-readme/README.md /data/docs/
         '
 )
 

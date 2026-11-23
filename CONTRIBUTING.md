@@ -96,9 +96,9 @@ Menu entries, their help text and destructive markers are in the `MENU` array in
 
 ## Docs and the changelog
 
-- **README.md** is for people running the lab: install, use, update, uninstall, troubleshoot. Longer guides go in `docs/`.
+- **README.md** is for people running the lab: install, use, update, uninstall, troubleshoot. Longer guides go in `docs/`; list each one in [docs/README.md](docs/README.md).
 - **CHANGELOG.md** follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/): add each user-visible change under **Unreleased**, in **Added**, **Changed**, **Fixed** or **Removed**, written for someone running the lab rather than for the code.
-- The dashboard shows README.md and `docs/*.md`, so keep them readable on their own.
+- The dashboard shows README.md and the guides listed in `DOCS` in `configs/dashboard/app.js`, so keep them readable on their own.
 
 ## Commits
 
