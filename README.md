@@ -9,6 +9,7 @@ Container infrastructure for a home server using **Podman Quadlets** (default) o
 - [Requirements](#requirements)
 - [Quick Start](#quick-start)
 - [Menu Reference](#menu-reference)
+- [Container Runtime](#container-runtime)
 - [Managing Services](#managing-services)
 - [Updating](#updating)
 - [Backup and Restore](#backup-and-restore)
@@ -183,9 +184,10 @@ With gum, use the arrow keys and Enter, and Esc to go back (Esc on the main menu
 | | Migrate a stack to another server | Move a stack and its data to another server over SSH (`scripts/migrate.sh`). |
 | | Firewall (UFW) | Open or close the stack ports in UFW (`scripts/ufw-setup.sh`). |
 | | Update Ubuntu packages | `apt update` + `apt upgrade` for the current release (security and bug fixes). Works with nothing installed; held packages, such as a pinned Docker version, stay held. |
-| Container runtime | Set up runtime | Only before setup. Pick the runtime the stacks start on: Podman (Ubuntu's apt) or Docker (Docker's apt repo, rootful or rootless), and set it up (lingering, rootless setup, socket). An installed runtime is offered as the default and set up, not reinstalled. |
+| Container runtime | Runtime status | Shown once a runtime is installed. Podman and Docker side by side (installed, active, running, enabled at boot, containers, volumes, quadlet files), then checks: both running containers, the inactive one running or starting at boot, Podman's `podman-docker` shim, a `DOCKER_HOST` the lab didn't set. Changes nothing (`scripts/runtime-status.sh`). |
+| | Set up runtime | Only before setup. Pick the runtime the stacks start on: Podman (Ubuntu's apt) or Docker (Docker's apt repo, rootful or rootless), and set it up (lingering, rootless setup, socket). An installed runtime is offered as the default and set up, not reinstalled. |
 | | Install Podman / Install Docker | After setup, for whichever runtime isn't installed. Installs it alongside the active one, which stays active (`scripts/setup-podman.sh`, `scripts/setup-docker.sh`). |
-| | Switch active runtime | Shown while both runtimes are installed. Lists the installed stacks and what will happen to them, then (after you type `SWITCH`): stops them on the current runtime, keeping its containers and volumes; makes the other runtime active; installs the same stacks there; copies each volume's data across (or starts fresh, if you choose); and checks every service. Rolls back to the previous runtime if anything fails or you press Ctrl+C. Logs every step (`scripts/switch-runtime.sh`). See [docs/CONTAINER-RUNTIME.md](docs/CONTAINER-RUNTIME.md#switching-the-active-runtime). |
+| | Switch active runtime | Shown while both runtimes are installed. Lists the installed stacks and what will happen to them, then (after you type `SWITCH`): stops them on the current runtime, keeping its containers and volumes; makes the other runtime active; installs the same stacks there; copies each volume's data across (or starts fresh, if you choose); and checks every service. Then it stops the old runtime and disables it at boot (it stays installed) and recommends a reboot to clear its firewall rules. Rolls back to the previous runtime if anything fails or you press Ctrl+C. Logs every step (`scripts/switch-runtime.sh`, `--dry-run` to preview). See [docs/CONTAINER-RUNTIME.md](docs/CONTAINER-RUNTIME.md#switching-the-active-runtime). |
 | | Roll back unfinished switch | Shown only when a switch was interrupted (e.g. by a reboot). Stops what was started on the new runtime and brings the stacks back on the previous one (`scripts/switch-runtime.sh --rollback`). |
 | | Make the other runtime active | Shown when the active runtime isn't installed but the other one is. Records the other one as active and offers to start stacks an earlier switch left stopped there (`scripts/switch-runtime.sh --activate <rt>`). |
 | | Check / repair runtime | After setup. Check the active runtime and re-run its setup script. |
@@ -215,6 +217,18 @@ Pinning uses a terminal scroll region, which has a few side effects:
 ### Multi-Server Deployments
 
 The setup wizard can spread stacks across several servers. Run it on each server, pick **Multi-server**, define the servers and assign stacks to them. The menu then shows which stacks belong to the current machine, and **Install all stacks for this server** installs only those. Reconfigure any time with `./homelab.sh --setup`. See [docs/MULTI-SERVER.md](docs/MULTI-SERVER.md).
+
+## Container Runtime
+
+Podman and Docker can both be installed, but **only one is active**: the one recorded as `RUNTIME=` in `.homelab.conf`, which runs the stacks. The other one is kept stopped and disabled at boot. Running both causes port clashes, firewall conflicts (Docker's rules can cut Podman's containers off the network) and containers that come back on their own after a reboot, and their data doesn't carry over between them.
+
+```bash
+./scripts/runtime-status.sh            # both runtimes side by side, and any conflict
+./scripts/switch-runtime.sh --dry-run  # what a switch would do
+./scripts/switch-runtime.sh            # move the stacks (and their data) to the other runtime
+```
+
+Installing and starting stacks checks this first: it stops when the other runtime runs containers or a port is taken, and warns when the other runtime starts at boot, when `docker` is Podman's `podman-docker` shim, or when `DOCKER_HOST` points somewhere unexpected. The policy, switching, what doesn't carry over, moving data by hand and troubleshooting are in [docs/CONTAINER-RUNTIME.md](docs/CONTAINER-RUNTIME.md).
 
 ## Managing Services
 
@@ -381,7 +395,8 @@ sudo systemctl status docker                     # rootful Docker daemon
 ### Port already in use
 
 ```bash
-ss -tlnp | grep <port>                           # what's using the port
+sudo ss -tlnp 'sport = :<port>'                  # what's using the port
+./scripts/runtime-status.sh                      # is it the other container runtime?
 ```
 
 ### Logs growing too large
@@ -447,7 +462,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how changes reach a server, the check
 │   ├── setup-podman.sh       # Podman installation and configuration
 │   ├── setup-docker.sh       # Docker Engine installation (rootful or rootless)
 │   ├── update-runtime.sh     # Update the runtime packages / pin a Docker version
-│   ├── switch-runtime.sh     # Switch the active runtime and move the stacks (--fresh, --rollback)
+│   ├── switch-runtime.sh     # Switch the active runtime and move the stacks (--dry-run, --fresh, --rollback)
+│   ├── runtime-status.sh     # Both runtimes side by side, and one-active-runtime conflicts
 │   ├── uninstall-runtime.sh  # Completely remove Podman or Docker (--dry-run, --verify)
 │   ├── upgrade-os.sh         # Ubuntu release upgrade (latest LTS or latest)
 │   ├── setup-servers.sh      # Server configuration wizard

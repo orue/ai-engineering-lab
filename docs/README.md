@@ -6,7 +6,7 @@ Guides for running the lab. Start with the project [README](../README.md) for in
 
 | Guide | What it covers |
 |---|---|
-| [CONTAINER-RUNTIME.md](CONTAINER-RUNTIME.md) | Podman or Docker: how they differ, installing both, switching the active runtime with the stacks and their data, removing a runtime, and updating the runtime or upgrading Ubuntu |
+| [CONTAINER-RUNTIME.md](CONTAINER-RUNTIME.md) | Podman or Docker: why only one runs at a time, checking both with runtime status, switching the active runtime with the stacks and their data, what doesn't carry over and moving data by hand, Docker and UFW, troubleshooting, removing a runtime, and updating the runtime or upgrading Ubuntu |
 | [INSTALL-PODMAN.md](INSTALL-PODMAN.md) | Installing Podman 4.9+ with rootless support and Quadlet integration, with `./scripts/setup-podman.sh` or step by step |
 | [AUTO-UPDATE.md](AUTO-UPDATE.md) | Updating images automatically with `podman auto-update` and a systemd timer (Podman only) |
 
