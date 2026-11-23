@@ -52,9 +52,10 @@ When diagnosing a production issue (failed service, bad config, etc.), ask the u
 # Remove a stack (containers, optionally volumes/images)
 ./scripts/destroy.sh
 
-# Lab reset — remove ALL stacks on this server to start from scratch
-# (--full also runs `podman system reset`; asks whether to wipe .env/.homelab.conf)
-./scripts/reset.sh
+# Uninstall / reset — remove everything the lab created on this server
+# (--dry-run lists it live and changes nothing; --full also runs `podman system reset`;
+# asks before deleting homelab: UFW rules and .env/.homelab.conf)
+./scripts/reset.sh [--dry-run]
 
 # Migrate a stack from one server to another (multi-server setups)
 ./scripts/migrate.sh
@@ -75,7 +76,7 @@ There is no build step, no linting beyond `cspell` (and `shellcheck` if you have
 
 ### Entry Point: `homelab.sh`
 
-The interactive menu lives in `homelab.sh` at the project root (it resolves its own path with `readlink -f`, so it runs from any directory or through a symlink). `scripts/install.sh` is a deprecated shim that `exec`s it. The menu's entries, help text and destructive markers are all in its `MENU` array (`key|label|help`); `handle_action` maps keys to actions. It opens straight into the menu with no install step or blocking checks — keep it that way; problems show up as header hints. Service states for the header and submenus come from one batched live query per screen (`refresh_states`: `systemctl --user show` or `docker ps`), not per-service calls and never from stored config — keep startup fast. When the query can't run (`runtime_status` isn't `ok`), states are *unknown* with a reason (`STATES_KNOWN`/`STATES_REASON`), not "nothing installed"; listing screens guard with `states_or_explain`. "Install a stack"/"Install all" start with `prepare_install_runtime`: keep the runtime once stacks exist, otherwise use the installed one, ask if both are installed, or install the chosen one via `setup-<runtime>.sh`. Sub-scripts run through `run_step`, so a failure or Ctrl+C returns to the menu. The version is in `VERSION`. When you add, rename or remove a menu option, update the "Menu reference" table in README.md too.
+The interactive menu lives in `homelab.sh` at the project root (it resolves its own path with `readlink -f`, so it runs from any directory or through a symlink). `scripts/install.sh` is a deprecated shim that `exec`s it. The menu's entries, help text and destructive markers are all in its `MENU` array (`key|label|help`); `handle_action` maps keys to actions. It opens straight into the menu with no install step or blocking checks — keep it that way; problems show up as header hints. The header (`print_header`) always prints four labeled sections — Host, Runtime, Checks, Services — via `hdr_line`/`hdr_more` so the label column and alignment never change; an empty section keeps its label. Every header value is queried live on each redraw (nothing cached). Service states for the header and submenus come from one batched live query per screen (`refresh_states`: `systemctl --user show` or `docker ps`), not per-service calls and never from stored config — keep startup fast. When the query can't run (`runtime_status` isn't `ok`), states are *unknown* with a reason (`STATES_KNOWN`/`STATES_REASON`), not "nothing installed"; listing screens guard with `states_or_explain`. "Install a stack"/"Install all" start with `prepare_install_runtime`: keep the runtime once stacks exist, otherwise use the installed one, ask if both are installed, or install the chosen one via `setup-<runtime>.sh`. Sub-scripts run through `run_step`, so a failure or Ctrl+C returns to the menu. The version is in `VERSION`. When you add, rename or remove a menu option, update the "Menu reference" table in README.md too.
 
 ### Central Library: `scripts/lib-homelab.sh`
 

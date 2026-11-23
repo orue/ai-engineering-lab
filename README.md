@@ -105,7 +105,12 @@ Other options:
 
 ## Menu Reference
 
-The header shows the version, host and OS, single- or multi-server mode, which runtimes are installed and which one is in use, a dependency check line (runtime, lingering, `.env`, gum) with a hint for anything missing, and the state of every installed service. States are read live from `systemctl --user` (Podman) or `docker ps` (Docker) each time the menu is drawn; when they can't be read (Docker daemon stopped, no systemd user session) the header says **unknown** and why, rather than "nothing installed".
+The header always has four labeled sections in the same order and layout, whether or not anything is installed. Every value is read live each time the menu is drawn:
+
+- **Host**: hostname and IP, OS and kernel, CPU (cores and load), RAM and disk use, server mode (and the configured servers, or "servers not configured"), and the project version and git commit.
+- **Runtime**: Podman and/or Docker with their versions, and which one is in use. Empty when neither is installed.
+- **Checks**: runtime ready, lingering, `.env`, gum, with a hint under anything that needs fixing. Empty when nothing is installed or configured.
+- **Services**: a summary, a legend and every installed service with its state, read from `systemctl --user` (Podman) or `docker ps` (Docker). Empty when no stacks are installed. When states can't be read (Docker daemon stopped, no systemd user session) it says **unknown** and why.
 
 With gum, use the arrow keys and Enter, and Esc to go back (Esc on the main menu quits). Without gum, type the option number. `b` goes back, `q` quits from any screen, and `h` shows help. Options marked **(destructive)** ask for confirmation first and can delete data.
 
@@ -129,11 +134,11 @@ With gum, use the arrow keys and Enter, and Esc to go back (Esc on the main menu
 | | Container runtime | Install Podman or Docker if neither is installed; otherwise check or repair it, update its packages, or switch between them. Switching backs up, removes and reinstalls every stack. |
 | | Update Ubuntu packages | `apt update` + `apt upgrade` for the current release (security and bug fixes). Works with nothing installed; held packages, such as a pinned Docker version, stay held. |
 | Danger zone | Restore volumes from backup | Replace a stack's current data with a backup archive (`scripts/restore.sh`). |
-| | Reset lab: remove ALL stacks | Remove every stack on this server, and optionally all runtime data and settings (`scripts/reset.sh`). |
+| | Uninstall / Reset | **Preview** lists, live, everything this project created on the server (services, containers, quadlet/compose and config files, volumes, networks, images, `homelab:` firewall rules, settings) and what's kept, without changing anything. **Uninstall / Reset** removes it all after you confirm and type `RESET`, then checks that nothing is left. Asks before deleting firewall rules and settings (backed up first). Keeps the runtime, gum, lingering, backups and anything the project didn't create (`scripts/reset.sh`, `--dry-run` to preview). |
 | | Upgrade Ubuntu release | Upgrade to the next Ubuntu release. Stops the stacks and reboots (`scripts/upgrade-os.sh`). |
 | Help | Help / About / Quit | Describe each option, show the version and where settings are stored, or leave. Quitting leaves your services running. |
 
-Options that need installed stacks (remove, logs, restart, URLs, update, upgrade, back up, restore, migrate, reset) say so and return to the menu when there are none. Every other option works on a fresh server.
+Options that need installed stacks (remove, logs, restart, URLs, update, upgrade, back up, restore, migrate) say so and return to the menu when there are none. Every other option works on a fresh server.
 
 Every option is also a script in `scripts/` that you can run on its own. `scripts/destroy.sh` (remove stacks and their data, including "destroy all") is available that way but isn't in the menu, because **Remove a stack** and **Reset lab** cover it.
 
@@ -330,7 +335,7 @@ systemctl --user status podman.socket
 │   ├── backup.sh             # Volume backup tool
 │   ├── restore.sh            # Volume restore tool
 │   ├── destroy.sh            # Stack removal with volume/image cleanup
-│   ├── reset.sh              # Lab reset: remove all stacks (optionally all runtime data/settings)
+│   ├── reset.sh              # Uninstall / reset: remove everything the lab created (--dry-run to preview)
 │   ├── migrate.sh            # Migrate stacks between servers
 │   └── ufw-setup.sh          # Firewall management
 ├── compose/                  # Docker Compose definitions (same stacks as quadlets/)
