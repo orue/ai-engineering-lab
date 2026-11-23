@@ -11,7 +11,7 @@
 #   --yes            Don't ask for confirmation
 #   --no-backup      Don't back up volumes first (their data will be LOST)
 #   --keep-old       Leave the old runtime installed (remove it later from the menu)
-#   --purge-data     When removing Docker, also delete /var/lib/docker etc.
+#   --purge-data     (Ignored; removing a runtime now always deletes its data)
 # Env: BACKUP_DEST — where backups go (default /mnt/backup)
 set -euo pipefail
 
@@ -26,7 +26,6 @@ docker_mode=""
 assume_yes=false
 do_backup=true
 keep_old=false
-purge_data=false
 while [ $# -gt 0 ]; do
     case "$1" in
         --to) target="${2:-}"; shift ;;
@@ -34,7 +33,7 @@ while [ $# -gt 0 ]; do
         --yes|-y) assume_yes=true ;;
         --no-backup) do_backup=false ;;
         --keep-old) keep_old=true ;;
-        --purge-data) purge_data=true ;;
+        --purge-data) ;;  # accepted for compatibility
         -h|--help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) ui_error "Unknown option: $1"; exit 1 ;;
     esac
@@ -53,78 +52,14 @@ confirm() {
 # Runtime removal
 # ──────────────────────────────────────────────────────────────
 
-remove_podman() {
-    echo -e "${CYAN}Removing Podman...${NC}"
-    systemctl --user disable --now podman.socket podman-auto-update.timer 2>/dev/null || true
-    if command -v podman &>/dev/null; then
-        echo "  Running podman system reset (all Podman containers, images, volumes)..."
-        podman system reset --force || true
-    fi
-
-    local -a pkgs
-    mapfile -t pkgs < <(installed_packages "${PODMAN_PACKAGES[@]}" podman-docker buildah)
-    if [ ${#pkgs[@]} -gt 0 ]; then
-        sudo apt-get purge -y "${pkgs[@]}"
-        sudo apt-get autoremove --purge -y
-    fi
-    systemctl --user daemon-reload 2>/dev/null || true
-
-    # .env and .homelab.conf in ~/.config/containers/systemd are kept on purpose;
-    # every homelab quadlet there was already removed by reset.sh.
-    ui_success "Podman removed (kept $HOMELAB_SETTINGS_DIR/.env and .homelab.conf)"
-    echo
+# Full removal (packages, data, leftover files, interfaces, firewall chains)
+# with verification; see uninstall-runtime.sh. Settings are kept, since the
+# lab continues on the other runtime.
+remove_runtime() {
+    "$SCRIPT_DIR/uninstall-runtime.sh" --runtime "$1" --yes --keep-settings
 }
-
-remove_docker() {
-    local mode
-    mode=$(get_config_value DOCKER_MODE 2>/dev/null || echo rootful)
-    echo -e "${CYAN}Removing Docker (${mode})...${NC}"
-
-    local wipe=$purge_data
-    if [ "$wipe" != true ] && [ "$assume_yes" != true ]; then
-        if ui_confirm "Also delete ALL Docker data (images, containers, volumes)?"; then
-            wipe=true
-        fi
-    fi
-
-    # Rootless daemon (harmless if it was never set up)
-    if [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/docker.service" ]; then
-        systemctl --user disable --now docker.service 2>/dev/null || true
-        command -v dockerd-rootless-setuptool.sh &>/dev/null && \
-            { dockerd-rootless-setuptool.sh uninstall -f 2>/dev/null || true; }
-        if [ "$wipe" = true ] && [ -d "$HOME/.local/share/docker" ]; then
-            # Files there are owned by subuids; rootlesskit maps them back.
-            rootlesskit rm -rf "$HOME/.local/share/docker" 2>/dev/null || \
-                sudo rm -rf "$HOME/.local/share/docker"
-        fi
-    fi
-
-    # System daemon
-    sudo systemctl disable --now docker.service docker.socket containerd.service 2>/dev/null || true
-
-    local -a pkgs
-    mapfile -t pkgs < <(installed_packages "${DOCKER_PACKAGES[@]}" "${DOCKER_ROOTLESS_PACKAGES[0]}")
-    if [ ${#pkgs[@]} -gt 0 ]; then
-        sudo apt-get purge -y "${pkgs[@]}"
-        sudo apt-get autoremove --purge -y
-    fi
-
-    if [ "$wipe" = true ]; then
-        sudo rm -rf /var/lib/docker /var/lib/containerd
-        ui_success "Docker data deleted"
-    else
-        echo -e "  ${DIM}Docker data left in /var/lib/docker (delete it by hand if unneeded)${NC}"
-    fi
-
-    sudo rm -f "$DOCKER_APT_SOURCE" "$DOCKER_APT_KEY"
-    if getent group docker | grep -qw "$USER"; then
-        sudo gpasswd -d "$USER" docker >/dev/null || true
-    fi
-    rm -rf "$COMPOSE_DEPLOY_DIR"
-
-    ui_success "Docker removed"
-    echo
-}
+remove_podman() { remove_runtime podman; }
+remove_docker() { remove_runtime docker; }
 
 # ──────────────────────────────────────────────────────────────
 # Switch
@@ -289,7 +224,7 @@ switch_to() {
     ui_success "This lab now runs on $(pretty "$to")"
     [ -n "$backup_path" ] && echo -e "  ${DIM}Backup kept at $backup_path${NC}"
     if [ "$keep_old" = true ] && runtime_installed "$from"; then
-        echo -e "  ${DIM}$(pretty "$from") is still installed — remove it later with ./scripts/switch-runtime.sh${NC}"
+        echo -e "  ${DIM}$(pretty "$from") is still installed — remove it later: ./homelab.sh → Uninstall a runtime${NC}"
     fi
     echo
 }
