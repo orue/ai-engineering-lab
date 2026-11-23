@@ -2,14 +2,14 @@
 
 This guide covers deploying homelab containers across multiple servers on your LAN.
 
-> **Single-server setup?** You can run everything on one machine — just run `./scripts/install.sh` and choose "Single server" during setup.
+> **Single-server setup?** You can run everything on one machine — just run `./homelab.sh` and choose "Single server" during setup.
 
 ## Setup
 
 The easiest way to configure a multi-server deployment is through the setup wizard:
 
 ```bash
-./scripts/install.sh --setup
+./homelab.sh --setup
 ```
 
 The wizard will ask you to:
@@ -37,12 +37,12 @@ It saves the config to `~/.config/containers/systemd/.homelab.conf` and updates 
    ```
 4. Run the setup wizard:
    ```bash
-   ./scripts/install.sh --setup
+   ./homelab.sh --setup
    ```
 5. Install stacks — the installer shows which stacks belong to this server:
    ```bash
-   ./scripts/install.sh
-   # Option 7 ("Install ALL") only installs stacks assigned to this server
+   ./homelab.sh
+   # "Install all stacks for this server" only installs stacks assigned to this server
    ```
 
 Repeat on each server, selecting the correct "this machine" during setup.

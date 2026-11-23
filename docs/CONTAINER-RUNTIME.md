@@ -25,7 +25,7 @@ The active runtime is stored as `RUNTIME=podman|docker` (plus `DOCKER_MODE=rootf
 | `./scripts/update-runtime.sh` | Update the runtime packages, or pin a Docker version |
 | `./scripts/upgrade-os.sh [--lts\|--latest]` | Upgrade Ubuntu (also how you get a newer Podman) |
 
-All of them are also under **Container runtime** and **Upgrade Ubuntu** in `./scripts/install.sh`.
+All of them are also under **Container runtime** and **Upgrade Ubuntu** in `./homelab.sh`.
 
 ## Switching runtimes
 

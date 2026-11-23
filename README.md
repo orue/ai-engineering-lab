@@ -58,45 +58,89 @@ Container infrastructure for a home server using **Podman Quadlets** (default) o
 | **Caddy Proxy** | caddy-proxy      | 8443       | TLS reverse proxy for all services — [guide](docs/HTTPS-SETUP.md)      |
 | **Monitoring** | prometheus, grafana, node-exporter | 9090, 3000 | Metrics collection and dashboards               |
 
-## Prerequisites
+## Requirements
 
-- Ubuntu 24.04 LTS Server or newer
-- Podman 4.9+ (see [docs/INSTALL-PODMAN.md](docs/INSTALL-PODMAN.md)) — or Docker Engine via `./scripts/setup-docker.sh` (see [docs/CONTAINER-RUNTIME.md](docs/CONTAINER-RUNTIME.md))
-- systemd with user lingering enabled
-- At least 4 GB RAM (8+ GB recommended for Ollama)
-- **Optional:** [gum](https://github.com/charmbracelet/gum) for enhanced terminal UI (fuzzy menus, spinners, styled output). All scripts work without it — gum only enhances the experience. Install with `./scripts/install-gum.sh` or during `./scripts/setup-podman.sh`.
+- **OS:** Ubuntu Server 24.04 LTS or newer (the scripts use `apt`, systemd and bash 5; other distros and macOS are not supported)
+- **Container runtime:** Podman 4.9+ (default) or Docker Engine with the compose plugin. The setup scripts below install either one.
+- **systemd user lingering** for rootless Podman/Docker, so services start at boot (the setup scripts turn it on)
+- **Memory:** 4 GB RAM minimum, 8 GB+ if you run Ollama
+- **Access:** a user account with `sudo` (for installing packages and the firewall), and `git`
+- **Optional:** [gum](https://github.com/charmbracelet/gum) for arrow-key menus and spinners. Everything works without it. Install it with `./scripts/install-gum.sh`, or let `setup-podman.sh` do it.
 
 ## Quick Start
 
-1. **Install a container runtime** — Podman with `./scripts/setup-podman.sh` (see [docs/INSTALL-PODMAN.md](docs/INSTALL-PODMAN.md)), or Docker with `./scripts/setup-docker.sh`
+On the server, as your normal (non-root) user:
 
-2. **Clone this repo:**
+```bash
+git clone https://github.com/orue/homelab-containers.git
+cd homelab-containers
+./scripts/setup-podman.sh      # or: ./scripts/setup-docker.sh
+./homelab.sh
+```
 
-   ```bash
-   git clone https://github.com/orue/homelab-containers.git
-   cd homelab-containers
-   ```
+`homelab.sh` is the main entry point. The first time you run it, it:
 
-3. **Copy and edit the environment file:**
+1. Asks whether this is a **single server** or one of **several servers**, and which stacks run where.
+2. Offers to create your settings file `~/.config/containers/systemd/.env` from `.env.example` and opens it in your editor. Replace every `changeme_*` password before you install anything.
+3. Opens the menu. Choose **Install a stack** (or **Install all stacks for this server**), then **Service URLs** to see where each service is.
 
-   ```bash
-   cp .env.example ~/.config/containers/systemd/.env
-   vim ~/.config/containers/systemd/.env   # set your real passwords
-   ```
+You can run `homelab.sh` from any directory, or link it onto your `PATH`:
 
-   > **Important:** Containers read ONLY from `~/.config/containers/systemd/.env`. The `.env.example` in the project root is just a template — editing it has no effect on running services. When new variables are added to the template (after a `git pull`), add them to your copy manually.
+```bash
+ln -s "$PWD/homelab.sh" ~/.local/bin/homelab
+```
 
-4. **Run the interactive installer:**
+Other options:
 
-   ```bash
-   ./scripts/install.sh
-   ```
+```bash
+./homelab.sh --setup     # re-run the server setup wizard
+./homelab.sh --help      # usage
+./homelab.sh --version   # version
+```
 
-   On first run, the setup wizard asks whether you're using a single server or multiple. Pick your stacks and go. The same installer handles both — no separate steps needed.
+> **Settings live outside the repo.** Containers read only `~/.config/containers/systemd/.env`. The `.env.example` in the project root is a template, and editing it has no effect. When a `git pull` adds new variables to the template, copy them into your `.env`.
+
+> **Upgrading from an older checkout?** The menu used to be `./scripts/install.sh`. That path still works but prints a deprecation notice and will be removed in a future release.
+
+## Menu Reference
+
+The header shows the version, host and OS, the runtime, single- or multi-server mode, a dependency check line (runtime, lingering, `.env`, gum) with a hint for anything missing, and the state of every installed service.
+
+With gum, use the arrow keys and Enter, and Esc to go back (Esc on the main menu quits). Without gum, type the option number. `b` goes back, `q` quits from any screen, and `h` shows help. Options marked **(destructive)** ask for confirmation first and can delete data.
+
+| Group | Option | What it does |
+|---|---|---|
+| Stacks | Install a stack | Install or reinstall one stack. |
+| | Install all stacks for this server | Install every stack assigned to this server (all of them on a single server). |
+| | Remove a stack | Remove one stack. Choose **Keep data** (volumes and images stay, so a reinstall picks the data back up) or **Delete everything** (also deletes its volumes and images). |
+| Services | Health check | Table of each service's state, health check and port (`scripts/health.sh`). |
+| | Service URLs | Web and network addresses of the installed services, including HTTPS URLs when Caddy Proxy is installed. |
+| | View service logs | Last 50 log lines of a service, then optionally follow them live. |
+| | Restart a service | Restart one service or all of them, for example after editing `.env`. |
+| | Resource usage | Disk, memory, image and per-stack volume usage. |
+| Maintenance | Update containers | Re-pull the pinned image versions and restart what changed (`scripts/update.sh`). |
+| | Upgrade images to the latest versions | Look up the newest image versions, update the pinned tags and restart (`scripts/upgrade.sh`). |
+| | Back up volumes | Save stack volumes as `.tar.gz` archives (`scripts/backup.sh`). |
+| | Edit settings (.env) | Open your `.env` in `$VISUAL`/`$EDITOR` (or nano/vim/vi). Creates it from the template if it doesn't exist. |
+| System | Configure servers | Single- or multi-server mode and which stacks run on which server (`scripts/setup-servers.sh`). |
+| | Migrate a stack to another server | Move a stack and its data to another server over SSH (`scripts/migrate.sh`). |
+| | Firewall (UFW) | Open or close the stack ports in UFW (`scripts/ufw-setup.sh`). |
+| | Container runtime | Check or repair Podman/Docker, update its packages, or switch between them. Switching backs up, removes and reinstalls every stack. |
+| Danger zone | Restore volumes from backup | Replace a stack's current data with a backup archive (`scripts/restore.sh`). |
+| | Reset lab: remove ALL stacks | Remove every stack on this server, and optionally all runtime data and settings (`scripts/reset.sh`). |
+| | Upgrade Ubuntu release | Upgrade to the next Ubuntu release. Stops the stacks and reboots (`scripts/upgrade-os.sh`). |
+| Help | Help / About / Quit | Describe each option, show the version and where settings are stored, or leave. Quitting leaves your services running. |
+
+Every option is also a script in `scripts/` that you can run on its own. `scripts/destroy.sh` (remove stacks and their data, including "destroy all") is available that way but isn't in the menu, because **Remove a stack** and **Reset lab** cover it.
+
+Environment variables:
+
+- `NO_COLOR=1` turns colors off. Colors are also off on `TERM=dumb` terminals and when output is piped.
+- `HOMELAB_NO_GUM=1` uses the plain numbered menus even when gum is installed.
 
 ### Multi-Server Deployments
 
-The installer has built-in support for spreading stacks across multiple servers. During setup, choose "Multi-server" to define your servers and assign stacks to each one. The menu then shows which stacks belong to the current machine, and "Install ALL" only installs what's assigned here. You can reconfigure at any time with `./scripts/install.sh --setup`. See [docs/MULTI-SERVER.md](docs/MULTI-SERVER.md) for details.
+The setup wizard can spread stacks across several servers. Run it on each server, pick **Multi-server**, define the servers and assign stacks to them. The menu then shows which stacks belong to the current machine, and **Install all stacks for this server** installs only those. Reconfigure any time with `./homelab.sh --setup`. See [docs/MULTI-SERVER.md](docs/MULTI-SERVER.md).
 
 ## How It Works
 
@@ -149,7 +193,7 @@ Pick a stack or "Upgrade All" from the menu. The script:
 4. Reloads systemd and restarts the affected services
 5. Prunes dangling old images
 
-This is also available from the main menu under **Upgrade to latest**.
+This is also available in the menu under **Upgrade images to the latest versions**.
 
 ## Service Management
 
@@ -244,6 +288,8 @@ systemctl --user status podman.socket
 ## Project Structure
 
 ```text
+├── homelab.sh                # Main entry point — interactive menu
+├── VERSION                   # Project version shown by the menu and --version
 ├── README.md                 # This file
 ├── .env.example              # Template for environment variables
 ├── IMPLEMENTATION-PLAN.md    # UX/UI overhaul plan and progress
@@ -264,7 +310,7 @@ systemctl --user status podman.socket
 ├── examples/
 │   └── python-fastapi/       # Sample FastAPI app
 ├── scripts/
-│   ├── install.sh            # Interactive installer (runs setup wizard on first use)
+│   ├── install.sh            # Deprecated shim — runs ../homelab.sh
 │   ├── lib-homelab.sh        # Shared library (stack data, UI helpers, Catppuccin theme)
 │   ├── setup-podman.sh       # Podman installation and configuration
 │   ├── setup-docker.sh       # Docker Engine installation (rootful or rootless)

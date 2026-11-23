@@ -20,7 +20,7 @@ When diagnosing a production issue (failed service, bad config, etc.), ask the u
 
 ```bash
 # Main entry point — interactive menu for all operations
-./scripts/install.sh
+./homelab.sh
 
 # Initial runtime setup (run once on a new server) — records RUNTIME in .homelab.conf
 ./scripts/setup-podman.sh
@@ -73,6 +73,10 @@ There is no build step, no linting beyond `cspell` (and `shellcheck` if you have
 
 ## Architecture
 
+### Entry Point: `homelab.sh`
+
+The interactive menu lives in `homelab.sh` at the project root (it resolves its own path with `readlink -f`, so it runs from any directory or through a symlink). `scripts/install.sh` is a deprecated shim that `exec`s it. The menu's entries, help text and destructive markers are all in its `MENU` array (`key|label|help`); `handle_action` maps keys to actions. Service states for the header and submenus come from one batched query per screen (`refresh_states`), not per-service calls — keep startup fast. Sub-scripts run through `run_step`, so a failure or Ctrl+C returns to the menu. The version is in `VERSION`. When you add, rename or remove a menu option, update the "Menu reference" table in README.md too.
+
 ### Central Library: `scripts/lib-homelab.sh`
 
 Single source of truth for all stack metadata. **Adding or changing a stack requires editing this file.** It defines associative arrays:
@@ -89,14 +93,14 @@ Single source of truth for all stack metadata. **Adding or changing a stack requ
 
 It also holds the **runtime abstraction** — every script goes through it instead of calling `podman`/`systemctl` directly:
 
-- `HOMELAB_RUNTIME` (`podman`|`docker`) comes from `RUNTIME=` in `.homelab.conf`, else autodetected; `DOCKER_MODE` (`rootful`|`rootless`) likewise. `is_docker` tests it. `set_config_value`/`get_config_value`/`unset_config_value` edit single keys; `save_runtime_config` re-writes the runtime keys after code that regenerates the whole file (`setup-servers.sh`, `install.sh`, `migrate.sh`).
+- `HOMELAB_RUNTIME` (`podman`|`docker`) comes from `RUNTIME=` in `.homelab.conf`, else autodetected; `DOCKER_MODE` (`rootful`|`rootless`) likewise. `is_docker` tests it. `set_config_value`/`get_config_value`/`unset_config_value` edit single keys; `save_runtime_config` re-writes the runtime keys after code that regenerates the whole file (`setup-servers.sh`, `migrate.sh`).
 - `engine …` runs the active CLI (`sudo docker` for rootful Docker until the docker group applies; sets `DOCKER_HOST` for rootless).
 - A *service* (e.g. `postgresql.service`) is a systemd unit under Podman and the container of the same stem under Docker: `service_state` (running/stopped/not-installed), `service_ctl start|stop|restart`, `container_health`.
 - Stack lifecycle: `stage_stack` (copy quadlets, or compose files + `.env` symlink), `start_stack`, `apply_stack` (pick up new definitions/images), `ensure_stack_volumes` (before seeding), `compose_cmd <stack> …`, `stack_config_dir <stack>` (where config files go), `print_status_hint`.
 - Under Docker, `STACK_SERVICES`/`STACK_IMAGES` for monitoring are overridden: cAdvisor replaces podman-exporter.
 - Host helpers for the runtime scripts: `check_supported_os`, `installed_packages`, `write_docker_apt_source`, the `*_PACKAGES` arrays.
 
-It also defines the UI wrapper functions (`ui_choose`, `ui_confirm`, `ui_spin`, `ui_input`, `ui_header`, `ui_success/warning/error`) that use `gum` when available and fall back to plain bash otherwise, plus `check_install_prereqs` (runtime installed/reachable + lingering where needed) and `copy_stack_quadlets <stack>` (used by `stage_stack` under Podman). It also holds `destroy_stack <stack>` (idempotent teardown for either runtime: services/compose project, containers, quadlets or compose dir, copied config files, networks, volumes, images), shared by `destroy.sh` and `reset.sh`.
+It also defines the UI wrapper functions (`ui_choose`, `ui_confirm`, `ui_spin`, `ui_input`, `ui_header`, `ui_success/warning/error`) that use `gum` when available and fall back to plain bash otherwise (`HOMELAB_NO_GUM=1` forces plain; colors are blanked when `NO_COLOR` is set, `TERM=dumb`, or stdout is not a terminal), plus `check_install_prereqs` (runtime installed/reachable + lingering where needed) and `copy_stack_quadlets <stack>` (used by `stage_stack` under Podman). It also holds `destroy_stack <stack>` (idempotent teardown for either runtime: services/compose project, containers, quadlets or compose dir, copied config files, networks, volumes, images), shared by `destroy.sh`, `reset.sh` and the menu's "Remove a stack".
 
 ### Quadlet Files: `quadlets/<stack>/`
 

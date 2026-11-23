@@ -31,7 +31,7 @@ Caddy uses its **internal CA** to generate TLS certificates automatically — no
 2. Install from the interactive menu or directly:
 
    ```bash
-   ./scripts/install.sh    # Choose "Caddy Proxy (TLS)"
+   ./homelab.sh    # Choose "Caddy Proxy (TLS)"
    # or
    ./scripts/install-caddy-proxy.sh
    ```
