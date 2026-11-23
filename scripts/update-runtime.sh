@@ -31,8 +31,9 @@ while [ $# -gt 0 ]; do
 done
 
 if ! command -v "$HOMELAB_RUNTIME" &>/dev/null; then
-    ui_error "$HOMELAB_RUNTIME is not installed. Run ./scripts/setup-${HOMELAB_RUNTIME}.sh"
-    exit 1
+    ui_warning "No container runtime is installed, so there is nothing to update."
+    echo "    Install one: ./homelab.sh → Container runtime (or Install a stack)."
+    exit 0
 fi
 
 # Packages that make up the runtime (installed ones only). For Podman this

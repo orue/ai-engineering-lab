@@ -449,6 +449,7 @@ write_local_config() {
 
 # --- Main ---
 
+exit_if_no_runtime "migrate"
 check_migrate_prerequisites
 select_stack
 select_destination

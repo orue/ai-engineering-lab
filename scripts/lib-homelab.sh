@@ -254,7 +254,10 @@ unset_config_value() {
 
 # Write the in-memory runtime choice back to .homelab.conf. Call after any
 # code that rewrites the whole file (setup-servers.sh, migrate.sh).
+# Records nothing while the runtime isn't installed, so a fresh server doesn't
+# get a guessed RUNTIME= before the user picks one.
 save_runtime_config() {
+    command -v "$HOMELAB_RUNTIME" &>/dev/null || return 0
     set_config_value RUNTIME "$HOMELAB_RUNTIME"
     if is_docker; then
         set_config_value DOCKER_MODE "$DOCKER_MODE"
@@ -293,22 +296,114 @@ runtime_label() {
     fi
 }
 
-# Rootless Docker listens on a per-user socket and keeps its data under the
-# user's home; point the CLI (and cAdvisor in compose/monitoring) at them.
-if is_docker && [ "$DOCKER_MODE" = "rootless" ]; then
-    export HOMELAB_DOCKER_SOCK="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/docker.sock"
-    export HOMELAB_DOCKER_ROOT="${XDG_DATA_HOME:-$HOME/.local/share}/docker"
-    if [ -z "${DOCKER_HOST:-}" ]; then
-        export DOCKER_HOST="unix://$HOMELAB_DOCKER_SOCK"
-    fi
-fi
+# Podman's monitoring definitions, kept so apply_runtime_settings can
+# switch back to them.
+_PODMAN_MONITORING_SERVICES="${STACK_SERVICES[monitoring]}"
+_PODMAN_MONITORING_IMAGES="${STACK_IMAGES[monitoring]}"
+_HOMELAB_DOCKER_HOST=""
 
-# Docker overrides: podman-exporter talks to the Podman socket, so Docker
-# uses cAdvisor for container metrics instead.
-if is_docker; then
-    STACK_SERVICES[monitoring]="prometheus.service,grafana.service,node-exporter.service,cadvisor.service"
-    STACK_IMAGES[monitoring]="docker.io/prom/prometheus:v3.3.0,docker.io/prom/node-exporter:v1.9.0,gcr.io/cadvisor/cadvisor:v0.52.1,docker.io/grafana/grafana:11.6.0"
-fi
+# Everything that depends on HOMELAB_RUNTIME / DOCKER_MODE. Runs when the
+# library loads and again from use_runtime after the runtime changes.
+apply_runtime_settings() {
+    _ENGINE_SUDO=""
+
+    # Rootless Docker listens on a per-user socket and keeps its data under
+    # the user's home; point the CLI (and cAdvisor in compose/monitoring) at
+    # them. Rootful Docker must not see these: compose falls back to the
+    # system socket and data dir when they're unset.
+    if is_docker && [ "$DOCKER_MODE" = "rootless" ]; then
+        export HOMELAB_DOCKER_SOCK="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/docker.sock"
+        export HOMELAB_DOCKER_ROOT="${XDG_DATA_HOME:-$HOME/.local/share}/docker"
+        if [ -z "${DOCKER_HOST:-}" ]; then
+            _HOMELAB_DOCKER_HOST="unix://$HOMELAB_DOCKER_SOCK"
+            export DOCKER_HOST="$_HOMELAB_DOCKER_HOST"
+        fi
+    else
+        unset HOMELAB_DOCKER_SOCK HOMELAB_DOCKER_ROOT
+        if [ -n "$_HOMELAB_DOCKER_HOST" ] && [ "${DOCKER_HOST:-}" = "$_HOMELAB_DOCKER_HOST" ]; then
+            # We set it for rootless Docker earlier; it no longer applies.
+            unset DOCKER_HOST
+            _HOMELAB_DOCKER_HOST=""
+        fi
+    fi
+
+    # Docker overrides: podman-exporter talks to the Podman socket, so Docker
+    # uses cAdvisor for container metrics instead.
+    if is_docker; then
+        STACK_SERVICES[monitoring]="prometheus.service,grafana.service,node-exporter.service,cadvisor.service"
+        STACK_IMAGES[monitoring]="docker.io/prom/prometheus:v3.3.0,docker.io/prom/node-exporter:v1.9.0,gcr.io/cadvisor/cadvisor:v0.52.1,docker.io/grafana/grafana:11.6.0"
+    else
+        STACK_SERVICES[monitoring]="$_PODMAN_MONITORING_SERVICES"
+        STACK_IMAGES[monitoring]="$_PODMAN_MONITORING_IMAGES"
+    fi
+}
+apply_runtime_settings
+
+# Make a runtime this lab's runtime: record it in .homelab.conf and reload
+# the settings that depend on it. Usage: use_runtime podman|docker [rootful|rootless]
+use_runtime() {
+    HOMELAB_RUNTIME="$1"
+    if [ "$1" = "docker" ]; then
+        DOCKER_MODE="${2:-$(detect_docker_mode)}"
+    fi
+    save_runtime_config
+    apply_runtime_settings
+}
+
+# Docker's mode: the recorded one, else rootless if a per-user daemon is
+# set up, else rootful.
+detect_docker_mode() {
+    local mode
+    mode=$(get_config_value DOCKER_MODE 2>/dev/null || true)
+    case "$mode" in
+        rootful|rootless) echo "$mode"; return ;;
+    esac
+    if [ -S "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/docker.sock" ] \
+        || systemctl --user is-enabled docker &>/dev/null; then
+        echo "rootless"
+    else
+        echo "rootful"
+    fi
+}
+
+# Version of an installed runtime (empty if it isn't installed).
+runtime_version() {
+    case "$1" in
+        podman) podman --version 2>/dev/null | awk '{print $3}' ;;
+        docker) docker --version 2>/dev/null | awk '{print $3}' | tr -d ',' ;;
+    esac
+}
+
+# Can the active runtime be queried right now? Cheap checks only (no daemon
+# round trip), so the menu header can call it on every redraw. Prints one of:
+#   ok | not-installed | daemon-down | needs-sudo | no-user-systemd
+runtime_status() {
+    if is_docker; then
+        command -v docker &>/dev/null || { echo "not-installed"; return; }
+        if [ "$DOCKER_MODE" = "rootless" ]; then
+            [ -S "${HOMELAB_DOCKER_SOCK:-}" ] || { echo "daemon-down"; return; }
+        else
+            [ -S /var/run/docker.sock ] || { echo "daemon-down"; return; }
+            [ -w /var/run/docker.sock ] || { echo "needs-sudo"; return; }
+        fi
+    else
+        command -v podman &>/dev/null || { echo "not-installed"; return; }
+    fi
+    # Podman services, and the rootless Docker daemon, are user units.
+    if ! is_docker || [ "$DOCKER_MODE" = "rootless" ]; then
+        systemctl --user show-environment &>/dev/null || { echo "no-user-systemd"; return; }
+    fi
+    echo "ok"
+}
+
+# For maintenance scripts: with no runtime installed there can be no stacks,
+# so say so and exit cleanly instead of failing. Usage: exit_if_no_runtime "back up"
+exit_if_no_runtime() {
+    command -v "$HOMELAB_RUNTIME" &>/dev/null && return 0
+    ui_warning "No container runtime is installed, so no stacks are installed — nothing to $1."
+    echo "    Install a stack first (./homelab.sh → Install a stack); that sets up Docker or Podman."
+    exit 0
+}
 
 # Run the active container CLI: `engine ps`, `engine volume inspect x`, ...
 # Rootful Docker falls back to sudo until the user's docker group membership

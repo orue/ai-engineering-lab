@@ -202,6 +202,24 @@ print_service() {
 filter_stack="${1:-}"
 
 ui_header "Homelab Containers — Health Check"
+
+# Without a working runtime every service would read as "not installed";
+# say what's actually wrong instead.
+case "$(runtime_status)" in
+    not-installed)
+        ui_warning "No container runtime is installed, so no stacks are installed."
+        echo "    Install a stack first (./homelab.sh → Install a stack); that sets up Docker or Podman."
+        exit 0 ;;
+    daemon-down)
+        ui_error "Can't read service states: the Docker daemon isn't running."
+        if [ "$DOCKER_MODE" = "rootless" ]; then echo "    Start it: systemctl --user start docker"
+        else echo "    Start it: sudo systemctl start docker"; fi
+        exit 1 ;;
+    no-user-systemd)
+        ui_error "Can't read service states: no systemd user session."
+        echo "    Log in as ${USER:-$(id -un)} directly (SSH or console), not via su or sudo."
+        exit 1 ;;
+esac
 printf "  ${DIM}%-2s %-18s  %-8s  %-8s  %-10s  %s${NC}\n" "" "SERVICE" "HEALTH" "PORT" "MEMORY" "UPTIME"
 echo -e "  ${DIM}──────────────────────────────────────────────────────────────${NC}"
 

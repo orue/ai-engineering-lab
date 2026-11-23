@@ -34,10 +34,7 @@ ui_header "Homelab Containers — Restore"
 
 # --- Prerequisites ---
 
-if ! command -v "$HOMELAB_RUNTIME" &>/dev/null; then
-    ui_error "$HOMELAB_RUNTIME is not installed."
-    exit 1
-fi
+exit_if_no_runtime "restore into"
 
 if [ -n "$SELECTED_BACKUP" ]; then
     if [ ! -d "$SELECTED_BACKUP" ]; then

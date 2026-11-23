@@ -19,11 +19,7 @@ MAX_BACKUPS="${MAX_BACKUPS:-7}"
 
 ui_header "Homelab Containers — Backup"
 
-# Check prerequisites
-if ! command -v "$HOMELAB_RUNTIME" &>/dev/null; then
-    ui_error "$HOMELAB_RUNTIME is not installed."
-    exit 1
-fi
+exit_if_no_runtime "back up"
 
 if [ ! -d "$BACKUP_DEST" ]; then
     ui_error "Backup destination $BACKUP_DEST does not exist."

@@ -13,10 +13,7 @@ source "$SCRIPT_DIR/lib-homelab.sh"
 
 ui_header "Homelab Containers — Upgrade to Latest"
 
-if ! command -v "$HOMELAB_RUNTIME" &>/dev/null; then
-    ui_error "$HOMELAB_RUNTIME is not installed."
-    exit 1
-fi
+exit_if_no_runtime "upgrade"
 
 # ──────────────────────────────────────────────────────────────
 # Image helpers

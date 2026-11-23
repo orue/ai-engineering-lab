@@ -184,20 +184,12 @@ if [ -f "$CONF_FILE" ]; then
     echo
 fi
 
-# Check the container runtime is installed before proceeding
+# The server layout doesn't depend on the runtime, so this works before one
+# is installed ("Install a stack" sets it up).
 if command -v "$HOMELAB_RUNTIME" &>/dev/null; then
     echo -e "  ${GREEN}✓${NC} $(runtime_label)"
 else
-    echo -e "  ${RED}✗${NC} No container runtime installed"
-    echo "    Install one first: ./scripts/setup-podman.sh or ./scripts/setup-docker.sh"
-    echo
-    exit 1
-fi
-
-if [ -d "$HOME/.config/containers/systemd" ]; then
-    echo -e "  ${GREEN}✓${NC} Quadlet directory exists"
-else
-    echo -e "  ${YELLOW}!${NC} Quadlet directory will be created"
+    echo -e "  ${DIM}·${NC} No container runtime yet — \"Install a stack\" sets one up"
 fi
 echo
 

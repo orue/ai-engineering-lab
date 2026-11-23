@@ -9,11 +9,7 @@ source "$SCRIPT_DIR/lib-homelab.sh"
 
 ui_header "Homelab Containers — Update"
 
-# Check prerequisites
-if ! command -v "$HOMELAB_RUNTIME" &>/dev/null; then
-    ui_error "$HOMELAB_RUNTIME is not installed."
-    exit 1
-fi
+exit_if_no_runtime "update"
 
 # --- Sync repo and quadlet files ---
 

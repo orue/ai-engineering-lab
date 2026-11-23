@@ -157,7 +157,9 @@ DESTRUCTIVE_TAG="(destructive)"
 # ──────────────────────────────────────────────────────────────
 
 declare -A SVC_STATE=()   # unit -> running | stopped | failed (absent = not installed)
-STATES_KNOWN=true
+STATES_KNOWN=true         # false when the runtime can't be queried right now
+STATES_REASON=""          # why, when STATES_KNOWN=false
+RT_STATUS=""              # runtime_status of the active runtime
 
 all_service_units() {
     local stack svc
@@ -168,20 +170,41 @@ all_service_units() {
     done
 }
 
-# Rootful Docker before the docker group applies: every call needs sudo.
-docker_needs_sudo() {
-    [ "$DOCKER_MODE" != "rootless" ] && [ -S /var/run/docker.sock ] && [ ! -w /var/run/docker.sock ]
-}
-
+# States come from the runtime itself (systemctl for Podman's quadlet
+# units, `docker ps` for Docker), never from stored config. When the query
+# can't run, states are marked unknown instead of "nothing installed".
 # Usage: refresh_states [--no-sudo]
 # --no-sudo leaves states unknown rather than prompting for a password.
 refresh_states() {
     SVC_STATE=()
     STATES_KNOWN=true
-    if is_docker; then
-        command -v docker &>/dev/null || return 0
-        if [ "${1:-}" = "--no-sudo" ] && docker_needs_sudo; then
+    STATES_REASON=""
+    RT_STATUS=$(runtime_status)
+    case "$RT_STATUS" in
+        not-installed)
+            # No runtime, so nothing can be installed.
+            return 0 ;;
+        needs-sudo)
+            if [ "${1:-}" = "--no-sudo" ]; then
+                STATES_KNOWN=false
+                STATES_REASON="Docker needs sudo until your docker group membership applies"
+                return 0
+            fi ;;
+        daemon-down)
             STATES_KNOWN=false
+            STATES_REASON="the Docker daemon isn't running"
+            return 0 ;;
+        no-user-systemd)
+            STATES_KNOWN=false
+            STATES_REASON="no systemd user session (log in as ${USER:-$(id -un)} directly, not via su or sudo)"
+            return 0 ;;
+    esac
+
+    local out
+    if is_docker; then
+        if ! out=$(engine ps -a --format '{{.Names}}	{{.State}}' 2>/dev/null); then
+            STATES_KNOWN=false
+            STATES_REASON="\`docker ps\` failed"
             return 0
         fi
         local name state
@@ -192,11 +215,15 @@ refresh_states() {
                 restarting|dead) SVC_STATE["$name.service"]=failed ;;
                 *) SVC_STATE["$name.service"]=stopped ;;
             esac
-        done < <(engine ps -a --format '{{.Names}}	{{.State}}' 2>/dev/null || true)
+        done <<< "$out"
     else
-        command -v systemctl &>/dev/null || return 0
         local -a units
         mapfile -t units < <(all_service_units)
+        if ! out=$(systemctl --user show -p Id,LoadState,ActiveState "${units[@]}" 2>/dev/null); then
+            STATES_KNOWN=false
+            STATES_REASON="\`systemctl --user\` failed"
+            return 0
+        fi
         local key val id="" load="" active=""
         while IFS='=' read -r key val; do
             case "$key" in
@@ -214,8 +241,17 @@ refresh_states() {
                     id="" load="" active=""
                     ;;
             esac
-        done < <(systemctl --user show -p Id,LoadState,ActiveState "${units[@]}" 2>/dev/null || true; echo)
+        done <<< "$out"$'\n'
     fi
+}
+
+# Is any stack installed? (Uses the states from refresh_states.)
+any_stack_installed() {
+    local stack
+    for stack in "${STACK_ORDER[@]}"; do
+        stack_installed "$stack" && return 0
+    done
+    return 1
 }
 
 stack_installed() {
@@ -241,7 +277,7 @@ state_icon() {
 # ──────────────────────────────────────────────────────────────
 
 # Values that don't change while the menu is open, read once.
-_HOST="" _IP="" _OS="" _RUNTIME_LABEL="" _USER=""
+_HOST="" _IP="" _OS="" _USER=""
 cache_host_info() {
     [ -n "$_HOST" ] && return 0
     _HOST=$(hostname -s 2>/dev/null || hostname 2>/dev/null || echo "localhost")
@@ -249,34 +285,64 @@ cache_host_info() {
     # shellcheck disable=SC1091
     _OS=$( (. /etc/os-release 2>/dev/null && echo "${PRETTY_NAME:-}") || true)
     _OS="${_OS:-$(uname -s)}"
-    _RUNTIME_LABEL=$(runtime_label)
     _USER="${USER:-$(id -un)}"
+}
+
+# Is the active runtime actually installed? (HOMELAB_RUNTIME falls back to
+# "podman" when nothing is installed or recorded.)
+runtime_in_use() { command -v "$HOMELAB_RUNTIME" &>/dev/null; }
+
+# "Podman 4.9.3 (in use) · Docker not installed" — what is really installed,
+# checked on every redraw since installs and switches change it.
+runtimes_line() {
+    local rt name ver line="" sep=""
+    for rt in podman docker; do
+        name="Podman"; [ "$rt" = "docker" ] && name="Docker"
+        ver=$(runtime_version "$rt")
+        line+="$sep"
+        if [ -z "$ver" ]; then
+            line+="${DIM}${name} not installed${NC}"
+        elif [ "$rt" = "$HOMELAB_RUNTIME" ]; then
+            local detail="in use"
+            [ "$rt" = "docker" ] && detail="${DOCKER_MODE}, in use"
+            line+="${name} ${ver} ${GREEN}(${detail})${NC}"
+        else
+            line+="${name} ${ver} ${DIM}(installed, not used)${NC}"
+        fi
+        sep=" ${DIM}·${NC} "
+    done
+    echo "$line"
 }
 
 # One line of dependency checks, plus a hint for each problem.
 print_checks() {
     local -a parts=() hints=()
     local ok="${GREEN}✓${NC}" warn="${YELLOW}!${NC}" fail="${RED}✗${NC}"
+    local rt="Podman"
+    is_docker && rt="Docker"
 
-    if is_docker; then
-        if ! command -v docker &>/dev/null; then
-            parts+=("$fail Docker not installed"); hints+=("Install it: ./scripts/setup-docker.sh")
-        elif [ "$DOCKER_MODE" = "rootless" ]; then
-            if [ -S "${HOMELAB_DOCKER_SOCK:-}" ]; then parts+=("$ok Docker running")
-            else parts+=("$fail Docker not running"); hints+=("Start it: systemctl --user start docker"); fi
-        elif [ ! -S /var/run/docker.sock ]; then
-            parts+=("$fail Docker not running"); hints+=("Start it: sudo systemctl start docker")
-        elif docker_needs_sudo; then
-            parts+=("$warn Docker needs sudo"); hints+=("Log out and back in so your docker group membership applies")
-        else
-            parts+=("$ok Docker running")
-        fi
-    else
-        if command -v podman &>/dev/null; then parts+=("$ok Podman")
-        else parts+=("$fail Podman not installed"); hints+=("Install it: ./scripts/setup-podman.sh"); fi
-    fi
+    case "$RT_STATUS" in
+        not-installed)
+            parts+=("$fail no container runtime")
+            hints+=("\"Install a stack\" sets one up — you choose Docker or Podman") ;;
+        daemon-down)
+            parts+=("$fail Docker not running")
+            if [ "$DOCKER_MODE" = "rootless" ]; then hints+=("Start it: systemctl --user start docker")
+            else hints+=("Start it: sudo systemctl start docker"); fi ;;
+        needs-sudo)
+            parts+=("$warn Docker needs sudo")
+            hints+=("Log out and back in so your docker group membership applies") ;;
+        no-user-systemd)
+            parts+=("$fail no systemd user session")
+            hints+=("Log in as ${_USER} directly (SSH or console), not via su or sudo") ;;
+        *)
+            local ready="${rt} running"
+            is_docker || ready="Podman ready"   # no daemon to run
+            if [ "$STATES_KNOWN" = true ]; then parts+=("$ok ${ready}")
+            else parts+=("$warn ${rt} not responding"); hints+=("Status unknown: ${STATES_REASON}"); fi ;;
+    esac
 
-    if ! is_docker || [ "$DOCKER_MODE" = "rootless" ]; then
+    if runtime_in_use && { ! is_docker || [ "$DOCKER_MODE" = "rootless" ]; }; then
         if [ -e "/var/lib/systemd/linger/$_USER" ]; then parts+=("$ok lingering")
         else parts+=("$fail lingering off"); hints+=("Services won't start at boot: sudo loginctl enable-linger $_USER"); fi
     fi
@@ -319,8 +385,12 @@ print_server_layout() {
 
 # Installed services in three columns.
 print_services() {
+    if [ "$RT_STATUS" = "not-installed" ]; then
+        echo -e "  ${BOLD}Services${NC}  ${DIM}none — no container runtime is installed yet${NC}"
+        return
+    fi
     if [ "$STATES_KNOWN" = false ]; then
-        echo -e "  ${BOLD}Services${NC}  ${DIM}unknown until Docker works without sudo (see Checks)${NC}"
+        echo -e "  ${BOLD}Services${NC}  ${YELLOW}unknown${NC} ${DIM}— ${STATES_REASON}${NC}"
         return
     fi
 
@@ -375,15 +445,19 @@ print_services() {
 print_header() {
     cache_host_info
     load_config 2>/dev/null || true
-    local mode="single server"
-    [ "${DEPLOYMENT_MODE:-single}" = "multi" ] && mode="multi-server (this is ${THIS_SERVER})"
+    local mode
+    case "${DEPLOYMENT_MODE:-}" in
+        multi) mode="multi-server (this is ${THIS_SERVER})" ;;
+        single) mode="single server" ;;
+        *) mode="single server ${DIM}(servers not configured)${NC}" ;;
+    esac
     local host="$_HOST"
     [ -n "$_IP" ] && host+=" ($_IP)"
 
     echo
     echo -e "  ${CYAN}┬ ┬┌─┐┌┬┐┌─┐┬  ┌─┐┌┐ ${NC}  ${BOLD}Homelab Containers${NC} ${DIM}${HOMELAB_VERSION}${NC}"
-    echo -e "  ${CYAN}├─┤│ ││││├┤ │  ├─┤├┴┐${NC}  ${host} ${DIM}·${NC} ${_OS}"
-    echo -e "  ${CYAN}┴ ┴└─┘┴ ┴└─┘┴─┘┴ ┴└─┘${NC}  ${_RUNTIME_LABEL} ${DIM}·${NC} ${mode}"
+    echo -e "  ${CYAN}├─┤│ ││││├┤ │  ├─┤├┴┐${NC}  ${host} ${DIM}·${NC} ${_OS} ${DIM}·${NC} ${mode}"
+    echo -e "  ${CYAN}┴ ┴└─┘┴ ┴└─┘┴─┘┴ ┴└─┘${NC}  $(runtimes_line)"
     echo
     print_checks
     echo
@@ -495,7 +569,125 @@ stack_server_name() {
     echo "no server"
 }
 
+# Is a runtime ready for installs? Podman (and rootless Docker) need
+# lingering so services start at boot; Docker needs its daemon and the
+# compose plugin. Prints what's missing.
+runtime_ready() {
+    local missing=()
+    case "$(runtime_status)" in
+        daemon-down) missing+=("the Docker daemon isn't running") ;;
+        no-user-systemd) missing+=("there's no systemd user session") ;;
+    esac
+    if is_docker && ! engine compose version &>/dev/null; then
+        missing+=("the docker compose plugin is missing")
+    fi
+    if ! is_docker || [ "$DOCKER_MODE" = "rootless" ]; then
+        [ -e "/var/lib/systemd/linger/${USER:-$(id -un)}" ] || missing+=("lingering is off")
+    fi
+    [ ${#missing[@]} -eq 0 ] && return 0
+    local joined
+    printf -v joined '%s, ' "${missing[@]}"
+    echo "${joined%, }"
+    return 1
+}
+
+# Install and configure a runtime with its setup script, then make it this
+# lab's runtime. Usage: install_runtime podman|docker [rootful|rootless]
+install_runtime() {
+    local rt="$1" mode="${2:-}" rc=0
+    local -a args=()
+    [ -n "$mode" ] && args+=(--mode "$mode")
+    trap 'true' INT
+    "$SCRIPT_DIR/setup-${rt}.sh" "${args[@]}" || rc=$?
+    trap - INT
+    echo
+    if [ "$rc" -ne 0 ] || ! command -v "$rt" &>/dev/null; then
+        ui_error "${rt^} setup didn't finish. Fix the problem above, then try again."
+        return 1
+    fi
+    use_runtime "$rt" ${mode:+"$mode"}
+    ui_success "$(runtime_label) is installed and set as this lab's runtime."
+}
+
+# Ask which runtime to install. Returns non-zero on back.
+choose_runtime_to_install() {
+    pick "Which container runtime should this server use?" \
+        "Podman — rootless; stacks run as systemd services (recommended)" \
+        "Docker (rootful) — Docker's standard system daemon" \
+        "Docker (rootless) — a per-user Docker daemon" || return 1
+    echo
+    case "$PICK" in
+        0) install_runtime podman ;;
+        1) install_runtime docker rootful ;;
+        2) install_runtime docker rootless ;;
+    esac
+}
+
+# First step of every install: settle which runtime this server uses.
+# Once stacks are installed it stays (switching is a separate, guided
+# operation); otherwise it's detected, chosen or installed here.
+# Returns non-zero if the user backs out or setup fails.
+prepare_install_runtime() {
+    if runtime_in_use && [ "$STATES_KNOWN" = true ] && any_stack_installed; then
+        echo -e "  Runtime: ${BOLD}$(runtime_label)${NC} ${DIM}— stacks are already installed with it${NC}"
+        echo -e "  ${DIM}To change runtimes, use Container runtime → Switch runtime.${NC}"
+        echo
+        return 0
+    fi
+    if runtime_in_use && [ "$STATES_KNOWN" = false ]; then
+        # Can't see what's installed; don't risk splitting the lab.
+        ui_warning "Can't tell which stacks are installed (${STATES_REASON}). Using $(runtime_label)."
+        echo
+        return 0
+    fi
+
+    local pv dv rt=""
+    pv=$(runtime_version podman)
+    dv=$(runtime_version docker)
+    if [ -n "$pv" ] && [ -n "$dv" ]; then
+        echo "  Both Podman ${pv} and Docker ${dv} are installed."
+        local -a opts=("Podman ${pv}" "Docker ${dv}")
+        is_docker && opts=("Docker ${dv}" "Podman ${pv}")
+        pick "Which one should this server use?" "${opts[@]}" || return 1
+        echo
+        case "${opts[$PICK]}" in Podman*) rt=podman ;; *) rt=docker ;; esac
+    elif [ -n "$pv" ]; then
+        rt=podman
+        ui_success "Podman ${pv} is installed — using it."
+    elif [ -n "$dv" ]; then
+        rt=docker
+        ui_success "Docker ${dv} is installed — using it."
+    else
+        echo "  No container runtime is installed yet. Pick one and it will be"
+        echo "  installed and set up now (this needs sudo)."
+        echo
+        choose_runtime_to_install || return 1
+        refresh_states
+        echo
+        return 0
+    fi
+
+    use_runtime "$rt"
+    refresh_states
+
+    local missing
+    if ! missing=$(runtime_ready); then
+        ui_warning "$(runtime_label) isn't fully set up: ${missing}."
+        if ui_confirm "Run the ${rt^} setup script to finish setting it up?" "Yes"; then
+            echo
+            local mode=""
+            is_docker && mode="$DOCKER_MODE"
+            install_runtime "$rt" ${mode:+"$mode"} || return 1
+            refresh_states
+        else
+            echo -e "  ${DIM}Continuing; the install will stop if it can't run.${NC}"
+        fi
+    fi
+    echo
+}
+
 install_stack_menu() {
+    prepare_install_runtime || return 0
     load_config 2>/dev/null || true
     local -a labels=()
     local stack
@@ -507,6 +699,7 @@ install_stack_menu() {
 }
 
 install_all() {
+    prepare_install_runtime || return 0
     load_config 2>/dev/null || true
     local -a todo=()
     local stack
@@ -545,6 +738,14 @@ install_all() {
     fi
 }
 
+# For screens that list installed stacks or services: when states can't be
+# read, say why instead of claiming nothing is installed.
+states_or_explain() {
+    [ "$STATES_KNOWN" = true ] && return 0
+    ui_warning "Can't read service states: ${STATES_REASON}."
+    return 1
+}
+
 # Stop a stack and remove its definitions; volumes and images stay.
 remove_stack_keep_data() {
     local key="$1"
@@ -574,6 +775,7 @@ remove_stack_keep_data() {
 }
 
 remove_stack_menu() {
+    states_or_explain || return 0
     local -a labels=() keys=()
     local stack
     for stack in "${STACK_ORDER[@]}"; do
@@ -604,6 +806,7 @@ remove_stack_menu() {
 }
 
 restart_menu() {
+    states_or_explain || return 0
     local -a names=() units=()
     local svc
     while IFS= read -r svc; do
@@ -639,6 +842,7 @@ restart_menu() {
 }
 
 show_service_urls() {
+    states_or_explain || return 0
     ui_section "Service URLs"
     echo
 
@@ -747,6 +951,7 @@ show_resource_usage() {
 }
 
 view_service_logs() {
+    states_or_explain || return 0
     local -a names=() units=()
     local svc
     while IFS= read -r svc; do
@@ -815,6 +1020,20 @@ edit_env() {
 }
 
 runtime_menu() {
+    if ! runtime_in_use; then
+        echo -e "  Installed: $(runtimes_line)"
+        echo
+        if [ -n "$(runtime_version podman)$(runtime_version docker)" ]; then
+            # One is installed but unused (e.g. the recorded one was removed).
+            prepare_install_runtime || return 0
+            return 0
+        fi
+        echo "  No container runtime is installed. \"Install a stack\" also offers this."
+        echo
+        choose_runtime_to_install || return 0
+        return 0
+    fi
+
     local rt="Podman"
     is_docker && rt="Docker"
     echo -e "  Current runtime: ${BOLD}$(runtime_label)${NC}"
@@ -853,12 +1072,46 @@ confirm_then() {
     fi
 }
 
+# Ubuntu package updates (security and bug fixes) within the current
+# release. Needs nothing from the lab; held packages (a pinned Docker
+# version) stay held.
+update_os_packages() {
+    if ! command -v apt-get &>/dev/null; then
+        ui_error "apt-get not found — this option is for Ubuntu."
+        return 1
+    fi
+    echo "Refreshing the package lists (needs sudo)..."
+    sudo apt-get update </dev/null || { ui_error "apt-get update failed — see above."; return 1; }
+    echo
+    local -a pkgs
+    mapfile -t pkgs < <(apt list --upgradable 2>/dev/null | awk -F/ 'NR>1 && NF>1 {print $1}')
+    if [ ${#pkgs[@]} -eq 0 ]; then
+        ui_success "All packages are up to date."
+    else
+        echo -e "  ${BOLD}${#pkgs[@]} package(s) can be upgraded:${NC}"
+        printf '%s  ' "${pkgs[@]}" | fold -s -w 72 | sed 's/^/    /'
+        echo
+        echo
+        ui_confirm "Upgrade them now?" "Yes" || { echo "  Cancelled."; return 0; }
+        echo
+        sudo apt-get upgrade -y || { ui_error "apt-get upgrade failed — see above."; return 1; }
+        echo
+        ui_success "Packages upgraded."
+    fi
+    if [ -f /var/run/reboot-required ]; then
+        ui_warning "A reboot is needed to finish (e.g. a new kernel): sudo reboot"
+        is_docker || echo -e "    ${DIM}Stacks with lingering on start again by themselves after the reboot.${NC}"
+    fi
+}
+
 show_about() {
     cache_host_info
+    local rt_label="none installed"
+    runtime_in_use && rt_label=$(runtime_label)
     ui_section "Homelab Containers $HOMELAB_VERSION"
     echo
     printf "  %-16s %s\n" "Project folder" "$PROJECT_DIR"
-    printf "  %-16s %s\n" "Runtime" "$_RUNTIME_LABEL"
+    printf "  %-16s %s\n" "Runtime" "$rt_label"
     printf "  %-16s %s\n" "Settings (.env)" "$HOMELAB_ENV_FILE"
     printf "  %-16s %s\n" "Server config" "$HOMELAB_CONF"
     is_docker && printf "  %-16s %s\n" "Compose projects" "$COMPOSE_DEPLOY_DIR"
@@ -891,7 +1144,8 @@ MENU=(
     "servers|Configure servers|Choose single- or multi-server mode and which stacks run on which server."
     "migrate|Migrate a stack to another server|Move a stack and its data to another server over SSH."
     "firewall|Firewall (UFW)|Open or close the stack ports in the UFW firewall."
-    "runtime|Container runtime|Check or repair Podman/Docker, update it, or switch between them."
+    "runtime|Container runtime|Install Podman or Docker, check or repair it, update it, or switch between them."
+    "osupdate|Update Ubuntu packages|Install security and bug-fix updates for the current Ubuntu release (apt upgrade)."
     "#|Danger zone|"
     "restore|Restore volumes from backup $DESTRUCTIVE_TAG|Replace a stack's current data with a backup archive."
     "reset|Reset lab: remove ALL stacks $DESTRUCTIVE_TAG|Remove every stack on this server to start over; optionally all runtime data."
@@ -938,6 +1192,7 @@ handle_action() {
         migrate) run_step "$SCRIPT_DIR/migrate.sh" ;;
         firewall) run_step "$SCRIPT_DIR/ufw-setup.sh" ;;
         runtime) runtime_menu ;;
+        osupdate) run_step update_os_packages ;;
         restore) confirm_then "Restoring replaces the current data of the stacks you pick. Continue?" "$SCRIPT_DIR/restore.sh" ;;
         reset) confirm_then "This removes every stack on this server. Continue?" "$SCRIPT_DIR/reset.sh" ;;
         os) confirm_then "This upgrades Ubuntu, stops all stacks and reboots the server. Continue?" "$SCRIPT_DIR/upgrade-os.sh" ;;
@@ -1066,28 +1321,6 @@ if [ ! -t 0 ]; then
     exit 1
 fi
 
-# First run: no server layout yet (the file may hold only RUNTIME= from
-# setup-docker.sh).
-if ! get_config_value DEPLOYMENT_MODE >/dev/null 2>&1; then
-    echo -e "${YELLOW}First run: no server configuration found. Starting the setup wizard...${NC}"
-    echo
-    "$SCRIPT_DIR/setup-servers.sh"
-    if [ ! -f "$HOMELAB_ENV_FILE" ] && ui_confirm "Create your settings file (.env) now and set passwords?" "Yes"; then
-        edit_env || true
-        ui_pause
-    fi
-fi
-
-# Show the full check only when something blocks installs.
-if ! prereq_out=$(check_prerequisites 2>&1); then
-    echo
-    echo -e "  ${BOLD}Some requirements are missing:${NC}"
-    echo
-    echo "$prereq_out"
-    echo
-    if ! ui_confirm "Open the menu anyway?"; then
-        exit 1
-    fi
-fi
-
+# Straight into the menu: nothing is installed or checked up front. The
+# header shows what's missing, and "Install a stack" sets up the runtime.
 main_menu
