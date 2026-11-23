@@ -118,6 +118,10 @@ STEP_NAMES=(
 # ──────────────────────────────────────────────────────────────
 
 pkg_installed() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q "install ok installed"; }
+# Removed but not purged: only its config files are left ("rc").
+pkg_config_left() { dpkg-query -W -f='${db:Status-Abbrev}' "$1" 2>/dev/null | grep -q '^rc'; }
+# Questions are asked only in an interactive real run.
+can_ask() { [ "$assume_yes" != true ] && [ "$mode" = "run" ]; }
 user_unit_known() { systemctl --user cat "$1" &>/dev/null; }
 system_unit_known() { systemctl cat "$1" &>/dev/null; }
 other_installed() { runtime_installed "$OTHER"; }
@@ -207,6 +211,16 @@ plan_stop() {
             user_unit_known "$u" && plan 1 "Stop and disable user unit $u" systemctl --user disable --now "$u"
             system_unit_known "$u" && plan 1 "Stop and disable system unit $u" sudo systemctl disable --now "$u"
         done
+        # Other podman units systemd has loaded (newer Podman versions ship
+        # more, e.g. podman-user-wait-network-online.service).
+        local -A listed=()
+        for u in "${RT_UNITS_PODMAN[@]}"; do listed["$u"]=1; done
+        while IFS= read -r u; do
+            [ -n "$u" ] && [ -z "${listed[$u]:-}" ] && plan 1 "Stop user unit $u" stop_unit --user "$u"
+        done < <(systemctl --user list-units --all --no-legend --plain 2>/dev/null | awk '{print $1}' | grep podman || true)
+        while IFS= read -r u; do
+            [ -n "$u" ] && [ -z "${listed[$u]:-}" ] && plan 1 "Stop system unit $u" stop_unit --system "$u"
+        done < <(systemctl list-units --all --no-legend --plain 2>/dev/null | awk '{print $1}' | grep podman || true)
     else
         if command -v docker &>/dev/null; then
             plan 1 "Remove all containers, then docker system prune -a --volumes — ${inv}" docker_prune_all
@@ -221,6 +235,18 @@ plan_stop() {
         done
     fi
     return 0
+}
+
+# Stop and disable a unit that may have no [Install] section or no unit file
+# left (systemctl disable fails on those); the files go in step 3.
+stop_unit() {  # stop_unit --user|--system <unit>
+    if [ "$1" = "--user" ]; then
+        systemctl --user stop "$2" || true
+        systemctl --user disable "$2" 2>/dev/null || true
+    else
+        sudo systemctl stop "$2" || true
+        sudo systemctl disable "$2" 2>/dev/null || true
+    fi
 }
 
 podman_rm_all() {
@@ -256,7 +282,8 @@ plan_packages() {
     local -a cands=() list
     local p
     if [ "$rt" = "podman" ]; then list=("${PODMAN_PURGE_PACKAGES[@]}"); else list=("${DOCKER_PURGE_PACKAGES[@]}"); fi
-    for p in "${list[@]}"; do pkg_installed "$p" && cands+=("$p"); done
+    # Also ones removed earlier without a purge: only config files are left.
+    for p in "${list[@]}"; do { pkg_installed "$p" || pkg_config_left "$p"; } && cands+=("$p"); done
     PURGE_PKGS=() KEPT_PKGS=()
     [ ${#cands[@]} -gt 0 ] || return 0
 
@@ -363,7 +390,55 @@ plan_files() {
             plan 3 "Delete $d" sudo rm -rf "$d"
         fi
     done
+    plan_foreign_install
     plan 3 "Reload systemd (system and user)" reload_systemd
+    return 0
+}
+
+# A runtime binary on PATH that no package owns — built from source or
+# unpacked from a release (e.g. /usr/local/bin/podman) — plus its files under
+# the same prefix: bin, libexec, systemd units and generators, tmpfiles, man
+# pages and completions named <runtime>*. Files a package owns are skipped.
+foreign_install_files() {
+    local b prefix f
+    local -a found=()
+    local -A seen=()
+    while IFS= read -r b; do
+        [ -n "$b" ] || continue
+        b=$(readlink -f "$b")
+        prefix=$(dirname "$(dirname "$b")")
+        [ -n "${seen[$b]:-}" ] || { seen["$b"]=1; found+=("$b"); }
+        while IFS= read -r f; do
+            [ -n "$f" ] && [ -z "${seen[$f]:-}" ] && { seen["$f"]=1; found+=("$f"); }
+        done < <(find "$prefix"/{bin,sbin,libexec,lib/systemd,lib/tmpfiles.d,share/man,share/bash-completion,share/zsh,share/fish} \
+                    -maxdepth 3 -name "${rt}*" 2>/dev/null || true)
+    done < <(type -aP "$rt" "${rt}d" 2>/dev/null || true)
+    [ ${#found[@]} -gt 0 ] || return 0
+    # One dpkg call for all of them; keep only the ones no package owns.
+    local -A owned=()
+    while IFS= read -r f; do
+        [ -n "$f" ] && owned["$f"]=1
+    done < <(dpkg -S "${found[@]}" 2>/dev/null | grep -v '^diversion' | sed 's/^.*: //')
+    for f in "${found[@]}"; do
+        [ -n "${owned[$f]:-}" ] || echo "$f"
+    done
+}
+
+plan_foreign_install() {
+    local -a files=()
+    mapfile -t files < <(foreign_install_files)
+    [ ${#files[@]} -gt 0 ] || return 0
+    local bin ver more=""
+    bin=$(type -P "$rt" 2>/dev/null || type -P "${rt}d" 2>/dev/null || echo "${files[0]}")
+    ver=$(runtime_version "$rt")
+    [ ${#files[@]} -gt 1 ] && more=" and $(( ${#files[@]} - 1 )) more file(s) next to it"
+    local what="${RT_NAME}${ver:+ $ver} at ${bin}${more} — not installed with apt (built from source or a release download)"
+    log "Found ${RT_NAME} outside apt: ${files[*]}"
+    if can_ask && ui_confirm "Found ${what}. Delete it?" "No"; then
+        plan 3 "Delete ${what} (you chose to)" sudo rm -rf "${files[@]}"
+    else
+        note "Kept ${what}$([ "$mode" = "dry-run" ] && echo " (you'll be asked)"). Remove it the way it was installed, or re-run and answer yes"
+    fi
     return 0
 }
 
@@ -507,8 +582,8 @@ remove_apparmor() {
 # Questions about things the project can't prove it created. Kept unless
 # the user says otherwise (and always kept with --yes).
 resolve_questions() {
-    local interactive=true
-    [ "$assume_yes" = true ] || [ "$mode" != "run" ] && interactive=false
+    local interactive=false
+    can_ask && interactive=true
     if [ "$ASK_GROUP" = true ]; then
         if [ "$interactive" = true ] && ui_confirm "The docker group exists, but there's no record of whether it was there before Docker. Delete it?" "No"; then
             plan 4 "Delete the docker group (you chose to)" sudo groupdel docker
@@ -557,8 +632,12 @@ verify() {
     if [ "$rt" = "podman" ]; then list=("${PODMAN_PURGE_PACKAGES[@]}"); else list=("${DOCKER_PURGE_PACKAGES[@]}"); fi
     local p rc_left=""
     for p in "${list[@]}"; do
-        dpkg-query -W -f='${db:Status-Abbrev}' "$p" 2>/dev/null | grep -q '^rc' && rc_left+="$p "
+        pkg_config_left "$p" && rc_left+="$p "
     done
+    # plan_packages now lists rc packages too; show them only once.
+    local -a inst=()
+    for p in "${PURGE_PKGS[@]}"; do pkg_installed "$p" && inst+=("$p"); done
+    PURGE_PKGS=("${inst[@]}")
     out="${PURGE_PKGS[*]}${rc_left:+ (config left: ${rc_left% })}"
     check "$([ -z "${out// /}" ] && echo true || echo false)" "No ${RT_NAME} packages installed (dpkg)" "$out"
     [ ${#KEPT_PKGS[@]} -gt 0 ] && echo -e "    ${DIM}(kept on purpose, still needed by other software: ${KEPT_PKGS[*]})${NC}"

@@ -133,6 +133,7 @@
     "systemctl",
     "tailnet",
     "tlnp",
+    "tmpfiles",
     "tput",
     "tunables",
     "twinny",

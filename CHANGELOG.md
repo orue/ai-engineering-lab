@@ -28,6 +28,7 @@ Notable changes to this project. The version is in `VERSION`.
 
 - The stack install scripts and `install-gum.sh` now stop with an error if the shared library can't be loaded, instead of carrying on and failing later with a confusing message.
 - **`update.sh` skips stacks that aren't installed.** "Update All" used to pull images for every stack and restart their services; under Podman the restart of a stack that wasn't installed failed and stopped the update. Under Docker, updating the dashboard when it wasn't installed created its volumes.
+- **Remove runtime finishes when Podman wasn't installed with apt.** A Podman built from source or unpacked from a release (e.g. `/usr/local/bin/podman`) made verification fail with no way to finish. It now asks whether to delete that binary and its files next to it. Packages that were removed earlier but not purged are now purged, and Podman's other loaded units (such as `podman-user-wait-network-online.service`) are stopped.
 - `update.sh` now also refreshes Grafana's `grafana-dashboards.yml` provisioning file; before, only a fresh install copied it.
 
 ### Removed
