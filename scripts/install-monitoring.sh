@@ -36,16 +36,10 @@ fi
 echo "Staging stack files..."
 stage_stack "monitoring"
 
-# Copy config files (Docker scrapes cAdvisor instead of podman-exporter)
+# Copy config files (under Docker, prometheus.docker.yml scrapes cAdvisor
+# instead of podman-exporter)
 echo "Copying configuration files..."
-CFG_DIR="$(stack_config_dir monitoring)"
-if is_docker; then
-    cp "$PROJECT_DIR/configs/monitoring/prometheus.docker.yml" "$CFG_DIR/prometheus.yml"
-else
-    cp "$PROJECT_DIR/configs/monitoring/prometheus.yml" "$CFG_DIR/prometheus.yml"
-fi
-cp "$PROJECT_DIR/configs/monitoring/grafana-datasource.yml" "$CFG_DIR/grafana-datasource.yml"
-cp "$PROJECT_DIR/configs/monitoring/grafana-dashboards.yml" "$CFG_DIR/grafana-dashboards.yml"
+copy_stack_config_files "monitoring"
 
 # Download Grafana dashboards to a temp dir, then copy them into the
 # grafana-data volume through a helper container (the volume's mountpoint

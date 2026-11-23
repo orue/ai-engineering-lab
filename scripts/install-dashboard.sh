@@ -15,98 +15,10 @@ check_install_prereqs
 echo "Staging stack files..."
 stage_stack "dashboard"
 
-# --- Resolve service hosts ---
-load_config 2>/dev/null || true
-
-pgadmin_host=$(get_stack_host "postgresql")
-
-# Replace localhost with host.containers.internal (reachable from inside the container)
-if [ "$pgadmin_host" = "localhost" ] || [ "$pgadmin_host" = "127.0.0.1" ]; then
-    pgadmin_host="host.containers.internal"
-fi
-
-# --- Prepare Caddyfile with resolved hosts ---
-echo "Setting up Caddy configuration..."
-CADDYFILE=$(mktemp) || { echo "Error: failed to create temp file"; exit 1; }
-trap 'rm -f "$CADDYFILE" "$CONFIG_JSON"' EXIT
-cp "$PROJECT_DIR/configs/dashboard/Caddyfile" "$CADDYFILE"
-sed -i.bak "s|__PGADMIN_HOST__|${pgadmin_host}|g" "$CADDYFILE"
-rm -f "${CADDYFILE}.bak"
-
-# --- Generate config.json from .homelab.conf ---
-echo "Generating config.json..."
-CONFIG_JSON=$(mktemp) || { echo "Error: failed to create temp file"; exit 1; }
-
-if load_config 2>/dev/null; then
-    {
-        printf '{\n'
-        printf '  "deployment_mode": "%s",\n' "${DEPLOYMENT_MODE:-single}"
-        printf '  "this_server": "%s",\n' "${THIS_SERVER:-localhost}"
-
-        # Build hosts map
-        printf '  "hosts": {\n'
-        printf '    "postgresql": "%s",\n' "$(get_stack_host postgresql)"
-        printf '    "pgadmin": "%s"\n'     "$(get_stack_host postgresql)"
-        printf '  },\n'
-
-        # Build servers array
-        printf '  "servers": [\n'
-        for (( _i=1; _i<=SERVER_COUNT; _i++ )); do
-            name_var="SERVER_${_i}_NAME"
-            ip_var="SERVER_${_i}_IP"
-            stacks_var="SERVER_${_i}_STACKS"
-            if [ "$_i" -gt 1 ]; then printf ',\n'; fi
-            printf '    {"name": "%s", "ip": "%s", "stacks": "%s"}' \
-                "${!name_var}" "${!ip_var}" "${!stacks_var}"
-        done
-        printf '\n  ]\n'
-        printf '}\n'
-    } > "$CONFIG_JSON"
-else
-    cat > "$CONFIG_JSON" << 'ENDJSON'
-{
-  "deployment_mode": "single",
-  "this_server": "localhost",
-  "hosts": {},
-  "servers": []
-}
-ENDJSON
-fi
-
-# --- Seed volumes using temp containers ---
+# Caddyfile with this server's pgAdmin host, the web app, config.json and docs
 echo "Populating dashboard volumes..."
-
-# Ensure volumes exist
 ensure_stack_volumes "dashboard"
-
-# Copy Caddyfile into dashboard-config volume
-engine run --rm \
-    -v dashboard-config:/data:Z \
-    -v "$CADDYFILE:/src/Caddyfile:ro" \
-    "$HELPER_IMAGE" \
-    cp /src/Caddyfile /data/Caddyfile
-
-# Copy app assets + config.json + docs into dashboard-app volume
-engine run --rm \
-    -v dashboard-app:/data:Z \
-    -v "$PROJECT_DIR/configs/dashboard:/src:ro" \
-    -v "$CONFIG_JSON:/src-config/config.json:ro" \
-    -v "$PROJECT_DIR/docs:/src-docs:ro" \
-    -v "$PROJECT_DIR/README.md:/src-readme/README.md:ro" \
-    "$HELPER_IMAGE" \
-    sh -c '
-        cp /src/index.html /data/
-        cp /src/style.css /data/
-        cp /src/app.js /data/
-        cp /src/marked.min.js /data/
-        cp /src/purify.min.js /data/
-        cp /src-config/config.json /data/
-        mkdir -p /data/docs
-        cp /src-readme/README.md /data/docs/
-        cp /src-docs/*.md /data/docs/ 2>/dev/null || true
-    '
-
-# Temp files cleaned up by EXIT trap
+seed_dashboard_volumes
 
 echo "Starting Dashboard..."
 start_stack "dashboard"

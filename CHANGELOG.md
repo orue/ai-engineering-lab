@@ -18,10 +18,13 @@ Notable changes to this project. The version is in `VERSION`.
 - The kernel version moved from the header to **About / version**, and in multi-server mode the server list now prints under the header instead of inside it, so the pinned header keeps a fixed height.
 - gum lists are capped to the space under the header so they never scroll it away.
 - `setup-podman.sh` uses `apt-get` instead of `apt`, whose progress bar would reset the pinned header's scroll region.
+- `update.sh` reads the images to pull from the stacks' quadlets, so an image tag no longer has to be repeated there. It also copies config files from the same list the install scripts use.
+- The dashboard's volume seeding is one shared function, used by both `install-dashboard.sh` and `update.sh`.
 
 ### Fixed
 
 - The stack install scripts and `install-gum.sh` now stop with an error if the shared library can't be loaded, instead of carrying on and failing later with a confusing message.
+- `update.sh` now also refreshes Grafana's `grafana-dashboards.yml` provisioning file; before, only a fresh install copied it.
 
 ## 0.3.0 — 2026-11-23
 

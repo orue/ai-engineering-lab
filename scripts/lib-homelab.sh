@@ -844,6 +844,115 @@ ensure_stack_volumes() {
     fi
 }
 
+# The images a stack's quadlets run, each with its service, read from the
+# repo's .container files: one "<image> <name>.service" per line. These are
+# the repo default refs; map them through pinned_image before pulling.
+# Needs PROJECT_DIR set by the caller.
+stack_image_services() {
+    local stack="$1" f img
+    local -a files
+    IFS=',' read -ra files <<< "${STACK_QUADLETS[$stack]:-}"
+    for f in "${files[@]}"; do
+        [[ "$f" == *.container ]] || continue
+        img=$(_quadlet_value "$PROJECT_DIR/quadlets/$stack/$f" Image)
+        [ -n "$img" ] && echo "$img ${f%.container}.service"
+    done
+    return 0
+}
+
+# Copy a stack's STACK_CONFIG_FILES from configs/<stack>/ into its config dir
+# (stack_config_dir). Under Docker a "<name>.docker.<ext>" file, when there is
+# one, is copied as "<name>.<ext>" instead (monitoring's Prometheus scrapes
+# cAdvisor there). Needs PROJECT_DIR set by the caller.
+copy_stack_config_files() {
+    local stack="$1" f src docker_src dir
+    local -a files
+    dir="$(stack_config_dir "$stack")"
+    IFS=',' read -ra files <<< "${STACK_CONFIG_FILES[$stack]:-}"
+    for f in "${files[@]}"; do
+        src="$PROJECT_DIR/configs/$stack/$f"
+        docker_src="$PROJECT_DIR/configs/$stack/${f%.*}.docker.${f##*.}"
+        if is_docker && [ -f "$docker_src" ]; then
+            src="$docker_src"
+        fi
+        cp "$src" "$dir/$f"
+    done
+}
+
+# Fill the dashboard's volumes, which must already exist: its Caddyfile, with
+# pgAdmin's host filled in, into dashboard-config; the web app, config.json
+# (built from .homelab.conf) and the README and docs into dashboard-app.
+# Shared by install-dashboard.sh and update.sh. Runs in a subshell so its
+# temp dir is always removed. Needs PROJECT_DIR set by the caller.
+seed_dashboard_volumes() (
+    local tmp has_config=false pgadmin_host proxy_host i
+    tmp=$(mktemp -d) || { ui_error "Could not create a temp dir"; exit 1; }
+    trap 'rm -rf "$tmp"' EXIT
+
+    load_config 2>/dev/null && has_config=true
+    pgadmin_host=$(get_stack_host "postgresql")
+
+    # The Caddyfile is read inside the container, where localhost is the
+    # container itself; host.containers.internal reaches the host.
+    proxy_host="$pgadmin_host"
+    if [ "$proxy_host" = "localhost" ] || [ "$proxy_host" = "127.0.0.1" ]; then
+        proxy_host="host.containers.internal"
+    fi
+    sed "s|__PGADMIN_HOST__|${proxy_host}|g" "$PROJECT_DIR/configs/dashboard/Caddyfile" > "$tmp/Caddyfile"
+
+    if [ "$has_config" = true ]; then
+        {
+            printf '{\n'
+            printf '  "deployment_mode": "%s",\n' "${DEPLOYMENT_MODE:-single}"
+            printf '  "this_server": "%s",\n' "${THIS_SERVER:-localhost}"
+            printf '  "hosts": {\n'
+            printf '    "postgresql": "%s",\n' "$pgadmin_host"
+            printf '    "pgadmin": "%s"\n'     "$pgadmin_host"
+            printf '  },\n'
+            printf '  "servers": [\n'
+            for (( i=1; i<=SERVER_COUNT; i++ )); do
+                local name_var="SERVER_${i}_NAME" ip_var="SERVER_${i}_IP" stacks_var="SERVER_${i}_STACKS"
+                if [ "$i" -gt 1 ]; then printf ',\n'; fi
+                printf '    {"name": "%s", "ip": "%s", "stacks": "%s"}' \
+                    "${!name_var}" "${!ip_var}" "${!stacks_var}"
+            done
+            printf '\n  ]\n'
+            printf '}\n'
+        } > "$tmp/config.json"
+    else
+        cat > "$tmp/config.json" << 'ENDJSON'
+{
+  "deployment_mode": "single",
+  "this_server": "localhost",
+  "hosts": {},
+  "servers": []
+}
+ENDJSON
+    fi
+
+    engine run --rm \
+        -v dashboard-config:/data:Z \
+        -v "$tmp/Caddyfile:/src/Caddyfile:ro" \
+        "$HELPER_IMAGE" \
+        cp /src/Caddyfile /data/Caddyfile
+
+    engine run --rm \
+        -v dashboard-app:/data:Z \
+        -v "$PROJECT_DIR/configs/dashboard:/src:ro" \
+        -v "$tmp/config.json:/src-config/config.json:ro" \
+        -v "$PROJECT_DIR/docs:/src-docs:ro" \
+        -v "$PROJECT_DIR/README.md:/src-readme/README.md:ro" \
+        "$HELPER_IMAGE" \
+        sh -c '
+            cp /src/index.html /src/style.css /src/app.js /data/
+            cp /src/marked.min.js /src/purify.min.js /data/
+            cp /src-config/config.json /data/
+            mkdir -p /data/docs
+            cp /src-readme/README.md /data/docs/
+            cp /src-docs/*.md /data/docs/ 2>/dev/null || true
+        '
+)
+
 # Print how to check on a stack's services after install.
 print_status_hint() {
     local stack="$1"

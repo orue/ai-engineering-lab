@@ -13,11 +13,6 @@ exit_if_no_runtime "update"
 
 # --- Sync repo and quadlet files ---
 
-# Extra config files that need special handling (source=destination)
-declare -A STACK_CONFIG_FILES=(
-    [monitoring]="configs/monitoring/prometheus.yml=prometheus.yml,configs/monitoring/grafana-datasource.yml=grafana-datasource.yml"
-)
-
 # is_stack_installed is defined in lib-homelab.sh
 
 sync_repo() {
@@ -38,27 +33,10 @@ sync_repo() {
             continue
         fi
 
-        local cfg_dir
-        cfg_dir="$(stack_config_dir "$stack")"
-
-        # Quadlets or compose files, with this server's image pins applied
+        # Quadlets or compose files, with this server's image pins applied,
+        # and the stack's config files (STACK_CONFIG_FILES)
         stage_stack "$stack"
-
-        # Copy extra config files
-        if [ -n "${STACK_CONFIG_FILES[$stack]:-}" ]; then
-            local -a pairs
-            IFS=',' read -ra pairs <<< "${STACK_CONFIG_FILES[$stack]:-}"
-            for pair in "${pairs[@]}"; do
-                local src="${pair%%=*}"
-                local dst="${pair#*=}"
-                cp "$PROJECT_DIR/$src" "$cfg_dir/$dst"
-            done
-        fi
-
-        # Docker scrapes cAdvisor instead of podman-exporter
-        if [ "$stack" = "monitoring" ] && is_docker; then
-            cp "$PROJECT_DIR/configs/monitoring/prometheus.docker.yml" "$cfg_dir/prometheus.yml"
-        fi
+        copy_stack_config_files "$stack"
 
         echo -e "  ${GREEN}✓${NC} $stack"
         synced=$((synced + 1))
@@ -73,15 +51,9 @@ sync_repo() {
     echo
 }
 
-# STACK_NAMES, STACK_SERVICES, etc. are defined in lib-homelab.sh
-
-# Image=service pairs for pull-and-restart (unique to update.sh). These are
-# the repo defaults; pinned_image maps each to this server's chosen version.
-declare -A STACK_PULL=(
-    [postgresql]="docker.io/library/postgres:17=postgresql.service,docker.io/dpage/pgadmin4:9.12=pgadmin.service"
-    [caddy-proxy]="docker.io/library/caddy:2.11.2-alpine=caddy-proxy.service"
-    [monitoring]="docker.io/prom/prometheus:v3.3.0=prometheus.service,docker.io/prom/node-exporter:v1.9.0=node-exporter.service,quay.io/navidys/prometheus-podman-exporter:v1.14.1=podman-exporter.service,docker.io/grafana/grafana:11.6.0=grafana.service"
-)
+# STACK_NAMES, STACK_SERVICES, etc. are defined in lib-homelab.sh. The
+# images to pull come from the repo's quadlets (stack_image_services), mapped
+# through this server's pins (pinned_image).
 
 # --- Core helpers ---
 
@@ -134,13 +106,10 @@ update_stack() {
     fi
 
     local -a pairs
-    IFS=',' read -ra pairs <<< "${STACK_PULL[$key]:-}"
-
+    local pair
+    mapfile -t pairs < <(stack_image_services "$key")
     for pair in "${pairs[@]}"; do
-        local image service
-        image=$(pinned_image "${pair%%=*}")
-        service="${pair#*=}"
-        pull_and_restart "$image" "$service"
+        pull_and_restart "$(pinned_image "${pair% *}")" "${pair#* }"
     done
     echo
 }
@@ -150,100 +119,16 @@ update_stack() {
 update_dashboard() {
     echo "Updating Dashboard..."
 
-    # Pull newer Caddy image (no restart yet — re-seed volumes first)
-    pull_and_restart "$(pinned_image docker.io/library/caddy:2.11.2-alpine)"
+    # Pull newer images (no restart yet — re-seed volumes first)
+    local -a pairs
+    local pair
+    mapfile -t pairs < <(stack_image_services dashboard)
+    for pair in "${pairs[@]}"; do
+        pull_and_restart "$(pinned_image "${pair% *}")"
+    done
 
-    # --- Re-seed volumes (same logic as install-dashboard.sh) ---
     echo "  Re-seeding dashboard volumes..."
-
-    # Resolve service hosts
-    local has_config=false
-    load_config 2>/dev/null && has_config=true
-
-    local pgadmin_host
-    pgadmin_host=$(get_stack_host "postgresql")
-
-    # Replace localhost with host.containers.internal for Caddy proxy config
-    local pgadmin_proxy="$pgadmin_host"
-    if [ "$pgadmin_proxy" = "localhost" ] || [ "$pgadmin_proxy" = "127.0.0.1" ]; then
-        pgadmin_proxy="host.containers.internal"
-    fi
-
-    # Prepare Caddyfile with resolved hosts
-    local CADDYFILE
-    CADDYFILE=$(mktemp) || { echo "Error: failed to create temp file"; return 1; }
-    cp "$PROJECT_DIR/configs/dashboard/Caddyfile" "$CADDYFILE"
-    sed -i.bak "s|__PGADMIN_HOST__|${pgadmin_proxy}|g" "$CADDYFILE"
-    rm -f "${CADDYFILE}.bak"
-
-    # Generate config.json
-    local CONFIG_JSON
-    CONFIG_JSON=$(mktemp) || { echo "Error: failed to create temp file"; rm -f "$CADDYFILE"; return 1; }
-
-    if [ "$has_config" = true ]; then
-        {
-            printf '{\n'
-            printf '  "deployment_mode": "%s",\n' "${DEPLOYMENT_MODE:-single}"
-            printf '  "this_server": "%s",\n' "${THIS_SERVER:-localhost}"
-
-            printf '  "hosts": {\n'
-            printf '    "postgresql": "%s",\n' "$pgadmin_host"
-            printf '    "pgadmin": "%s"\n'     "$pgadmin_host"
-            printf '  },\n'
-
-            printf '  "servers": [\n'
-            local local_i=0
-            for (( local_i=1; local_i<=SERVER_COUNT; local_i++ )); do
-                local name_var="SERVER_${local_i}_NAME"
-                local ip_var="SERVER_${local_i}_IP"
-                local stacks_var="SERVER_${local_i}_STACKS"
-                if [ "$local_i" -gt 1 ]; then printf ',\n'; fi
-                printf '    {"name": "%s", "ip": "%s", "stacks": "%s"}' \
-                    "${!name_var}" "${!ip_var}" "${!stacks_var}"
-            done
-            printf '\n  ]\n'
-            printf '}\n'
-        } > "$CONFIG_JSON"
-    else
-        cat > "$CONFIG_JSON" << 'ENDJSON'
-{
-  "deployment_mode": "single",
-  "this_server": "localhost",
-  "hosts": {},
-  "servers": []
-}
-ENDJSON
-    fi
-
-    # Copy Caddyfile into dashboard-config volume
-    engine run --rm \
-        -v dashboard-config:/data:Z \
-        -v "$CADDYFILE:/src/Caddyfile:ro" \
-        docker.io/library/alpine:latest \
-        cp /src/Caddyfile /data/Caddyfile
-
-    # Copy app assets + config.json + docs into dashboard-app volume
-    engine run --rm \
-        -v dashboard-app:/data:Z \
-        -v "$PROJECT_DIR/configs/dashboard:/src:ro" \
-        -v "$CONFIG_JSON:/src-config/config.json:ro" \
-        -v "$PROJECT_DIR/docs:/src-docs:ro" \
-        -v "$PROJECT_DIR/README.md:/src-readme/README.md:ro" \
-        docker.io/library/alpine:latest \
-        sh -c '
-            cp /src/index.html /data/
-            cp /src/style.css /data/
-            cp /src/app.js /data/
-            cp /src/marked.min.js /data/
-            cp /src/purify.min.js /data/
-            cp /src-config/config.json /data/
-            mkdir -p /data/docs
-            cp /src-readme/README.md /data/docs/
-            cp /src-docs/*.md /data/docs/ 2>/dev/null || true
-        '
-
-    # Clean up temp files
-    rm -f "$CADDYFILE" "$CONFIG_JSON"
+    seed_dashboard_volumes
 
     # Restart dashboard
     echo "  Restarting dashboard.service..."
@@ -269,28 +154,19 @@ update_all() {
     local stack
     for stack in "${STACK_ORDER[@]}"; do
         if [ "${DEPLOYMENT_MODE:-single}" != "multi" ] || is_local_stack "$stack"; then
-            if [ -n "${STACK_PULL[$stack]:-}" ]; then
-                update_stack "$stack"
-            else
-                "update_$stack"
-            fi
+            run_stack_update "$stack"
         fi
     done
 }
 
-# --- Custom update handlers ---
-# Stacks with special update logic (function name must be "update_<key>")
-# dashboard has a custom handler defined above.
-
+# Update one stack: its own update_<stack> function when it has one (only
+# dashboard does), otherwise the generic update_stack.
 run_stack_update() {
     local stack="$1"
-    # Check for custom update function
     if declare -f "update_$stack" &>/dev/null; then
         "update_$stack"
-    elif [ -n "${STACK_PULL[$stack]:-}" ]; then
-        update_stack "$stack"
     else
-        echo -e "  ${YELLOW}No update handler for $stack${NC}"
+        update_stack "$stack"
     fi
 }
 
