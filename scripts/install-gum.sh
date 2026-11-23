@@ -12,7 +12,7 @@ assume_yes=false
 [ "${1:-}" = "--yes" ] && assume_yes=true
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/lib-homelab.sh" 2>/dev/null || true
+source "$SCRIPT_DIR/lib-homelab.sh"
 
 ui_header "Gum Installer"
 

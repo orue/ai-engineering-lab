@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 QUADLET_DIR="$HOME/.config/containers/systemd"
 
-source "$SCRIPT_DIR/lib-homelab.sh" 2>/dev/null || true
+source "$SCRIPT_DIR/lib-homelab.sh"
 check_server_hint "postgresql"
 
 ui_header "PostgreSQL + pgAdmin Installer"

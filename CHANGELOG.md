@@ -18,6 +18,10 @@ Notable changes to this project. The version is in `VERSION`.
 - gum lists are capped to the space under the header so they never scroll it away.
 - `setup-podman.sh` uses `apt-get` instead of `apt`, whose progress bar would reset the pinned header's scroll region.
 
+### Fixed
+
+- The stack install scripts and `install-gum.sh` now stop with an error if the shared library can't be loaded, instead of carrying on and failing later with a confusing message.
+
 ## 0.3.0 — 2026-11-23
 
 ### Changed
