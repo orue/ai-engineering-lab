@@ -94,11 +94,6 @@ update_stack() {
     # Docker: compose pulls every image in the project and recreates only the
     # containers whose image changed.
     if is_docker; then
-        if [ ! -d "$COMPOSE_DEPLOY_DIR/$key" ]; then
-            echo -e "  ${DIM}Not installed — skipping${NC}"
-            echo
-            return
-        fi
         compose_cmd "$key" pull
         compose_cmd "$key" up -d --remove-orphans
         echo
@@ -160,9 +155,16 @@ update_all() {
 }
 
 # Update one stack: its own update_<stack> function when it has one (only
-# dashboard does), otherwise the generic update_stack.
+# dashboard does), otherwise the generic update_stack. A stack that isn't
+# installed is skipped: there's nothing to pull for or restart.
 run_stack_update() {
     local stack="$1"
+    if ! is_stack_installed "$stack"; then
+        echo "Updating ${STACK_NAMES[$stack]}..."
+        echo -e "  ${DIM}Not installed — skipping${NC}"
+        echo
+        return 0
+    fi
     if declare -f "update_$stack" &>/dev/null; then
         "update_$stack"
     else

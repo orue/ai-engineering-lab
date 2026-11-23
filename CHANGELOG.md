@@ -24,6 +24,7 @@ Notable changes to this project. The version is in `VERSION`.
 ### Fixed
 
 - The stack install scripts and `install-gum.sh` now stop with an error if the shared library can't be loaded, instead of carrying on and failing later with a confusing message.
+- **`update.sh` skips stacks that aren't installed.** "Update All" used to pull images for every stack and restart their services; under Podman the restart of a stack that wasn't installed failed and stopped the update. Under Docker, updating the dashboard when it wasn't installed created its volumes.
 - `update.sh` now also refreshes Grafana's `grafana-dashboards.yml` provisioning file; before, only a fresh install copied it.
 
 ## 0.3.0 — 2026-11-23
