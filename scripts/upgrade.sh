@@ -14,7 +14,7 @@ QUADLET_DIR="$HOME/.config/containers/systemd"
 
 source "$SCRIPT_DIR/lib-homelab.sh"
 
-ui_header "Homelab Containers — Upgrade to Latest"
+ui_header "AI-LAB — Upgrade to Latest"
 
 exit_if_no_runtime "upgrade"
 

@@ -99,7 +99,7 @@ echo "  IMPORTANT: Grafana sets the admin password on first boot only."
 echo "  If you change it in .env later, reset it with:"
 echo "    $HOMELAB_RUNTIME exec grafana grafana cli admin reset-admin-password NEW_PASSWORD"
 echo
-echo "  Pre-installed dashboards (Homelab folder):"
+echo "  Pre-installed dashboards (AI-LAB folder):"
 echo "    - Node Exporter Full (host metrics)"
 echo "    - ${ctr_dash_name} (container metrics)"
 echo "  More dashboards at: https://grafana.com/grafana/dashboards/"

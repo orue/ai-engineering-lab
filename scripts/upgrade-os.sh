@@ -295,7 +295,7 @@ start_upgrade() {
 # Main
 # ──────────────────────────────────────────────────────────────
 
-ui_header "Homelab Containers — Ubuntu Release Upgrade"
+ui_header "AI-LAB — Ubuntu Release Upgrade"
 
 # shellcheck disable=SC1091
 if ! (source /etc/os-release 2>/dev/null && [ "${ID:-}" = "ubuntu" ]); then

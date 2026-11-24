@@ -201,7 +201,7 @@ print_service() {
 
 filter_stack="${1:-}"
 
-ui_header "Homelab Containers — Health Check"
+ui_header "AI-LAB — Health Check"
 
 # Without a working runtime every service would read as "not installed";
 # say what's actually wrong instead.

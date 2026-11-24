@@ -1,6 +1,6 @@
 # Multi-Server Deployment
 
-This guide covers deploying homelab containers across multiple servers on your LAN.
+This guide covers deploying AI-LAB containers across multiple servers on your LAN.
 
 > **Single-server setup?** You can run everything on one machine — just run `./homelab.sh`. Without a server configuration it assumes a single server.
 

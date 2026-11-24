@@ -85,7 +85,7 @@ Test the generator:
 
 ## 5. Enable Auto-Update Timer
 
-Podman can automatically check for newer versions of container images and restart services when updates are available. Containers must have `AutoUpdate=registry` in their Quadlet file (all homelab containers include this).
+Podman can automatically check for newer versions of container images and restart services when updates are available. Containers must have `AutoUpdate=registry` in their Quadlet file (all AI-LAB containers include this).
 
 ```bash
 systemctl --user enable --now podman-auto-update.timer
@@ -104,7 +104,7 @@ podman auto-update              # apply updates
 
 ## 6. Install Gum (Optional)
 
-[Gum](https://github.com/charmbracelet/gum) provides enhanced terminal UI components (fuzzy-search menus, styled output, spinners, confirmations) used by the homelab scripts. All scripts work without it — gum just makes the UI nicer.
+[Gum](https://github.com/charmbracelet/gum) provides enhanced terminal UI components (fuzzy-search menus, styled output, spinners, confirmations) used by the AI-LAB scripts. All scripts work without it — gum just makes the UI nicer.
 
 ```bash
 sudo mkdir -p /etc/apt/keyrings

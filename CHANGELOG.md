@@ -23,6 +23,7 @@ Notable changes to this project. The version is in `VERSION`.
 
 ### Changed
 
+- **The project is now called AI-LAB.** The banner, menu header, script titles, `--help`/`--version`, the dashboard page, the dashboard unit description and the Grafana dashboard folder say AI-LAB instead of Homelab.
 - The kernel version moved from the header to **About / version**, and in multi-server mode the server list now prints under the header instead of inside it, so the pinned header keeps a fixed height.
 - gum lists are capped to the space under the header so they never scroll it away.
 - `setup-podman.sh` uses `apt-get` instead of `apt`, whose progress bar would reset the pinned header's scroll region.

@@ -65,9 +65,9 @@ done
 title="Uninstall / Reset"
 [ "$leftovers_only" = true ] && title="Remove leftovers of removed stacks"
 if [ "$dry_run" = true ]; then
-    ui_header "Homelab Containers — $title (dry run)"
+    ui_header "AI-LAB — $title (dry run)"
 else
-    ui_header "Homelab Containers — $title"
+    ui_header "AI-LAB — $title"
 fi
 
 load_config 2>/dev/null || true

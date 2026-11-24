@@ -6,7 +6,7 @@ source "$SCRIPT_DIR/lib-homelab.sh"
 
 # SERVICE_UFW_PORTS defined in lib-homelab.sh
 
-ui_header "Homelab Containers — Firewall (UFW)"
+ui_header "AI-LAB — Firewall (UFW)"
 
 # Check for UFW
 if ! command -v ufw &>/dev/null; then

@@ -17,7 +17,7 @@ MAX_BACKUPS="${MAX_BACKUPS:-7}"
 
 # Stack data (STACK_VOLUMES, STACK_NAMES, STACK_ORDER) defined in lib-homelab.sh
 
-ui_header "Homelab Containers — Backup"
+ui_header "AI-LAB — Backup"
 
 exit_if_no_runtime "back up"
 

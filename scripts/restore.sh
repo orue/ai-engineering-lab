@@ -30,7 +30,7 @@ done
 
 # Stack data is defined in lib-homelab.sh (single source of truth)
 
-ui_header "Homelab Containers — Restore"
+ui_header "AI-LAB — Restore"
 
 # --- Prerequisites ---
 

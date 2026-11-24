@@ -1,6 +1,6 @@
 # LAN Access from macOS
 
-Access your homelab services directly from a Mac on the same network — no SSH tunnels or VPN required.
+Access your AI-LAB services directly from a Mac on the same network — no SSH tunnels or VPN required.
 
 > **Not on the same network?** See [REMOTE-ACCESS.md](REMOTE-ACCESS.md) for SSH tunnel and VPN options.
 

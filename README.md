@@ -1,4 +1,4 @@
-# Homelab Containers
+# AI-LAB
 
 Container infrastructure for a home server using **Podman Quadlets** (default) or **Docker Compose** on Ubuntu 24.04 LTS or newer. With Podman, all services run rootless under systemd; Docker can run rootful or rootless. Both can be installed side by side; one is the active runtime the stacks run on, and you can switch between them later. See [docs/CONTAINER-RUNTIME.md](docs/CONTAINER-RUNTIME.md).
 
@@ -30,10 +30,10 @@ All the guides in `docs/` are listed in [docs/README.md](docs/README.md).
 `./homelab.sh` on a fresh server, before anything is installed (plain menus; with [gum](https://github.com/charmbracelet/gum) the same options are an arrow-key list):
 
 ```text
-╭─ ◆ homelab containers ──────────────────────────────────── v0.3.0 · 9ec7b48 ─╮
-│ ┬ ┬┌─┐┌┬┐┌─┐┬  ┌─┐┌┐   Host     srv1 · 192.168.1.10 · Ubuntu 24.04.1 LTS     │
-│ ├─┤│ ││││├┤ │  ├─┤├┴┐           cpu ▰▱▱▱▱ 0%  mem ▰▱▱▱▱ 6%  disk ▰▱▱▱▱ 1%    │
-│ ┴ ┴└─┘┴ ┴└─┘┴─┘┴ ┴└─┘  Runtime                                               │
+╭─ ◆ AI-LAB ──────────────────────────────────────────────── v0.3.0 · 9ec7b48 ─╮
+│ ┌─┐ ┬    ┬  ┌─┐┌┐   Host     srv1 · 192.168.1.10 · Ubuntu 24.04.1 LTS        │
+│ ├─┤ │ ── │  ├─┤├┴┐           cpu ▰▱▱▱▱ 0%  mem ▰▱▱▱▱ 6%  disk ▰▱▱▱▱ 1%       │
+│ ┴ ┴ ┴    ┴─┘┴ ┴└─┘  Runtime                                                  │
 ╰─────────────────────────────────────────────────── single server · up 4d 0h ─╯
 
   Checks
@@ -143,13 +143,13 @@ Other options:
 
 ## Menu Reference
 
-The header is pinned to the top of the terminal: the HOMELAB banner, **Host** and **Runtime** stay visible on every screen, including while menus, prompts and long command output scroll below them. On a terminal 80 columns or wider it is the banner in a rounded frame; narrower terminals, or a locale without UTF-8, get a compact one-line `HOMELAB` label instead. Either way it is 6 lines. The values are read live each time you return to the main menu.
+The header is pinned to the top of the terminal: the AI-LAB banner, **Host** and **Runtime** stay visible on every screen, including while menus, prompts and long command output scroll below them. On a terminal 80 columns or wider it is the banner in a rounded frame; narrower terminals, or a locale without UTF-8, get a compact one-line `AI-LAB` label instead. Either way it is 6 lines. The values are read live each time you return to the main menu.
 
 ```
-╭─ ◆ homelab containers ──────────────────────────────────── v0.3.0 · 9ec7b48 ─╮
-│ ┬ ┬┌─┐┌┬┐┌─┐┬  ┌─┐┌┐   Host     srv1 · 192.168.1.10 · Ubuntu 24.04.1 LTS     │
-│ ├─┤│ ││││├┤ │  ├─┤├┴┐           cpu ▰▱▱▱▱ 3%  mem ▰▱▱▱▱ 8%  disk ▰▰▱▱▱ 24%   │
-│ ┴ ┴└─┘┴ ┴└─┘┴─┘┴ ┴└─┘  Runtime  ● Podman 4.9.3 (in use) · Docker 29.1.2      │
+╭─ ◆ AI-LAB ──────────────────────────────────────────────── v0.3.0 · 9ec7b48 ─╮
+│ ┌─┐ ┬    ┬  ┌─┐┌┐   Host     srv1 · 192.168.1.10 · Ubuntu 24.04.1 LTS        │
+│ ├─┤ │ ── │  ├─┤├┴┐           cpu ▰▱▱▱▱ 3%  mem ▰▱▱▱▱ 8%  disk ▰▰▱▱▱ 24%      │
+│ ┴ ┴ ┴    ┴─┘┴ ┴└─┘  Runtime  ● Podman 4.9.3 (in use) · Docker 29.1.2         │
 ╰────────────────────────────────────────────────── single server · up 12d 4h ─╯
 ```
 

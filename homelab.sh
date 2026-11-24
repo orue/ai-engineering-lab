@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# homelab.sh — main entry point for Homelab Containers.
+# homelab.sh — main entry point for AI-LAB.
 #
 # Opens an interactive menu to install, manage, back up and remove the
 # container stacks on this server. Run it from anywhere:
@@ -39,7 +39,7 @@ homelab_version() {
 
 usage() {
     cat <<EOF
-Homelab Containers — container stacks for a home server (Podman or Docker).
+AI-LAB — container stacks for a home server (Podman or Docker).
 
 Usage: ./homelab.sh [option]
 
@@ -61,7 +61,7 @@ EOF
 # Flags that don't need the library are handled first, so they stay fast.
 case "${1:-}" in
     -h|--help) usage; exit 0 ;;
-    -V|--version) echo "Homelab Containers $(homelab_version)"; exit 0 ;;
+    -V|--version) echo "AI-LAB $(homelab_version)"; exit 0 ;;
     ""|--setup) ;;
     *) echo "Unknown option: $1" >&2; echo >&2; usage >&2; exit 2 ;;
 esac
@@ -390,13 +390,13 @@ collect_header_info() {
 # turned them off (NO_COLOR, TERM=dumb, not a terminal).
 if [ -n "$NC" ]; then
     FRAME='\033[38;5;239m'                          # Catppuccin Surface1 (#494d64)
-    BANNER_COLORS=(183 147 111 117 116 151 150)     # Mauve → Lavender → Blue → Sapphire → Teal → Green
+    BANNER_COLORS=(183 147 111 117 116 150)         # Mauve → Lavender → Blue → Sapphire → Teal → Green
 else
     FRAME="" BANNER_COLORS=()
 fi
 # The original banner (thin box-drawing letters), one entry per row; each
-# letter is 3 columns wide.
-BANNER=("┬ ┬┌─┐┌┬┐┌─┐┬  ┌─┐┌┐ " "├─┤│ ││││├┤ │  ├─┤├┴┐" "┴ ┴└─┘┴ ┴└─┘┴─┘┴ ┴└─┘")
+# letter is 3 columns wide. It spells AI-LAB.
+BANNER=("┌─┐ ┬    ┬  ┌─┐┌┐ " "├─┤ │ ── │  ├─┤├┴┐" "┴ ┴ ┴    ┴─┘┴ ┴└─┘")
 FRAME_WIDTH=80      # the framed header needs this many columns
 HDR_UTF8=false      # box drawing needs a UTF-8 locale; otherwise plain ASCII
 case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in
@@ -504,7 +504,7 @@ hdr_row() {  # hdr_row <width> <label> <value-function>
 banner_row() {  # banner_row <0-2>: one banner row, a color per letter
     local row="${BANNER[$1]}" k out=""
     if [ ${#BANNER_COLORS[@]} -eq 0 ]; then printf '%s' "$row"; return 0; fi
-    for k in 0 1 2 3 4 5 6; do
+    for k in 0 1 2 3 4 5; do
         out+="\033[38;5;${BANNER_COLORS[$k]}m${row:$((k * 3)):3}"
     done
     printf '%s' "${out}${NC}"
@@ -512,7 +512,7 @@ banner_row() {  # banner_row <0-2>: one banner row, a color per letter
 
 # Fills HDR_LINES for the current width from the HI_* values (no queries).
 # 80+ columns with UTF-8: the banner in a rounded frame. Otherwise a compact
-# one-line HOMELAB label. Both are 6 lines, the first one blank.
+# one-line AI-LAB label. Both are 6 lines, the first one blank.
 HDR_LINES=()
 TERM_ROWS=24 TERM_COLS=80
 render_header() {
@@ -523,12 +523,12 @@ render_header() {
     if [ "$HDR_UTF8" = true ] && [ "$TERM_COLS" -ge "$FRAME_WIDTH" ]; then
         local W=$FRAME_WIDTH i
         local -a labels=("Host" "" "Runtime") fns=(hv_host hv_usage hv_runtime)
-        local tl="╭─ ◆ homelab containers " tr=" v${HI_VERSION}${G_SEP}${HI_COMMIT} ─╮"
+        local tl="╭─ ◆ AI-LAB " tr=" v${HI_VERSION}${G_SEP}${HI_COMMIT} ─╮"
         local tr_s=" v${HI_VERSION}${DIM}${G_SEP}${HI_COMMIT}${NC}${FRAME} ─╮"
-        HDR_LINES+=("${FRAME}╭─${NC} ${MAUVE}◆${NC} ${BOLD}homelab containers${NC} ${FRAME}$(hrep ─ $((W - ${#tl} - ${#tr})))${NC}${tr_s}${NC}")
+        HDR_LINES+=("${FRAME}╭─${NC} ${MAUVE}◆${NC} ${BOLD}AI-LAB${NC} ${FRAME}$(hrep ─ $((W - ${#tl} - ${#tr})))${NC}${tr_s}${NC}")
         HDR_BAR=5
         for i in 0 1 2; do
-            hdr_row $((W - 4 - 21 - 2)) "${labels[$i]}" "${fns[$i]}"
+            hdr_row $((W - 4 - 18 - 2)) "${labels[$i]}" "${fns[$i]}"
             HDR_LINES+=("${FRAME}│${NC} $(banner_row "$i")  ${ROW_TEXT}${FRAME} │${NC}")
         done
         HDR_LINES+=("${FRAME}╰$(hrep ─ $((W - 1 - ${#tail} - 3)))${NC}${tail_s}${FRAME} ─╯${NC}")
@@ -537,7 +537,7 @@ render_header() {
         if [ "$w" -lt 30 ]; then w=30; fi
         HDR_BAR=4
         _HP="" _HS="" _HROOM=$w
-        hseg "${BOLD}${MAUVE}" "HOMELAB"
+        hseg "${BOLD}${MAUVE}" "AI-LAB"
         hseg "" "  v${HI_VERSION}"
         hseg "$DIM" "${G_SEP}${HI_COMMIT}"
         HDR_LINES+=("  ${_HS}")
@@ -1585,7 +1585,7 @@ show_about() {
         rt_label="$(runtime_label) (active)"
         runtime_installed "$(other_runtime)" && rt_label+=", $(runtime_label_of "$(other_runtime)") (installed)"
     fi
-    ui_section "Homelab Containers $HOMELAB_VERSION"
+    ui_section "AI-LAB $HOMELAB_VERSION"
     echo
     printf "  %-16s %s\n" "Project folder" "$PROJECT_DIR"
     printf "  %-16s %s\n" "Commit" "$(project_commit)"

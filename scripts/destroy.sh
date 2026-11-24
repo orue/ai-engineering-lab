@@ -7,7 +7,7 @@ QUADLET_DIR="$HOME/.config/containers/systemd"
 
 source "$SCRIPT_DIR/lib-homelab.sh"
 
-ui_header "Homelab Containers — Destroy"
+ui_header "AI-LAB — Destroy"
 
 # Check prerequisites
 if ! command -v "$HOMELAB_RUNTIME" &>/dev/null; then

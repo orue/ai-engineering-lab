@@ -326,7 +326,7 @@ recorded_docker_mode() {
 # restore them.
 _PODMAN_MONITORING_SERVICES="${STACK_SERVICES[monitoring]}"
 _PODMAN_MONITORING_IMAGES="${STACK_IMAGES[monitoring]}"
-# DOCKER_HOST as this process found it, unless a parent homelab script set it
+# DOCKER_HOST as this process found it, unless a parent AI-LAB script set it
 # (it exports _HOMELAB_DOCKER_HOST alongside). Anything else is the user's or
 # a profile's and can send docker commands to the wrong runtime.
 HOMELAB_FOREIGN_DOCKER_HOST=""
@@ -1145,7 +1145,7 @@ is_stack_installed() {
 # Server/deployment helpers
 # ──────────────────────────────────────────────────────────────
 
-# Load the homelab config file into the current shell
+# Load the AI-LAB config file into the current shell
 load_config() {
     if [ -f "$HOMELAB_CONF" ]; then
         # shellcheck disable=SC1090
@@ -2107,7 +2107,7 @@ ui_input() {
 }
 
 # Styled header box.
-# Usage: ui_header "Homelab Containers — Backup"
+# Usage: ui_header "AI-LAB — Backup"
 ui_header() {
     local title="$1"
 

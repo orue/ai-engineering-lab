@@ -202,7 +202,7 @@ do_newer_podman() {
 # Main
 # ──────────────────────────────────────────────────────────────
 
-ui_header "Homelab Containers — Runtime Update"
+ui_header "AI-LAB — Runtime Update"
 echo -e "  Runtime: ${BOLD}$(runtime_label)${NC}$(updating_active && echo " (active)" || echo " (installed, not active)")"
 echo
 

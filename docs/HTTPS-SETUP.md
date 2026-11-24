@@ -1,6 +1,6 @@
 # HTTPS/TLS Setup
 
-The Caddy TLS Reverse Proxy stack provides HTTPS access to all homelab services through a single port (8443) using Caddy's built-in internal CA. Each service gets its own subdomain with automatic TLS certificates.
+The Caddy TLS Reverse Proxy stack provides HTTPS access to all AI-LAB services through a single port (8443) using Caddy's built-in internal CA. Each service gets its own subdomain with automatic TLS certificates.
 
 ## How It Works
 

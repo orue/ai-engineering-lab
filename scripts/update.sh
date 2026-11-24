@@ -7,7 +7,7 @@ QUADLET_DIR="$HOME/.config/containers/systemd"
 
 source "$SCRIPT_DIR/lib-homelab.sh"
 
-ui_header "Homelab Containers — Update"
+ui_header "AI-LAB — Update"
 
 exit_if_no_runtime "update"
 

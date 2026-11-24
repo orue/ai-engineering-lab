@@ -1,6 +1,6 @@
 # Remote Access from macOS
 
-This guide covers connecting to your homelab services from a macOS workstation.
+This guide covers connecting to your AI-LAB services from a macOS workstation.
 
 > **On the same LAN as your server?** You may not need tunnels at all — see [LAN-ACCESS.md](LAN-ACCESS.md) for direct access.
 > For container-to-container communication, see [CONTAINER-NETWORKING.md](CONTAINER-NETWORKING.md).
