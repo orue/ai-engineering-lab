@@ -2,8 +2,8 @@
 # quadlets/monitoring/. Container metrics come from cAdvisor instead of
 # podman-exporter. prometheus.yml (from configs/monitoring/prometheus.docker.yml)
 # and the Grafana provisioning files are copied next to this file by
-# scripts/install-monitoring.sh. HOMELAB_DOCKER_SOCK / HOMELAB_DOCKER_ROOT are
-# exported by lib-homelab.sh for rootless Docker.
+# scripts/install-monitoring.sh. AI_ENGINEERING_LAB_DOCKER_SOCK / AI_ENGINEERING_LAB_DOCKER_ROOT are
+# exported by lib-ai-engineering-lab.sh for rootless Docker.
 name: monitoring
 
 services:
@@ -31,7 +31,7 @@ services:
     volumes:
       - grafana-data:/var/lib/grafana
       - ./grafana-datasource.yml:/etc/grafana/provisioning/datasources/prometheus.yml:ro
-      - ./grafana-dashboards.yml:/etc/grafana/provisioning/dashboards/homelab.yml:ro
+      - ./grafana-dashboards.yml:/etc/grafana/provisioning/dashboards/ai-engineering-lab.yml:ro
     env_file:
       - path: .env
         required: false
@@ -73,8 +73,8 @@ services:
       - /:/rootfs:ro
       - /sys:/sys:ro
       - /dev/disk/:/dev/disk:ro
-      - ${HOMELAB_DOCKER_SOCK:-/var/run/docker.sock}:/var/run/docker.sock:ro
-      - ${HOMELAB_DOCKER_ROOT:-/var/lib/docker}:/var/lib/docker:ro
+      - ${AI_ENGINEERING_LAB_DOCKER_SOCK:-/var/run/docker.sock}:/var/run/docker.sock:ro
+      - ${AI_ENGINEERING_LAB_DOCKER_ROOT:-/var/lib/docker}:/var/lib/docker:ro
     healthcheck:
       test: ["CMD-SHELL", "wget -qO /dev/null http://localhost:8080/healthz || exit 1"]
       interval: 30s

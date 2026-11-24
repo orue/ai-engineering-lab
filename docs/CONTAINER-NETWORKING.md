@@ -87,7 +87,7 @@ DATABASE_URL=postgresql://postgres:password@postgresql:5432/mydb
 
 If you spread stacks across multiple servers, containers on one host reach services on another through **LAN IP and published ports**. There is no automatic container DNS across hosts.
 
-For the full deployment guide, see [MULTI-SERVER.md](MULTI-SERVER.md). Run `./homelab.sh --setup` to configure your server layout.
+For the full deployment guide, see [MULTI-SERVER.md](MULTI-SERVER.md). Run `./ai-engineering-lab.sh --setup` to configure your server layout.
 
 ### Server-to-Server Communication
 

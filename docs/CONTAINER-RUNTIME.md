@@ -5,7 +5,7 @@ The lab runs on Podman (the default) or Docker. Both can be installed on the sam
 | | Podman | Docker |
 |---|---|---|
 | Definitions | `quadlets/<stack>/` (systemd quadlets) | `compose/<stack>/compose.yaml` |
-| Deployed to | `~/.config/containers/systemd/` | `~/.config/homelab/compose/<stack>/` |
+| Deployed to | `~/.config/containers/systemd/` | `~/.config/ai-engineering-lab/compose/<stack>/` |
 | Runs as | your user (rootless), under `systemd --user` | rootful system daemon, or rootless per-user daemon (chosen at install) |
 | Starts on boot | quadlet `WantedBy=default.target` + lingering | `restart: unless-stopped` |
 | Container metrics | podman-exporter | cAdvisor |
@@ -24,22 +24,22 @@ Having Podman and Docker installed side by side is fine. Having both **running**
 
 How the lab enforces it:
 
-- **The record.** `RUNTIME=` in `.homelab.conf` names the active runtime (below). Every script goes through the helpers in `scripts/lib-homelab.sh` (`engine`, `compose_cmd`, `service_ctl`, ...), so nothing calls `docker` or `podman` for the wrong one.
+- **The record.** `RUNTIME=` in `.ai-engineering-lab.conf` names the active runtime (below). Every script goes through the helpers in `scripts/lib-ai-engineering-lab.sh` (`engine`, `compose_cmd`, `service_ctl`, ...), so nothing calls `docker` or `podman` for the wrong one.
 - **The other runtime is stopped and disabled at boot.** When you install it alongside the active one, its setup script stops and disables it right after its test run. A switch stops and disables the old runtime once the stacks run on the new one. Disabled means:
   - **Docker:** `docker.service`, `docker.socket` and `containerd.service` (rootful) or the user `docker.service` (rootless).
   - **Podman:** the user `podman.socket` and `podman-auto-update.timer`, plus the system `podman.socket` if it was enabled.
 
-  The units it disabled are recorded in `~/.config/homelab/install-state` (`RUNTIME_DISABLED_<runtime>`) so they can be turned back on exactly. Nothing is ever uninstalled or deleted to do this.
+  The units it disabled are recorded in `~/.config/ai-engineering-lab/install-state` (`RUNTIME_DISABLED_<runtime>`) so they can be turned back on exactly. Nothing is ever uninstalled or deleted to do this.
 - **A check before installing.** Every stack install checks this first (`check_install_prereqs`, which runs `runtime_preflight`):
   - **It stops** when the other runtime runs any container, or when a port the stack publishes is already taken.
-  - **If the active runtime isn't running,** it offers to start it and enable it at boot. Without a terminal it fails, unless `HOMELAB_ASSUME_YES=1` is set.
+  - **If the active runtime isn't running,** it offers to start it and enable it at boot. Without a terminal it fails, unless `AI_ENGINEERING_LAB_ASSUME_YES=1` is set.
   - **It warns** when the other runtime is running or starts at boot, when `docker` is the `podman-docker` shim, or when `DOCKER_HOST` is set to something the lab didn't set.
 - **The lab never** installs `podman-docker`, sets `DOCKER_HOST` outside its own processes, points both runtimes at the same bind-mount folder, or edits iptables/nftables (only **Remove runtime** deletes a removed runtime's own chains).
 
 ## The active runtime
 
-- **Starting runtime.** Setup asks for the runtime before anything else is installed: **Container runtime → Set up runtime** in `./homelab.sh`, or the first **Install a stack**. If one runtime is already installed, it's offered as the default. If both are, you pick one, and the other stays installed but unused until you switch. You can also run `./scripts/setup-podman.sh` or `./scripts/setup-docker.sh` directly; the first one to finish becomes the active runtime.
-- **The record.** The active runtime is saved as `RUNTIME=podman|docker` in `~/.config/containers/systemd/.homelab.conf`, next to `DOCKER_MODE=rootful|rootless` (how Docker is set up, whether or not it's active). That record is the only source of truth: nothing guesses the runtime from what's installed. Every script acts on the active runtime through the helpers in `scripts/lib-homelab.sh`, and only `switch-runtime.sh` changes the record. Both runtimes read the same `.env` in that directory; Docker's compose projects reach it through a `.env` symlink.
+- **Starting runtime.** Setup asks for the runtime before anything else is installed: **Container runtime → Set up runtime** in `./ai-engineering-lab.sh`, or the first **Install a stack**. If one runtime is already installed, it's offered as the default. If both are, you pick one, and the other stays installed but unused until you switch. You can also run `./scripts/setup-podman.sh` or `./scripts/setup-docker.sh` directly; the first one to finish becomes the active runtime.
+- **The record.** The active runtime is saved as `RUNTIME=podman|docker` in `~/.config/containers/systemd/.ai-engineering-lab.conf`, next to `DOCKER_MODE=rootful|rootless` (how Docker is set up, whether or not it's active). That record is the only source of truth: nothing guesses the runtime from what's installed. Every script acts on the active runtime through the helpers in `scripts/lib-ai-engineering-lab.sh`, and only `switch-runtime.sh` changes the record. Both runtimes read the same `.env` in that directory; Docker's compose projects reach it through a `.env` symlink.
 - **Installing the second runtime.** **Container runtime → Install Podman / Install Docker** appears for whichever one isn't installed. It runs that setup script, which installs the runtime alongside the active one without changing `RUNTIME=`. Docker's mode (rootful or rootless) can't be changed while it's installed; remove it and install it again.
 - **Header.** **Runtime** lists both: the active one first, with a colored dot and `(in use)`, then the other, e.g. `● Podman 4.9.3 (in use) · Docker 27.3.1 rootful`, or `· Docker not installed`. When the row is too narrow, it drops the Docker mode first, then the patch version, and finally shortens `Docker not installed` to `no Docker`. **Checks** and **Services** only describe the active runtime. Before setup the Runtime row is empty.
 - **When the record and the server disagree** (for example `RUNTIME=podman` but Podman isn't installed), the header and **Checks** show an error with the fix, and stack scripts stop. The record is never changed automatically. Reinstall the runtime with its setup script, or, if the other one is installed, make it active (**Make the other runtime active**, or `./scripts/switch-runtime.sh --activate docker`).
@@ -65,7 +65,7 @@ It changes nothing. Example, after switching from Docker to Podman:
   Volumes           8                                        ? (daemon stopped)
   Quadlet files     7 in ~/.config/containers/systemd (7 from this project)  —
 
-  Active runtime: Podman (RUNTIME=podman in ~/.config/containers/systemd/.homelab.conf)
+  Active runtime: Podman (RUNTIME=podman in ~/.config/containers/systemd/.ai-engineering-lab.conf)
 
   Checks
   ✓ Docker (inactive) is stopped and disabled at boot
@@ -78,7 +78,7 @@ It changes nothing. Example, after switching from Docker to Podman:
 | Row | Meaning |
 |---|---|
 | Installed | The version, or `no`. Podman's `podman-docker` shim doesn't count as Docker |
-| Active (RUNTIME=) | Whether this is the runtime recorded in `.homelab.conf` |
+| Active (RUNTIME=) | Whether this is the runtime recorded in `.ai-engineering-lab.conf` |
 | Running | The runtime's units that are running: Docker's daemon (`docker.service`, `docker.socket`, `containerd.service`, or the user `docker.service` when rootless); Podman's user `podman.socket` (Podman has no daemon) |
 | Enabled at boot | The same units, if they're enabled at boot |
 | Containers / Volumes | Counted live (`ps`, `volume ls`). `daemon stopped` when Docker isn't running; `can't query` when rootful Docker needs sudo and none was given |
@@ -110,24 +110,24 @@ With no conflict, it exits with status 0, even when it shows warnings.
 Nothing changes until you confirm. The one exception: the runtime you're switching to is normally stopped, so it's started (not enabled at boot) to check it, and stopped again if you cancel. `--dry-run` doesn't even do that; it skips the checks that need it and says so. First it checks that both runtimes are reachable and the new one is fully set up (daemon, compose plugin, lingering). Then it lists the stacks installed on the current runtime and what will happen to them, and everything that runs or is stored on it: the number of running containers and volumes, plus by name the containers and volumes that aren't this project's. Those **don't move**: they stay on the old runtime only (see [What doesn't carry over](#what-doesnt-carry-over)). It asks whether to **copy their data** (recommended) or **start fresh**, and asks you to type `SWITCH`. Then:
 
 0. **Start the new runtime and enable it at boot.**
-1. **Back up** any volumes the new runtime already has from an earlier switch, to `~/.local/state/homelab/switch/<timestamp>/`, before anything overwrites them.
-2. **Stop the stacks on the old runtime.** Nothing there is deleted. Under Podman, the services are stopped and their quadlet files are moved to `~/.config/homelab/parked/podman/<stack>/`, so they don't start at boot; the volumes stay. Under Docker, `docker compose stop` stops the containers; they and their volumes stay, and `unless-stopped` keeps them down after a reboot. Only one runtime's stacks run at a time, so ports such as 8443, 9090 and 3000 never clash, and the script checks that they're free before going on.
-3. **Make the new runtime active** (`RUNTIME=` in `.homelab.conf`).
+1. **Back up** any volumes the new runtime already has from an earlier switch, to `~/.local/state/ai-engineering-lab/switch/<timestamp>/`, before anything overwrites them.
+2. **Stop the stacks on the old runtime.** Nothing there is deleted. Under Podman, the services are stopped and their quadlet files are moved to `~/.config/ai-engineering-lab/parked/podman/<stack>/`, so they don't start at boot; the volumes stay. Under Docker, `docker compose stop` stops the containers; they and their volumes stay, and `unless-stopped` keeps them down after a reboot. Only one runtime's stacks run at a time, so ports such as 8443, 9090 and 3000 never clash, and the script checks that they're free before going on.
+3. **Make the new runtime active** (`RUNTIME=` in `.ai-engineering-lab.conf`).
 4. **Install the same stacks** on it with their normal install scripts.
 5. **Copy the data:** each stack is stopped on the new runtime, every volume is streamed from the old runtime into the same-named volume on the new one through helper containers (the same way `migrate.sh` moves volumes between servers, preserving in-container ownership), and the stack is started again. With **start fresh**, this step is skipped, and volumes the new runtime already had are emptied (after the backup in step 1).
 6. **Check** that every service is running and passes its health check (up to 3 minutes; a service that's still starting by then gives a warning, not a failure).
 7. **Stop the old runtime and disable it at boot** (see [Policy](#policy-both-may-be-installed-only-one-runs)). It isn't uninstalled, and its containers, volumes and images stay. Under Podman, containers that aren't this project's are stopped too (`podman stop --all`); under Docker, stopping the daemon stops them. If this step fails, the switch still counts as done and the script prints the command to finish it.
 8. **Recommend a reboot.** The old runtime's firewall rules and network interfaces (Docker's iptables chains and `FORWARD DROP` policy, `docker0`, `podman0`) stay until the next boot. The script doesn't touch iptables or nftables itself, because those rules are shared with UFW and anything else on the host. Rebooting is the safe way to clear them. Afterwards, `./scripts/runtime-status.sh` should show only the new runtime running.
 
-**If any step fails, or you press Ctrl+C, it rolls back:** the stacks on the new runtime are stopped (their volumes are kept), the old runtime is started and enabled at boot if it was stopped, recorded as active again, and its stacks are brought back and checked. The new runtime is stopped and disabled at boot again. A switch that's killed outright (for example by a reboot) leaves a marker (`RUNTIME_SWITCH_IN_PROGRESS` in `~/.config/homelab/install-state`). **Checks** then shows "runtime switch unfinished", and **Container runtime → Roll back unfinished switch** (`./scripts/switch-runtime.sh --rollback`) finishes the rollback. Switching, removing a runtime and Uninstall / Reset are blocked until it's done.
+**If any step fails, or you press Ctrl+C, it rolls back:** the stacks on the new runtime are stopped (their volumes are kept), the old runtime is started and enabled at boot if it was stopped, recorded as active again, and its stacks are brought back and checked. The new runtime is stopped and disabled at boot again. A switch that's killed outright (for example by a reboot) leaves a marker (`RUNTIME_SWITCH_IN_PROGRESS` in `~/.config/ai-engineering-lab/install-state`). **Checks** then shows "runtime switch unfinished", and **Container runtime → Roll back unfinished switch** (`./scripts/switch-runtime.sh --rollback`) finishes the rollback. Switching, removing a runtime and Uninstall / Reset are blocked until it's done.
 
-Every step, and its output, is logged to `~/.local/state/homelab/logs/switch-<from>-to-<to>-<timestamp>.log`.
+Every step, and its output, is logged to `~/.local/state/ai-engineering-lab/logs/switch-<from>-to-<to>-<timestamp>.log`.
 
 **What's left on the old runtime.** The stacks you moved stay there, stopped, with their containers (Docker) and volumes, so the data you had before the switch is still there. Switching back copies the current data over them again (backing up the old copy first). To free the space, remove that runtime (below), or use **Uninstall / Reset**, which removes them too.
 
 **`--activate <runtime>`** (**Make the other runtime active**) is for when the active runtime is gone or runs no stacks. It also starts the new runtime, enables it at boot, and stops and disables the previous one if it's still installed.
 
-**Stacks that only work on one runtime.** A stack can be limited to one runtime in `STACK_RUNTIMES` in `scripts/lib-homelab.sh`. While such a stack is installed, switching away from its runtime is blocked. None of the current stacks has a limit.
+**Stacks that only work on one runtime.** A stack can be limited to one runtime in `STACK_RUNTIMES` in `scripts/lib-ai-engineering-lab.sh`. While such a stack is installed, switching away from its runtime is blocked. None of the current stacks has a limit.
 
 ## What doesn't carry over
 
@@ -201,9 +201,9 @@ Both runtimes have to be running for this. Start the stopped one temporarily (`s
 | `./scripts/uninstall-runtime.sh [--runtime <rt>] [--dry-run\|--verify]` | Completely remove a runtime and verify nothing is left (**Remove runtime**) |
 | `./scripts/upgrade-os.sh [--lts\|--latest]` | Upgrade Ubuntu (also how you get a newer Podman) |
 
-All of them are also in the **Container runtime** section and under **Upgrade Ubuntu release** in `./homelab.sh`.
+All of them are also in the **Container runtime** section and under **Upgrade Ubuntu release** in `./ai-engineering-lab.sh`.
 
-The setup scripts record what they change on the host (whether they enabled lingering, created the `docker` group or added you to it, wrote the rootless AppArmor profile, added subuid/subgid ranges) in `~/.config/homelab/install-state`, so an uninstall undoes only what the project did.
+The setup scripts record what they change on the host (whether they enabled lingering, created the `docker` group or added you to it, wrote the rootless AppArmor profile, added subuid/subgid ranges) in `~/.config/ai-engineering-lab/install-state`, so an uninstall undoes only what the project did.
 
 ## Removing a runtime
 
@@ -218,13 +218,13 @@ In the menu this is **Remove runtime**. With both runtimes installed it asks whi
 - **The inactive runtime** can be removed at any time (except during an unfinished switch). Stacks an earlier switch left stopped on it are deleted with it, together with their volumes. The summary names them first. The active runtime's stacks aren't touched.
 - **The active runtime** can't be removed while stacks are installed on it. Switch them to the other runtime first, or remove them with **Uninstall / Reset**. Once it's removed and verified, `RUNTIME=` is cleared. If the other runtime is installed, the menu asks whether to make it the active one (`./scripts/switch-runtime.sh --activate <rt>`), and offers to start any stacks an earlier switch left stopped there. If you say no, or nothing else is installed, the menu restarts in the pre-setup state and offers **Set up runtime**.
 
-It shows the plan (the same list `--dry-run` prints), asks you to type the runtime's name (`podman` or `docker`), and runs these steps, logging every action to `~/.local/state/homelab/logs/`:
+It shows the plan (the same list `--dry-run` prints), asks you to type the runtime's name (`podman` or `docker`), and runs these steps, logging every action to `~/.local/state/ai-engineering-lab/logs/`:
 
 1. **Stop everything:** all containers and pods, `podman system reset --force` or `docker system prune -a --volumes`, and the runtime's system and user units (`podman.socket`, `podman-auto-update.timer`, `docker.service`, `docker.socket`, `containerd.service`, the rootless user daemon).
 2. **Purge packages** with `apt-get purge` (Podman: podman, buildah, skopeo, conmon, containers-common, netavark, aardvark-dns, slirp4netns, passt, fuse-overlayfs, crun, ...; Docker: docker-ce, docker-ce-cli, containerd.io, the buildx/compose plugins, rootless extras, and Ubuntu's docker.io/containerd/runc). A package is kept if purging it would also remove something else, such as the other runtime. Then autoremove, limited to packages this runtime pulled in. Packages that were already orphaned are left alone, and core system packages (apparmor, git, openssh, systemd, python3, ...) are marked manually installed rather than removed.
-3. **Remove leftover files.** Podman: `/var/lib/containers`, `/etc/containers`, `/run/containers`, `~/.local/share/containers`, `~/.config/containers`, `~/.cache/containers`, and the parked quadlets in `~/.config/homelab/parked/podman`. Docker: `/var/lib/docker`, `/var/lib/containerd`, `/etc/docker`, `~/.docker`, `~/.local/share/docker`, the rootless user unit, Docker's apt source and keyring, and the compose deploy folder. `.env` and `.homelab.conf` are kept. They live in `~/.config/containers/systemd`, so a Podman removal copies them to `~/.local/state/homelab/runtime-removal/` before changing anything and puts them back right after the delete; if the run is interrupted, the next run of any script puts them back. Deleting them is **Uninstall / Reset**'s job.
+3. **Remove leftover files.** Podman: `/var/lib/containers`, `/etc/containers`, `/run/containers`, `~/.local/share/containers`, `~/.config/containers`, `~/.cache/containers`, and the parked quadlets in `~/.config/ai-engineering-lab/parked/podman`. Docker: `/var/lib/docker`, `/var/lib/containerd`, `/etc/docker`, `~/.docker`, `~/.local/share/docker`, the rootless user unit, Docker's apt source and keyring, and the compose deploy folder. `.env` and `.ai-engineering-lab.conf` are kept. They live in `~/.config/containers/systemd`, so a Podman removal copies them to `~/.local/state/ai-engineering-lab/runtime-removal/` before changing anything and puts them back right after the delete; if the run is interrupted, the next run of any script puts them back. Deleting them is **Uninstall / Reset**'s job.
 4. **Undo system changes:** the runtime's network interfaces (`docker0`, `br-…`, `podman0`, `cni-podman*`) and its iptables/ip6tables chains and nftables tables (UFW's are never touched). Lingering is turned off only when the install record shows this project enabled it and the other runtime doesn't need it, and kept otherwise. The AppArmor profile and the `docker` group are removed when the record shows the project created them; with no record, you're asked, and the default is to keep them. `/etc/subuid` and `/etc/subgid` are never touched.
-5. **Verify:** `command -v`, dpkg, system and user units, directories, `ip link`, and iptables/nftables each get ✓ or ✗. Only when every check passes is the record updated: `RUNTIME=` is cleared if this was the active runtime, and `DOCKER_MODE=` if it was Docker. If anything is left, the script exits non-zero, keeps the record and marks the removal unfinished (`RUNTIME_REMOVAL_INCOMPLETE` in `~/.config/homelab/install-state`). The menu then keeps showing **Remove runtime**, even once the packages are gone, and **Checks** says to finish it. Running it again is safe: every step skips what's already gone, so on a clean server it changes nothing and the checks still pass.
+5. **Verify:** `command -v`, dpkg, system and user units, directories, `ip link`, and iptables/nftables each get ✓ or ✗. Only when every check passes is the record updated: `RUNTIME=` is cleared if this was the active runtime, and `DOCKER_MODE=` if it was Docker. If anything is left, the script exits non-zero, keeps the record and marks the removal unfinished (`RUNTIME_REMOVAL_INCOMPLETE` in `~/.config/ai-engineering-lab/install-state`). The menu then keeps showing **Remove runtime**, even once the packages are gone, and **Checks** says to finish it. Running it again is safe: every step skips what's already gone, so on a clean server it changes nothing and the checks still pass.
 
 > **Warning:** Remove runtime deletes **every** container, image, volume and network of that runtime, including ones you created outside this project. Back up anything you want to keep first.
 
@@ -291,7 +291,7 @@ UFW doesn't filter ports that **rootful** Docker publishes. Docker writes its ow
 
 Under rootful Docker:
 
-- **Publish only what must be reachable, and bind it to an address.** In a compose file, `"127.0.0.1:5432:5432"` makes a port reachable only from the server itself, and `"192.168.1.10:5432:5432"` only on that interface. The lab's compose files publish on all interfaces (`"5432:5432"`) so that the stacks behave the same on both runtimes. To narrow that down, edit the deployed copy in `~/.config/homelab/compose/<stack>/compose.yaml` and run `./scripts/update.sh`. A `git pull` doesn't overwrite it, but reinstalling the stack does.
+- **Publish only what must be reachable, and bind it to an address.** In a compose file, `"127.0.0.1:5432:5432"` makes a port reachable only from the server itself, and `"192.168.1.10:5432:5432"` only on that interface. The lab's compose files publish on all interfaces (`"5432:5432"`) so that the stacks behave the same on both runtimes. To narrow that down, edit the deployed copy in `~/.config/ai-engineering-lab/compose/<stack>/compose.yaml` and run `./scripts/update.sh`. A `git pull` doesn't overwrite it, but reinstalling the stack does.
 - **Use the `DOCKER-USER` chain** for firewall rules Docker must respect. Docker sends forwarded traffic through it first and never changes it. For example, to allow PostgreSQL only from the LAN:
 
   ```bash
@@ -311,4 +311,4 @@ Under rootful Docker:
 | Permission denied on files in a mounted folder | The folder was written by the other runtime: rootful Docker writes as the container's user ID, rootless Podman maps it to a subuid | Don't share host folders between runtimes. Move the data with a helper container or the application's own export (see [Migrating data by hand](#migrating-data-by-hand)). For a folder only Podman uses, `podman unshare chown -R <uid>:<gid> <dir>` fixes the owner |
 | `docker` shows Podman's containers, or `docker --version` prints "podman" | Podman's `podman-docker` shim is installed, or `DOCKER_HOST` points at Podman's socket | `./scripts/runtime-status.sh` says which. Remove the shim with `sudo apt-get remove podman-docker`, and remove `DOCKER_HOST` from `~/.bashrc`, `~/.profile` or `/etc/environment` |
 | Containers of the inactive runtime came back after a reboot | That runtime is still enabled at boot: Docker restarts `unless-stopped` containers when its daemon starts, and Podman starts every quadlet in `~/.config/containers/systemd/` and `/etc/containers/systemd/` | `./scripts/runtime-status.sh` shows what's enabled. Disable it with the command it prints. For Podman quadlets that aren't this project's, move the files out of those folders and run `systemctl --user daemon-reload` |
-| A stack install says the active runtime "isn't running" | It was stopped or disabled, for example by hand | Answer yes to start it and enable it at boot, or run the command it prints. In scripts without a terminal, set `HOMELAB_ASSUME_YES=1` |
+| A stack install says the active runtime "isn't running" | It was stopped or disabled, for example by hand | Answer yes to start it and enable it at boot, or run the command it prints. In scripts without a terminal, set `AI_ENGINEERING_LAB_ASSUME_YES=1` |

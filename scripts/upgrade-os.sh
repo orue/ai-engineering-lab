@@ -16,7 +16,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 QUADLET_DIR="$HOME/.config/containers/systemd"
 
-source "$SCRIPT_DIR/lib-homelab.sh"
+source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 
 target=""
 while [ $# -gt 0 ]; do
@@ -101,8 +101,8 @@ finish_upgrade() {
                 || ui_warning "$(runtime_name "$rt") update reported a problem — check above"
             echo
         done
-        if ! runtime_installed "$HOMELAB_RUNTIME"; then
-            ui_warning "$(runtime_name "$HOMELAB_RUNTIME") (the active runtime) is no longer installed — reinstall it with ./scripts/setup-${HOMELAB_RUNTIME}.sh"
+        if ! runtime_installed "$AI_ENGINEERING_LAB_RUNTIME"; then
+            ui_warning "$(runtime_name "$AI_ENGINEERING_LAB_RUNTIME") (the active runtime) is no longer installed — reinstall it with ./scripts/setup-${AI_ENGINEERING_LAB_RUNTIME}.sh"
         fi
     fi
 

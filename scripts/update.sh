@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 QUADLET_DIR="$HOME/.config/containers/systemd"
 
-source "$SCRIPT_DIR/lib-homelab.sh"
+source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 
 ui_header "AI-LAB — Update"
 
@@ -13,7 +13,7 @@ exit_if_no_runtime "update"
 
 # --- Sync repo and quadlet files ---
 
-# is_stack_installed is defined in lib-homelab.sh
+# is_stack_installed is defined in lib-ai-engineering-lab.sh
 
 sync_repo() {
     echo "Pulling latest changes from git..."
@@ -51,7 +51,7 @@ sync_repo() {
     echo
 }
 
-# STACK_NAMES, STACK_SERVICES, etc. are defined in lib-homelab.sh. The
+# STACK_NAMES, STACK_SERVICES, etc. are defined in lib-ai-engineering-lab.sh. The
 # images to pull come from the repo's quadlets (stack_image_services), mapped
 # through this server's pins (pinned_image).
 

@@ -110,18 +110,18 @@ sudo apt install avahi-daemon
 sudo systemctl enable --now avahi-daemon
 ```
 
-By default, Avahi advertises the server's hostname with a `.local` suffix. If your server's hostname is `homelab`, you can access services at:
+By default, Avahi advertises the server's hostname with a `.local` suffix. If your server's hostname is `ai-engineering-lab`, you can access services at:
 
 ```
-http://homelab.local:8090
-http://homelab.local:5050
+http://ai-engineering-lab.local:8090
+http://ai-engineering-lab.local:5050
 ```
 
 Check or set the server hostname:
 
 ```bash
 hostnamectl hostname             # view
-sudo hostnamectl hostname homelab  # set
+sudo hostnamectl hostname ai-engineering-lab  # set
 ```
 
 macOS supports mDNS natively — no extra software needed on the Mac side.
@@ -147,7 +147,7 @@ curl http://10.0.0.x:8090
 
 ## Security Considerations
 
-**LAN-only firewall rules are preferable to opening ports to all interfaces.** The `ufw allow from 10.0.0.0/24` rules above restrict access to devices on your local network, which is a reasonable trust boundary for a homelab.
+**LAN-only firewall rules are preferable to opening ports to all interfaces.** The `ufw allow from 10.0.0.0/24` rules above restrict access to devices on your local network, which is a reasonable trust boundary for a private lab server.
 
 However, keep in mind:
 

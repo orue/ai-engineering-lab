@@ -7,7 +7,7 @@
 #
 # Usage: ./scripts/uninstall-runtime.sh [--runtime podman|docker] [options]
 #   --runtime        Which runtime to remove. Defaults to the active one
-#                    (RUNTIME= in .homelab.conf) when only it is installed;
+#                    (RUNTIME= in .ai-engineering-lab.conf) when only it is installed;
 #                    with both installed, or none recorded, it asks.
 #   --dry-run        Show everything that would be removed, change nothing
 #   --verify         Only run the verification checks
@@ -19,12 +19,12 @@
 # while project stacks are installed on it; removing the inactive one also
 # deletes the stacks a switch left stopped there (the summary lists them).
 # Blocked while a runtime switch is unfinished.
-# .env and .homelab.conf are kept (deleting them is Uninstall / Reset's job).
+# .env and .ai-engineering-lab.conf are kept (deleting them is Uninstall / Reset's job).
 # When the active runtime is removed, RUNTIME= is cleared only when the final
 # verification passes; until then the record stays and re-running finishes
 # the job. If the other runtime is installed, the menu then offers to make it
 # active (./scripts/switch-runtime.sh --activate). Every action is logged to
-# ~/.local/state/homelab/logs/. Safe to re-run: on a clean server it changes
+# ~/.local/state/ai-engineering-lab/logs/. Safe to re-run: on a clean server it changes
 # nothing and the verification still passes.
 set -euo pipefail
 
@@ -32,7 +32,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 QUADLET_DIR="$HOME/.config/containers/systemd"
 
-source "$SCRIPT_DIR/lib-homelab.sh"
+source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 
 rt=""
 mode="run"            # run | dry-run | verify
@@ -56,7 +56,7 @@ case "$rt" in
 esac
 if [ -z "$rt" ]; then
     if runtime_chosen && ! runtime_installed "$(other_runtime)"; then
-        rt="$HOMELAB_RUNTIME"
+        rt="$AI_ENGINEERING_LAB_RUNTIME"
     else
         choice=$(ui_choose "Uninstall which runtime?" "Podman" "Docker") || { echo "  Cancelled."; exit 0; }
         rt="${choice,,}"
@@ -69,8 +69,8 @@ fi
 # Is the runtime being removed the active one? (Otherwise it's the inactive one.)
 # With no runtime recorded, it's treated as the active one.
 REMOVING_ACTIVE=false
-{ [ "$rt" = "$HOMELAB_RUNTIME" ] || ! runtime_chosen; } && REMOVING_ACTIVE=true
-ACTIVE_RT="$HOMELAB_RUNTIME"
+{ [ "$rt" = "$AI_ENGINEERING_LAB_RUNTIME" ] || ! runtime_chosen; } && REMOVING_ACTIVE=true
+ACTIVE_RT="$AI_ENGINEERING_LAB_RUNTIME"
 
 RT_NAME="${rt^}"
 OTHER="docker"; [ "$rt" = "docker" ] && OTHER="podman"
@@ -88,7 +88,7 @@ if [ "$rt" = "docker" ]; then DOCKER_MODE=$(detect_docker_mode); apply_runtime_s
 # Logging and the action plan
 # ──────────────────────────────────────────────────────────────
 
-LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/homelab/logs"
+LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/ai-engineering-lab/logs"
 LOG=""
 log() { [ -n "$LOG" ] && echo "[$(date '+%F %T')] $*" >> "$LOG"; return 0; }
 
@@ -335,16 +335,16 @@ plan_packages() {
     return 0
 }
 
-# .env and .homelab.conf live in ~/.config/containers/systemd, which a
+# .env and .ai-engineering-lab.conf live in ~/.config/containers/systemd, which a
 # Podman removal deletes. They are kept: copied aside before anything
 # changes and put back right after the delete.
-SETTINGS_NAMES=(.env .homelab.conf)
+SETTINGS_NAMES=(.env .ai-engineering-lab.conf)
 SETTINGS_FILES=()
 settings_present() {
     local f
     SETTINGS_FILES=()
     for f in "${SETTINGS_NAMES[@]}"; do
-        [ -f "$HOMELAB_SETTINGS_DIR/$f" ] && SETTINGS_FILES+=("$HOMELAB_SETTINGS_DIR/$f")
+        [ -f "$AI_ENGINEERING_LAB_SETTINGS_DIR/$f" ] && SETTINGS_FILES+=("$AI_ENGINEERING_LAB_SETTINGS_DIR/$f")
     done
     return 0
 }
@@ -353,8 +353,8 @@ settings_present() {
 config_containers_left() {
     [ -d "$HOME/.config/containers" ] || return 0
     local keep=() f
-    for f in "${SETTINGS_NAMES[@]}"; do keep+=(! -path "$HOMELAB_SETTINGS_DIR/$f"); done
-    find "$HOME/.config/containers" -mindepth 1 ! -path "$HOMELAB_SETTINGS_DIR" "${keep[@]}" 2>/dev/null | head -5
+    for f in "${SETTINGS_NAMES[@]}"; do keep+=(! -path "$AI_ENGINEERING_LAB_SETTINGS_DIR/$f"); done
+    find "$HOME/.config/containers" -mindepth 1 ! -path "$AI_ENGINEERING_LAB_SETTINGS_DIR" "${keep[@]}" 2>/dev/null | head -5
 }
 
 plan_files() {
@@ -363,13 +363,13 @@ plan_files() {
         dirs=(/var/lib/containers /etc/containers /run/containers
               "$HOME/.local/share/containers" "$HOME/.cache/containers"
               "$RUN_USER_DIR/containers" "$RUN_USER_DIR/libpod"
-              "$HOMELAB_PARKED_DIR/podman")
+              "$AI_ENGINEERING_LAB_PARKED_DIR/podman")
         settings_present
         if [ -n "$(config_containers_left)" ]; then
             plan 3 "Delete $HOME/.config/containers" sudo rm -rf "$HOME/.config/containers"
             if [ ${#SETTINGS_FILES[@]} -gt 0 ]; then
-                plan 3 "Put .env/.homelab.conf back into $HOMELAB_SETTINGS_DIR" restore_settings_stash
-                note "Kept .env and .homelab.conf — copied to $HOMELAB_SETTINGS_STASH while ~/.config/containers is deleted, then put back"
+                plan 3 "Put .env/.ai-engineering-lab.conf back into $AI_ENGINEERING_LAB_SETTINGS_DIR" restore_settings_stash
+                note "Kept .env and .ai-engineering-lab.conf — copied to $AI_ENGINEERING_LAB_SETTINGS_STASH while ~/.config/containers is deleted, then put back"
             fi
         fi
     else
@@ -446,12 +446,12 @@ plan_foreign_install() {
 # /tmp: if the run dies, the EXIT trap (or the next library load) puts them back.
 stash_settings() {
     [ ${#SETTINGS_FILES[@]} -gt 0 ] || return 0
-    rm -rf "$HOMELAB_SETTINGS_STASH"
-    mkdir -p "$HOMELAB_SETTINGS_STASH"
-    chmod 700 "$HOMELAB_SETTINGS_STASH"
-    cp -p "${SETTINGS_FILES[@]}" "$HOMELAB_SETTINGS_STASH/"
+    rm -rf "$AI_ENGINEERING_LAB_SETTINGS_STASH"
+    mkdir -p "$AI_ENGINEERING_LAB_SETTINGS_STASH"
+    chmod 700 "$AI_ENGINEERING_LAB_SETTINGS_STASH"
+    cp -p "${SETTINGS_FILES[@]}" "$AI_ENGINEERING_LAB_SETTINGS_STASH/"
     trap restore_settings_stash EXIT
-    log "Settings copied to $HOMELAB_SETTINGS_STASH"
+    log "Settings copied to $AI_ENGINEERING_LAB_SETTINGS_STASH"
 }
 reload_systemd() {
     sudo systemctl daemon-reload || true
@@ -531,7 +531,7 @@ plan_system() {
     if [ "$rt" = "docker" ]; then
         # AppArmor profile written by setup-docker.sh for rootless Docker.
         local prof
-        prof=$(get_state APPARMOR_PROFILE_BY_HOMELAB 2>/dev/null || true)
+        prof=$(get_state APPARMOR_PROFILE_BY_AI_ENGINEERING_LAB 2>/dev/null || true)
         if [ -n "$prof" ] && [ -f "$prof" ]; then
             plan 4 "Remove AppArmor profile $prof (added by setup-docker.sh)" remove_apparmor "$prof"
         else
@@ -546,11 +546,11 @@ plan_system() {
 
         # docker group: created by the docker-ce package.
         if getent group docker >/dev/null; then
-            case "$(get_state DOCKER_GROUP_CREATED_BY_HOMELAB 2>/dev/null || true)" in
+            case "$(get_state DOCKER_GROUP_CREATED_BY_AI_ENGINEERING_LAB 2>/dev/null || true)" in
                 yes) plan 4 "Delete the docker group (created when this project installed Docker)" sudo groupdel docker ;;
                 no)
                     note "Kept the docker group — it existed before Docker was installed"
-                    if [ "$(get_state DOCKER_GROUP_USER_ADDED_BY_HOMELAB 2>/dev/null || true)" = "yes" ] \
+                    if [ "$(get_state DOCKER_GROUP_USER_ADDED_BY_AI_ENGINEERING_LAB 2>/dev/null || true)" = "yes" ] \
                        && id -nG "$ME" | grep -qw docker; then
                         plan 4 "Remove $ME from the docker group (added by setup-docker.sh)" sudo gpasswd -d "$ME" docker
                     fi ;;
@@ -563,7 +563,7 @@ plan_system() {
     if [ -e "/var/lib/systemd/linger/$ME" ]; then
         if other_needs_linger; then
             note "Kept lingering — ${OTHER_NAME} is still installed and uses it"
-        elif [ "$(get_state LINGER_ENABLED_BY_HOMELAB 2>/dev/null || true)" = "yes" ]; then
+        elif [ "$(get_state LINGER_ENABLED_BY_AI_ENGINEERING_LAB 2>/dev/null || true)" = "yes" ]; then
             plan 4 "Turn off lingering for $ME (enabled by this project)" sudo loginctl disable-linger "$ME"
         else
             note "Kept lingering — no record that this project enabled it"
@@ -655,7 +655,7 @@ verify() {
                  "$HOME/.cache/containers" "$RUN_USER_DIR/containers" "$RUN_USER_DIR/libpod"; do
             [ -e "$d" ] && left+="$d "
         done
-        # Only the kept .env/.homelab.conf may remain there.
+        # Only the kept .env/.ai-engineering-lab.conf may remain there.
         while IFS= read -r d; do [ -n "$d" ] && left+="$d "; done < <(config_containers_left)
     else
         for d in /var/lib/docker /etc/docker /run/docker "$HOME/.docker" "$HOME/.local/share/docker" \
@@ -704,7 +704,7 @@ finish_removal() {
         log "Cleared RUNTIME=${rt}"
         if runtime_installed "$OTHER"; then
             ui_success "Cleared RUNTIME=${rt}. ${OTHER_NAME} is still installed — make it the active runtime:"
-            echo "    ./homelab.sh (it asks) or ./scripts/switch-runtime.sh --activate ${OTHER}"
+            echo "    ./ai-engineering-lab.sh (it asks) or ./scripts/switch-runtime.sh --activate ${OTHER}"
         else
             ui_success "Cleared RUNTIME=${rt}. \"Set up runtime\" offers Podman and Docker again."
         fi
@@ -712,13 +712,13 @@ finish_removal() {
     [ "$rt" = docker ] && unset_config_value DOCKER_MODE
     # Its install-state entries no longer apply.
     if [ "$rt" = "docker" ]; then
-        unset_state DOCKER_GROUP_CREATED_BY_HOMELAB
-        unset_state DOCKER_GROUP_USER_ADDED_BY_HOMELAB
-        unset_state APPARMOR_PROFILE_BY_HOMELAB
+        unset_state DOCKER_GROUP_CREATED_BY_AI_ENGINEERING_LAB
+        unset_state DOCKER_GROUP_USER_ADDED_BY_AI_ENGINEERING_LAB
+        unset_state APPARMOR_PROFILE_BY_AI_ENGINEERING_LAB
     else
-        unset_state PODMAN_INSTALLED_BY_HOMELAB
+        unset_state PODMAN_INSTALLED_BY_AI_ENGINEERING_LAB
     fi
-    [ -e "/var/lib/systemd/linger/$ME" ] || unset_state LINGER_ENABLED_BY_HOMELAB
+    [ -e "/var/lib/systemd/linger/$ME" ] || unset_state LINGER_ENABLED_BY_AI_ENGINEERING_LAB
     unset_state RUNTIME_REMOVAL_INCOMPLETE
     return 0
 }
@@ -772,7 +772,7 @@ if [ ${#deps[@]} -gt 0 ]; then
     names=""
     for s in "${deps[@]}"; do names+="${STACK_NAMES[$s]}, "; done
     ui_error "Project stacks still use ${RT_NAME}: ${names%, }."
-    echo "    Remove them first: ./homelab.sh → Uninstall / Reset (or ./scripts/reset.sh)."
+    echo "    Remove them first: ./ai-engineering-lab.sh → Uninstall / Reset (or ./scripts/reset.sh)."
     log "BLOCKED: stacks installed: ${deps[*]}"
     exit 1
 fi
@@ -851,7 +851,7 @@ fi
 log "Plan confirmed: ${#ACT_CMD[@]} actions"
 set_state RUNTIME_REMOVAL_INCOMPLETE "$rt"
 if [ "$rt" = "podman" ]; then
-    stash_settings || { ui_error "Couldn't copy .env/.homelab.conf aside — nothing was removed."; exit 1; }
+    stash_settings || { ui_error "Couldn't copy .env/.ai-engineering-lab.conf aside — nothing was removed."; exit 1; }
 fi
 failed=0
 for (( i=0; i<${#ACT_CMD[@]}; i++ )); do

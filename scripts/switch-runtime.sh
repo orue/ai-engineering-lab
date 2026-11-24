@@ -25,7 +25,7 @@
 # overwritten. Only one runtime runs at a time: the new one is enabled at
 # boot, and once the stacks are up the old one is stopped and disabled at
 # boot (never uninstalled). A reboot afterwards clears the old runtime's
-# firewall rules. Every step is logged to ~/.local/state/homelab/logs/.
+# firewall rules. Every step is logged to ~/.local/state/ai-engineering-lab/logs/.
 # See docs/CONTAINER-RUNTIME.md.
 set -Eeuo pipefail
 
@@ -34,7 +34,7 @@ PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 QUADLET_DIR="$HOME/.config/containers/systemd"
 export PROJECT_DIR QUADLET_DIR
 
-source "$SCRIPT_DIR/lib-homelab.sh"
+source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 
 mode="switch"         # switch | rollback | activate
 fresh=false
@@ -62,9 +62,9 @@ fi
 
 # Both runtimes are up while the stacks move; the install scripts' preflight
 # (runtime_preflight) must not stop on that.
-export HOMELAB_IN_SWITCH=1
+export AI_ENGINEERING_LAB_IN_SWITCH=1
 
-STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/homelab"
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/ai-engineering-lab"
 LOG_DIR="$STATE_DIR/logs"
 TS="$(date +%Y%m%d-%H%M%S)"
 LOG=""
@@ -319,7 +319,7 @@ fi
 if [ "$mode" = "activate" ]; then
     case "$activate_rt" in podman|docker) ;; *) ui_error "--activate needs podman or docker"; exit 1 ;; esac
     ui_header "Make $(runtime_name "$activate_rt") the active runtime"
-    if [ "$HOMELAB_RUNTIME" = "$activate_rt" ]; then
+    if [ "$AI_ENGINEERING_LAB_RUNTIME" = "$activate_rt" ]; then
         ui_success "$(runtime_name "$activate_rt") is already the active runtime."
         exit 0
     fi
@@ -336,7 +336,7 @@ if [ "$mode" = "activate" ]; then
         fi
     fi
     open_log "switch-activate"
-    prev="${HOMELAB_RUNTIME:-none}"
+    prev="${AI_ENGINEERING_LAB_RUNTIME:-none}"
     if ! runtime_running "$activate_rt" || [ -n "$(get_state "RUNTIME_DISABLED_${activate_rt}" 2>/dev/null || true)" ]; then
         step "Start $(runtime_name "$activate_rt") and enable it at boot" wake_runtime "$activate_rt" --enable \
             || { ui_error "Couldn't start $(runtime_name "$activate_rt")."; exit 1; }
@@ -379,16 +379,16 @@ fi
 ui_header "Switch active runtime"
 
 if ! runtime_chosen; then
-    ui_error "No runtime is set up yet. Set one up first: ./homelab.sh → Container runtime → Set up runtime."
+    ui_error "No runtime is set up yet. Set one up first: ./ai-engineering-lab.sh → Container runtime → Set up runtime."
     exit 1
 fi
-FROM="$HOMELAB_RUNTIME"
+FROM="$AI_ENGINEERING_LAB_RUNTIME"
 TO="$(other_runtime)"
 FROM_NAME="$(runtime_name "$FROM")"
 TO_NAME="$(runtime_name "$TO")"
 
 if ! runtime_installed "$TO"; then
-    ui_error "${TO_NAME} isn't installed. Install it first: ./homelab.sh → Container runtime → Install ${TO_NAME}."
+    ui_error "${TO_NAME} isn't installed. Install it first: ./ai-engineering-lab.sh → Container runtime → Install ${TO_NAME}."
     exit 1
 fi
 if ! runtime_installed "$FROM"; then
@@ -460,8 +460,8 @@ if [ ${#blocked[@]} -gt 0 ]; then
     exit 1
 fi
 
-if [ ${#STACKS[@]} -gt 0 ] && [ ! -f "$HOMELAB_ENV_FILE" ]; then
-    ui_error "$HOMELAB_ENV_FILE is missing; the stacks can't be installed on ${TO_NAME} without it."
+if [ ${#STACKS[@]} -gt 0 ] && [ ! -f "$AI_ENGINEERING_LAB_ENV_FILE" ]; then
+    ui_error "$AI_ENGINEERING_LAB_ENV_FILE is missing; the stacks can't be installed on ${TO_NAME} without it."
     exit 1
 fi
 
@@ -678,7 +678,7 @@ echo
 ui_success "${TO_NAME} is now the active runtime${STACKS[*]:+ and runs $(stack_list_names "${STACKS[@]}")}."
 if [ ${#STACKS[@]} -gt 0 ]; then
     echo "    On ${FROM_NAME}, the stacks are stopped; their containers and volumes are kept."
-    echo "    To free the space, remove ${FROM_NAME}: ./homelab.sh → Container runtime → Remove runtime."
+    echo "    To free the space, remove ${FROM_NAME}: ./ai-engineering-lab.sh → Container runtime → Remove runtime."
 fi
 [ -n "${SNAP_DIR:-}" ] && echo "    Backups of ${TO_NAME}'s earlier volumes: $SNAP_DIR"
 if [ "$old_stopped" != true ]; then

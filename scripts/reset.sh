@@ -20,11 +20,12 @@
 #   --yes              Skip the level menu and confirmations (defaults to the
 #                      lab-only reset, keeping settings and firewall rules,
 #                      and keeping the volumes of removed stacks)
-#   --wipe-settings    Back up, then delete .env and .homelab.conf (the
+#   --wipe-settings    Back up, then delete .env and .ai-engineering-lab.conf (the
 #                      RUNTIME=/DOCKER_MODE= record is kept, since the
 #                      runtimes stay installed)
-#   --keep-settings    Keep .env and .homelab.conf (don't ask)
-#   --remove-firewall  Delete the UFW rules tagged "homelab:" (don't ask)
+#   --keep-settings    Keep .env and .ai-engineering-lab.conf (don't ask)
+#   --remove-firewall  Delete the UFW rules tagged "ai-engineering-lab:" or the old
+#                      "homelab:" (don't ask)
 #   --keep-firewall    Keep those UFW rules (don't ask)
 set -euo pipefail
 
@@ -33,7 +34,7 @@ PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 QUADLET_DIR="$HOME/.config/containers/systemd"
 ENV_FILE="$QUADLET_DIR/.env"
 
-source "$SCRIPT_DIR/lib-homelab.sh"
+source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 
 level=""
 dry_run=false
@@ -53,7 +54,7 @@ while [ $# -gt 0 ]; do
         --remove-firewall) firewall_mode="remove" ;;
         --keep-firewall) firewall_mode="keep" ;;
         -h|--help)
-            sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'
+            sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'
             exit 0 ;;
         *) ui_error "Unknown option: $1"; exit 1 ;;
     esac
@@ -73,8 +74,8 @@ fi
 load_config 2>/dev/null || true
 
 HAVE_RUNTIME=false
-runtime_chosen && runtime_installed "$HOMELAB_RUNTIME" && HAVE_RUNTIME=true
-RT_NAME="$(runtime_name "${HOMELAB_RUNTIME:-podman}")"
+runtime_chosen && runtime_installed "$AI_ENGINEERING_LAB_RUNTIME" && HAVE_RUNTIME=true
+RT_NAME="$(runtime_name "${AI_ENGINEERING_LAB_RUNTIME:-podman}")"
 
 if switch_pending && [ "$dry_run" != true ]; then
     ui_error "A runtime switch didn't finish. Roll it back first: ./scripts/switch-runtime.sh --rollback"
@@ -138,7 +139,7 @@ clear_inactive_kept() {
 
 # --- Leftovers of stacks this project no longer has ---
 # Their deployed definitions and what those created; the stack inventory
-# below can't see them. See collect_leftovers in lib-homelab.sh.
+# below can't see them. See collect_leftovers in lib-ai-engineering-lab.sh.
 
 find_leftovers() {
     LEFTOVER_DEFS=() LEFTOVER_UNITS=() LEFTOVER_CONTAINERS=()
@@ -218,16 +219,16 @@ fi
 
 # --- Choose reset level ---
 
-LEVEL_HOMELAB="Lab only — remove everything this project created (keeps other ${RT_NAME} data)"
+LEVEL_AI_ENGINEERING_LAB="Lab only — remove everything this project created (keeps other ${RT_NAME} data)"
 LEVEL_FULL="Full ${RT_NAME} reset — the lab + ALL other ${RT_NAME} containers, images and volumes"
 if [ -z "$level" ]; then
     if [ "$assume_yes" = true ] || [ "$dry_run" = true ] || [ "$HAVE_RUNTIME" = false ]; then
-        level="homelab"
+        level="ai-engineering-lab"
     else
-        choice=$(ui_choose "How far should the reset go?" "$LEVEL_HOMELAB" "$LEVEL_FULL") || { echo "  Cancelled."; exit 0; }
+        choice=$(ui_choose "How far should the reset go?" "$LEVEL_AI_ENGINEERING_LAB" "$LEVEL_FULL") || { echo "  Cancelled."; exit 0; }
         case "$choice" in
             "$LEVEL_FULL") level="full" ;;
-            *) level="homelab" ;;
+            *) level="ai-engineering-lab" ;;
         esac
     fi
 fi
@@ -313,7 +314,7 @@ query_firewall() {
     if grep -q '^Status: inactive' <<< "$out"; then UFW_STATUS="inactive"; return 0; fi
     local n rule
     while IFS= read -r line; do
-        [[ "$line" =~ ^\[\ *([0-9]+)\]\ (.*#\ homelab:.*)$ ]] || continue
+        [[ "$line" =~ ^\[\ *([0-9]+)\]\ (.*#\ (ai-engineering-lab|$LEGACY_NAME):.*)$ ]] || continue
         n="${BASH_REMATCH[1]}"
         rule=$(echo "${BASH_REMATCH[2]}" | tr -s ' ')
         UFW_RULES=("${n}|${rule}" "${UFW_RULES[@]}")
@@ -386,7 +387,7 @@ inventory() {
     local r
     for r in "${UFW_RULES[@]}"; do FOUND+=("Firewall rule|${r#*|}|firewall"); done
     [ -f "$ENV_FILE" ] && FOUND+=("Settings|$ENV_FILE|settings")
-    [ -f "$HOMELAB_CONF" ] && FOUND+=("Settings|$HOMELAB_CONF|settings")
+    [ -f "$AI_ENGINEERING_LAB_CONF" ] && FOUND+=("Settings|$AI_ENGINEERING_LAB_CONF|settings")
     return 0
 }
 
@@ -426,7 +427,7 @@ print_keep() {
     [ -e "/var/lib/systemd/linger/${USER:-$(id -un)}" ] && echo "    Lingering for ${USER:-$(id -un)}"
     echo "    This repository ($PROJECT_DIR), including uncommitted changes"
     local d
-    for d in "${BACKUP_DEST:-/mnt/backup}" "$HOME/homelab-backups" "$HOME"/homelab-reset-backup-*; do
+    for d in "${BACKUP_DEST:-/mnt/backup}" "$HOME/ai-engineering-lab-backups" "$HOME"/ai-engineering-lab-reset-backup-* "$HOME"/"$LEGACY_NAME"-reset-backup-*; do
         [ -d "$d" ] && echo "    Backups in $d"
     done
     case "$UFW_STATUS" in
@@ -459,7 +460,7 @@ echo
 
 if [ "$dry_run" = true ]; then
     ui_success "Dry run — nothing was changed."
-    echo "    To remove these: ./homelab.sh → Uninstall / Reset, or ./scripts/reset.sh"
+    echo "    To remove these: ./ai-engineering-lab.sh → Uninstall / Reset, or ./scripts/reset.sh"
     exit 0
 fi
 
@@ -538,7 +539,7 @@ if [ ${#UFW_RULES[@]} -gt 0 ]; then
     case "$firewall_mode" in
         remove) remove_fw=true ;;
         keep) remove_fw=false ;;
-        ask) ui_confirm "Also delete the ${#UFW_RULES[@]} firewall rule(s) tagged \"homelab:\"? (SSH stays open)" && remove_fw=true ;;
+        ask) ui_confirm "Also delete the ${#UFW_RULES[@]} firewall rule(s) tagged \"ai-engineering-lab:\" (or the old \"$LEGACY_NAME:\")? (SSH stays open)" && remove_fw=true ;;
     esac
     if [ "$remove_fw" = true ]; then
         # Highest number first, so the remaining numbers don't shift.
@@ -556,7 +557,7 @@ fi
 
 settings_files=()
 [ -f "$ENV_FILE" ] && settings_files+=("$ENV_FILE")
-[ -f "$HOMELAB_CONF" ] && settings_files+=("$HOMELAB_CONF")
+[ -f "$AI_ENGINEERING_LAB_CONF" ] && settings_files+=("$AI_ENGINEERING_LAB_CONF")
 
 wipe_settings=false
 if [ ${#settings_files[@]} -gt 0 ]; then
@@ -565,7 +566,7 @@ if [ ${#settings_files[@]} -gt 0 ]; then
         keep) wipe_settings=false ;;
         ask)
             if [ "$assume_yes" != true ] && \
-               ui_confirm "Also delete .env and .homelab.conf? (a backup is saved first)"; then
+               ui_confirm "Also delete .env and .ai-engineering-lab.conf? (a backup is saved first)"; then
                 wipe_settings=true
             fi
             ;;
@@ -573,7 +574,7 @@ if [ ${#settings_files[@]} -gt 0 ]; then
 fi
 
 if [ "$wipe_settings" = true ]; then
-    backup_dir="$HOME/homelab-reset-backup-$(date +%Y%m%d-%H%M%S)"
+    backup_dir="$HOME/ai-engineering-lab-reset-backup-$(date +%Y%m%d-%H%M%S)"
     mkdir -p "$backup_dir"
     chmod 700 "$backup_dir"
     for f in "${settings_files[@]}"; do
@@ -585,7 +586,7 @@ if [ "$wipe_settings" = true ]; then
     save_runtime_config
     ui_success "Settings backed up to $backup_dir and removed (kept the runtime record)"
 elif [ ${#settings_files[@]} -gt 0 ]; then
-    ui_success "Kept .env and .homelab.conf"
+    ui_success "Kept .env and .ai-engineering-lab.conf"
 fi
 
 # --- Verify ---
@@ -602,5 +603,5 @@ echo
 ui_success "Uninstall / reset complete"
 echo
 ui_section "Next steps"
-echo "    Reinstall from scratch:  ./homelab.sh"
+echo "    Reinstall from scratch:  ./ai-engineering-lab.sh"
 echo

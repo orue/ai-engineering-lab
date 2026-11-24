@@ -1,22 +1,78 @@
 #!/usr/bin/env bash
-# lib-homelab.sh — Shared helper functions and stack data for homelab-containers
+# lib-ai-engineering-lab.sh — Shared helper functions and stack data for ai-engineering-lab
 # Source this file from all scripts in scripts/.
 # Its data arrays are read by the scripts that source it, not here.
 # shellcheck disable=SC2034
 
-HOMELAB_CONF="${HOMELAB_CONF:-$HOME/.config/containers/systemd/.homelab.conf}"
+# ──────────────────────────────────────────────────────────────
+# One-time move from the project's old name (homelab)
+# ──────────────────────────────────────────────────────────────
+# Servers set up before the rename keep their settings, state, logs and
+# environment overrides under the old names. This moves them to the new
+# names before anything below reads them. It never overwrites a new-name
+# file, and does nothing on a server that is already migrated. Drop this
+# block once every server has run it.
+LEGACY_NAME="homelab"
+migrate_legacy_names() {
+    local v new cfg state old_dir new_dir
+    # HOMELAB_NO_GUM=1 and the other overrides keep working.
+    for v in $(compgen -v "${LEGACY_NAME^^}_"); do
+        new="AI_ENGINEERING_LAB_${v#"${LEGACY_NAME^^}_"}"
+        [ -n "${!new+x}" ] || export "$new=${!v}"
+    done
 
-# .env and .homelab.conf live in the Podman quadlet dir for historical reasons.
+    cfg="$HOME/.config" state="${XDG_STATE_HOME:-$HOME/.local/state}"
+    if [ -f "$cfg/containers/systemd/.$LEGACY_NAME.conf" ] && [ ! -e "$cfg/containers/systemd/.ai-engineering-lab.conf" ]; then
+        mv "$cfg/containers/systemd/.$LEGACY_NAME.conf" "$cfg/containers/systemd/.ai-engineering-lab.conf"
+    fi
+
+    # Move ~/.config/homelab and ~/.local/state/homelab, then leave a symlink
+    # at the old path: Docker containers created before the move still
+    # bind-mount files from the old compose dir until they are recreated.
+    for old_dir in "$cfg/$LEGACY_NAME" "$state/$LEGACY_NAME"; do
+        new_dir="$(dirname "$old_dir")/ai-engineering-lab"
+        [ -d "$old_dir" ] && [ ! -L "$old_dir" ] && [ ! -e "$new_dir" ] || continue
+        mv "$old_dir" "$new_dir" && ln -s "$new_dir" "$old_dir"
+    done
+
+    # Keys the setup scripts recorded, and a settings stash left by an
+    # interrupted runtime removal.
+    if [ -f "$cfg/ai-engineering-lab/install-state" ] && grep -q "_BY_${LEGACY_NAME^^}=" "$cfg/ai-engineering-lab/install-state"; then
+        sed -i "s/_BY_${LEGACY_NAME^^}=/_BY_AI_ENGINEERING_LAB=/" "$cfg/ai-engineering-lab/install-state"
+    fi
+    v="$state/ai-engineering-lab/runtime-removal"
+    if [ -f "$v/.$LEGACY_NAME.conf" ] && [ ! -e "$v/.ai-engineering-lab.conf" ]; then
+        mv "$v/.$LEGACY_NAME.conf" "$v/.ai-engineering-lab.conf"
+    fi
+    return 0
+}
+migrate_legacy_names
+
+# Backups made before the rename are in $BACKUP_DEST/homelab-containers.
+# Prints the backup dir to use under <dest>, renaming the old one when it
+# can; if it can't (another owner, read-only disk), keeps using the old one.
+backup_root() {  # backup_root <dest>
+    local old="$1/$LEGACY_NAME-containers" new="$1/ai-engineering-lab"
+    if [ -d "$old" ] && [ ! -e "$new" ] && ! mv "$old" "$new" 2>/dev/null; then
+        echo "$old"
+    else
+        echo "$new"
+    fi
+}
+
+AI_ENGINEERING_LAB_CONF="${AI_ENGINEERING_LAB_CONF:-$HOME/.config/containers/systemd/.ai-engineering-lab.conf}"
+
+# .env and .ai-engineering-lab.conf live in the Podman quadlet dir for historical reasons.
 # Docker reuses the same files (symlinked into each compose project dir).
-HOMELAB_SETTINGS_DIR="$HOME/.config/containers/systemd"
-HOMELAB_ENV_FILE="$HOMELAB_SETTINGS_DIR/.env"
+AI_ENGINEERING_LAB_SETTINGS_DIR="$HOME/.config/containers/systemd"
+AI_ENGINEERING_LAB_ENV_FILE="$AI_ENGINEERING_LAB_SETTINGS_DIR/.env"
 
 # Where Docker compose projects are deployed (one subdir per stack).
-COMPOSE_DEPLOY_DIR="${COMPOSE_DEPLOY_DIR:-$HOME/.config/homelab/compose}"
+COMPOSE_DEPLOY_DIR="${COMPOSE_DEPLOY_DIR:-$HOME/.config/ai-engineering-lab/compose}"
 
 # Image versions upgrade.sh chose on this server, kept outside the repo so
 # `git pull` never conflicts with them. One "<repo ref> <chosen ref>" per line.
-HOMELAB_IMAGE_PINS="${HOMELAB_IMAGE_PINS:-$HOME/.config/homelab/image-pins}"
+AI_ENGINEERING_LAB_IMAGE_PINS="${AI_ENGINEERING_LAB_IMAGE_PINS:-$HOME/.config/ai-engineering-lab/image-pins}"
 
 # ──────────────────────────────────────────────────────────────
 # Colors — Catppuccin Macchiato palette (256-color approximations)
@@ -45,9 +101,9 @@ fi
 # Gum detection and Catppuccin Macchiato theme
 # ──────────────────────────────────────────────────────────────
 
-# HOMELAB_NO_GUM=1 forces the plain numbered menus.
+# AI_ENGINEERING_LAB_NO_GUM=1 forces the plain numbered menus.
 HAS_GUM=false
-if [ -z "${HOMELAB_NO_GUM:-}" ] && command -v gum &>/dev/null; then
+if [ -z "${AI_ENGINEERING_LAB_NO_GUM:-}" ] && command -v gum &>/dev/null; then
     HAS_GUM=true
 fi
 
@@ -167,11 +223,11 @@ declare -A SERVICE_UFW_PORTS=(
 # Container runtime (podman | docker)
 #
 # Podman and Docker can both be installed; exactly one is the *active*
-# runtime, recorded as RUNTIME= in .homelab.conf. The first setup script to
+# runtime, recorded as RUNTIME= in .ai-engineering-lab.conf. The first setup script to
 # run records it (record_runtime_setup); installing the second runtime leaves
 # it alone. Only switch-runtime.sh changes it afterwards (set_active_runtime).
 # That record is the only source of truth: nothing guesses it from what's
-# installed. Until setup runs, HOMELAB_RUNTIME is empty. DOCKER_MODE= records
+# installed. Until setup runs, AI_ENGINEERING_LAB_RUNTIME is empty. DOCKER_MODE= records
 # how Docker is set up, whether or not it's the active runtime.
 #
 # Every script acts on the active runtime through the helpers below. Only
@@ -185,42 +241,42 @@ declare -A SERVICE_UFW_PORTS=(
 # container of the same stem under Docker.
 # ──────────────────────────────────────────────────────────────
 
-# Read KEY=value from .homelab.conf without sourcing the whole file.
+# Read KEY=value from .ai-engineering-lab.conf without sourcing the whole file.
 get_config_value() {
     local key="$1"
-    [ -f "$HOMELAB_CONF" ] || return 1
+    [ -f "$AI_ENGINEERING_LAB_CONF" ] || return 1
     local line
-    line=$(grep -E "^${key}=" "$HOMELAB_CONF" 2>/dev/null | tail -1) || return 1
+    line=$(grep -E "^${key}=" "$AI_ENGINEERING_LAB_CONF" 2>/dev/null | tail -1) || return 1
     [ -n "$line" ] || return 1
     line="${line#*=}"
     line="${line%\"}"; line="${line#\"}"
     echo "$line"
 }
 
-# Set (or add) KEY="value" in .homelab.conf, creating the file if needed.
+# Set (or add) KEY="value" in .ai-engineering-lab.conf, creating the file if needed.
 set_config_value() {
     local key="$1" value="$2"
-    mkdir -p "$(dirname "$HOMELAB_CONF")"
-    touch "$HOMELAB_CONF"
-    if grep -qE "^${key}=" "$HOMELAB_CONF"; then
-        sed -i "s|^${key}=.*|${key}=\"${value}\"|" "$HOMELAB_CONF"
+    mkdir -p "$(dirname "$AI_ENGINEERING_LAB_CONF")"
+    touch "$AI_ENGINEERING_LAB_CONF"
+    if grep -qE "^${key}=" "$AI_ENGINEERING_LAB_CONF"; then
+        sed -i "s|^${key}=.*|${key}=\"${value}\"|" "$AI_ENGINEERING_LAB_CONF"
     else
-        echo "${key}=\"${value}\"" >> "$HOMELAB_CONF"
+        echo "${key}=\"${value}\"" >> "$AI_ENGINEERING_LAB_CONF"
     fi
 }
 
-# Remove KEY from .homelab.conf (no-op if absent).
+# Remove KEY from .ai-engineering-lab.conf (no-op if absent).
 unset_config_value() {
-    [ -f "$HOMELAB_CONF" ] || return 0
-    sed -i "/^${1}=/d" "$HOMELAB_CONF"
+    [ -f "$AI_ENGINEERING_LAB_CONF" ] || return 0
+    sed -i "/^${1}=/d" "$AI_ENGINEERING_LAB_CONF"
 }
 
-# Write the recorded runtime back to .homelab.conf. Call after any code that
+# Write the recorded runtime back to .ai-engineering-lab.conf. Call after any code that
 # rewrites the whole file (setup-servers.sh, migrate.sh). Records nothing
 # before setup has chosen a runtime.
 save_runtime_config() {
     runtime_chosen || return 0
-    set_config_value RUNTIME "$HOMELAB_RUNTIME"
+    set_config_value RUNTIME "$AI_ENGINEERING_LAB_RUNTIME"
     if [ -n "$_RECORDED_DOCKER_MODE" ]; then
         set_config_value DOCKER_MODE "$_RECORDED_DOCKER_MODE"
     fi
@@ -235,26 +291,26 @@ _saved_runtime() {
 }
 
 # A Podman removal (uninstall-runtime.sh) deletes ~/.config/containers, where
-# .env and .homelab.conf live. It copies them here first and puts them back
+# .env and .ai-engineering-lab.conf live. It copies them here first and puts them back
 # right after; if it was killed in between, this puts back whatever is
 # missing (never overwriting) before the runtime record is read.
-HOMELAB_SETTINGS_STASH="${XDG_STATE_HOME:-$HOME/.local/state}/homelab/runtime-removal"
+AI_ENGINEERING_LAB_SETTINGS_STASH="${XDG_STATE_HOME:-$HOME/.local/state}/ai-engineering-lab/runtime-removal"
 restore_settings_stash() {
-    [ -d "$HOMELAB_SETTINGS_STASH" ] || return 0
+    [ -d "$AI_ENGINEERING_LAB_SETTINGS_STASH" ] || return 0
     local f
-    mkdir -p "$HOMELAB_SETTINGS_DIR"
-    for f in .env .homelab.conf; do
-        [ -f "$HOMELAB_SETTINGS_STASH/$f" ] || continue
-        [ -e "$HOMELAB_SETTINGS_DIR/$f" ] || cp -p "$HOMELAB_SETTINGS_STASH/$f" "$HOMELAB_SETTINGS_DIR/$f"
+    mkdir -p "$AI_ENGINEERING_LAB_SETTINGS_DIR"
+    for f in .env .ai-engineering-lab.conf; do
+        [ -f "$AI_ENGINEERING_LAB_SETTINGS_STASH/$f" ] || continue
+        [ -e "$AI_ENGINEERING_LAB_SETTINGS_DIR/$f" ] || cp -p "$AI_ENGINEERING_LAB_SETTINGS_STASH/$f" "$AI_ENGINEERING_LAB_SETTINGS_DIR/$f"
     done
-    rm -rf "$HOMELAB_SETTINGS_STASH"
+    rm -rf "$AI_ENGINEERING_LAB_SETTINGS_STASH"
 }
 restore_settings_stash
 
 # The recorded runtime and Docker mode. _RECORDED_DOCKER_MODE is the raw
 # record (empty when Docker was never set up); DOCKER_MODE defaults to rootful.
 _read_runtime_record() {
-    HOMELAB_RUNTIME="$(_saved_runtime)"
+    AI_ENGINEERING_LAB_RUNTIME="$(_saved_runtime)"
     _RECORDED_DOCKER_MODE="$(get_config_value DOCKER_MODE 2>/dev/null || true)"
     case "$_RECORDED_DOCKER_MODE" in rootful|rootless) ;; *) _RECORDED_DOCKER_MODE="" ;; esac
     DOCKER_MODE="${_RECORDED_DOCKER_MODE:-rootful}"
@@ -262,8 +318,8 @@ _read_runtime_record() {
 _read_runtime_record
 
 # Has setup chosen this project's (active) runtime?
-runtime_chosen() { [ -n "$HOMELAB_RUNTIME" ]; }
-is_docker() { [ "$HOMELAB_RUNTIME" = "docker" ]; }
+runtime_chosen() { [ -n "$AI_ENGINEERING_LAB_RUNTIME" ]; }
+is_docker() { [ "$AI_ENGINEERING_LAB_RUNTIME" = "docker" ]; }
 
 # Did a removal of a runtime start but not pass verification?
 # uninstall-runtime.sh sets the marker (to the runtime being removed) before
@@ -271,7 +327,7 @@ is_docker() { [ "$HOMELAB_RUNTIME" = "docker" ]; }
 # Usage: removal_pending_for podman|docker; runtime_removal_pending = the active one.
 pending_removal_runtime() { get_state RUNTIME_REMOVAL_INCOMPLETE 2>/dev/null || true; }
 removal_pending_for() { [ -n "$1" ] && [ "$(pending_removal_runtime)" = "$1" ]; }
-runtime_removal_pending() { runtime_chosen && removal_pending_for "$HOMELAB_RUNTIME"; }
+runtime_removal_pending() { runtime_chosen && removal_pending_for "$AI_ENGINEERING_LAB_RUNTIME"; }
 
 # Display name: runtime_name podman → Podman
 runtime_name() { case "$1" in docker) echo "Docker" ;; podman) echo "Podman" ;; *) echo "${1^}" ;; esac; }
@@ -279,7 +335,7 @@ runtime_name() { case "$1" in docker) echo "Docker" ;; podman) echo "Podman" ;; 
 # The runtime that isn't the given one (default: the active one; empty
 # before setup).
 other_runtime() {
-    case "${1:-$HOMELAB_RUNTIME}" in
+    case "${1:-$AI_ENGINEERING_LAB_RUNTIME}" in
         podman) echo docker ;;
         docker) echo podman ;;
     esac
@@ -303,7 +359,7 @@ runtime_installed() { [ -n "$(runtime_version "$1")" ]; }
 # Empty before setup.
 runtime_label() {
     runtime_chosen || return 0
-    runtime_label_of "$HOMELAB_RUNTIME"
+    runtime_label_of "$AI_ENGINEERING_LAB_RUNTIME"
 }
 
 # The same for either runtime: runtime_label_of podman|docker
@@ -327,15 +383,15 @@ recorded_docker_mode() {
 _PODMAN_MONITORING_SERVICES="${STACK_SERVICES[monitoring]}"
 _PODMAN_MONITORING_IMAGES="${STACK_IMAGES[monitoring]}"
 # DOCKER_HOST as this process found it, unless a parent AI-LAB script set it
-# (it exports _HOMELAB_DOCKER_HOST alongside). Anything else is the user's or
+# (it exports _AI_ENGINEERING_LAB_DOCKER_HOST alongside). Anything else is the user's or
 # a profile's and can send docker commands to the wrong runtime.
-HOMELAB_FOREIGN_DOCKER_HOST=""
-if [ -n "${DOCKER_HOST:-}" ] && [ "$DOCKER_HOST" != "${_HOMELAB_DOCKER_HOST:-}" ]; then
-    HOMELAB_FOREIGN_DOCKER_HOST="$DOCKER_HOST"
+AI_ENGINEERING_LAB_FOREIGN_DOCKER_HOST=""
+if [ -n "${DOCKER_HOST:-}" ] && [ "$DOCKER_HOST" != "${_AI_ENGINEERING_LAB_DOCKER_HOST:-}" ]; then
+    AI_ENGINEERING_LAB_FOREIGN_DOCKER_HOST="$DOCKER_HOST"
 fi
-_HOMELAB_DOCKER_HOST="${_HOMELAB_DOCKER_HOST:-}"
+_AI_ENGINEERING_LAB_DOCKER_HOST="${_AI_ENGINEERING_LAB_DOCKER_HOST:-}"
 
-# Everything that depends on HOMELAB_RUNTIME / DOCKER_MODE. Runs when the
+# Everything that depends on AI_ENGINEERING_LAB_RUNTIME / DOCKER_MODE. Runs when the
 # library loads and again whenever the runtime acted on changes.
 apply_runtime_settings() {
     _ENGINE_SUDO=""
@@ -345,17 +401,17 @@ apply_runtime_settings() {
     # them. Rootful Docker must not see these: compose falls back to the
     # system socket and data dir when they're unset.
     if is_docker && [ "$DOCKER_MODE" = "rootless" ]; then
-        export HOMELAB_DOCKER_SOCK="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/docker.sock"
-        export HOMELAB_DOCKER_ROOT="${XDG_DATA_HOME:-$HOME/.local/share}/docker"
+        export AI_ENGINEERING_LAB_DOCKER_SOCK="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/docker.sock"
+        export AI_ENGINEERING_LAB_DOCKER_ROOT="${XDG_DATA_HOME:-$HOME/.local/share}/docker"
         if [ -z "${DOCKER_HOST:-}" ]; then
-            export _HOMELAB_DOCKER_HOST="unix://$HOMELAB_DOCKER_SOCK"
-            export DOCKER_HOST="$_HOMELAB_DOCKER_HOST"
+            export _AI_ENGINEERING_LAB_DOCKER_HOST="unix://$AI_ENGINEERING_LAB_DOCKER_SOCK"
+            export DOCKER_HOST="$_AI_ENGINEERING_LAB_DOCKER_HOST"
         fi
     else
-        unset HOMELAB_DOCKER_SOCK HOMELAB_DOCKER_ROOT
-        if [ -n "$_HOMELAB_DOCKER_HOST" ] && [ "${DOCKER_HOST:-}" = "$_HOMELAB_DOCKER_HOST" ]; then
+        unset AI_ENGINEERING_LAB_DOCKER_SOCK AI_ENGINEERING_LAB_DOCKER_ROOT
+        if [ -n "$_AI_ENGINEERING_LAB_DOCKER_HOST" ] && [ "${DOCKER_HOST:-}" = "$_AI_ENGINEERING_LAB_DOCKER_HOST" ]; then
             unset DOCKER_HOST
-            _HOMELAB_DOCKER_HOST=""
+            _AI_ENGINEERING_LAB_DOCKER_HOST=""
         fi
     fi
 
@@ -384,14 +440,14 @@ apply_runtime_settings() {
 # The ref to use for a repo default ref (the pinned one, or the ref itself).
 pinned_image() {
     local ref="$1" pinned=""
-    [ -f "$HOMELAB_IMAGE_PINS" ] && pinned=$(awk -v r="$ref" '$1 == r { p = $2 } END { print p }' "$HOMELAB_IMAGE_PINS")
+    [ -f "$AI_ENGINEERING_LAB_IMAGE_PINS" ] && pinned=$(awk -v r="$ref" '$1 == r { p = $2 } END { print p }' "$AI_ENGINEERING_LAB_IMAGE_PINS")
     echo "${pinned:-$ref}"
 }
 
 # The repo default a ref came from (the ref itself if it isn't a pinned one).
 pin_default_of() {
     local ref="$1" def=""
-    [ -f "$HOMELAB_IMAGE_PINS" ] && def=$(awk -v r="$ref" '$2 == r { d = $1 } END { print d }' "$HOMELAB_IMAGE_PINS")
+    [ -f "$AI_ENGINEERING_LAB_IMAGE_PINS" ] && def=$(awk -v r="$ref" '$2 == r { d = $1 } END { print d }' "$AI_ENGINEERING_LAB_IMAGE_PINS")
     echo "${def:-$ref}"
 }
 
@@ -399,18 +455,18 @@ pin_default_of() {
 # Written to a temp file and moved into place, so it's never half-written.
 set_image_pin() {
     local def="$1" chosen="$2" tmp
-    mkdir -p "$(dirname "$HOMELAB_IMAGE_PINS")"
-    tmp=$(mktemp "${HOMELAB_IMAGE_PINS}.XXXXXX")
-    if [ -f "$HOMELAB_IMAGE_PINS" ]; then
-        awk -v r="$def" '$1 != r' "$HOMELAB_IMAGE_PINS" > "$tmp"
+    mkdir -p "$(dirname "$AI_ENGINEERING_LAB_IMAGE_PINS")"
+    tmp=$(mktemp "${AI_ENGINEERING_LAB_IMAGE_PINS}.XXXXXX")
+    if [ -f "$AI_ENGINEERING_LAB_IMAGE_PINS" ]; then
+        awk -v r="$def" '$1 != r' "$AI_ENGINEERING_LAB_IMAGE_PINS" > "$tmp"
     fi
     [ "$chosen" != "$def" ] && echo "$def $chosen" >> "$tmp"
-    mv "$tmp" "$HOMELAB_IMAGE_PINS"
+    mv "$tmp" "$AI_ENGINEERING_LAB_IMAGE_PINS"
 }
 
 # Map every STACK_IMAGES entry through its pin. Idempotent.
 pin_stack_images() {
-    [ -f "$HOMELAB_IMAGE_PINS" ] || return 0
+    [ -f "$AI_ENGINEERING_LAB_IMAGE_PINS" ] || return 0
     local stack img out
     local -a imgs
     for stack in "${!STACK_IMAGES[@]}"; do
@@ -453,11 +509,11 @@ replace_image_ref() {
 # Apply every pin to freshly deployed definition files.
 # Usage: apply_image_pins <file>...
 apply_image_pins() {
-    [ -f "$HOMELAB_IMAGE_PINS" ] || return 0
+    [ -f "$AI_ENGINEERING_LAB_IMAGE_PINS" ] || return 0
     local def chosen
     while read -r def chosen; do
         [ -n "$def" ] && [ -n "$chosen" ] && replace_image_ref "$def" "$chosen" "$@"
-    done < "$HOMELAB_IMAGE_PINS"
+    done < "$AI_ENGINEERING_LAB_IMAGE_PINS"
 }
 
 apply_runtime_settings
@@ -469,7 +525,7 @@ refuse_docker_mode_change() {
     [ -n "$mode" ] && [ -n "$_RECORDED_DOCKER_MODE" ] && [ "$mode" != "$_RECORDED_DOCKER_MODE" ] || return 0
     runtime_installed docker || return 0
     ui_error "Docker is set up here as ${_RECORDED_DOCKER_MODE}; changing it to ${mode} means reinstalling it."
-    echo "    Remove Docker first (./homelab.sh → Container runtime → Remove runtime), then install it again."
+    echo "    Remove Docker first (./ai-engineering-lab.sh → Container runtime → Remove runtime), then install it again."
     exit 1
 }
 
@@ -484,7 +540,7 @@ record_runtime_setup() {
         if is_docker || ! runtime_chosen; then DOCKER_MODE="$_RECORDED_DOCKER_MODE"; fi
     fi
     if ! runtime_chosen; then
-        HOMELAB_RUNTIME="$1"
+        AI_ENGINEERING_LAB_RUNTIME="$1"
         set_config_value RUNTIME "$1"
     fi
     apply_runtime_settings
@@ -507,7 +563,7 @@ set_active_runtime() {
 # service_state, stage_stack, ...) then target it. Never writes the record.
 # Usage: act_as_runtime podman|docker
 act_as_runtime() {
-    HOMELAB_RUNTIME="$1"
+    AI_ENGINEERING_LAB_RUNTIME="$1"
     if [ "$1" = docker ]; then DOCKER_MODE=$(recorded_docker_mode); fi
     apply_runtime_settings
 }
@@ -538,7 +594,7 @@ switch_pending() { [ -n "$(get_state RUNTIME_SWITCH_IN_PROGRESS 2>/dev/null || t
 # here (so systemd neither starts them at boot nor shows them), containers go
 # with their units, volumes stay. Docker: `compose stop` (containers and
 # volumes stay; unless-stopped keeps them down after a reboot).
-HOMELAB_PARKED_DIR="${HOMELAB_PARKED_DIR:-$HOME/.config/homelab/parked}"
+AI_ENGINEERING_LAB_PARKED_DIR="${AI_ENGINEERING_LAB_PARKED_DIR:-$HOME/.config/ai-engineering-lab/parked}"
 
 # Stop a stack on the runtime acted as, keeping its containers' data.
 # Usage: park_stack <stack>
@@ -552,10 +608,10 @@ park_stack() {
         IFS=',' read -ra svcs <<< "${STACK_SERVICES[$stack]}"
         for svc in "${svcs[@]}"; do systemctl --user stop "$svc" 2>/dev/null || true; done
         IFS=',' read -ra files <<< "${STACK_QUADLETS[$stack]}"
-        mkdir -p "$HOMELAB_PARKED_DIR/podman/$stack"
+        mkdir -p "$AI_ENGINEERING_LAB_PARKED_DIR/podman/$stack"
         for f in "${files[@]}"; do
             [[ "$f" == *.volume ]] && systemctl --user stop "${f%.volume}-volume.service" 2>/dev/null || true
-            [ -f "$qdir/$f" ] && mv -f "$qdir/$f" "$HOMELAB_PARKED_DIR/podman/$stack/"
+            [ -f "$qdir/$f" ] && mv -f "$qdir/$f" "$AI_ENGINEERING_LAB_PARKED_DIR/podman/$stack/"
         done
         systemctl --user daemon-reload
     fi
@@ -566,7 +622,7 @@ stack_parked() {
     if is_docker; then
         [ -d "$COMPOSE_DEPLOY_DIR/$1" ]
     else
-        [ -n "$(ls -A "$HOMELAB_PARKED_DIR/podman/$1" 2>/dev/null)" ]
+        [ -n "$(ls -A "$AI_ENGINEERING_LAB_PARKED_DIR/podman/$1" 2>/dev/null)" ]
     fi
 }
 
@@ -574,16 +630,16 @@ stack_parked() {
 # Usage: unpark_stack <stack>
 unpark_stack() {
     local stack="$1" qdir="${QUADLET_DIR:-$HOME/.config/containers/systemd}"
-    if ! is_docker && [ -d "$HOMELAB_PARKED_DIR/podman/$stack" ]; then
+    if ! is_docker && [ -d "$AI_ENGINEERING_LAB_PARKED_DIR/podman/$stack" ]; then
         mkdir -p "$qdir"
-        find "$HOMELAB_PARKED_DIR/podman/$stack" -maxdepth 1 -type f -exec mv -f {} "$qdir/" \;
-        rmdir "$HOMELAB_PARKED_DIR/podman/$stack" 2>/dev/null || true
+        find "$AI_ENGINEERING_LAB_PARKED_DIR/podman/$stack" -maxdepth 1 -type f -exec mv -f {} "$qdir/" \;
+        rmdir "$AI_ENGINEERING_LAB_PARKED_DIR/podman/$stack" 2>/dev/null || true
     fi
     start_stack "$stack"
 }
 
 # Forget a parked copy that a fresh deploy has replaced.
-drop_parked_stack() { rm -rf "${HOMELAB_PARKED_DIR:?}/podman/$1"; }
+drop_parked_stack() { rm -rf "${AI_ENGINEERING_LAB_PARKED_DIR:?}/podman/$1"; }
 
 # Docker's mode as set up on this host: rootless if a per-user daemon is
 # set up, else rootful. Used by setup and uninstall, not to pick a runtime.
@@ -602,10 +658,10 @@ detect_docker_mode() {
 # missing = recorded but not installed (e.g. Podman recorded, only Docker here).
 runtime_status() {
     runtime_chosen || { echo "not-chosen"; return; }
-    runtime_installed "$HOMELAB_RUNTIME" || { echo "missing"; return; }
+    runtime_installed "$AI_ENGINEERING_LAB_RUNTIME" || { echo "missing"; return; }
     if is_docker; then
         if [ "$DOCKER_MODE" = "rootless" ]; then
-            [ -S "${HOMELAB_DOCKER_SOCK:-}" ] || { echo "daemon-down"; return; }
+            [ -S "${AI_ENGINEERING_LAB_DOCKER_SOCK:-}" ] || { echo "daemon-down"; return; }
         else
             [ -S /var/run/docker.sock ] || { echo "daemon-down"; return; }
             [ -w /var/run/docker.sock ] || { echo "needs-sudo"; return; }
@@ -624,25 +680,25 @@ runtime_problem() {
     local name other
     if ! runtime_chosen; then
         echo "No container runtime is set up for this project yet."
-        echo "Set one up: ./homelab.sh → Container runtime → Set up runtime (or ./scripts/setup-podman.sh / setup-docker.sh)."
+        echo "Set one up: ./ai-engineering-lab.sh → Container runtime → Set up runtime (or ./scripts/setup-podman.sh / setup-docker.sh)."
         return
     fi
-    runtime_installed "$HOMELAB_RUNTIME" && return 0
-    name=$(runtime_name "$HOMELAB_RUNTIME")
+    runtime_installed "$AI_ENGINEERING_LAB_RUNTIME" && return 0
+    name=$(runtime_name "$AI_ENGINEERING_LAB_RUNTIME")
     other=$(other_runtime)
     if runtime_installed "$other"; then
-        echo "${name} is the active runtime (RUNTIME=${HOMELAB_RUNTIME}), but only $(runtime_name "$other") is installed."
+        echo "${name} is the active runtime (RUNTIME=${AI_ENGINEERING_LAB_RUNTIME}), but only $(runtime_name "$other") is installed."
     else
-        echo "${name} is the active runtime (RUNTIME=${HOMELAB_RUNTIME}), but it isn't installed."
+        echo "${name} is the active runtime (RUNTIME=${AI_ENGINEERING_LAB_RUNTIME}), but it isn't installed."
     fi
     if runtime_removal_pending; then
-        echo "Removing ${name} didn't finish. Finish it: ./homelab.sh → Container runtime → Remove runtime (or ./scripts/uninstall-runtime.sh --runtime ${HOMELAB_RUNTIME})."
+        echo "Removing ${name} didn't finish. Finish it: ./ai-engineering-lab.sh → Container runtime → Remove runtime (or ./scripts/uninstall-runtime.sh --runtime ${AI_ENGINEERING_LAB_RUNTIME})."
         return
     fi
     if runtime_installed "$other"; then
-        echo "Reinstall it (./scripts/setup-${HOMELAB_RUNTIME}.sh) or make $(runtime_name "$other") active: ./scripts/switch-runtime.sh --activate ${other}"
+        echo "Reinstall it (./scripts/setup-${AI_ENGINEERING_LAB_RUNTIME}.sh) or make $(runtime_name "$other") active: ./scripts/switch-runtime.sh --activate ${other}"
     else
-        echo "Reinstall it: ./scripts/setup-${HOMELAB_RUNTIME}.sh — or ./scripts/uninstall-runtime.sh clears the record so setup can pick again."
+        echo "Reinstall it: ./scripts/setup-${AI_ENGINEERING_LAB_RUNTIME}.sh — or ./scripts/uninstall-runtime.sh clears the record so setup can pick again."
     fi
 }
 
@@ -663,7 +719,7 @@ require_runtime() {
 exit_if_no_runtime() {
     if ! runtime_chosen && ! runtime_installed podman && ! runtime_installed docker; then
         ui_warning "No container runtime is set up, so no stacks are installed — nothing to $1."
-        echo "    Set one up first: ./homelab.sh → Container runtime → Set up runtime."
+        echo "    Set one up first: ./ai-engineering-lab.sh → Container runtime → Set up runtime."
         exit 0
     fi
     require_runtime
@@ -696,7 +752,7 @@ stack_config_dir() {
     if is_docker; then
         echo "$COMPOSE_DEPLOY_DIR/$1"
     else
-        echo "$HOMELAB_SETTINGS_DIR"
+        echo "$AI_ENGINEERING_LAB_SETTINGS_DIR"
     fi
 }
 
@@ -777,7 +833,7 @@ compose_cmd() {
 # Copy a stack's definition files into place without starting anything,
 # with this server's image pins applied.
 #   Podman: quadlets -> ~/.config/containers/systemd/
-#   Docker: compose/<stack>/*.yaml -> ~/.config/homelab/compose/<stack>/
+#   Docker: compose/<stack>/*.yaml -> ~/.config/ai-engineering-lab/compose/<stack>/
 # Needs PROJECT_DIR (and QUADLET_DIR for Podman) set by the caller.
 stage_stack() {
     local stack="$1"
@@ -788,7 +844,7 @@ stage_stack() {
         apply_image_pins "$dir/"*.yaml
         # Compose reads .env in the project dir for ${VAR} interpolation, and
         # the compose files use it as env_file too.
-        ln -sfn "$HOMELAB_ENV_FILE" "$dir/.env"
+        ln -sfn "$AI_ENGINEERING_LAB_ENV_FILE" "$dir/.env"
         [ -f "$dir/.compose-files" ] || echo "compose.yaml" > "$dir/.compose-files"
     else
         mkdir -p "$QUADLET_DIR"
@@ -888,7 +944,7 @@ copy_stack_config_files() {
 
 # Fill the dashboard's volumes, which must already exist: its Caddyfile, with
 # pgAdmin's host filled in, into dashboard-config; the web app, config.json
-# (built from .homelab.conf) and the README and docs into dashboard-app.
+# (built from .ai-engineering-lab.conf) and the README and docs into dashboard-app.
 # Shared by install-dashboard.sh and update.sh. Runs in a subshell so its
 # temp dir is always removed. Needs PROJECT_DIR set by the caller.
 seed_dashboard_volumes() (
@@ -998,26 +1054,26 @@ DOCKER_PURGE_PACKAGES=(docker-ce docker-ce-cli containerd.io docker-buildx-plugi
 # (lingering, docker group, AppArmor profile, ...), so an uninstall undoes
 # only those. Kept outside ~/.config/containers, which a Podman uninstall
 # deletes.
-HOMELAB_STATE_FILE="${HOMELAB_STATE_FILE:-$HOME/.config/homelab/install-state}"
+AI_ENGINEERING_LAB_STATE_FILE="${AI_ENGINEERING_LAB_STATE_FILE:-$HOME/.config/ai-engineering-lab/install-state}"
 get_state() {
-    [ -f "$HOMELAB_STATE_FILE" ] || return 1
+    [ -f "$AI_ENGINEERING_LAB_STATE_FILE" ] || return 1
     local line
-    line=$(grep -E "^${1}=" "$HOMELAB_STATE_FILE" 2>/dev/null | tail -1) || return 1
+    line=$(grep -E "^${1}=" "$AI_ENGINEERING_LAB_STATE_FILE" 2>/dev/null | tail -1) || return 1
     [ -n "$line" ] || return 1
     echo "${line#*=}"
 }
 set_state() {
-    mkdir -p "$(dirname "$HOMELAB_STATE_FILE")"
-    touch "$HOMELAB_STATE_FILE"
-    if grep -qE "^${1}=" "$HOMELAB_STATE_FILE"; then
-        sed -i "s|^${1}=.*|${1}=${2}|" "$HOMELAB_STATE_FILE"
+    mkdir -p "$(dirname "$AI_ENGINEERING_LAB_STATE_FILE")"
+    touch "$AI_ENGINEERING_LAB_STATE_FILE"
+    if grep -qE "^${1}=" "$AI_ENGINEERING_LAB_STATE_FILE"; then
+        sed -i "s|^${1}=.*|${1}=${2}|" "$AI_ENGINEERING_LAB_STATE_FILE"
     else
-        echo "${1}=${2}" >> "$HOMELAB_STATE_FILE"
+        echo "${1}=${2}" >> "$AI_ENGINEERING_LAB_STATE_FILE"
     fi
 }
 unset_state() {
-    [ -f "$HOMELAB_STATE_FILE" ] || return 0
-    sed -i "/^${1}=/d" "$HOMELAB_STATE_FILE"
+    [ -f "$AI_ENGINEERING_LAB_STATE_FILE" ] || return 0
+    sed -i "/^${1}=/d" "$AI_ENGINEERING_LAB_STATE_FILE"
 }
 
 PODMAN_PACKAGES=(podman)
@@ -1147,9 +1203,9 @@ is_stack_installed() {
 
 # Load the AI-LAB config file into the current shell
 load_config() {
-    if [ -f "$HOMELAB_CONF" ]; then
+    if [ -f "$AI_ENGINEERING_LAB_CONF" ]; then
         # shellcheck disable=SC1090
-        source "$HOMELAB_CONF"
+        source "$AI_ENGINEERING_LAB_CONF"
         return 0
     fi
     return 1
@@ -1414,7 +1470,7 @@ podman_docker_shim() {
 # A DOCKER_HOST the lab didn't set that sends docker commands somewhere other
 # than Docker's own socket (e.g. Podman's). Prints it.
 foreign_docker_host() {
-    local h="$HOMELAB_FOREIGN_DOCKER_HOST"
+    local h="$AI_ENGINEERING_LAB_FOREIGN_DOCKER_HOST"
     [ -n "$h" ] || return 1
     if [[ "$h" != *podman* ]] && [ "$(recorded_docker_mode)" = rootless ] \
         && [ "$h" = "unix://${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/docker.sock" ]; then
@@ -1465,12 +1521,12 @@ check_stack_ports() {
 # it): only the active runtime may run containers. Exits 1 when the other
 # runtime runs containers or the stack's ports are taken; warns when the
 # other runtime is running or starts at boot, and about an ambiguous docker
-# command. switch-runtime.sh sets HOMELAB_IN_SWITCH=1, since both runtimes
+# command. switch-runtime.sh sets AI_ENGINEERING_LAB_IN_SWITCH=1, since both runtimes
 # are up while it moves the stacks. Usage: runtime_preflight [stack]
 runtime_preflight() {
     local stack="${1:-}" other names
     other=$(other_runtime)
-    if [ -z "${HOMELAB_IN_SWITCH:-}" ] && [ -n "$other" ] && runtime_installed "$other"; then
+    if [ -z "${AI_ENGINEERING_LAB_IN_SWITCH:-}" ] && [ -n "$other" ] && runtime_installed "$other"; then
         names=$(runtime_running_names "$other")
         if [ -n "$names" ]; then
             ui_error "Both runtimes are running containers. $(runtime_name "$other") isn't the active runtime but runs: $(echo "$names" | paste -sd' ' -)"
@@ -1481,7 +1537,7 @@ runtime_preflight() {
             exit 1
         fi
         if runtime_running "$other"; then
-            ui_warning "$(runtime_name "$other") is running, but $(runtime_name "$HOMELAB_RUNTIME") is the active runtime."
+            ui_warning "$(runtime_name "$other") is running, but $(runtime_name "$AI_ENGINEERING_LAB_RUNTIME") is the active runtime."
             echo "    Stop it: $(runtime_stop_hint "$other")"
             [ "$other" = docker ] && echo "    Docker's firewall rules can break Podman's networking until the next reboot."
         elif runtime_boot_enabled "$other"; then
@@ -1497,17 +1553,17 @@ runtime_preflight() {
 }
 
 # Make sure the active runtime runs (Docker's daemon, Podman's socket). If it
-# doesn't, offer to start it and enable it at boot; HOMELAB_ASSUME_YES=1 says
+# doesn't, offer to start it and enable it at boot; AI_ENGINEERING_LAB_ASSUME_YES=1 says
 # yes without asking. Fails when it's declined or can't be asked.
 ensure_runtime_running() {
-    local rt="$HOMELAB_RUNTIME" name
+    local rt="$AI_ENGINEERING_LAB_RUNTIME" name
     runtime_running "$rt" && return 0
     name=$(runtime_name "$rt")
     # Rootful Docker run by hand (not by systemd) is fine too.
     if is_docker && engine info &>/dev/null; then return 0; fi
     ui_warning "${name}, the active runtime, isn't running."
-    if [ "${HOMELAB_ASSUME_YES:-}" = 1 ] \
-        || { [ -t 0 ] && [ -z "${HOMELAB_IN_SWITCH:-}" ] && ui_confirm "Start ${name} and enable it at boot?" "Yes"; }; then
+    if [ "${AI_ENGINEERING_LAB_ASSUME_YES:-}" = 1 ] \
+        || { [ -t 0 ] && [ -z "${AI_ENGINEERING_LAB_IN_SWITCH:-}" ] && ui_confirm "Start ${name} and enable it at boot?" "Yes"; }; then
         if wake_runtime "$rt" --enable; then
             ui_success "${name} started and enabled at boot."
             return 0
@@ -1517,7 +1573,7 @@ ensure_runtime_running() {
     fi
     ui_error "${name} isn't running. Start it, then try again:"
     echo "    $(runtime_wake_hint "$rt")"
-    echo "    (or set HOMELAB_ASSUME_YES=1 to let the lab start it)"
+    echo "    (or set AI_ENGINEERING_LAB_ASSUME_YES=1 to let the lab start it)"
     return 1
 }
 
@@ -1756,7 +1812,7 @@ leftover_definitions() {
             [ -n "${STACK_NAMES[$name]:-}" ] || echo "${d%/}"
         done
     else
-        local qdir="${QUADLET_DIR:-$HOMELAB_SETTINGS_DIR}"
+        local qdir="${QUADLET_DIR:-$AI_ENGINEERING_LAB_SETTINGS_DIR}"
         local -A known=()
         local stack f
         local -a files
@@ -1788,7 +1844,7 @@ collect_leftovers() {
     mapfile -t LEFTOVER_DEFS < <(leftover_definitions)
     [ ${#LEFTOVER_DEFS[@]} -gt 0 ] || return 0
 
-    local qdir="${QUADLET_DIR:-$HOMELAB_SETTINGS_DIR}"
+    local qdir="${QUADLET_DIR:-$AI_ENGINEERING_LAB_SETTINGS_DIR}"
     local -a cands_c=() cands_n=() cands_v=()
     local def stem x
     if is_docker; then
@@ -1988,12 +2044,12 @@ validate_env() {
 # Choose from a list of options. Returns the selected option on stdout.
 # Usage: result=$(ui_choose "Header text" "Option 1" "Option 2" ...)
 # Separator items containing only "─" are displayed but not selectable (gum only).
-# Rows a gum list may use: the space under homelab.sh's pinned header
-# (it exports HOMELAB_ROWS), else the terminal height, minus room for the
+# Rows a gum list may use: the space under ai-engineering-lab.sh's pinned header
+# (it exports AI_ENGINEERING_LAB_ROWS), else the terminal height, minus room for the
 # list's own header line. A taller list would scroll the region and garble
 # gum's redraw.
 ui_max_height() {
-    local rows="${HOMELAB_ROWS:-}"
+    local rows="${AI_ENGINEERING_LAB_ROWS:-}"
     [[ "$rows" =~ ^[0-9]+$ ]] || rows=$(tput lines 2>/dev/null || echo 24)
     rows=$((rows - 3))
     [ "$rows" -lt 3 ] && rows=3
@@ -2143,7 +2199,7 @@ ui_error() { echo -e "  ${RED}✗${NC} $1"; }
 ui_section() { echo -e "  ${BOLD}$1${NC}"; }
 
 # Pause and wait for Enter before continuing.
-# Waits in 1-second slices so homelab.sh can repaint its header on a resize.
+# Waits in 1-second slices so ai-engineering-lab.sh can repaint its header on a resize.
 ui_pause() {
     echo
     echo -e "  ${DIM}Press Enter to continue...${NC}"

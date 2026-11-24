@@ -2,10 +2,10 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/lib-homelab.sh"
+source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 
 QUADLET_DIR="$HOME/.config/containers/systemd"
-CONF_FILE="$HOMELAB_CONF"
+CONF_FILE="$AI_ENGINEERING_LAB_CONF"
 
 ALL_STACKS="${STACK_ORDER[*]}"
 
@@ -181,7 +181,7 @@ fi
 
 # The server layout doesn't depend on the runtime, so this works before one
 # is set up ("Install a stack" asks for one first).
-if runtime_chosen && runtime_installed "$HOMELAB_RUNTIME"; then
+if runtime_chosen && runtime_installed "$AI_ENGINEERING_LAB_RUNTIME"; then
     echo -e "  ${GREEN}✓${NC} $(runtime_label)"
 else
     echo -e "  ${DIM}· $(runtime_problem | head -1)${NC}"
@@ -240,4 +240,4 @@ write_config
 update_env_hosts
 
 echo
-echo -e "${GREEN}Setup complete.${NC} Run ${CYAN}./homelab.sh${NC} to install stacks."
+echo -e "${GREEN}Setup complete.${NC} Run ${CYAN}./ai-engineering-lab.sh${NC} to install stacks."

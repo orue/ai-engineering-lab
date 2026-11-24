@@ -24,14 +24,14 @@ The repo is edited on one machine and runs on an Ubuntu server. Nothing you chan
 2. On the server, `git pull` in the clone.
 3. Re-run what applies the change: `./scripts/install-<stack>.sh`, **Update containers → Update All** (`./scripts/update.sh`), or the script you changed. Pulling alone doesn't touch running services.
 
-Deployed files (quadlets, compose files, config files, `.env`) live outside the repo, under `~/.config/containers/systemd/` and `~/.config/homelab/`, so a `git pull` never conflicts with them.
+Deployed files (quadlets, compose files, config files, `.env`) live outside the repo, under `~/.config/containers/systemd/` and `~/.config/ai-engineering-lab/`, so a `git pull` never conflicts with them.
 
 ## Tools
 
 | Tool | Why | Notes |
 |---|---|---|
 | bash 5 | The scripts use bash 4+ features | macOS ships bash 3.2, which can't run them. Use a container: `docker run --rm -v "$PWD:/w:ro" bash:5.2 bash -n /w/scripts/update.sh` |
-| [ShellCheck](https://github.com/koalaman/shellcheck) 0.11.0 | Lint | The version CI uses. `.shellcheckrc` lets it follow `source` into `lib-homelab.sh` |
+| [ShellCheck](https://github.com/koalaman/shellcheck) 0.11.0 | Lint | The version CI uses. `.shellcheckrc` lets it follow `source` into `lib-ai-engineering-lab.sh` |
 | [cspell](https://cspell.org/) | Spelling | `npx --yes cspell@10.5.2 …` needs no install |
 | Docker with the compose plugin | Validates compose files | `docker compose config -q` needs no running daemon |
 | An Ubuntu 24.04 server or VM | Real tests | Anything that installs packages, starts services or touches the firewall can only be tested there |
@@ -41,7 +41,7 @@ Deployed files (quadlets, compose files, config files, `.env`) live outside the 
 CI (`.github/workflows/lint.yml`) runs these on every push to main and every pull request. Run them first:
 
 ```bash
-shellcheck homelab.sh scripts/*.sh
+shellcheck ai-engineering-lab.sh scripts/*.sh
 npx --yes cspell@10.5.2 --config cspell.json --no-progress .
 for d in compose/*/; do (cd "$d" && docker compose config -q) || echo "FAIL $d"; done
 ```
@@ -58,18 +58,18 @@ There are no automated tests yet, so try a change on a server before calling it 
 - `./scripts/reset.sh --dry-run` to see that the new files are listed as the lab's.
 - **Switch active runtime** if the change touches volumes, names or the runtime helpers.
 
-When something fails, the useful output is `systemctl --user status <service>` and `journalctl --user -xeu <service>` (Podman) or `docker compose logs` in `~/.config/homelab/compose/<stack>/` (Docker).
+When something fails, the useful output is `systemctl --user status <service>` and `journalctl --user -xeu <service>` (Podman) or `docker compose logs` in `~/.config/ai-engineering-lab/compose/<stack>/` (Docker).
 
 ## Code conventions
 
-- **Strict mode:** every executable script starts with `set -euo pipefail`. `scripts/lib-homelab.sh` doesn't, because it's sourced and must not kill the shell that sources it.
-- **Load the library plainly:** `source "$SCRIPT_DIR/lib-homelab.sh"`. Don't add `2>/dev/null || true`; a missing library should stop the script.
-- **Stack data lives in the library.** The `STACK_*` and `SERVICE_*` arrays in `lib-homelab.sh` are the single source of truth. Read them; don't copy them into a script.
+- **Strict mode:** every executable script starts with `set -euo pipefail`. `scripts/lib-ai-engineering-lab.sh` doesn't, because it's sourced and must not kill the shell that sources it.
+- **Load the library plainly:** `source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"`. Don't add `2>/dev/null || true`; a missing library should stop the script.
+- **Stack data lives in the library.** The `STACK_*` and `SERVICE_*` arrays in `lib-ai-engineering-lab.sh` are the single source of truth. Read them; don't copy them into a script.
 - **Go through the runtime helpers.** Use `engine`, `service_state`, `service_ctl`, `stage_stack`, `start_stack`, `compose_cmd` and the rest instead of calling `podman`, `docker` or `systemctl` directly, so the code works on both runtimes.
-- **Never guess the runtime.** The active runtime is `RUNTIME=` in `.homelab.conf` and nothing else. Only `switch-runtime.sh` changes it. Only `switch-runtime.sh`, `uninstall-runtime.sh`, `reset.sh` and `update-runtime.sh --runtime` act on the inactive runtime (through `act_as_runtime`).
+- **Never guess the runtime.** The active runtime is `RUNTIME=` in `.ai-engineering-lab.conf` and nothing else. Only `switch-runtime.sh` changes it. Only `switch-runtime.sh`, `uninstall-runtime.sh`, `reset.sh` and `update-runtime.sh --runtime` act on the inactive runtime (through `act_as_runtime`).
 - **Keep quadlets and compose files in sync:** ports, volumes, environment, health checks, image tags, and the same container, volume and network names.
 - **Never read or write a volume's directory on disk.** It isn't accessible under rootful Docker. Use a helper container (`engine run --rm -v <volume>:/data "$HELPER_IMAGE" …`), as the backup, restore and seeding code does.
-- **Never edit tracked files at runtime.** Server-specific state goes under `~/.config/homelab/` (see image pins in CLAUDE.md), so `git pull` keeps working.
+- **Never edit tracked files at runtime.** Server-specific state goes under `~/.config/ai-engineering-lab/` (see image pins in CLAUDE.md), so `git pull` keeps working.
 - **Use `apt-get`, not `apt`.** `apt`'s progress bar resets the menu's pinned header.
 - **gum lists need a height:** pass `--height "$(ui_max_height)"` to every new `gum choose` or `gum filter`, and use the `ui_*` wrappers so plain mode works without gum.
 - **CSV values:** parse with `IFS=',' read -ra arr <<< "$var"`.
@@ -77,22 +77,22 @@ When something fails, the useful output is `systemctl --user status <service>` a
 
 ## Adding a stack
 
-1. **`scripts/lib-homelab.sh`:** add the stack to `STACK_ORDER`, `STACK_NAMES`, `STACK_DESCRIPTIONS`, `STACK_SERVICES`, `STACK_QUADLETS`, `STACK_VOLUMES`, `STACK_IMAGES` and `STACK_SCRIPTS`; to `STACK_CONFIG_FILES` if it copies config files; and each service to `SERVICE_INFO` (name, port, protocol) and, if it has a port, `SERVICE_UFW_PORTS`. If it only works on one runtime, set `STACK_RUNTIMES[<stack>]`.
+1. **`scripts/lib-ai-engineering-lab.sh`:** add the stack to `STACK_ORDER`, `STACK_NAMES`, `STACK_DESCRIPTIONS`, `STACK_SERVICES`, `STACK_QUADLETS`, `STACK_VOLUMES`, `STACK_IMAGES` and `STACK_SCRIPTS`; to `STACK_CONFIG_FILES` if it copies config files; and each service to `SERVICE_INFO` (name, port, protocol) and, if it has a port, `SERVICE_UFW_PORTS`. If it only works on one runtime, set `STACK_RUNTIMES[<stack>]`.
 2. **`quadlets/<stack>/`:** `.container`, `.volume` and `.network` files, with `EnvironmentFile=%h/.config/containers/systemd/.env`.
 3. **`compose/<stack>/compose.yaml`:** the same containers, with matching `container_name`, volume `name:` and network names, and `.env` as an optional `env_file`.
 4. **`configs/<stack>/`** for config files beyond environment variables. A `<name>.docker.<ext>` file replaces `<name>.<ext>` under Docker.
 5. **`scripts/install-<stack>.sh`:** copy `install-postgresql.sh` (prerequisites, `stage_stack`, config files or volume seeding, `start_stack`, URLs, `print_status_hint`).
 6. **`scripts/update.sh`:** nothing, unless the stack needs more than pulling its images and restarting (then add an `update_<stack>` function, like `update_dashboard`).
-7. **Where it's shown:** the subdomain map in `show_service_urls` (`homelab.sh`), `configs/caddy-proxy/Caddyfile` for an HTTPS URL, `configs/dashboard/app.js` for the dashboard, and new settings in `.env.example`.
+7. **Where it's shown:** the subdomain map in `show_service_urls` (`ai-engineering-lab.sh`), `configs/caddy-proxy/Caddyfile` for an HTTPS URL, `configs/dashboard/app.js` for the dashboard, and new settings in `.env.example`.
 8. **Docs:** the stack table in README.md, a CHANGELOG entry, and new words in `cspell.json`.
 
 ## Changing an image version
 
-Change the tag in the quadlet, the compose file and `STACK_IMAGES`. For monitoring, the Docker image list in `apply_runtime_settings` (`lib-homelab.sh`) has the tags too. `update.sh` reads what to pull from the quadlets, so it needs no change. A server's older pin (`~/.config/homelab/image-pins`) then matches nothing and is ignored. `grep -rn '<old tag>' .` finds anything left over.
+Change the tag in the quadlet, the compose file and `STACK_IMAGES`. For monitoring, the Docker image list in `apply_runtime_settings` (`lib-ai-engineering-lab.sh`) has the tags too. `update.sh` reads what to pull from the quadlets, so it needs no change. A server's older pin (`~/.config/ai-engineering-lab/image-pins`) then matches nothing and is ignored. `grep -rn '<old tag>' .` finds anything left over.
 
 ## Changing the menu
 
-Menu entries, their help text and destructive markers are in the `MENU` array in `homelab.sh`; `handle_action` maps each key to what it does, and `menu_entry_shown` hides entries that don't apply. When you add, rename or remove an entry, update the **Menu Reference** table in README.md. Keep the menu opening straight away: show problems as header hints, not blocking checks.
+Menu entries, their help text and destructive markers are in the `MENU` array in `ai-engineering-lab.sh`; `handle_action` maps each key to what it does, and `menu_entry_shown` hides entries that don't apply. When you add, rename or remove an entry, update the **Menu Reference** table in README.md. Keep the menu opening straight away: show problems as header hints, not blocking checks.
 
 ## Docs and the changelog
 
@@ -104,8 +104,8 @@ Menu entries, their help text and destructive markers are in the `MENU` array in
 
 - One logical change per commit, in the [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) form used in the history: `type(scope): summary`, with types such as `feat`, `fix`, `refactor`, `docs` and `ci`, and a scope such as `menu`, `runtime`, `update` or a stack name.
 - The body explains why, and what a user would notice.
-- Never commit `.env`, `.homelab.conf` or anything else with credentials.
+- Never commit `.env`, `.ai-engineering-lab.conf` or anything else with credentials.
 
 ## Versions
 
-The version is in `VERSION` and shown by the menu and `./homelab.sh --version`. To release, move the **Unreleased** entries under a new `## <version> — <date>` heading in CHANGELOG.md and update `VERSION` in the same commit. While the project is at 0.x, minor versions may change behavior.
+The version is in `VERSION` and shown by the menu and `./ai-engineering-lab.sh --version`. To release, move the **Unreleased** entries under a new `## <version> — <date>` heading in CHANGELOG.md and update `VERSION` in the same commit. While the project is at 0.x, minor versions may change behavior.

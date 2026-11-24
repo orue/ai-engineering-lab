@@ -5,7 +5,7 @@
 # Usage: ./scripts/runtime-status.sh
 #
 # For Podman and Docker: installed (version), active (RUNTIME= in
-# .homelab.conf), running, enabled at boot (which units), running
+# .ai-engineering-lab.conf), running, enabled at boot (which units), running
 # containers, volumes, and Podman's quadlet files. Then the conflict checks:
 # both runtimes running containers, the inactive one running or starting at
 # boot, Podman's podman-docker shim, a DOCKER_HOST the lab didn't set.
@@ -19,7 +19,7 @@ PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 QUADLET_DIR="$HOME/.config/containers/systemd"
 export PROJECT_DIR QUADLET_DIR
 
-source "$SCRIPT_DIR/lib-homelab.sh" || { echo "Couldn't load scripts/lib-homelab.sh" >&2; exit 1; }
+source "$SCRIPT_DIR/lib-ai-engineering-lab.sh" || { echo "Couldn't load scripts/lib-ai-engineering-lab.sh" >&2; exit 1; }
 
 case "${1:-}" in
     "") ;;
@@ -72,7 +72,7 @@ for rt in podman docker; do
     label="$ver"
     [ "$rt" = docker ] && label+=" ($(recorded_docker_mode))"
     ROW[$rt,installed]="yes, $label"
-    if [ "$HOMELAB_RUNTIME" = "$rt" ]; then ROW[$rt,active]="yes"; else ROW[$rt,active]="no"; fi
+    if [ "$AI_ENGINEERING_LAB_RUNTIME" = "$rt" ]; then ROW[$rt,active]="yes"; else ROW[$rt,active]="no"; fi
     running=$(units_text "$(runtime_active_units "$rt")")
     ROW[$rt,running]="${running:-no}"
     enabled=$(units_text "$(runtime_enabled_units "$rt")")
@@ -102,7 +102,7 @@ q="${q%, }"
 pq=$(project_quadlets)
 [ "$pq" -gt 0 ] && q+=" ($pq from this project)"
 ROW[podman,quadlets]="${q:-none}"
-parked=$({ find "$HOMELAB_PARKED_DIR/podman" -mindepth 1 -maxdepth 1 -type d 2>/dev/null || true; } | wc -l)
+parked=$({ find "$AI_ENGINEERING_LAB_PARKED_DIR/podman" -mindepth 1 -maxdepth 1 -type d 2>/dev/null || true; } | wc -l)
 [ "${parked// /}" -gt 0 ] && ROW[podman,quadlets]+="; ${parked// /} stack(s) parked by a switch"
 ROW[docker,quadlets]="—"
 
@@ -125,9 +125,9 @@ row "Volumes" volumes
 row "Quadlet files" quadlets
 echo
 if runtime_chosen; then
-    echo -e "  Active runtime: ${BOLD}$(runtime_name "$HOMELAB_RUNTIME")${NC} (RUNTIME=${HOMELAB_RUNTIME} in ${HOMELAB_CONF/#$HOME/\~})"
+    echo -e "  Active runtime: ${BOLD}$(runtime_name "$AI_ENGINEERING_LAB_RUNTIME")${NC} (RUNTIME=${AI_ENGINEERING_LAB_RUNTIME} in ${AI_ENGINEERING_LAB_CONF/#$HOME/\~})"
 else
-    echo "  No active runtime recorded yet (set one up: ./homelab.sh → Container runtime → Set up runtime)."
+    echo "  No active runtime recorded yet (set one up: ./ai-engineering-lab.sh → Container runtime → Set up runtime)."
 fi
 echo
 
@@ -137,10 +137,10 @@ conflict=false
 problems=0
 for rt in podman docker; do
     runtime_installed "$rt" || continue
-    [ "$HOMELAB_RUNTIME" = "$rt" ] && continue
+    [ "$AI_ENGINEERING_LAB_RUNTIME" = "$rt" ] && continue
     names=$(runtime_running_names "$rt")
     if [ -n "$names" ] && runtime_chosen; then
-        n_active=$(runtime_container_count "$HOMELAB_RUNTIME")
+        n_active=$(runtime_container_count "$AI_ENGINEERING_LAB_RUNTIME")
         if [ "${n_active:-0}" -gt 0 ]; then
             ui_error "Both runtimes run containers. $(runtime_name "$rt") (inactive): $(echo "$names" | paste -sd' ' -)"
             conflict=true
@@ -159,19 +159,19 @@ for rt in podman docker; do
         ui_success "$(runtime_name "$rt") (inactive) is stopped and disabled at boot"
     fi
 done
-if runtime_chosen && runtime_installed "$HOMELAB_RUNTIME"; then
-    if runtime_running "$HOMELAB_RUNTIME"; then
-        ui_success "$(runtime_name "$HOMELAB_RUNTIME") (active) is running"
+if runtime_chosen && runtime_installed "$AI_ENGINEERING_LAB_RUNTIME"; then
+    if runtime_running "$AI_ENGINEERING_LAB_RUNTIME"; then
+        ui_success "$(runtime_name "$AI_ENGINEERING_LAB_RUNTIME") (active) is running"
     else
-        ui_warning "$(runtime_name "$HOMELAB_RUNTIME") (active) isn't running. Start it: $(runtime_wake_hint "$HOMELAB_RUNTIME")"
+        ui_warning "$(runtime_name "$AI_ENGINEERING_LAB_RUNTIME") (active) isn't running. Start it: $(runtime_wake_hint "$AI_ENGINEERING_LAB_RUNTIME")"
         problems=$((problems + 1))
     fi
-    if ! runtime_boot_enabled "$HOMELAB_RUNTIME"; then
-        ui_warning "$(runtime_name "$HOMELAB_RUNTIME") (active) doesn't start at boot. Enable it: $(runtime_wake_hint "$HOMELAB_RUNTIME")"
+    if ! runtime_boot_enabled "$AI_ENGINEERING_LAB_RUNTIME"; then
+        ui_warning "$(runtime_name "$AI_ENGINEERING_LAB_RUNTIME") (active) doesn't start at boot. Enable it: $(runtime_wake_hint "$AI_ENGINEERING_LAB_RUNTIME")"
         problems=$((problems + 1))
     fi
 fi
-if [ "$HOMELAB_RUNTIME" = docker ] && [ -n "$(quadlet_counts)" ]; then
+if [ "$AI_ENGINEERING_LAB_RUNTIME" = docker ] && [ -n "$(quadlet_counts)" ]; then
     ui_warning "Podman quadlets would start containers at boot while Docker is active: $(quadlet_counts | awk '{print $2}' | paste -sd' ' -)"
     problems=$((problems + 1))
 fi
