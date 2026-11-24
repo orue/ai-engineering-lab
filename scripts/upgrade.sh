@@ -3,7 +3,7 @@ set -euo pipefail
 
 # upgrade.sh — Upgrade a stack's images to the latest available version,
 #               record the chosen versions as image pins outside the repo
-#               (~/.config/homelab/image-pins), update the deployed quadlets or
+#               (~/.config/ai-engineering-lab/image-pins), update the deployed quadlets or
 #               compose files, clean the image cache, and restart services.
 #               It never edits files in this repository, so `git pull` on the
 #               server can't conflict with an upgrade.
@@ -12,9 +12,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 QUADLET_DIR="$HOME/.config/containers/systemd"
 
-source "$SCRIPT_DIR/lib-homelab.sh"
+source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 
-ui_header "Homelab Containers — Upgrade to Latest"
+ui_header "AI-LAB — Upgrade to Latest"
 
 exit_if_no_runtime "upgrade"
 
@@ -46,7 +46,7 @@ record_upgrade() {
 
     set_image_pin "$(pin_default_of "$old_image")" "$new_image"
     swap_stack_image "$old_image" "$new_image"
-    echo -e "    ${DIM}Recorded in $HOMELAB_IMAGE_PINS${NC}"
+    echo -e "    ${DIM}Recorded in $AI_ENGINEERING_LAB_IMAGE_PINS${NC}"
 
     local -a targets=()
     local f

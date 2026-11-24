@@ -1,4 +1,4 @@
-# Homelab Containers
+# AI-LAB
 
 Container infrastructure for a home server using **Podman Quadlets** (default) or **Docker Compose** on Ubuntu 24.04 LTS or newer. With Podman, all services run rootless under systemd; Docker can run rootful or rootless. Both can be installed side by side; one is the active runtime the stacks run on, and you can switch between them later. See [docs/CONTAINER-RUNTIME.md](docs/CONTAINER-RUNTIME.md).
 
@@ -27,13 +27,13 @@ All the guides in `docs/` are listed in [docs/README.md](docs/README.md).
 
 ## What it looks like
 
-`./homelab.sh` on a fresh server, before anything is installed (plain menus; with [gum](https://github.com/charmbracelet/gum) the same options are an arrow-key list):
+`./ai-engineering-lab.sh` on a fresh server, before anything is installed (plain menus; with [gum](https://github.com/charmbracelet/gum) the same options are an arrow-key list):
 
 ```text
-╭─ ◆ homelab containers ──────────────────────────────────── v0.3.0 · 9ec7b48 ─╮
-│ ┬ ┬┌─┐┌┬┐┌─┐┬  ┌─┐┌┐   Host     srv1 · 192.168.1.10 · Ubuntu 24.04.1 LTS     │
-│ ├─┤│ ││││├┤ │  ├─┤├┴┐           cpu ▰▱▱▱▱ 0%  mem ▰▱▱▱▱ 6%  disk ▰▱▱▱▱ 1%    │
-│ ┴ ┴└─┘┴ ┴└─┘┴─┘┴ ┴└─┘  Runtime                                               │
+╭─ ◆ AI-LAB ──────────────────────────────────────────────── v0.3.0 · 9ec7b48 ─╮
+│ ┌─┐ ┬    ┬  ┌─┐┌┐   Host     srv1 · 192.168.1.10 · Ubuntu 24.04.1 LTS        │
+│ ├─┤ │ ── │  ├─┤├┴┐           cpu ▰▱▱▱▱ 0%  mem ▰▱▱▱▱ 6%  disk ▰▱▱▱▱ 1%       │
+│ ┴ ┴ ┴    ┴─┘┴ ┴└─┘  Runtime                                                  │
 ╰─────────────────────────────────────────────────── single server · up 4d 0h ─╯
 
   Checks
@@ -103,38 +103,38 @@ Every stack runs on either runtime, with the same container, volume and network 
 - **systemd user lingering** for rootless Podman/Docker, so services start at boot (the setup scripts turn it on)
 - **Memory:** 4 GB RAM minimum
 - **Access:** a user account with `sudo` (for installing packages and the firewall), and `git`
-- **Optional:** [gum](https://github.com/charmbracelet/gum) for arrow-key menus and spinners. `./homelab.sh` installs it the first time it starts without it (Charm's apt repository, needs sudo) and restarts the menu to use it; if that fails or you cancel, the plain menus are used and it isn't tried again. Install it later with `./scripts/install-gum.sh`. Everything works without it.
+- **Optional:** [gum](https://github.com/charmbracelet/gum) for arrow-key menus and spinners. `./ai-engineering-lab.sh` installs it the first time it starts without it (Charm's apt repository, needs sudo) and restarts the menu to use it; if that fails or you cancel, the plain menus are used and it isn't tried again. Install it later with `./scripts/install-gum.sh`. Everything works without it.
 
 ## Quick Start
 
 On the server, as your normal (non-root) user:
 
 ```bash
-git clone https://github.com/orue/homelab-containers.git
-cd homelab-containers
-./homelab.sh
+git clone https://github.com/orue/ai-engineering-lab.git
+cd ai-engineering-lab
+./ai-engineering-lab.sh
 ```
 
-`homelab.sh` is the main entry point. It opens the menu straight away, even on a fresh server with nothing installed; the header shows what's missing. From there:
+`ai-engineering-lab.sh` is the main entry point. It opens the menu straight away, even on a fresh server with nothing installed; the header shows what's missing. From there:
 
 1. Choose **Edit settings (.env)**. It creates `~/.config/containers/systemd/.env` from `.env.example` and opens it in your editor. Replace every `changeme_*` password before you install anything.
-2. Choose **Container runtime → Set up runtime** (or go straight to **Install a stack**, which asks first). Pick the runtime to start with, Podman or Docker. An installed runtime is offered as the default; if both are installed, you pick one and the other stays installed but unused. The choice is saved as the active runtime (`RUNTIME=` in `.homelab.conf`). Later you can install the other runtime and switch, and the stacks and their data move with you (see [docs/CONTAINER-RUNTIME.md](docs/CONTAINER-RUNTIME.md#switching-the-active-runtime)). You can also run `./scripts/setup-podman.sh` or `./scripts/setup-docker.sh` directly.
+2. Choose **Container runtime → Set up runtime** (or go straight to **Install a stack**, which asks first). Pick the runtime to start with, Podman or Docker. An installed runtime is offered as the default; if both are installed, you pick one and the other stays installed but unused. The choice is saved as the active runtime (`RUNTIME=` in `.ai-engineering-lab.conf`). Later you can install the other runtime and switch, and the stacks and their data move with you (see [docs/CONTAINER-RUNTIME.md](docs/CONTAINER-RUNTIME.md#switching-the-active-runtime)). You can also run `./scripts/setup-podman.sh` or `./scripts/setup-docker.sh` directly.
 3. Choose **Service URLs** to see where each service is.
 
-Running several servers? Choose **Configure servers** first (or run `./homelab.sh --setup`). Without it the menu assumes a single server.
+Running several servers? Choose **Configure servers** first (or run `./ai-engineering-lab.sh --setup`). Without it the menu assumes a single server.
 
-You can run `homelab.sh` from any directory, or link it onto your `PATH`:
+You can run `ai-engineering-lab.sh` from any directory, or link it onto your `PATH`:
 
 ```bash
-ln -s "$PWD/homelab.sh" ~/.local/bin/homelab
+ln -s "$PWD/ai-engineering-lab.sh" ~/.local/bin/ai-engineering-lab
 ```
 
 Other options:
 
 ```bash
-./homelab.sh --setup     # re-run the server setup wizard
-./homelab.sh --help      # usage
-./homelab.sh --version   # version
+./ai-engineering-lab.sh --setup     # re-run the server setup wizard
+./ai-engineering-lab.sh --help      # usage
+./ai-engineering-lab.sh --version   # version
 ```
 
 > **Settings live outside the repo.** Containers read only `~/.config/containers/systemd/.env`. The `.env.example` in the project root is a template, and editing it has no effect. When a `git pull` adds new variables to the template, copy them into your `.env`.
@@ -143,13 +143,13 @@ Other options:
 
 ## Menu Reference
 
-The header is pinned to the top of the terminal: the HOMELAB banner, **Host** and **Runtime** stay visible on every screen, including while menus, prompts and long command output scroll below them. On a terminal 80 columns or wider it is the banner in a rounded frame; narrower terminals, or a locale without UTF-8, get a compact one-line `HOMELAB` label instead. Either way it is 6 lines. The values are read live each time you return to the main menu.
+The header is pinned to the top of the terminal: the AI-LAB banner, **Host** and **Runtime** stay visible on every screen, including while menus, prompts and long command output scroll below them. On a terminal 80 columns or wider it is the banner in a rounded frame; narrower terminals, or a locale without UTF-8, get a compact one-line `AI-LAB` label instead. Either way it is 6 lines. The values are read live each time you return to the main menu.
 
 ```
-╭─ ◆ homelab containers ──────────────────────────────────── v0.3.0 · 9ec7b48 ─╮
-│ ┬ ┬┌─┐┌┬┐┌─┐┬  ┌─┐┌┐   Host     srv1 · 192.168.1.10 · Ubuntu 24.04.1 LTS     │
-│ ├─┤│ ││││├┤ │  ├─┤├┴┐           cpu ▰▱▱▱▱ 3%  mem ▰▱▱▱▱ 8%  disk ▰▰▱▱▱ 24%   │
-│ ┴ ┴└─┘┴ ┴└─┘┴─┘┴ ┴└─┘  Runtime  ● Podman 4.9.3 (in use) · Docker 29.1.2      │
+╭─ ◆ AI-LAB ──────────────────────────────────────────────── v0.3.0 · 9ec7b48 ─╮
+│ ┌─┐ ┬    ┬  ┌─┐┌┐   Host     srv1 · 192.168.1.10 · Ubuntu 24.04.1 LTS        │
+│ ├─┤ │ ── │  ├─┤├┴┐           cpu ▰▱▱▱▱ 3%  mem ▰▱▱▱▱ 8%  disk ▰▰▱▱▱ 24%      │
+│ ┴ ┴ ┴    ┴─┘┴ ┴└─┘  Runtime  ● Podman 4.9.3 (in use) · Docker 29.1.2         │
 ╰────────────────────────────────────────────────── single server · up 12d 4h ─╯
 ```
 
@@ -177,7 +177,7 @@ With gum, use the arrow keys and Enter, and Esc to go back (Esc on the main menu
 | | Restart a service | Restart one service or all of them, for example after editing `.env`. |
 | | Resource usage | Disk, memory, image and per-stack volume usage. |
 | Maintenance | Update containers | Re-pull the pinned image versions and restart what changed (`scripts/update.sh`). |
-| | Upgrade images to the latest versions | Look up the newest image versions, record them for this server in `~/.config/homelab/image-pins` (outside the repo, so `git pull` never conflicts), update the deployed stacks and restart (`scripts/upgrade.sh`). |
+| | Upgrade images to the latest versions | Look up the newest image versions, record them for this server in `~/.config/ai-engineering-lab/image-pins` (outside the repo, so `git pull` never conflicts), update the deployed stacks and restart (`scripts/upgrade.sh`). |
 | | Back up volumes | Save stack volumes as `.tar.gz` archives (`scripts/backup.sh`). |
 | | Edit settings (.env) | Open your `.env` in `$VISUAL`/`$EDITOR` (or nano/vim/vi). Creates it from the template if it doesn't exist. |
 | System | Configure servers | Single- or multi-server mode and which stacks run on which server (`scripts/setup-servers.sh`). |
@@ -194,7 +194,7 @@ With gum, use the arrow keys and Enter, and Esc to go back (Esc on the main menu
 | | Update runtime packages | After setup. Update an installed runtime (it asks which when both are installed), or pin a Docker version (`scripts/update-runtime.sh`). |
 | | Remove runtime | Completely uninstalls Podman or Docker (it asks which when both are installed): containers, images, volumes, networks, packages, data and config folders, apt source, network interfaces, firewall chains, units, and the system changes the project made. It shows what will go, then asks you to type the runtime's name (`podman` or `docker`). **Deletes all of the runtime's containers and data, including any created outside this project.** The active runtime is blocked while stacks are installed on it (switch them or use **Uninstall / Reset**). Removing the inactive one also deletes the stacks a switch left stopped there. Logs every step and verifies nothing is left. After the active runtime is removed, the menu offers to make the other installed runtime active; otherwise it goes back to **Set up runtime**. If it fails partway, running it again finishes the job (`scripts/uninstall-runtime.sh`). |
 | Danger zone | Restore volumes from backup | Replace a stack's current data with a backup archive (`scripts/restore.sh`). |
-| | Uninstall / Reset | **Preview** lists, live, everything this project created on the server (services, containers, quadlet/compose and config files, volumes, networks, images, `homelab:` firewall rules, settings) and what's kept, without changing anything. **Uninstall / Reset** removes it all after you confirm and type `RESET`, then checks that nothing is left. Asks before deleting firewall rules and settings (backed up first). Also removes stacks a runtime switch left stopped on the inactive runtime. Keeps the runtimes (and the `RUNTIME=` record), gum, lingering, backups and anything the project didn't create (`scripts/reset.sh`, `--dry-run` to preview). **Remove leftovers** appears when the server still has deployed files of stacks this project no longer has (the header's Checks line flags them): it stops and removes their units, containers, networks and files, and asks about each of their volumes separately (`scripts/reset.sh --leftovers`). **Remove runtime** is the same option as under Container runtime. |
+| | Uninstall / Reset | **Preview** lists, live, everything this project created on the server (services, containers, quadlet/compose and config files, volumes, networks, images, `ai-engineering-lab:` firewall rules, settings) and what's kept, without changing anything. **Uninstall / Reset** removes it all after you confirm and type `RESET`, then checks that nothing is left. Asks before deleting firewall rules and settings (backed up first). Also removes stacks a runtime switch left stopped on the inactive runtime. Keeps the runtimes (and the `RUNTIME=` record), gum, lingering, backups and anything the project didn't create (`scripts/reset.sh`, `--dry-run` to preview). **Remove leftovers** appears when the server still has deployed files of stacks this project no longer has (the header's Checks line flags them): it stops and removes their units, containers, networks and files, and asks about each of their volumes separately (`scripts/reset.sh --leftovers`). **Remove runtime** is the same option as under Container runtime. |
 | | Upgrade Ubuntu release | Upgrade to the next Ubuntu release. Stops the stacks and reboots (`scripts/upgrade-os.sh`). |
 | Help | Help / About / Quit | Describe each option, show the version and where settings are stored, or leave. Quitting leaves your services running. |
 
@@ -205,8 +205,8 @@ Every option is also a script in `scripts/` that you can run on its own. `script
 Environment variables:
 
 - `NO_COLOR=1` turns colors off. Colors are also off on `TERM=dumb` terminals and when output is piped.
-- `HOMELAB_NO_GUM=1` uses the plain numbered menus even when gum is installed, and skips installing it on first start.
-- `HOMELAB_NO_STICKY=1` lets the header scroll away instead of pinning it. It is never pinned when output isn't a terminal, the terminal can't set a scroll region, or it is shorter than 20 rows.
+- `AI_ENGINEERING_LAB_NO_GUM=1` uses the plain numbered menus even when gum is installed, and skips installing it on first start.
+- `AI_ENGINEERING_LAB_NO_STICKY=1` lets the header scroll away instead of pinning it. It is never pinned when output isn't a terminal, the terminal can't set a scroll region, or it is shorter than 20 rows.
 
 Pinning uses a terminal scroll region, which has a few side effects:
 
@@ -216,11 +216,11 @@ Pinning uses a terminal scroll region, which has a few side effects:
 
 ### Multi-Server Deployments
 
-The setup wizard can spread stacks across several servers. Run it on each server, pick **Multi-server**, define the servers and assign stacks to them. The menu then shows which stacks belong to the current machine, and **Install all stacks for this server** installs only those. Reconfigure any time with `./homelab.sh --setup`. See [docs/MULTI-SERVER.md](docs/MULTI-SERVER.md).
+The setup wizard can spread stacks across several servers. Run it on each server, pick **Multi-server**, define the servers and assign stacks to them. The menu then shows which stacks belong to the current machine, and **Install all stacks for this server** installs only those. Reconfigure any time with `./ai-engineering-lab.sh --setup`. See [docs/MULTI-SERVER.md](docs/MULTI-SERVER.md).
 
 ## Container Runtime
 
-Podman and Docker can both be installed, but **only one is active**: the one recorded as `RUNTIME=` in `.homelab.conf`, which runs the stacks. The other one is kept stopped and disabled at boot. Running both causes port clashes, firewall conflicts (Docker's rules can cut Podman's containers off the network) and containers that come back on their own after a reboot, and their data doesn't carry over between them.
+Podman and Docker can both be installed, but **only one is active**: the one recorded as `RUNTIME=` in `.ai-engineering-lab.conf`, which runs the stacks. The other one is kept stopped and disabled at boot. Running both causes port clashes, firewall conflicts (Docker's rules can cut Podman's containers off the network) and containers that come back on their own after a reboot, and their data doesn't carry over between them.
 
 ```bash
 ./scripts/runtime-status.sh            # both runtimes side by side, and any conflict
@@ -232,7 +232,7 @@ Installing and starting stacks checks this first: it stops when the other runtim
 
 ## Managing Services
 
-The menu covers the everyday tasks for both runtimes: **Health check**, **View service logs**, **Restart a service** and **Service URLs**. To do the same by hand, use the commands for your active runtime (shown in the header; `./homelab.sh` → **About / version** also prints it).
+The menu covers the everyday tasks for both runtimes: **Health check**, **View service logs**, **Restart a service** and **Service URLs**. To do the same by hand, use the commands for your active runtime (shown in the header; `./ai-engineering-lab.sh` → **About / version** also prints it).
 
 Under **Podman** each container is a systemd user service named after it (`postgresql.service`, `grafana.service`, …):
 
@@ -243,13 +243,13 @@ journalctl --user -u postgresql.service -f      # follow the logs
 systemctl --user list-units 'podman-*' --all    # every container unit
 ```
 
-Under **Docker** each stack is a compose project named after the stack, deployed to `~/.config/homelab/compose/<stack>/`, and each container has the same name as the Podman service without `.service`:
+Under **Docker** each stack is a compose project named after the stack, deployed to `~/.config/ai-engineering-lab/compose/<stack>/`, and each container has the same name as the Podman service without `.service`:
 
 ```bash
 docker ps --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'   # all containers
 docker restart postgresql                                        # also: start, stop
 docker logs -f --tail 50 postgresql                              # follow the logs
-cd ~/.config/homelab/compose/postgresql && docker compose ps     # one stack
+cd ~/.config/ai-engineering-lab/compose/postgresql && docker compose ps     # one stack
 ```
 
 Rootful Docker needs `sudo docker …` until your login picks up the `docker` group (log out and back in after setup). Rootless Docker needs `DOCKER_HOST` set in your shell; see [docs/CONTAINER-RUNTIME.md](docs/CONTAINER-RUNTIME.md).
@@ -259,9 +259,9 @@ Rootful Docker needs `sudo docker …` until your login picks up the `docker` gr
 Changes to this project reach the server with `git pull`, but running services only change when the scripts re-apply them. On the server:
 
 ```bash
-cd ~/homelab-containers   # your clone
+cd ~/ai-engineering-lab   # your clone
 git pull
-./homelab.sh              # then: Update containers → Update All
+./ai-engineering-lab.sh              # then: Update containers → Update All
 ```
 
 **Update All** (`./scripts/update.sh`) pulls the repo again, copies the quadlet or compose files and config files of each installed stack, pulls the pinned image versions and restarts the services. Stacks that aren't installed are skipped.
@@ -284,7 +284,7 @@ Other kinds of updates:
 | Ubuntu packages (current release) | Update Ubuntu packages | — |
 | Ubuntu release | Upgrade Ubuntu release | `./scripts/upgrade-os.sh` |
 
-`upgrade.sh` pulls `:latest`, reads the actual version from the image's OCI label (falling back to `:latest` when there is none), records it for this server in `~/.config/homelab/image-pins`, updates the deployed quadlet or compose files, restarts the affected services and prunes the old images. Files in the repo are never changed, so `git pull` keeps working, and later installs and updates use the recorded versions.
+`upgrade.sh` pulls `:latest`, reads the actual version from the image's OCI label (falling back to `:latest` when there is none), records it for this server in `~/.config/ai-engineering-lab/image-pins`, updates the deployed quadlet or compose files, restarts the affected services and prunes the old images. Files in the repo are never changed, so `git pull` keeps working, and later installs and updates use the recorded versions.
 
 Under Podman, images can also be updated automatically with `podman auto-update`; see [docs/AUTO-UPDATE.md](docs/AUTO-UPDATE.md).
 
@@ -305,7 +305,7 @@ Open or close the stack ports in UFW with the menu's **Firewall (UFW)** option o
 ./scripts/ufw-setup.sh
 ```
 
-The rules it adds are tagged `homelab:`, so **Uninstall / Reset** can find and remove them. Under rootful Docker, UFW doesn't filter published ports; see [Security Notes](#security-notes).
+The rules it adds are tagged `ai-engineering-lab:`, so **Uninstall / Reset** can find and remove them. Under rootful Docker, UFW doesn't filter published ports; see [Security Notes](#security-notes).
 
 ## Networking
 
@@ -336,7 +336,7 @@ systemctl --user start postgresql.service
 
 ### Docker Compose
 
-Each stack's `compose.yaml` is copied to `~/.config/homelab/compose/<stack>/` and run as the compose project `<stack>`. A `.env` symlink there points at your settings file, which compose uses for both `env_file` and `${VAR}` values.
+Each stack's `compose.yaml` is copied to `~/.config/ai-engineering-lab/compose/<stack>/` and run as the compose project `<stack>`. A `.env` symlink there points at your settings file, which compose uses for both `env_file` and `${VAR}` values.
 
 ### Networking
 
@@ -367,7 +367,7 @@ journalctl --user -u <service> --no-pager -n 50
 Docker:
 
 ```bash
-cd ~/.config/homelab/compose/<stack>
+cd ~/.config/ai-engineering-lab/compose/<stack>
 docker compose ps -a
 docker compose logs --tail 50
 docker compose config -q                         # check the compose file
@@ -411,11 +411,11 @@ See [docs/LOG-MANAGEMENT.md](docs/LOG-MANAGEMENT.md) for viewing, cleaning, and 
    ./scripts/reset.sh --dry-run
    ```
 
-2. **Remove the lab** with the menu's **Uninstall / Reset** or `./scripts/reset.sh`. It removes everything this project created: services, containers, quadlet and compose files, config files, volumes, networks and images, including stacks a runtime switch left stopped. It asks before deleting the `homelab:` firewall rules and your settings (`.env`, `.homelab.conf`), and backs those up first. It keeps the runtimes, gum, lingering and your backups. `--full` also wipes **all** of the runtime's data, not only the lab's.
+2. **Remove the lab** with the menu's **Uninstall / Reset** or `./scripts/reset.sh`. It removes everything this project created: services, containers, quadlet and compose files, config files, volumes, networks and images, including stacks a runtime switch left stopped. It asks before deleting the `ai-engineering-lab:` firewall rules and your settings (`.env`, `.ai-engineering-lab.conf`), and backs those up first. It keeps the runtimes, gum, lingering and your backups. `--full` also wipes **all** of the runtime's data, not only the lab's.
 
 3. **Remove a runtime** (optional) with **Container runtime → Remove runtime** or `./scripts/uninstall-runtime.sh` (`--dry-run` to preview). This deletes **every** container, image and volume of that runtime, including ones this project didn't create, and undoes the system changes the setup scripts made.
 
-4. **Delete the clone:** `rm -rf ~/homelab-containers`.
+4. **Delete the clone:** `rm -rf ~/ai-engineering-lab`.
 
 ## Security Notes
 
@@ -435,7 +435,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how changes reach a server, the check
 ## Project Structure
 
 ```text
-├── homelab.sh                # Main entry point — interactive menu
+├── ai-engineering-lab.sh                # Main entry point — interactive menu
 ├── VERSION                   # Project version shown by the menu and --version
 ├── README.md                 # This file
 ├── CHANGELOG.md              # Notable changes per version
@@ -457,8 +457,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how changes reach a server, the check
 │   ├── MULTI-SERVER.md       # Multi-server deployment guide
 │   └── REMOTE-ACCESS.md      # Remote access setup
 ├── scripts/
-│   ├── install.sh            # Deprecated shim — runs ../homelab.sh
-│   ├── lib-homelab.sh        # Shared library (stack data, UI helpers, Catppuccin theme)
+│   ├── install.sh            # Deprecated shim — runs ../ai-engineering-lab.sh
+│   ├── lib-ai-engineering-lab.sh        # Shared library (stack data, UI helpers, Catppuccin theme)
 │   ├── setup-podman.sh       # Podman installation and configuration
 │   ├── setup-docker.sh       # Docker Engine installation (rootful or rootless)
 │   ├── update-runtime.sh     # Update the runtime packages / pin a Docker version

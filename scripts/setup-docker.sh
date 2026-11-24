@@ -2,7 +2,7 @@
 # setup-docker.sh — Install Docker Engine from Docker's official apt repository
 # (rootful or rootless). The first runtime set up becomes the lab's active
 # runtime; when Podman is already active, Docker is only installed (make it
-# active with ./homelab.sh → Container runtime → Switch active runtime).
+# active with ./ai-engineering-lab.sh → Container runtime → Switch active runtime).
 #
 # Usage: ./scripts/setup-docker.sh [--mode rootful|rootless] [--yes]
 #   --mode   Skip the rootful/rootless question
@@ -11,7 +11,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-source "$SCRIPT_DIR/lib-homelab.sh"
+source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 
 mode=""
 assume_yes=false
@@ -39,7 +39,7 @@ check_supported_os
 refuse_docker_mode_change "$mode"
 # Re-running setup keeps the recorded mode.
 if [ -z "$mode" ] && [ -n "$_RECORDED_DOCKER_MODE" ] && runtime_installed docker; then mode="$_RECORDED_DOCKER_MODE"; fi
-if [ "$HOMELAB_RUNTIME" = podman ]; then
+if [ "$AI_ENGINEERING_LAB_RUNTIME" = podman ]; then
     echo -e "  ${DIM}Podman is the active runtime and stays active; Docker is installed alongside it.${NC}"
 fi
 # podman-docker (Podman's `docker` command) conflicts with docker-ce-cli. It
@@ -94,11 +94,11 @@ echo
 echo -e "${CYAN}[5/8] Installing Docker Engine...${NC}"
 # The docker-ce package creates the docker group; note whether it was
 # already there so an uninstall removes it only if Docker added it.
-if [ -z "$(get_state DOCKER_GROUP_CREATED_BY_HOMELAB 2>/dev/null || true)" ]; then
+if [ -z "$(get_state DOCKER_GROUP_CREATED_BY_AI_ENGINEERING_LAB 2>/dev/null || true)" ]; then
     if getent group docker >/dev/null; then
-        set_state DOCKER_GROUP_CREATED_BY_HOMELAB no
+        set_state DOCKER_GROUP_CREATED_BY_AI_ENGINEERING_LAB no
     else
-        set_state DOCKER_GROUP_CREATED_BY_HOMELAB yes
+        set_state DOCKER_GROUP_CREATED_BY_AI_ENGINEERING_LAB yes
     fi
 fi
 pkgs=("${DOCKER_PACKAGES[@]}")
@@ -121,7 +121,7 @@ if [ "$mode" = "rootful" ]; then
         echo "  Without it, the lab scripts call docker through sudo."
         if [ "$assume_yes" = true ] || ui_confirm "Add $USER to the docker group?"; then
             sudo usermod -aG docker "$USER"
-            set_state DOCKER_GROUP_USER_ADDED_BY_HOMELAB yes
+            set_state DOCKER_GROUP_USER_ADDED_BY_AI_ENGINEERING_LAB yes
             ui_success "Added $USER to the docker group (takes effect at next login)"
         fi
     fi
@@ -130,7 +130,7 @@ else
     if ! grep -q "^${USER}:" /etc/subuid 2>/dev/null || ! grep -q "^${USER}:" /etc/subgid 2>/dev/null; then
         sudo usermod --add-subuids 100000-165535 --add-subgids 100000-165535 "$USER"
         # Recorded for information only: an uninstall never touches /etc/subuid.
-        set_state SUBIDS_ADDED_BY_HOMELAB yes
+        set_state SUBIDS_ADDED_BY_AI_ENGINEERING_LAB yes
         ui_success "subuid/subgid mappings added"
     else
         ui_success "subuid/subgid mappings exist"
@@ -145,7 +145,7 @@ else
         printf 'abi <abi/4.0>,\ninclude <tunables/global>\n\n"%s" flags=(unconfined) {\n  userns,\n\n  include if exists <local/%s>\n}\n' \
             "$rk_path" "$(basename "$rk_profile")" | sudo tee "$rk_profile" >/dev/null
         sudo systemctl reload apparmor
-        set_state APPARMOR_PROFILE_BY_HOMELAB "$rk_profile"
+        set_state APPARMOR_PROFILE_BY_AI_ENGINEERING_LAB "$rk_profile"
         ui_success "AppArmor profile added for rootlesskit ($rk_profile)"
     fi
 
@@ -155,7 +155,7 @@ else
 
     if ! loginctl show-user "$USER" 2>/dev/null | grep -q "Linger=yes"; then
         sudo loginctl enable-linger "$USER"
-        set_state LINGER_ENABLED_BY_HOMELAB yes
+        set_state LINGER_ENABLED_BY_AI_ENGINEERING_LAB yes
     fi
     ui_success "Lingering enabled"
 
@@ -167,13 +167,13 @@ echo
 
 # --- Step 7: Record the runtime ---
 
-echo -e "${CYAN}[7/8] Recording runtime in $(basename "$HOMELAB_CONF")...${NC}"
-mkdir -p "$HOMELAB_SETTINGS_DIR"
+echo -e "${CYAN}[7/8] Recording runtime in $(basename "$AI_ENGINEERING_LAB_CONF")...${NC}"
+mkdir -p "$AI_ENGINEERING_LAB_SETTINGS_DIR"
 record_runtime_setup docker "$mode"
 if is_docker; then
     ui_success "RUNTIME=docker (active), DOCKER_MODE=$mode"
 else
-    ui_success "DOCKER_MODE=$mode — $(runtime_name "$HOMELAB_RUNTIME") stays the active runtime"
+    ui_success "DOCKER_MODE=$mode — $(runtime_name "$AI_ENGINEERING_LAB_RUNTIME") stays the active runtime"
 fi
 # The test below runs Docker, whichever runtime is active.
 act_as_runtime docker
@@ -225,12 +225,12 @@ elif ! id -nG | grep -qw docker && id -nG "$USER" | grep -qw docker; then
     echo "  • Log out and back in so the docker group takes effect (until then the"
     echo "    lab scripts use sudo for docker)."
 fi
-if [ ! -f "$HOMELAB_ENV_FILE" ]; then
+if [ ! -f "$AI_ENGINEERING_LAB_ENV_FILE" ]; then
     echo "  • Copy and edit the environment file:"
-    echo "      cp .env.example $HOMELAB_ENV_FILE"
+    echo "      cp .env.example $AI_ENGINEERING_LAB_ENV_FILE"
 fi
 if [ "$(_saved_runtime)" = docker ]; then
-    echo "  • Install stacks: ./homelab.sh"
+    echo "  • Install stacks: ./ai-engineering-lab.sh"
 else
-    echo "  • Make Docker the active runtime: ./homelab.sh → Container runtime → Switch active runtime"
+    echo "  • Make Docker the active runtime: ./ai-engineering-lab.sh → Container runtime → Switch active runtime"
 fi

@@ -1,5 +1,5 @@
 [Unit]
-Description=Homelab Dashboard
+Description=AI-LAB Dashboard
 After=dashboard-network.service
 Requires=dashboard-network.service
 

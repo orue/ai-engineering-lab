@@ -2,9 +2,9 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/lib-homelab.sh"
+source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 
-# Service data (SERVICE_INFO, STACK_SERVICES, etc.) defined in lib-homelab.sh
+# Service data (SERVICE_INFO, STACK_SERVICES, etc.) defined in lib-ai-engineering-lab.sh
 # Build ALL_SERVICES array from shared data: "name:unit:port:protocol"
 declare -a ALL_SERVICES=()
 for _stack in "${STACK_ORDER[@]}"; do
@@ -201,14 +201,14 @@ print_service() {
 
 filter_stack="${1:-}"
 
-ui_header "Homelab Containers — Health Check"
+ui_header "AI-LAB — Health Check"
 
 # Without a working runtime every service would read as "not installed";
 # say what's actually wrong instead.
 case "$(runtime_status)" in
     not-chosen)
         ui_warning "No container runtime is set up, so no stacks are installed."
-        echo "    Set one up first: ./homelab.sh → Container runtime → Set up runtime."
+        echo "    Set one up first: ./ai-engineering-lab.sh → Container runtime → Set up runtime."
         exit 0 ;;
     missing)
         problem=$(runtime_problem)

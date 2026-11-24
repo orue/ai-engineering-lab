@@ -1,4 +1,4 @@
-/* Homelab Dashboard — app.js */
+/* AI-LAB Dashboard — app.js */
 
 (function () {
     "use strict";

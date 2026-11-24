@@ -1,32 +1,32 @@
 #!/usr/bin/env bash
-# homelab.sh — main entry point for Homelab Containers.
+# ai-engineering-lab.sh — main entry point for AI-LAB.
 #
 # Opens an interactive menu to install, manage, back up and remove the
 # container stacks on this server. Run it from anywhere:
 #
-#   ./homelab.sh              open the menu
-#   ./homelab.sh --setup      re-run the server setup wizard
-#   ./homelab.sh --help       show usage
-#   ./homelab.sh --version    show the version
+#   ./ai-engineering-lab.sh              open the menu
+#   ./ai-engineering-lab.sh --setup      re-run the server setup wizard
+#   ./ai-engineering-lab.sh --help       show usage
+#   ./ai-engineering-lab.sh --version    show the version
 #
 # Environment:
-#   NO_COLOR=1        plain output without colors
-#   HOMELAB_NO_GUM=1  use the plain numbered menus even if gum is installed
-#   HOMELAB_NO_STICKY=1  don't pin the header to the top of the terminal
+#   NO_COLOR=1                       plain output without colors
+#   AI_ENGINEERING_LAB_NO_GUM=1      use the plain numbered menus even if gum is installed
+#   AI_ENGINEERING_LAB_NO_STICKY=1   don't pin the header to the top of the terminal
 set -euo pipefail
 
 if [ -z "${BASH_VERSINFO:-}" ] || [ "${BASH_VERSINFO[0]}" -lt 4 ]; then
-    echo "homelab.sh needs bash 4 or newer (Ubuntu 24.04 ships bash 5)." >&2
+    echo "ai-engineering-lab.sh needs bash 4 or newer (Ubuntu 24.04 ships bash 5)." >&2
     exit 1
 fi
 
-# Resolve symlinks so a link such as ~/bin/homelab -> repo/homelab.sh works.
+# Resolve symlinks so a link such as ~/bin/ai-engineering-lab -> repo/ai-engineering-lab.sh works.
 PROJECT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 SCRIPT_DIR="$PROJECT_DIR/scripts"
 QUADLET_DIR="$HOME/.config/containers/systemd"
-REPO_URL="https://github.com/orue/homelab-containers"
+REPO_URL="https://github.com/orue/ai-engineering-lab"
 
-homelab_version() {
+ai_engineering_lab_version() {
     local v
     v="$(cat "$PROJECT_DIR/VERSION" 2>/dev/null || echo "unknown")"
     if [ -d "$PROJECT_DIR/.git" ] && command -v git &>/dev/null; then
@@ -39,9 +39,9 @@ homelab_version() {
 
 usage() {
     cat <<EOF
-Homelab Containers — container stacks for a home server (Podman or Docker).
+AI-LAB — container stacks for a home server (Podman or Docker).
 
-Usage: ./homelab.sh [option]
+Usage: ./ai-engineering-lab.sh [option]
 
 Options:
   (none)         Open the interactive menu
@@ -50,9 +50,9 @@ Options:
   -V, --version  Show the version
 
 Environment:
-  NO_COLOR=1        Disable colors
-  HOMELAB_NO_GUM=1  Use plain numbered menus even if gum is installed
-  HOMELAB_NO_STICKY=1  Let the header scroll away instead of pinning it
+  NO_COLOR=1                      Disable colors
+  AI_ENGINEERING_LAB_NO_GUM=1     Use plain numbered menus even if gum is installed
+  AI_ENGINEERING_LAB_NO_STICKY=1  Let the header scroll away instead of pinning it
 
 Docs: $REPO_URL
 EOF
@@ -61,15 +61,15 @@ EOF
 # Flags that don't need the library are handled first, so they stay fast.
 case "${1:-}" in
     -h|--help) usage; exit 0 ;;
-    -V|--version) echo "Homelab Containers $(homelab_version)"; exit 0 ;;
+    -V|--version) echo "AI-LAB $(ai_engineering_lab_version)"; exit 0 ;;
     ""|--setup) ;;
     *) echo "Unknown option: $1" >&2; echo >&2; usage >&2; exit 2 ;;
 esac
 
-# shellcheck source=scripts/lib-homelab.sh
-source "$SCRIPT_DIR/lib-homelab.sh"
+# shellcheck source=scripts/lib-ai-engineering-lab.sh
+source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 
-HOMELAB_VERSION="$(homelab_version)"
+AI_ENGINEERING_LAB_VERSION="$(ai_engineering_lab_version)"
 
 # ──────────────────────────────────────────────────────────────
 # Small helpers
@@ -198,7 +198,7 @@ refresh_states() {
             return 0 ;;
         missing)
             STATES_KNOWN=false
-            STATES_REASON="$(runtime_name "$HOMELAB_RUNTIME") (the active runtime) isn't installed"
+            STATES_REASON="$(runtime_name "$AI_ENGINEERING_LAB_RUNTIME") (the active runtime) isn't installed"
             return 0 ;;
         needs-sudo)
             if [ "${1:-}" = "--no-sudo" ]; then
@@ -371,9 +371,9 @@ collect_header_info() {
     HI_RT_TEXT="" HI_RT_DOT="" HI_RT_MODE="" HI_RT_TAG="" HI_RT_OTHER="" HI_RT_OTHER_MODE=""
     runtime_chosen || return 0
     local name other over
-    name=$(runtime_name "$HOMELAB_RUNTIME")
-    if runtime_installed "$HOMELAB_RUNTIME"; then
-        HI_RT_TEXT="$name $(runtime_version "$HOMELAB_RUNTIME")" HI_RT_TAG="(in use)"
+    name=$(runtime_name "$AI_ENGINEERING_LAB_RUNTIME")
+    if runtime_installed "$AI_ENGINEERING_LAB_RUNTIME"; then
+        HI_RT_TEXT="$name $(runtime_version "$AI_ENGINEERING_LAB_RUNTIME")" HI_RT_TAG="(in use)"
         if [ "$RT_STATUS" = ok ] && [ "$STATES_KNOWN" = true ]; then HI_RT_DOT="$GREEN"
         else HI_RT_DOT="$YELLOW"; fi   # installed but not reachable: Checks says why
         if is_docker; then HI_RT_MODE="$DOCKER_MODE"; fi
@@ -390,13 +390,13 @@ collect_header_info() {
 # turned them off (NO_COLOR, TERM=dumb, not a terminal).
 if [ -n "$NC" ]; then
     FRAME='\033[38;5;239m'                          # Catppuccin Surface1 (#494d64)
-    BANNER_COLORS=(183 147 111 117 116 151 150)     # Mauve → Lavender → Blue → Sapphire → Teal → Green
+    BANNER_COLORS=(183 147 111 117 116 150)         # Mauve → Lavender → Blue → Sapphire → Teal → Green
 else
     FRAME="" BANNER_COLORS=()
 fi
 # The original banner (thin box-drawing letters), one entry per row; each
-# letter is 3 columns wide.
-BANNER=("┬ ┬┌─┐┌┬┐┌─┐┬  ┌─┐┌┐ " "├─┤│ ││││├┤ │  ├─┤├┴┐" "┴ ┴└─┘┴ ┴└─┘┴─┘┴ ┴└─┘")
+# letter is 3 columns wide. It spells AI-LAB.
+BANNER=("┌─┐ ┬    ┬  ┌─┐┌┐ " "├─┤ │ ── │  ├─┤├┴┐" "┴ ┴ ┴    ┴─┘┴ ┴└─┘")
 FRAME_WIDTH=80      # the framed header needs this many columns
 HDR_UTF8=false      # box drawing needs a UTF-8 locale; otherwise plain ASCII
 case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in
@@ -504,7 +504,7 @@ hdr_row() {  # hdr_row <width> <label> <value-function>
 banner_row() {  # banner_row <0-2>: one banner row, a color per letter
     local row="${BANNER[$1]}" k out=""
     if [ ${#BANNER_COLORS[@]} -eq 0 ]; then printf '%s' "$row"; return 0; fi
-    for k in 0 1 2 3 4 5 6; do
+    for k in 0 1 2 3 4 5; do
         out+="\033[38;5;${BANNER_COLORS[$k]}m${row:$((k * 3)):3}"
     done
     printf '%s' "${out}${NC}"
@@ -512,7 +512,7 @@ banner_row() {  # banner_row <0-2>: one banner row, a color per letter
 
 # Fills HDR_LINES for the current width from the HI_* values (no queries).
 # 80+ columns with UTF-8: the banner in a rounded frame. Otherwise a compact
-# one-line HOMELAB label. Both are 6 lines, the first one blank.
+# one-line AI-LAB label. Both are 6 lines, the first one blank.
 HDR_LINES=()
 TERM_ROWS=24 TERM_COLS=80
 render_header() {
@@ -523,12 +523,12 @@ render_header() {
     if [ "$HDR_UTF8" = true ] && [ "$TERM_COLS" -ge "$FRAME_WIDTH" ]; then
         local W=$FRAME_WIDTH i
         local -a labels=("Host" "" "Runtime") fns=(hv_host hv_usage hv_runtime)
-        local tl="╭─ ◆ homelab containers " tr=" v${HI_VERSION}${G_SEP}${HI_COMMIT} ─╮"
+        local tl="╭─ ◆ AI-LAB " tr=" v${HI_VERSION}${G_SEP}${HI_COMMIT} ─╮"
         local tr_s=" v${HI_VERSION}${DIM}${G_SEP}${HI_COMMIT}${NC}${FRAME} ─╮"
-        HDR_LINES+=("${FRAME}╭─${NC} ${MAUVE}◆${NC} ${BOLD}homelab containers${NC} ${FRAME}$(hrep ─ $((W - ${#tl} - ${#tr})))${NC}${tr_s}${NC}")
+        HDR_LINES+=("${FRAME}╭─${NC} ${MAUVE}◆${NC} ${BOLD}AI-LAB${NC} ${FRAME}$(hrep ─ $((W - ${#tl} - ${#tr})))${NC}${tr_s}${NC}")
         HDR_BAR=5
         for i in 0 1 2; do
-            hdr_row $((W - 4 - 21 - 2)) "${labels[$i]}" "${fns[$i]}"
+            hdr_row $((W - 4 - 18 - 2)) "${labels[$i]}" "${fns[$i]}"
             HDR_LINES+=("${FRAME}│${NC} $(banner_row "$i")  ${ROW_TEXT}${FRAME} │${NC}")
         done
         HDR_LINES+=("${FRAME}╰$(hrep ─ $((W - 1 - ${#tail} - 3)))${NC}${tail_s}${FRAME} ─╯${NC}")
@@ -537,7 +537,7 @@ render_header() {
         if [ "$w" -lt 30 ]; then w=30; fi
         HDR_BAR=4
         _HP="" _HS="" _HROOM=$w
-        hseg "${BOLD}${MAUVE}" "HOMELAB"
+        hseg "${BOLD}${MAUVE}" "AI-LAB"
         hseg "" "  v${HI_VERSION}"
         hseg "$DIM" "${G_SEP}${HI_COMMIT}"
         HDR_LINES+=("  ${_HS}")
@@ -570,7 +570,7 @@ print_servers() {
 # while menus, prompts and command output scroll below it.
 # Falls back to a header that scrolls away when the output isn't a
 # terminal, the terminal can't set a scroll region, it is shorter
-# than 20 rows, or HOMELAB_NO_STICKY is set.
+# than 20 rows, or AI_ENGINEERING_LAB_NO_STICKY is set.
 # ──────────────────────────────────────────────────────────────
 
 STICKY=false    # a scroll region is set right now
@@ -587,22 +587,22 @@ term_size() {
 }
 
 can_pin() {
-    [ -z "${HOMELAB_NO_STICKY:-}" ] && [ -t 0 ] && [ -t 1 ] && [ "${TERM:-dumb}" != "dumb" ] \
+    [ -z "${AI_ENGINEERING_LAB_NO_STICKY:-}" ] && [ -t 0 ] && [ -t 1 ] && [ "${TERM:-dumb}" != "dumb" ] \
         && [ "$TERM_ROWS" -ge 20 ] && tput csr 0 1 >/dev/null 2>&1
 }
 
 # Limit scrolling to the rows under the header. gum lists are capped to
-# HOMELAB_ROWS (see ui_max_height), also in sub-scripts.
+# AI_ENGINEERING_LAB_ROWS (see ui_max_height), also in sub-scripts.
 set_region() {
     tput csr "${#HDR_LINES[@]}" $((TERM_ROWS - 1))
     STICKY=true
-    export HOMELAB_ROWS=$((TERM_ROWS - ${#HDR_LINES[@]}))
+    export AI_ENGINEERING_LAB_ROWS=$((TERM_ROWS - ${#HDR_LINES[@]}))
 }
 
 unpin() {
     if [ "$STICKY" = true ]; then tput csr 0 $((TERM_ROWS - 1)) 2>/dev/null || true; fi
     STICKY=false
-    unset HOMELAB_ROWS
+    unset AI_ENGINEERING_LAB_ROWS
 }
 
 # Start a screen: clear it, draw the header and put the cursor under it.
@@ -657,7 +657,7 @@ restore_terminal() {
 default_int_trap() { trap 'exit 130' INT; }
 
 # Is the active runtime set up and installed?
-runtime_in_use() { runtime_chosen && runtime_installed "$HOMELAB_RUNTIME"; }
+runtime_in_use() { runtime_chosen && runtime_installed "$AI_ENGINEERING_LAB_RUNTIME"; }
 
 # Checks for what is installed or configured, with a hint for each problem.
 # Nothing installed or configured → the label alone.
@@ -724,8 +724,8 @@ print_checks() {
     # Checks stays empty even if a kept .env is there).
     if ! runtime_chosen; then
         :
-    elif [ -f "$HOMELAB_ENV_FILE" ]; then
-        if grep -q '=changeme_' "$HOMELAB_ENV_FILE" 2>/dev/null; then
+    elif [ -f "$AI_ENGINEERING_LAB_ENV_FILE" ]; then
+        if grep -q '=changeme_' "$AI_ENGINEERING_LAB_ENV_FILE" 2>/dev/null; then
             parts+=("$warn default passwords"); hints+=("Replace the changeme_* values: choose \"Edit settings (.env)\"")
         else
             parts+=("$ok .env")
@@ -861,9 +861,9 @@ check_prerequisites() {
 
     mkdir -p "$QUADLET_DIR"
 
-    if [ -f "$HOMELAB_ENV_FILE" ]; then
-        ui_success "Settings file found ($HOMELAB_ENV_FILE)"
-        validate_env "$HOMELAB_ENV_FILE"
+    if [ -f "$AI_ENGINEERING_LAB_ENV_FILE" ]; then
+        ui_success "Settings file found ($AI_ENGINEERING_LAB_ENV_FILE)"
+        validate_env "$AI_ENGINEERING_LAB_ENV_FILE"
     else
         ui_warning "No settings file yet — choose \"Edit settings (.env)\" to create it"
     fi
@@ -937,10 +937,10 @@ run_runtime_setup() {
         ui_error "$(runtime_name "$rt") setup didn't finish. Fix the problem above, then try again."
         return 1
     fi
-    if [ "$HOMELAB_RUNTIME" = "$rt" ]; then
+    if [ "$AI_ENGINEERING_LAB_RUNTIME" = "$rt" ]; then
         ui_success "$(runtime_label) is set up as the active runtime."
     else
-        ui_success "$(runtime_label_of "$rt") is installed; $(runtime_name "$HOMELAB_RUNTIME") stays the active runtime."
+        ui_success "$(runtime_label_of "$rt") is installed; $(runtime_name "$AI_ENGINEERING_LAB_RUNTIME") stays the active runtime."
         echo -e "  ${DIM}Switch to it with Container runtime → \"Switch active runtime\".${NC}"
     fi
 }
@@ -1006,9 +1006,9 @@ prepare_install_runtime() {
     local missing
     if ! missing=$(runtime_ready); then
         ui_warning "$(runtime_label) isn't fully set up: ${missing}."
-        if ui_confirm "Run the $(runtime_name "$HOMELAB_RUNTIME") setup script to finish setting it up?" "Yes"; then
+        if ui_confirm "Run the $(runtime_name "$AI_ENGINEERING_LAB_RUNTIME") setup script to finish setting it up?" "Yes"; then
             echo
-            run_runtime_setup "$HOMELAB_RUNTIME" "$( is_docker && echo "$DOCKER_MODE" )" || return 1
+            run_runtime_setup "$AI_ENGINEERING_LAB_RUNTIME" "$( is_docker && echo "$DOCKER_MODE" )" || return 1
             refresh_states
         else
             echo -e "  ${DIM}Continuing; the install will stop if it can't run.${NC}"
@@ -1177,12 +1177,12 @@ show_service_urls() {
     ui_section "Service URLs"
     echo
 
-    local has_proxy=false proxy_domain="homelab.local"
+    local has_proxy=false proxy_domain="ai-engineering-lab.local"
     if stack_installed "caddy-proxy"; then
         has_proxy=true
         local pd
-        pd=$(grep '^PROXY_DOMAIN=' "$HOMELAB_ENV_FILE" 2>/dev/null | cut -d'=' -f2 || true)
-        proxy_domain="${pd:-homelab.local}"
+        pd=$(grep '^PROXY_DOMAIN=' "$AI_ENGINEERING_LAB_ENV_FILE" 2>/dev/null | cut -d'=' -f2 || true)
+        proxy_domain="${pd:-ai-engineering-lab.local}"
     fi
 
     local -A subdomain=(
@@ -1320,12 +1320,12 @@ view_service_logs() {
 }
 
 edit_env() {
-    if [ ! -f "$HOMELAB_ENV_FILE" ]; then
+    if [ ! -f "$AI_ENGINEERING_LAB_ENV_FILE" ]; then
         echo "  No settings file yet. Creating it from the template..."
-        mkdir -p "$(dirname "$HOMELAB_ENV_FILE")"
-        cp "$PROJECT_DIR/.env.example" "$HOMELAB_ENV_FILE"
-        chmod 600 "$HOMELAB_ENV_FILE"
-        ui_success "Created $HOMELAB_ENV_FILE"
+        mkdir -p "$(dirname "$AI_ENGINEERING_LAB_ENV_FILE")"
+        cp "$PROJECT_DIR/.env.example" "$AI_ENGINEERING_LAB_ENV_FILE"
+        chmod 600 "$AI_ENGINEERING_LAB_ENV_FILE"
+        ui_success "Created $AI_ENGINEERING_LAB_ENV_FILE"
         echo -e "  ${DIM}Replace every changeme_* password before installing stacks.${NC}"
         echo
     fi
@@ -1338,13 +1338,13 @@ edit_env() {
         done
     fi
     if [ -z "$editor" ]; then
-        ui_error "No text editor found. Set \$EDITOR, or edit $HOMELAB_ENV_FILE by hand."
+        ui_error "No text editor found. Set \$EDITOR, or edit $AI_ENGINEERING_LAB_ENV_FILE by hand."
         return 1
     fi
-    echo -e "  ${DIM}Opening $HOMELAB_ENV_FILE in $editor...${NC}"
+    echo -e "  ${DIM}Opening $AI_ENGINEERING_LAB_ENV_FILE in $editor...${NC}"
     # $editor may include arguments (e.g. "code --wait").
     # shellcheck disable=SC2086
-    $editor "$HOMELAB_ENV_FILE"
+    $editor "$AI_ENGINEERING_LAB_ENV_FILE"
     echo
     echo -e "  ${DIM}Running stacks pick up changes after a restart (\"Restart a service\").${NC}"
 }
@@ -1366,7 +1366,7 @@ rt_install_menu() {
         ui_success "$(runtime_label_of "$rt") is already installed."
         return 0
     fi
-    echo "  $(runtime_name "$rt") is installed alongside $(runtime_name "$HOMELAB_RUNTIME"), which stays the active runtime."
+    echo "  $(runtime_name "$rt") is installed alongside $(runtime_name "$AI_ENGINEERING_LAB_RUNTIME"), which stays the active runtime."
     echo -e "  ${DIM}Afterwards, \"Switch active runtime\" moves the stacks to it.${NC}"
     echo
     if [ "$rt" = docker ]; then
@@ -1401,7 +1401,7 @@ rt_activate_menu() { rt_switch_menu --activate "$(other_runtime)"; }
 rt_update_menu() {
     local -a args=()
     if runtime_installed podman && runtime_installed docker; then
-        local -a rts=("$HOMELAB_RUNTIME" "$(other_runtime)")
+        local -a rts=("$AI_ENGINEERING_LAB_RUNTIME" "$(other_runtime)")
         pick "Update which runtime?" "$(runtime_label_of "${rts[0]}") — active" "$(runtime_label_of "${rts[1]}") — not active" || return 0
         args=(--runtime "${rts[$PICK]}")
         echo
@@ -1419,8 +1419,8 @@ rt_check_menu() {
     echo
     check_prerequisites || true
     echo
-    if ui_confirm "Run the $(runtime_name "$HOMELAB_RUNTIME") setup script to repair it?"; then
-        run_runtime_setup "$HOMELAB_RUNTIME" "$( is_docker && echo "$DOCKER_MODE" )"
+    if ui_confirm "Run the $(runtime_name "$AI_ENGINEERING_LAB_RUNTIME") setup script to repair it?"; then
+        run_runtime_setup "$AI_ENGINEERING_LAB_RUNTIME" "$( is_docker && echo "$DOCKER_MODE" )"
     fi
 }
 
@@ -1458,7 +1458,7 @@ rt_remove_menu() {
     local rt="${rts[0]}" r
     if [ ${#rts[@]} -gt 1 ]; then
         for r in "${rts[@]}"; do
-            if [ "$r" = "$HOMELAB_RUNTIME" ]; then labels+=("$(runtime_label_of "$r") — the active runtime")
+            if [ "$r" = "$AI_ENGINEERING_LAB_RUNTIME" ]; then labels+=("$(runtime_label_of "$r") — the active runtime")
             else labels+=("$(runtime_label_of "$r") — installed, not active"); fi
         done
         pick "Remove which runtime?" "${labels[@]}" || return 0
@@ -1468,7 +1468,7 @@ rt_remove_menu() {
 
     local name stack in_use=""
     name=$(runtime_name "$rt")
-    if [ "$rt" = "$HOMELAB_RUNTIME" ]; then
+    if [ "$rt" = "$AI_ENGINEERING_LAB_RUNTIME" ]; then
         refresh_states
         if [ "$STATES_KNOWN" = true ]; then
             for stack in "${STACK_ORDER[@]}"; do
@@ -1504,7 +1504,7 @@ rt_remove_menu() {
         fi
         # Restart so the header and menu start over.
         ui_pause
-        exec "$PROJECT_DIR/homelab.sh"
+        exec "$PROJECT_DIR/ai-engineering-lab.sh"
     fi
 }
 
@@ -1585,14 +1585,14 @@ show_about() {
         rt_label="$(runtime_label) (active)"
         runtime_installed "$(other_runtime)" && rt_label+=", $(runtime_label_of "$(other_runtime)") (installed)"
     fi
-    ui_section "Homelab Containers $HOMELAB_VERSION"
+    ui_section "AI-LAB $AI_ENGINEERING_LAB_VERSION"
     echo
     printf "  %-16s %s\n" "Project folder" "$PROJECT_DIR"
     printf "  %-16s %s\n" "Commit" "$(project_commit)"
     printf "  %-16s %s\n" "Host" "${_HOST}${_IP:+ ($_IP)} · ${_OS} · kernel ${_KERNEL}"
     printf "  %-16s %s\n" "Runtime" "$rt_label"
-    printf "  %-16s %s\n" "Settings (.env)" "$HOMELAB_ENV_FILE"
-    printf "  %-16s %s\n" "Server config" "$HOMELAB_CONF"
+    printf "  %-16s %s\n" "Settings (.env)" "$AI_ENGINEERING_LAB_ENV_FILE"
+    printf "  %-16s %s\n" "Server config" "$AI_ENGINEERING_LAB_CONF"
     if runtime_chosen; then
         is_docker && printf "  %-16s %s\n" "Compose projects" "$COMPOSE_DEPLOY_DIR"
         is_docker || printf "  %-16s %s\n" "Quadlets" "$QUADLET_DIR"
@@ -1657,7 +1657,7 @@ menu_entry_shown() {
         rt_install_docker) runtime_chosen && ! runtime_installed docker ;;
         rt_switch) runtime_chosen && ! switch_pending && runtime_installed podman && runtime_installed docker ;;
         rt_rollback) switch_pending ;;
-        rt_activate) runtime_chosen && ! switch_pending && ! runtime_installed "$HOMELAB_RUNTIME" \
+        rt_activate) runtime_chosen && ! switch_pending && ! runtime_installed "$AI_ENGINEERING_LAB_RUNTIME" \
                          && ! runtime_removal_pending && runtime_installed "$(other_runtime)" ;;
         rt_check|rt_update) runtime_chosen ;;
         rt_status) runtime_chosen || runtime_installed podman || runtime_installed docker ;;
@@ -1850,7 +1850,7 @@ if [ "${1:-}" = "--setup" ]; then
 fi
 
 if [ ! -t 0 ]; then
-    echo "homelab.sh is interactive; run it in a terminal (see --help)." >&2
+    echo "ai-engineering-lab.sh is interactive; run it in a terminal (see --help)." >&2
     exit 1
 fi
 
@@ -1858,17 +1858,17 @@ fi
 # without it, install it (Charm's apt repository, needs sudo) and restart the
 # menu so it's used. If that fails or is cancelled, carry on with the plain
 # menus and don't try again: ./scripts/install-gum.sh installs it by hand.
-GUM_AUTO_INSTALL_MARK="$HOME/.config/homelab/gum-auto-install-failed"
+GUM_AUTO_INSTALL_MARK="$HOME/.config/ai-engineering-lab/gum-auto-install-failed"
 auto_install_gum() {
     [ "$HAS_GUM" = false ] || return 0
-    [ -z "${HOMELAB_NO_GUM:-}" ] || return 0
-    [ -z "${HOMELAB_GUM_RESTARTED:-}" ] || return 0   # this run is the restart
+    [ -z "${AI_ENGINEERING_LAB_NO_GUM:-}" ] || return 0
+    [ -z "${AI_ENGINEERING_LAB_GUM_RESTARTED:-}" ] || return 0   # this run is the restart
     [ -t 1 ] || return 0
     [ ! -e "$GUM_AUTO_INSTALL_MARK" ] || return 0
     command -v apt-get &>/dev/null || return 0
 
     echo -e "  ${BOLD}gum isn't installed.${NC} Installing it for arrow-key menus (needs sudo)..."
-    echo -e "  ${DIM}Skip this with HOMELAB_NO_GUM=1; Ctrl+C to cancel and use the plain menus.${NC}"
+    echo -e "  ${DIM}Skip this with AI_ENGINEERING_LAB_NO_GUM=1; Ctrl+C to cancel and use the plain menus.${NC}"
     echo
     local rc=0
     trap 'true' INT
@@ -1877,7 +1877,7 @@ auto_install_gum() {
     if [ "$rc" -eq 0 ] && command -v gum &>/dev/null; then
         echo
         echo "  Restarting the menu with gum..."
-        exec env HOMELAB_GUM_RESTARTED=1 "$PROJECT_DIR/homelab.sh" "$@"
+        exec env AI_ENGINEERING_LAB_GUM_RESTARTED=1 "$PROJECT_DIR/ai-engineering-lab.sh" "$@"
     fi
     mkdir -p "$(dirname "$GUM_AUTO_INSTALL_MARK")"
     touch "$GUM_AUTO_INSTALL_MARK"

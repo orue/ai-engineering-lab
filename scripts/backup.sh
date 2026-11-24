@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# backup.sh — Archive stack volumes to $BACKUP_DEST/homelab-containers/<timestamp>/
+# backup.sh — Archive stack volumes to $BACKUP_DEST/ai-engineering-lab/<timestamp>/
 #
 # Usage: ./scripts/backup.sh [--all]
 #   --all   Back up every stack without asking
@@ -8,16 +8,16 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/lib-homelab.sh"
+source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 
 BACKUP_DEST="${BACKUP_DEST:-/mnt/backup}"
-BACKUP_DIR="$BACKUP_DEST/homelab-containers"
+BACKUP_DIR="$(backup_root "$BACKUP_DEST")"
 TIMESTAMP="${TIMESTAMP:-$(date +%Y%m%d-%H%M%S)}"
 MAX_BACKUPS="${MAX_BACKUPS:-7}"
 
-# Stack data (STACK_VOLUMES, STACK_NAMES, STACK_ORDER) defined in lib-homelab.sh
+# Stack data (STACK_VOLUMES, STACK_NAMES, STACK_ORDER) defined in lib-ai-engineering-lab.sh
 
-ui_header "Homelab Containers — Backup"
+ui_header "AI-LAB — Backup"
 
 exit_if_no_runtime "back up"
 

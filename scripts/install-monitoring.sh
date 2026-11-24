@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 QUADLET_DIR="$HOME/.config/containers/systemd"
 
-source "$SCRIPT_DIR/lib-homelab.sh"
+source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 check_server_hint "monitoring"
 
 ui_header "Monitoring Stack Installer (Prometheus + Grafana)"
@@ -97,9 +97,9 @@ echo "    Password: GF_SECURITY_ADMIN_PASSWORD from $ENV_FILE"
 echo
 echo "  IMPORTANT: Grafana sets the admin password on first boot only."
 echo "  If you change it in .env later, reset it with:"
-echo "    $HOMELAB_RUNTIME exec grafana grafana cli admin reset-admin-password NEW_PASSWORD"
+echo "    $AI_ENGINEERING_LAB_RUNTIME exec grafana grafana cli admin reset-admin-password NEW_PASSWORD"
 echo
-echo "  Pre-installed dashboards (Homelab folder):"
+echo "  Pre-installed dashboards (AI-LAB folder):"
 echo "    - Node Exporter Full (host metrics)"
 echo "    - ${ctr_dash_name} (container metrics)"
 echo "  More dashboards at: https://grafana.com/grafana/dashboards/"

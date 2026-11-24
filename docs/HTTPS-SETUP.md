@@ -1,6 +1,6 @@
 # HTTPS/TLS Setup
 
-The Caddy TLS Reverse Proxy stack provides HTTPS access to all homelab services through a single port (8443) using Caddy's built-in internal CA. Each service gets its own subdomain with automatic TLS certificates.
+The Caddy TLS Reverse Proxy stack provides HTTPS access to all AI-LAB services through a single port (8443) using Caddy's built-in internal CA. Each service gets its own subdomain with automatic TLS certificates.
 
 ## How It Works
 
@@ -9,29 +9,29 @@ Caddy acts as a central reverse proxy that terminates TLS and forwards requests 
 ```text
 Browser                    Caddy Proxy (:8443)              Backend Services
   |                              |                                |
-  |  https://pgadmin.homelab.local:8443                           |
+  |  https://pgadmin.ai-engineering-lab.local:8443                           |
   |----------------------------->|  reverse_proxy localhost:5050   |
   |                              |------------------------------->|
   |                              |                                |
-  |  https://grafana.homelab.local:8443                           |
+  |  https://grafana.ai-engineering-lab.local:8443                           |
   |----------------------------->|  reverse_proxy localhost:3000   |
   |                              |------------------------------->|
 ```
 
-Caddy uses its **internal CA** to generate TLS certificates automatically — no public domain or internet access required. This is ideal for homelab/LAN use.
+Caddy uses its **internal CA** to generate TLS certificates automatically — no public domain or internet access required. This is ideal for LAN-only use.
 
 ## Installation
 
-1. Add the domain to your `.env` file (optional — defaults to `homelab.local`):
+1. Add the domain to your `.env` file (optional — defaults to `ai-engineering-lab.local`):
 
    ```bash
-   echo "PROXY_DOMAIN=homelab.local" >> ~/.config/containers/systemd/.env
+   echo "PROXY_DOMAIN=ai-engineering-lab.local" >> ~/.config/containers/systemd/.env
    ```
 
 2. Install from the interactive menu or directly:
 
    ```bash
-   ./homelab.sh    # Choose "Caddy Proxy (TLS)"
+   ./ai-engineering-lab.sh    # Choose "Caddy Proxy (TLS)"
    # or
    ./scripts/install-caddy-proxy.sh
    ```
@@ -46,10 +46,10 @@ Add entries to `/etc/hosts` on each client machine (Mac, Linux, Windows):
 
 ```bash
 # Replace 10.0.0.10 with your server's actual IP
-10.0.0.10  pgadmin.homelab.local
-10.0.0.10  dashboard.homelab.local
-10.0.0.10  grafana.homelab.local
-10.0.0.10  prometheus.homelab.local
+10.0.0.10  pgadmin.ai-engineering-lab.local
+10.0.0.10  dashboard.ai-engineering-lab.local
+10.0.0.10  grafana.ai-engineering-lab.local
+10.0.0.10  prometheus.ai-engineering-lab.local
 ```
 
 On macOS/Linux, edit with:
@@ -66,13 +66,13 @@ If you run a local DNS server, add a wildcard record:
 
 ```
 # dnsmasq example
-address=/homelab.local/10.0.0.10
+address=/ai-engineering-lab.local/10.0.0.10
 
-# Pi-hole: add to /etc/dnsmasq.d/02-homelab.conf
-address=/homelab.local/10.0.0.10
+# Pi-hole: add to /etc/dnsmasq.d/02-ai-engineering-lab.conf
+address=/ai-engineering-lab.local/10.0.0.10
 ```
 
-This routes all `*.homelab.local` subdomains to your server automatically.
+This routes all `*.ai-engineering-lab.local` subdomains to your server automatically.
 
 ## Trusting the CA Certificate
 
@@ -124,10 +124,10 @@ Once DNS and CA trust are configured:
 
 | Service | URL |
 |---------|-----|
-| pgAdmin | https://pgadmin.homelab.local:8443 |
-| Dashboard | https://dashboard.homelab.local:8443 |
-| Grafana | https://grafana.homelab.local:8443 |
-| Prometheus | https://prometheus.homelab.local:8443 |
+| pgAdmin | https://pgadmin.ai-engineering-lab.local:8443 |
+| Dashboard | https://dashboard.ai-engineering-lab.local:8443 |
+| Grafana | https://grafana.ai-engineering-lab.local:8443 |
+| Prometheus | https://prometheus.ai-engineering-lab.local:8443 |
 
 ## Using Port 443 (Optional)
 
@@ -154,12 +154,12 @@ systemctl --user restart caddy-proxy.service
 Also open the port in the firewall:
 
 ```bash
-sudo ufw allow 443/tcp comment "homelab: caddy-proxy"
+sudo ufw allow 443/tcp comment "ai-engineering-lab: caddy-proxy"
 ```
 
 ## Multi-Server Deployments
 
-In a multi-server setup, the proxy resolves backend hosts using the IPs from your server configuration. The install script automatically substitutes the correct host for each service based on your `.homelab.conf`.
+In a multi-server setup, the proxy resolves backend hosts using the IPs from your server configuration. The install script automatically substitutes the correct host for each service based on your `.ai-engineering-lab.conf`.
 
 Run the installer on the server where you want the proxy to live. It will detect your multi-server config and route to remote services over the LAN.
 
@@ -183,7 +183,7 @@ The current setup uses Caddy's internal CA, which is perfect for LAN-only access
 
 ### Prerequisites
 
-- A **public domain name** (e.g., `homelab.example.com`) with DNS records pointing to your server's public IP
+- A **public domain name** (e.g., `ai-engineering-lab.example.com`) with DNS records pointing to your server's public IP
 - **Port 80 and 443** accessible from the internet (router port forwarding)
 - Or use Caddy's **DNS challenge** with a supported DNS provider (Cloudflare, Route53, etc.) to avoid opening ports
 
@@ -197,7 +197,7 @@ The current setup uses Caddy's internal CA, which is perfect for LAN-only access
        email you@example.com
    }
 
-   pgadmin.homelab.example.com {
+   pgadmin.ai-engineering-lab.example.com {
        reverse_proxy host.containers.internal:5050
    }
    ```
@@ -209,7 +209,7 @@ The current setup uses Caddy's internal CA, which is perfect for LAN-only access
        email you@example.com
    }
 
-   pgadmin.homelab.example.com {
+   pgadmin.ai-engineering-lab.example.com {
        tls {
            dns cloudflare {env.CF_API_TOKEN}
        }
@@ -222,17 +222,17 @@ The current setup uses Caddy's internal CA, which is perfect for LAN-only access
 3. **Wildcard certificate** — use a single wildcard cert for all subdomains:
 
    ```
-   *.homelab.example.com {
+   *.ai-engineering-lab.example.com {
        tls {
            dns cloudflare {env.CF_API_TOKEN}
        }
 
-       @pgadmin host pgadmin.homelab.example.com
+       @pgadmin host pgadmin.ai-engineering-lab.example.com
        handle @pgadmin {
            reverse_proxy host.containers.internal:5050
        }
 
-       @grafana host grafana.homelab.example.com
+       @grafana host grafana.ai-engineering-lab.example.com
        handle @grafana {
            reverse_proxy host.containers.internal:3000
        }

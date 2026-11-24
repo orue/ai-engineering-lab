@@ -2,22 +2,22 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck disable=SC2034  # read by destroy_stack in lib-homelab.sh
+# shellcheck disable=SC2034  # read by destroy_stack in lib-ai-engineering-lab.sh
 QUADLET_DIR="$HOME/.config/containers/systemd"
 
-source "$SCRIPT_DIR/lib-homelab.sh"
+source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 
-ui_header "Homelab Containers — Destroy"
+ui_header "AI-LAB — Destroy"
 
 # Check prerequisites
-if ! command -v "$HOMELAB_RUNTIME" &>/dev/null; then
-    ui_error "$HOMELAB_RUNTIME is not installed."
+if ! command -v "$AI_ENGINEERING_LAB_RUNTIME" &>/dev/null; then
+    ui_error "$AI_ENGINEERING_LAB_RUNTIME is not installed."
     exit 1
 fi
 
-# Stack data is defined in lib-homelab.sh (single source of truth)
+# Stack data is defined in lib-ai-engineering-lab.sh (single source of truth)
 
-# destroy_stack is defined in lib-homelab.sh (shared with reset.sh)
+# destroy_stack is defined in lib-ai-engineering-lab.sh (shared with reset.sh)
 
 # --- Destroy all (multi-server aware) ---
 

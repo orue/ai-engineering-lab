@@ -1,6 +1,6 @@
 # TODO
 
-Future improvements and features for the homelab infrastructure.
+Future improvements and features for the AI-LAB infrastructure.
 
 ## Observability
 

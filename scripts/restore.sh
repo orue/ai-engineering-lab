@@ -9,10 +9,10 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/lib-homelab.sh"
+source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 
 BACKUP_DEST="${BACKUP_DEST:-/mnt/backup}"
-BACKUP_DIR="$BACKUP_DEST/homelab-containers"
+BACKUP_DIR="$(backup_root "$BACKUP_DEST")"
 
 SELECTED_BACKUP=""
 restore_all=false
@@ -28,9 +28,9 @@ while [ $# -gt 0 ]; do
     shift
 done
 
-# Stack data is defined in lib-homelab.sh (single source of truth)
+# Stack data is defined in lib-ai-engineering-lab.sh (single source of truth)
 
-ui_header "Homelab Containers — Restore"
+ui_header "AI-LAB — Restore"
 
 # --- Prerequisites ---
 

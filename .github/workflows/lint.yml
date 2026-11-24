@@ -17,14 +17,14 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       # A pinned release, so a new ShellCheck version can't fail the build on
-      # its own. .shellcheckrc lets it follow `source` into lib-homelab.sh.
+      # its own. .shellcheckrc lets it follow `source` into lib-ai-engineering-lab.sh.
       - name: Install ShellCheck ${{ env.SHELLCHECK_VERSION }}
         run: |
           curl -fsSL "https://github.com/koalaman/shellcheck/releases/download/${SHELLCHECK_VERSION}/shellcheck-${SHELLCHECK_VERSION}.linux.x86_64.tar.xz" | tar -xJ
           sudo install "shellcheck-${SHELLCHECK_VERSION}/shellcheck" /usr/local/bin/shellcheck
           shellcheck --version
       - name: Run ShellCheck
-        run: shellcheck homelab.sh scripts/*.sh
+        run: shellcheck ai-engineering-lab.sh scripts/*.sh
 
   spelling:
     name: Spelling (cspell)

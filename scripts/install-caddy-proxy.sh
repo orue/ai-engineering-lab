@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 QUADLET_DIR="$HOME/.config/containers/systemd"
 
-source "$SCRIPT_DIR/lib-homelab.sh"
+source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 check_server_hint "caddy-proxy"
 
 ui_header "Caddy TLS Reverse Proxy Installer"
@@ -18,11 +18,11 @@ stage_stack "caddy-proxy"
 # --- Resolve service hosts ---
 load_config 2>/dev/null || true
 
-# Read domain from .env or default to homelab.local
+# Read domain from .env or default to ai-engineering-lab.local
 if [ -f "$QUADLET_DIR/.env" ]; then
     proxy_domain=$(grep '^PROXY_DOMAIN=' "$QUADLET_DIR/.env" 2>/dev/null | cut -d'=' -f2 || true)
 fi
-proxy_domain="${proxy_domain:-homelab.local}"
+proxy_domain="${proxy_domain:-ai-engineering-lab.local}"
 
 pgadmin_host=$(get_stack_host "postgresql")
 dashboard_host=$(get_stack_host "dashboard")

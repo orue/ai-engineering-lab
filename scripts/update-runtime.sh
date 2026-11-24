@@ -17,7 +17,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-source "$SCRIPT_DIR/lib-homelab.sh"
+source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 
 action=""
 assume_yes=false
@@ -35,9 +35,9 @@ while [ $# -gt 0 ]; do
 done
 
 exit_if_no_runtime "update"
-ACTIVE_RT="$HOMELAB_RUNTIME"
+ACTIVE_RT="$AI_ENGINEERING_LAB_RUNTIME"
 case "$target_rt" in
-    ""|"$HOMELAB_RUNTIME") ;;
+    ""|"$AI_ENGINEERING_LAB_RUNTIME") ;;
     podman|docker)
         if ! runtime_installed "$target_rt"; then
             ui_error "$(runtime_name "$target_rt") isn't installed."
@@ -48,7 +48,7 @@ case "$target_rt" in
     *) ui_error "--runtime must be podman or docker"; exit 1 ;;
 esac
 # Is the runtime being updated the active one (whose stacks run)?
-updating_active() { [ "$HOMELAB_RUNTIME" = "$ACTIVE_RT" ]; }
+updating_active() { [ "$AI_ENGINEERING_LAB_RUNTIME" = "$ACTIVE_RT" ]; }
 
 # Packages that make up the runtime (installed ones only). For Podman this
 # includes the helpers it runs with, so a fix in crun/netavark lands too.
@@ -202,7 +202,7 @@ do_newer_podman() {
 # Main
 # ──────────────────────────────────────────────────────────────
 
-ui_header "Homelab Containers — Runtime Update"
+ui_header "AI-LAB — Runtime Update"
 echo -e "  Runtime: ${BOLD}$(runtime_label)${NC}$(updating_active && echo " (active)" || echo " (installed, not active)")"
 echo
 

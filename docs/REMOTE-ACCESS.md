@@ -1,6 +1,6 @@
 # Remote Access from macOS
 
-This guide covers connecting to your homelab services from a macOS workstation.
+This guide covers connecting to your AI-LAB services from a macOS workstation.
 
 > **On the same LAN as your server?** You may not need tunnels at all — see [LAN-ACCESS.md](LAN-ACCESS.md) for direct access.
 > For container-to-container communication, see [CONTAINER-NETWORKING.md](CONTAINER-NETWORKING.md).
@@ -44,7 +44,7 @@ Only include the `-L` lines for ports that server actually hosts.
 Add a host entry to `~/.ssh/config` on your Mac for each server. Include only the `LocalForward` lines for services that server hosts:
 
 ```
-Host homelab
+Host ai-engineering-lab
     HostName your-server-ip
     User your-username
     # Add LocalForward lines for each service on this server:
@@ -58,16 +58,16 @@ Host homelab
     ServerAliveCountMax 3
 ```
 
-For multi-server setups, add one `Host` entry per server (e.g., `homelab1`, `homelab2`) with only the ports that server hosts.
+For multi-server setups, add one `Host` entry per server (e.g., `ai-engineering-lab1`, `ai-engineering-lab2`) with only the ports that server hosts.
 
 Then connect with:
 ```bash
-ssh -N homelab
+ssh -N ai-engineering-lab
 ```
 
 Or to get a shell and tunnels simultaneously:
 ```bash
-ssh homelab
+ssh ai-engineering-lab
 ```
 
 ## VPN-Based Access (Alternative)

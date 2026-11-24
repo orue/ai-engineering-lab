@@ -2,11 +2,11 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/lib-homelab.sh"
+source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 
-# SERVICE_UFW_PORTS defined in lib-homelab.sh
+# SERVICE_UFW_PORTS defined in lib-ai-engineering-lab.sh
 
-ui_header "Homelab Containers — Firewall (UFW)"
+ui_header "AI-LAB — Firewall (UFW)"
 
 # Check for UFW
 if ! command -v ufw &>/dev/null; then
@@ -41,7 +41,7 @@ open_port() {
     name="$(service_display_name "$svc")"
     port="${SERVICE_UFW_PORTS[$svc]}"
     echo -e "  Opening ${BOLD}$name${NC} ($port)..."
-    sudo ufw allow "$port" comment "homelab: $name"
+    sudo ufw allow "$port" comment "ai-engineering-lab: $name"
     ui_success "$name opened"
 }
 

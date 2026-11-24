@@ -6,7 +6,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-source "$SCRIPT_DIR/lib-homelab.sh"
+source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 
 ui_header "Podman Setup — Ubuntu"
 
@@ -15,7 +15,7 @@ ui_header "Podman Setup — Ubuntu"
 echo -e "${CYAN}[1/9] Checking OS...${NC}"
 
 check_supported_os
-if [ "$HOMELAB_RUNTIME" = docker ]; then
+if [ "$AI_ENGINEERING_LAB_RUNTIME" = docker ]; then
     echo -e "  ${DIM}Docker is the active runtime and stays active; Podman is installed alongside it.${NC}"
 fi
 echo
@@ -31,7 +31,7 @@ else
     echo "  Installing podman from Ubuntu repository..."
     sudo apt-get update
     sudo apt-get install -y podman
-    set_state PODMAN_INSTALLED_BY_HOMELAB yes
+    set_state PODMAN_INSTALLED_BY_AI_ENGINEERING_LAB yes
     ver=$(podman --version | awk '{print $3}')
     echo -e "  ${GREEN}✓${NC} Podman $ver installed"
 fi
@@ -60,7 +60,7 @@ if [ "$subuid_ok" = false ] || [ "$subgid_ok" = false ]; then
     echo "  Adding subuid/subgid mappings..."
     sudo usermod --add-subuids 100000-165535 --add-subgids 100000-165535 "$USER"
     # Recorded for information only: an uninstall never touches /etc/subuid.
-    set_state SUBIDS_ADDED_BY_HOMELAB yes
+    set_state SUBIDS_ADDED_BY_AI_ENGINEERING_LAB yes
     echo -e "  ${GREEN}✓${NC} subuid/subgid mappings added"
 fi
 echo
@@ -73,7 +73,7 @@ if loginctl show-user "$USER" 2>/dev/null | grep -q "Linger=yes"; then
     echo -e "  ${GREEN}✓${NC} Lingering already enabled"
 else
     sudo loginctl enable-linger "$USER"
-    set_state LINGER_ENABLED_BY_HOMELAB yes
+    set_state LINGER_ENABLED_BY_AI_ENGINEERING_LAB yes
     echo -e "  ${GREEN}✓${NC} Lingering enabled"
 fi
 echo
@@ -183,8 +183,8 @@ echo "Next steps:"
 echo "  1. Copy and edit the environment file:"
 echo "     cp .env.example ~/.config/containers/systemd/.env"
 echo "  2. Run the interactive installer:"
-echo "     ./homelab.sh"
+echo "     ./ai-engineering-lab.sh"
 if [ "$(_saved_runtime)" = docker ]; then
     echo "  Docker is still the active runtime. To use Podman:"
-    echo "     ./homelab.sh → Container runtime → Switch active runtime"
+    echo "     ./ai-engineering-lab.sh → Container runtime → Switch active runtime"
 fi

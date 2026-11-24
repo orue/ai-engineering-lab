@@ -1,15 +1,15 @@
 # Multi-Server Deployment
 
-This guide covers deploying homelab containers across multiple servers on your LAN.
+This guide covers deploying AI-LAB containers across multiple servers on your LAN.
 
-> **Single-server setup?** You can run everything on one machine — just run `./homelab.sh`. Without a server configuration it assumes a single server.
+> **Single-server setup?** You can run everything on one machine — just run `./ai-engineering-lab.sh`. Without a server configuration it assumes a single server.
 
 ## Setup
 
 The easiest way to configure a multi-server deployment is through the setup wizard:
 
 ```bash
-./homelab.sh --setup
+./ai-engineering-lab.sh --setup
 ```
 
 The wizard will ask you to:
@@ -18,7 +18,7 @@ The wizard will ask you to:
 3. Assign stacks to each server (any stack can go on any server)
 4. Identify which server you're currently on
 
-It saves the config to `~/.config/containers/systemd/.homelab.conf` and updates your `.env` with cross-server host variables. Run it again any time to reconfigure.
+It saves the config to `~/.config/containers/systemd/.ai-engineering-lab.conf` and updates your `.env` with cross-server host variables. Run it again any time to reconfigure.
 
 ## Per-Server Install Steps
 
@@ -27,8 +27,8 @@ It saves the config to `~/.config/containers/systemd/.homelab.conf` and updates 
 1. Install Podman — follow [INSTALL-PODMAN.md](INSTALL-PODMAN.md)
 2. Clone the repo:
    ```bash
-   git clone https://github.com/orue/homelab-containers.git
-   cd homelab-containers
+   git clone https://github.com/orue/ai-engineering-lab.git
+   cd ai-engineering-lab
    ```
 3. Copy and edit the environment file:
    ```bash
@@ -37,11 +37,11 @@ It saves the config to `~/.config/containers/systemd/.homelab.conf` and updates 
    ```
 4. Run the setup wizard:
    ```bash
-   ./homelab.sh --setup
+   ./ai-engineering-lab.sh --setup
    ```
 5. Install stacks — the installer shows which stacks belong to this server:
    ```bash
-   ./homelab.sh
+   ./ai-engineering-lab.sh
    # "Install all stacks for this server" only installs stacks assigned to this server
    ```
 

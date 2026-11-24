@@ -5,14 +5,14 @@
 #
 # Usage: ./scripts/install-gum.sh [--yes]
 #   --yes   Don't ask; do nothing if gum is already installed
-#           (homelab.sh uses this to install gum on first start)
+#           (ai-engineering-lab.sh uses this to install gum on first start)
 set -euo pipefail
 
 assume_yes=false
 [ "${1:-}" = "--yes" ] && assume_yes=true
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/lib-homelab.sh"
+source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 
 ui_header "Gum Installer"
 

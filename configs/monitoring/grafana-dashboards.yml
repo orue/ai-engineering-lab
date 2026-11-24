@@ -1,9 +1,9 @@
 apiVersion: 1
 
 providers:
-  - name: "homelab"
+  - name: "ai-engineering-lab"
     orgId: 1
-    folder: "Homelab"
+    folder: "AI-LAB"
     type: file
     disableDeletion: false
     editable: true
