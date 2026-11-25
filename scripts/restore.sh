@@ -5,13 +5,13 @@
 #   --from   Backup directory to restore (skips the backup picker)
 #   --all    Restore every stack found in the backup (skips the stack picker)
 #   --yes    Don't ask before overwriting volume data
-# Env: BACKUP_DEST (default /mnt/backup)
+# Env: BACKUP_DEST (default: BACKUP_DEST= in .env, else /mnt/backup)
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 
-BACKUP_DEST="${BACKUP_DEST:-/mnt/backup}"
+BACKUP_DEST="$(backup_dest)"
 BACKUP_DIR="$BACKUP_DEST/ai-engineering-lab"
 
 SELECTED_BACKUP=""
@@ -43,8 +43,8 @@ if [ -n "$SELECTED_BACKUP" ]; then
     fi
 elif [ ! -d "$BACKUP_DIR" ]; then
     ui_error "Backup directory $BACKUP_DIR does not exist."
-    echo "  Mount your backup drive or set BACKUP_DEST environment variable."
-    echo "  BACKUP_DEST=/path/to/backup ./scripts/restore.sh"
+    echo "  Mount your backup drive, or set BACKUP_DEST=/path/to/backup in"
+    echo "  $AI_ENGINEERING_LAB_ENV_FILE (or in the environment for one run)."
     exit 1
 fi
 

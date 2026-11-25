@@ -3,14 +3,15 @@
 #
 # Usage: ./scripts/backup.sh [--all]
 #   --all   Back up every stack without asking
-# Env: BACKUP_DEST (default /mnt/backup), MAX_BACKUPS (default 7),
+# Env: BACKUP_DEST (default: BACKUP_DEST= in .env, else /mnt/backup),
+#      MAX_BACKUPS (default 7),
 #      TIMESTAMP (default now — lets a caller know the output dir)
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 
-BACKUP_DEST="${BACKUP_DEST:-/mnt/backup}"
+BACKUP_DEST="$(backup_dest)"
 BACKUP_DIR="$BACKUP_DEST/ai-engineering-lab"
 TIMESTAMP="${TIMESTAMP:-$(date +%Y%m%d-%H%M%S)}"
 MAX_BACKUPS="${MAX_BACKUPS:-7}"
@@ -23,8 +24,8 @@ exit_if_no_runtime "back up"
 
 if [ ! -d "$BACKUP_DEST" ]; then
     ui_error "Backup destination $BACKUP_DEST does not exist."
-    echo "  Mount your backup drive or set BACKUP_DEST environment variable."
-    echo "  BACKUP_DEST=/path/to/backup ./scripts/backup.sh"
+    echo "  Mount your backup drive, or set BACKUP_DEST=/path/to/backup in"
+    echo "  $AI_ENGINEERING_LAB_ENV_FILE (or in the environment for one run)."
     exit 1
 fi
 

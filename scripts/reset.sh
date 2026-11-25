@@ -426,7 +426,7 @@ print_keep() {
     [ -e "/var/lib/systemd/linger/${USER:-$(id -un)}" ] && echo "    Lingering for ${USER:-$(id -un)}"
     echo "    This repository ($PROJECT_DIR), including uncommitted changes"
     local d
-    for d in "${BACKUP_DEST:-/mnt/backup}" "$HOME/ai-engineering-lab-backups" "$HOME"/ai-engineering-lab-reset-backup-*; do
+    for d in "$(backup_dest)" "$HOME/ai-engineering-lab-backups" "$HOME"/ai-engineering-lab-reset-backup-*; do
         [ -d "$d" ] && echo "    Backups in $d"
     done
     case "$UFW_STATUS" in

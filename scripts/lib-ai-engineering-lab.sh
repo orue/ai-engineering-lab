@@ -197,6 +197,29 @@ get_config_value() {
     echo "$line"
 }
 
+# Read KEY=value from .env without sourcing it (it holds credentials).
+get_env_value() {
+    local key="$1" line
+    [ -f "$AI_ENGINEERING_LAB_ENV_FILE" ] || return 1
+    line=$(grep -E "^${key}=" "$AI_ENGINEERING_LAB_ENV_FILE" 2>/dev/null | tail -1) || return 1
+    [ -n "$line" ] || return 1
+    line="${line#*=}"
+    line="${line%\"}"; line="${line#\"}"
+    line="${line%\'}"; line="${line#\'}"
+    echo "$line"
+}
+
+# Where backup.sh/restore.sh keep backups: $BACKUP_DEST from the environment,
+# else BACKUP_DEST= in .env, else /mnt/backup. A leading ~/ means $HOME.
+backup_dest() {
+    local dest="${BACKUP_DEST:-}"
+    [ -n "$dest" ] || dest=$(get_env_value BACKUP_DEST) || true
+    [ -n "$dest" ] || dest="/mnt/backup"
+    # shellcheck disable=SC2088  # matching a literal "~/" on purpose
+    case "$dest" in "~") dest="$HOME" ;; "~/"*) dest="$HOME/${dest#"~/"}" ;; esac
+    echo "$dest"
+}
+
 # Set (or add) KEY="value" in .ai-engineering-lab.conf, creating the file if needed.
 set_config_value() {
     local key="$1" value="$2"
