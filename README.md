@@ -295,7 +295,7 @@ Under Podman, images can also be updated automatically with `podman auto-update`
 ./scripts/restore.sh                   # replace a stack's data with a backup
 ```
 
-Both are also in the menu (**Back up volumes**, **Restore volumes from backup**). Backups go to `/mnt/backup` by default (`BACKUP_DEST` changes it); `restore.sh --from <dir>` restores a specific backup. They work with either runtime.
+Both are also in the menu (**Back up volumes**, **Restore volumes from backup**). Backups go to `/mnt/backup` by default; set `BACKUP_DEST=` in `~/.config/containers/systemd/.env` to change it (or `BACKUP_DEST=…` in the environment for one run); `restore.sh --from <dir>` restores a specific backup. They work with either runtime.
 
 ## Firewall
 
