@@ -146,7 +146,7 @@ Static configuration templates for services that need config beyond env vars (Ca
 
 ### Environment Variables
 
-Template at `.env.example`. Must be copied to `~/.config/containers/systemd/.env` on the server. All quadlets reference it via `EnvironmentFile=%h/.config/containers/systemd/.env`; compose projects get it as a `.env` symlink (used for both `env_file` and `${VAR}` interpolation). It stays in that directory under Docker too. Contains credentials and cross-server host variables (set automatically by `setup-servers.sh` in multi-server mode).
+Template at `.env.example`. Must be copied to `~/.config/containers/systemd/.env` on the server. All quadlets reference it via `EnvironmentFile=%h/.config/containers/systemd/.env`; compose projects get it as a `.env` symlink (used for both `env_file` and `${VAR}` interpolation). It stays in that directory under Docker too. Contains credentials and cross-server host variables (set automatically by `setup-servers.sh` in multi-server mode). Scripts read single keys from it with `get_env_value` (never `source` it); `backup_dest` uses that for `BACKUP_DEST` (environment first, then `.env`, then `/mnt/backup`).
 
 ### Multi-Server Support
 
