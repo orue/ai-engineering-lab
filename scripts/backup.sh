@@ -11,7 +11,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 
 BACKUP_DEST="${BACKUP_DEST:-/mnt/backup}"
-BACKUP_DIR="$(backup_root "$BACKUP_DEST")"
+BACKUP_DIR="$BACKUP_DEST/ai-engineering-lab"
 TIMESTAMP="${TIMESTAMP:-$(date +%Y%m%d-%H%M%S)}"
 MAX_BACKUPS="${MAX_BACKUPS:-7}"
 

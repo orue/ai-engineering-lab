@@ -24,8 +24,7 @@
 #                      RUNTIME=/DOCKER_MODE= record is kept, since the
 #                      runtimes stay installed)
 #   --keep-settings    Keep .env and .ai-engineering-lab.conf (don't ask)
-#   --remove-firewall  Delete the UFW rules tagged "ai-engineering-lab:" or the old
-#                      "homelab:" (don't ask)
+#   --remove-firewall  Delete the UFW rules tagged "ai-engineering-lab:" (don't ask)
 #   --keep-firewall    Keep those UFW rules (don't ask)
 set -euo pipefail
 
@@ -314,7 +313,7 @@ query_firewall() {
     if grep -q '^Status: inactive' <<< "$out"; then UFW_STATUS="inactive"; return 0; fi
     local n rule
     while IFS= read -r line; do
-        [[ "$line" =~ ^\[\ *([0-9]+)\]\ (.*#\ (ai-engineering-lab|$LEGACY_NAME):.*)$ ]] || continue
+        [[ "$line" =~ ^\[\ *([0-9]+)\]\ (.*#\ ai-engineering-lab:.*)$ ]] || continue
         n="${BASH_REMATCH[1]}"
         rule=$(echo "${BASH_REMATCH[2]}" | tr -s ' ')
         UFW_RULES=("${n}|${rule}" "${UFW_RULES[@]}")
@@ -427,7 +426,7 @@ print_keep() {
     [ -e "/var/lib/systemd/linger/${USER:-$(id -un)}" ] && echo "    Lingering for ${USER:-$(id -un)}"
     echo "    This repository ($PROJECT_DIR), including uncommitted changes"
     local d
-    for d in "${BACKUP_DEST:-/mnt/backup}" "$HOME/ai-engineering-lab-backups" "$HOME"/ai-engineering-lab-reset-backup-* "$HOME"/"$LEGACY_NAME"-reset-backup-*; do
+    for d in "${BACKUP_DEST:-/mnt/backup}" "$HOME/ai-engineering-lab-backups" "$HOME"/ai-engineering-lab-reset-backup-*; do
         [ -d "$d" ] && echo "    Backups in $d"
     done
     case "$UFW_STATUS" in
@@ -539,7 +538,7 @@ if [ ${#UFW_RULES[@]} -gt 0 ]; then
     case "$firewall_mode" in
         remove) remove_fw=true ;;
         keep) remove_fw=false ;;
-        ask) ui_confirm "Also delete the ${#UFW_RULES[@]} firewall rule(s) tagged \"ai-engineering-lab:\" (or the old \"$LEGACY_NAME:\")? (SSH stays open)" && remove_fw=true ;;
+        ask) ui_confirm "Also delete the ${#UFW_RULES[@]} firewall rule(s) tagged \"ai-engineering-lab:\"? (SSH stays open)" && remove_fw=true ;;
     esac
     if [ "$remove_fw" = true ]; then
         # Highest number first, so the remaining numbers don't shift.

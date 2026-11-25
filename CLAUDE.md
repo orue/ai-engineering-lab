@@ -96,7 +96,7 @@ The interactive menu lives in `ai-engineering-lab.sh` at the project root (it re
 
 ### Central Library: `scripts/lib-ai-engineering-lab.sh`
 
-Single source of truth for all stack metadata. **Adding or changing a stack requires editing this file.** It opens with `migrate_legacy_names`, a one-time move from the project's old name (`LEGACY_NAME=homelab`): it aliases `HOMELAB_*` overrides to `AI_ENGINEERING_LAB_*`, renames `.homelab.conf` and the `~/.config` / `~/.local/state` folders (leaving symlinks at the old paths) and the `*_BY_HOMELAB` install-state keys, before anything reads them. `backup_root <dest>` does the same for the backup folder, and `reset.sh` still matches `homelab:` UFW rules. Use the new names everywhere else; this block can go once every server has run it. It defines associative arrays:
+Single source of truth for all stack metadata. **Adding or changing a stack requires editing this file.** It defines associative arrays:
 
 - `STACK_ORDER` — display order in menus
 - `STACK_NAMES`, `STACK_DESCRIPTIONS` — UI text
