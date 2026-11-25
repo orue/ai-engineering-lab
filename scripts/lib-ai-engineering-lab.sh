@@ -4,62 +4,6 @@
 # Its data arrays are read by the scripts that source it, not here.
 # shellcheck disable=SC2034
 
-# ──────────────────────────────────────────────────────────────
-# One-time move from the project's old name (homelab)
-# ──────────────────────────────────────────────────────────────
-# Servers set up before the rename keep their settings, state, logs and
-# environment overrides under the old names. This moves them to the new
-# names before anything below reads them. It never overwrites a new-name
-# file, and does nothing on a server that is already migrated. Drop this
-# block once every server has run it.
-LEGACY_NAME="homelab"
-migrate_legacy_names() {
-    local v new cfg state old_dir new_dir
-    # HOMELAB_NO_GUM=1 and the other overrides keep working.
-    for v in $(compgen -v "${LEGACY_NAME^^}_"); do
-        new="AI_ENGINEERING_LAB_${v#"${LEGACY_NAME^^}_"}"
-        [ -n "${!new+x}" ] || export "$new=${!v}"
-    done
-
-    cfg="$HOME/.config" state="${XDG_STATE_HOME:-$HOME/.local/state}"
-    if [ -f "$cfg/containers/systemd/.$LEGACY_NAME.conf" ] && [ ! -e "$cfg/containers/systemd/.ai-engineering-lab.conf" ]; then
-        mv "$cfg/containers/systemd/.$LEGACY_NAME.conf" "$cfg/containers/systemd/.ai-engineering-lab.conf"
-    fi
-
-    # Move ~/.config/homelab and ~/.local/state/homelab, then leave a symlink
-    # at the old path: Docker containers created before the move still
-    # bind-mount files from the old compose dir until they are recreated.
-    for old_dir in "$cfg/$LEGACY_NAME" "$state/$LEGACY_NAME"; do
-        new_dir="$(dirname "$old_dir")/ai-engineering-lab"
-        [ -d "$old_dir" ] && [ ! -L "$old_dir" ] && [ ! -e "$new_dir" ] || continue
-        mv "$old_dir" "$new_dir" && ln -s "$new_dir" "$old_dir"
-    done
-
-    # Keys the setup scripts recorded, and a settings stash left by an
-    # interrupted runtime removal.
-    if [ -f "$cfg/ai-engineering-lab/install-state" ] && grep -q "_BY_${LEGACY_NAME^^}=" "$cfg/ai-engineering-lab/install-state"; then
-        sed -i "s/_BY_${LEGACY_NAME^^}=/_BY_AI_ENGINEERING_LAB=/" "$cfg/ai-engineering-lab/install-state"
-    fi
-    v="$state/ai-engineering-lab/runtime-removal"
-    if [ -f "$v/.$LEGACY_NAME.conf" ] && [ ! -e "$v/.ai-engineering-lab.conf" ]; then
-        mv "$v/.$LEGACY_NAME.conf" "$v/.ai-engineering-lab.conf"
-    fi
-    return 0
-}
-migrate_legacy_names
-
-# Backups made before the rename are in $BACKUP_DEST/homelab-containers.
-# Prints the backup dir to use under <dest>, renaming the old one when it
-# can; if it can't (another owner, read-only disk), keeps using the old one.
-backup_root() {  # backup_root <dest>
-    local old="$1/$LEGACY_NAME-containers" new="$1/ai-engineering-lab"
-    if [ -d "$old" ] && [ ! -e "$new" ] && ! mv "$old" "$new" 2>/dev/null; then
-        echo "$old"
-    else
-        echo "$new"
-    fi
-}
-
 AI_ENGINEERING_LAB_CONF="${AI_ENGINEERING_LAB_CONF:-$HOME/.config/containers/systemd/.ai-engineering-lab.conf}"
 
 # .env and .ai-engineering-lab.conf live in the Podman quadlet dir for historical reasons.
