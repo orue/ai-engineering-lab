@@ -1,0 +1,101 @@
+# Unit test plan
+
+One chunk per session. Status is `todo` or `done`; take the first `todo`.
+
+## Scope
+
+Unit tests here cover what stubs can show reliably: that the stack definitions agree, that settings files are edited correctly, and that code which deletes or restores data touches only what it should.
+
+They can't show that a stack starts, a quadlet is valid or a restore works on a real server. Everything else, including the menu, install, update, setup, migration, runtime switch and uninstall, is tested [on a server](../CONTRIBUTING.md#testing-on-a-server). Don't add chunks for those without agreeing it first.
+
+## Doing a chunk
+
+1. Read the chunk's **Sources** and [`helpers.bash`](helpers.bash), nothing else. Line numbers are hints; find functions by name.
+2. Write `tests/unit/<file>.bats`. Cover the **Cover** list, adding cases the code suggests.
+3. `./tests/run.sh` must pass. Run `shellcheck` on new `.bats`/`.bash` files.
+4. If a test finds a real bug, don't fix the code: `skip` the test with the reason and add it to [Bugs](#bugs).
+5. Update this file (status, notes for the next session) and commit as `test(<scope>): <summary>`.
+6. Running low on context: stop at a clean point, record what's left under the chunk, commit.
+
+## Chunks
+
+| # | Chunk | Test file | Status |
+|---|---|---|---|
+| 1 | Stack data consistency | `stack-data.bats` | todo |
+| 2 | CI and docs | — | todo |
+| 3 | Stack teardown | `destroy-stack.bats` | todo |
+| 4 | Leftovers | `leftovers.bats` | todo |
+| 5 | Destroy and reset | `reset.bats` | todo |
+| 6 | Backup and restore | `backup-restore.bats` | todo |
+| 7 | Settings files | `settings.bats` | todo |
+| 8 | Image pins | `image-pins.bats` | todo |
+
+`lib` below means `scripts/lib-ai-engineering-lab.sh`.
+
+### 1. Stack data consistency
+
+- **Sources:** lib 74–164 and 363–396; `quadlets/`, `compose/`, `configs/`.
+- **Cover:** every stack has every array entry; listed quadlets, config files and install scripts exist, and nothing in `quadlets/<stack>/` is unlisted; `.container` images match `STACK_IMAGES` and compose images; container, volume and network names match between quadlets, compose and the arrays (cAdvisor replaces podman-exporter under Docker); published ports match `SERVICE_INFO` and `SERVICE_UFW_PORTS`.
+
+### 2. CI and docs
+
+- **Sources:** `.github/workflows/lint.yml`, `cspell.json`, the testing parts of `CONTRIBUTING.md` and `CLAUDE.md`, `tests/run.sh`, `tests/Dockerfile`.
+- **Do:** add a CI job running `./tests/run.sh --docker`; add the test files to the ShellCheck job; run `npx --yes cspell@10.5.2 --config cspell.json --no-progress .` and add words; replace the "no automated tests" statements, saying what the tests don't cover.
+
+### 3. Stack teardown
+
+- **Sources:** lib 1656–1759.
+- **Cover:** `destroy_stack` on both runtimes: exactly which units, containers, files, networks, volumes and images it touches; declined confirmation changes nothing; idempotent; unrelated files in the quadlet dir survive.
+
+### 4. Leftovers
+
+- **Sources:** lib 1761–1958.
+- **Cover:** `leftover_definitions`, `collect_leftovers`, `print_leftovers`, `remove_leftovers`, `remove_leftover_volumes` (never deletes unasked, `--keep`); config files current stacks use are kept.
+
+### 5. Destroy and reset
+
+- **Sources:** `scripts/destroy.sh`, `scripts/reset.sh`.
+- **Cover:** declined or mistyped confirmation changes nothing; `--dry-run` changes nothing; `--yes` keeps settings, firewall rules and leftover volumes; `--leftovers`; `--full`; parked stacks on the inactive runtime; blocked during an unfinished switch.
+
+### 6. Backup and restore
+
+- **Sources:** `scripts/backup.sh`, `scripts/restore.sh`; `backup_dest` in lib.
+- **Cover:** destination resolution and errors, volumes backed up, missing volume skipped, retention (`MAX_BACKUPS`) removes only the oldest backups, restore options, services stopped and restarted, no overwrite without confirmation.
+
+### 7. Settings files
+
+- **Sources:** lib 1–20, 188–285, 1020–1044.
+- **Cover:** `get_config_value`, `get_env_value`, `backup_dest`, `set_config_value`, `unset_config_value`, `get_state`, `set_state`, `unset_state`, `restore_settings_stash`, `_read_runtime_record`. Missing files and keys, quoted values, repeated keys, values containing `=`, spaces, `|` or `&` (the setters use `sed`), `~` expansion, stash never overwriting.
+
+### 8. Image pins
+
+- **Sources:** lib 398–484; `image_base`, `image_tag`, `detect_oci_version`, `record_upgrade` in `scripts/upgrade.sh`.
+- **Cover:** `pinned_image`, `pin_default_of`, `set_image_pin` (replace, drop, atomic file), `pin_stack_images` idempotence, `swap_stack_image`, `replace_image_ref` (whole ref only: `postgres:17` must not touch `postgres:17.6`; dots are literal), `apply_image_pins` (empty and stale pin files, under `set -e`).
+
+## Notes for test writers
+
+### Helpers
+
+`sandbox_setup`, `stub`, `unstub`, `fake_runtime`, `fake_socket`, `write_conf`, `write_env`, `write_state`, `use_runtime`, `lib`, `fns`, `run_script` and `assert_*` are documented in [`helpers.bash`](helpers.bash). Move a fake there once two test files need it.
+
+The test image builds. The helpers were smoke-tested with a throwaway script and a stand-in for `run`, but neither they nor `run.sh`'s container run have been tried under bats. Chunk 1 is their first real use.
+
+### Testing without changing the code
+
+- **Library functions:** `run lib '<snippet>'`. Write settings files first; the library reads them as it loads.
+- **Script functions:** scripts have no source guard, so pull functions out with `fns`, or run the whole script with `run_script` and stubs.
+- **PATH:** only the tools in `_SAFE_TOOLS` plus stubs. `sudo`, `ss`, `git`, `curl`, `dpkg`, `systemctl` and the runtimes don't exist until stubbed. A pass-through sudo is `stub sudo '"$@"'`. Without a `dpkg-query` stub no package counts as installed.
+- **Prompts:** plain `ui_choose` and `ui_input` read `/dev/tty`. Redefine them in a `lib` snippet; for whole scripts, `stub gum '...'` and `unset AI_ENGINEERING_LAB_NO_GUM`.
+- **Hardcoded host paths** (`/var/run/docker.sock`, `/etc/...`, `/var/lib/...`) can't be faked. In the container there is no Docker socket and `/etc/os-release` says Ubuntu 24.04. Tests that depend on that should `skip` when the path exists (possible with `--local`), and untestable branches get listed here.
+- `.gitignore` excludes `.env`, `*.tar.gz` and `*.bak`: create such fixtures in the test, don't commit them.
+
+## Observations to check
+
+Seen while reading the code, not yet proven by a test:
+
+- `validate_env` sources `.env` (CLAUDE.md says scripts never do), so shell syntax in a value would run. No chunk covers it.
+- `destroy.sh` before setup checks `command -v ""`, so the error names no runtime; other maintenance scripts use `exit_if_no_runtime`. Chunk 5.
+
+## Bugs
+
+None yet. Format: chunk, file and function, what happens, skipped test name.
