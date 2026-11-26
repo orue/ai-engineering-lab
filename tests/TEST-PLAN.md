@@ -21,7 +21,7 @@ They can't show that a stack starts, a quadlet is valid or a restore works on a 
 
 | # | Chunk | Test file | Status |
 |---|---|---|---|
-| 1 | Stack data consistency | `stack-data.bats` | todo |
+| 1 | Stack data consistency | `stack-data.bats` | done |
 | 2 | CI and docs | — | todo |
 | 3 | Stack teardown | `destroy-stack.bats` | todo |
 | 4 | Leftovers | `leftovers.bats` | todo |
@@ -78,7 +78,9 @@ They can't show that a stack starts, a quadlet is valid or a restore works on a 
 
 `sandbox_setup`, `stub`, `unstub`, `fake_runtime`, `fake_socket`, `write_conf`, `write_env`, `write_state`, `use_runtime`, `lib`, `fns`, `run_script` and `assert_*` are documented in [`helpers.bash`](helpers.bash). Move a fake there once two test files need it.
 
-The test image builds. The helpers were smoke-tested with a throwaway script and a stand-in for `run`, but neither they nor `run.sh`'s container run have been tried under bats. Chunk 1 is their first real use.
+`run.sh`'s container run works under bats 1.10. `stack-data.bats` uses `sandbox_setup`, `lib` and the `_fail`/`assert_equal` assertions; the stubs, fake runtimes and settings-file helpers have only had a smoke test outside bats.
+
+To read the library's arrays in a test, see `load_stacks` in `stack-data.bats` (`declare -p` from `lib`, re-declared with `-g`). The same file has a reader for the compose files.
 
 ### Testing without changing the code
 
