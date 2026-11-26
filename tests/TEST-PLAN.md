@@ -23,7 +23,7 @@ They can't show that a stack starts, a quadlet is valid or a restore works on a 
 |---|---|---|---|
 | 1 | Stack data consistency | `stack-data.bats` | done |
 | 2 | CI and docs | — | done |
-| 3 | Stack teardown | `destroy-stack.bats` | todo |
+| 3 | Stack teardown | `destroy-stack.bats` | done |
 | 4 | Leftovers | `leftovers.bats` | todo |
 | 5 | Destroy and reset | `reset.bats` | todo |
 | 6 | Backup and restore | `backup-restore.bats` | todo |
@@ -78,7 +78,11 @@ They can't show that a stack starts, a quadlet is valid or a restore works on a 
 
 `sandbox_setup`, `stub`, `unstub`, `fake_runtime`, `fake_socket`, `write_conf`, `write_env`, `write_state`, `use_runtime`, `lib`, `fns`, `run_script` and `assert_*` are documented in [`helpers.bash`](helpers.bash). Move a fake there once two test files need it.
 
-`run.sh`'s container run works under bats 1.10. `stack-data.bats` uses `sandbox_setup`, `lib` and the `_fail`/`assert_equal` assertions; the stubs, fake runtimes and settings-file helpers have only had a smoke test outside bats.
+`run.sh`'s container run works under bats 1.10, and the stubs, fake runtimes and settings-file helpers are in use. `fake_socket`, `write_state`, `fns` and `run_script` have only had a smoke test outside bats.
+
+`destroy-stack.bats` has fixtures worth reusing for teardown: `podman_host`, `docker_host` (deployed definitions for every stack), `snapshot` (checksums of everything under `HOME`) and comparing the whole `$STUB_LOG` to show nothing else was called. Chunks 4 and 5 are the second users: move what they share into `helpers.bash`.
+
+Test files that pass single-quoted code to `stub` or `lib` disable SC2016 at the top.
 
 CI runs `./tests/run.sh --docker` and ShellChecks `tests/unit/*.bats`, so a new test file needs no workflow change. A new `.bash` file does: add it to the ShellCheck command in `lint.yml`, `CLAUDE.md` and `CONTRIBUTING.md`.
 
@@ -102,4 +106,6 @@ Seen while reading the code, not yet proven by a test:
 
 ## Bugs
 
-None yet. Format: chunk, file and function, what happens, skipped test name.
+Format: chunk, file and function, what happens, skipped test name.
+
+- **Chunk 3**, `scripts/lib-ai-engineering-lab.sh`, `destroy_stack`: failures removing containers, networks, volumes or images are ignored, and it still prints `<stack> destroyed.` and succeeds. A volume another container holds, or a runtime that isn't working, leaves data behind that the user is told is gone (`remove_leftover_volumes` does warn in the same case). Under Docker the compose folder is deleted too. Skipped: `destroy-stack.bats`, "a volume that can't be removed isn't reported as destroyed".
