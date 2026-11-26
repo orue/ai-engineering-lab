@@ -33,7 +33,8 @@ Deployed files (quadlets, compose files, config files, `.env`) live outside the 
 | bash 5 | The scripts use bash 4+ features | macOS ships bash 3.2, which can't run them. Use a container: `docker run --rm -v "$PWD:/w:ro" bash:5.2 bash -n /w/scripts/update.sh` |
 | [ShellCheck](https://github.com/koalaman/shellcheck) 0.11.0 | Lint | The version CI uses. `.shellcheckrc` lets it follow `source` into `lib-ai-engineering-lab.sh` |
 | [cspell](https://cspell.org/) | Spelling | `npx --yes cspell@10.5.2 …` needs no install |
-| Docker with the compose plugin | Validates compose files | `docker compose config -q` needs no running daemon |
+| Docker with the compose plugin | Validates compose files, runs the unit tests | `docker compose config -q` needs no running daemon; the tests do |
+| [bats](https://bats-core.readthedocs.io/) | Unit tests | Optional: on Linux with bats installed, `./tests/run.sh` uses it. Otherwise it runs them in a container it builds on the first run |
 | An Ubuntu 24.04 server or VM | Real tests | Anything that installs packages, starts services or touches the firewall can only be tested there |
 
 ## Checks before you push
@@ -41,16 +42,17 @@ Deployed files (quadlets, compose files, config files, `.env`) live outside the 
 CI (`.github/workflows/lint.yml`) runs these on every push to main and every pull request. Run them first:
 
 ```bash
-shellcheck ai-engineering-lab.sh scripts/*.sh
+shellcheck ai-engineering-lab.sh scripts/*.sh tests/run.sh tests/helpers.bash tests/unit/*.bats
 npx --yes cspell@10.5.2 --config cspell.json --no-progress .
 for d in compose/*/; do (cd "$d" && docker compose config -q) || echo "FAIL $d"; done
+./tests/run.sh
 ```
 
 Add real words cspell doesn't know to `cspell.json`. On the server, check quadlet syntax with `/usr/libexec/podman/quadlet --dryrun --user`.
 
 ## Testing on a server
 
-There are no automated tests yet, so try a change on a server before calling it done. Depending on what you changed:
+The unit tests (`./tests/run.sh`; see [tests/TEST-PLAN.md](tests/TEST-PLAN.md)) use no real runtime and cover only part of the project. They can't show that a stack starts, a quadlet is valid or a restore works, and the menu, install, update, setup, migration, runtime switch and uninstall have no tests planned. So try a change on a server before calling it done. Depending on what you changed:
 
 - Install the affected stack on **both runtimes** (Podman, and Docker rootful or rootless), then **Health check** and **Service URLs**.
 - **Update containers → Update All**, with some stacks installed and some not.

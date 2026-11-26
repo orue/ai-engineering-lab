@@ -12,7 +12,7 @@ They can't show that a stack starts, a quadlet is valid or a restore works on a 
 
 1. Read the chunk's **Sources** and [`helpers.bash`](helpers.bash), nothing else. Line numbers are hints; find functions by name.
 2. Write `tests/unit/<file>.bats`. Cover the **Cover** list, adding cases the code suggests.
-3. `./tests/run.sh` must pass. Run `shellcheck` on new `.bats`/`.bash` files.
+3. `./tests/run.sh` must pass. Run `shellcheck` on new `.bats`/`.bash` files, and cspell (`npx --yes cspell@10.5.2 --config cspell.json --no-progress .`); add new words to `cspell.json`.
 4. If a test finds a real bug, don't fix the code: `skip` the test with the reason and add it to [Bugs](#bugs).
 5. Update this file (status, notes for the next session) and commit as `test(<scope>): <summary>`.
 6. Running low on context: stop at a clean point, record what's left under the chunk, commit.
@@ -22,7 +22,7 @@ They can't show that a stack starts, a quadlet is valid or a restore works on a 
 | # | Chunk | Test file | Status |
 |---|---|---|---|
 | 1 | Stack data consistency | `stack-data.bats` | done |
-| 2 | CI and docs | — | todo |
+| 2 | CI and docs | — | done |
 | 3 | Stack teardown | `destroy-stack.bats` | todo |
 | 4 | Leftovers | `leftovers.bats` | todo |
 | 5 | Destroy and reset | `reset.bats` | todo |
@@ -79,6 +79,8 @@ They can't show that a stack starts, a quadlet is valid or a restore works on a 
 `sandbox_setup`, `stub`, `unstub`, `fake_runtime`, `fake_socket`, `write_conf`, `write_env`, `write_state`, `use_runtime`, `lib`, `fns`, `run_script` and `assert_*` are documented in [`helpers.bash`](helpers.bash). Move a fake there once two test files need it.
 
 `run.sh`'s container run works under bats 1.10. `stack-data.bats` uses `sandbox_setup`, `lib` and the `_fail`/`assert_equal` assertions; the stubs, fake runtimes and settings-file helpers have only had a smoke test outside bats.
+
+CI runs `./tests/run.sh --docker` and ShellChecks `tests/unit/*.bats`, so a new test file needs no workflow change. A new `.bash` file does: add it to the ShellCheck command in `lint.yml`, `CLAUDE.md` and `CONTRIBUTING.md`.
 
 To read the library's arrays in a test, see `load_stacks` in `stack-data.bats` (`declare -p` from `lib`, re-declared with `-g`). The same file has a reader for the compose files.
 

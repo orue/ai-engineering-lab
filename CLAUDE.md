@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Container infrastructure for a home server on Ubuntu 24.04 LTS or newer. Stacks run on **Podman Quadlets** (default, rootless under systemd) or **Docker Compose** (rootful or rootless); every stack is defined for both. Both runtimes can be installed at once, but exactly one is the **active runtime**, recorded as `RUNTIME=` in `.ai-engineering-lab.conf`. Setup picks the starting one; `switch-runtime.sh` is the only thing that changes it afterwards (moving the installed stacks and their data, with rollback). Only the active runtime may *run*: the other is kept stopped and disabled at boot (`sleep_runtime`), see docs/CONTAINER-RUNTIME.md. Never add code that guesses the runtime from what's installed, or that acts on the inactive runtime outside `switch-runtime.sh`, `uninstall-runtime.sh`, `reset.sh` and `update-runtime.sh --runtime`. The project is entirely **bash scripts** plus YAML/quadlet definitions — no compiled code, no package manager, no test runner.
+Container infrastructure for a home server on Ubuntu 24.04 LTS or newer. Stacks run on **Podman Quadlets** (default, rootless under systemd) or **Docker Compose** (rootful or rootless); every stack is defined for both. Both runtimes can be installed at once, but exactly one is the **active runtime**, recorded as `RUNTIME=` in `.ai-engineering-lab.conf`. Setup picks the starting one; `switch-runtime.sh` is the only thing that changes it afterwards (moving the installed stacks and their data, with rollback). Only the active runtime may *run*: the other is kept stopped and disabled at boot (`sleep_runtime`), see docs/CONTAINER-RUNTIME.md. Never add code that guesses the runtime from what's installed, or that acts on the inactive runtime outside `switch-runtime.sh`, `uninstall-runtime.sh`, `reset.sh` and `update-runtime.sh --runtime`. The project is entirely **bash scripts** plus YAML/quadlet definitions — no compiled code, no package manager. Unit tests (bats) are in `tests/`.
 
 ## Development vs. Deployment
 
@@ -82,11 +82,14 @@ When diagnosing a production issue (failed service, bad config, etc.), ask the u
 # Validate a compose file (works locally; no daemon needed)
 (cd compose/<stack> && docker compose config -q)
 
+# Unit tests (needs Docker, except on Linux with bats installed)
+./tests/run.sh
+
 # Spell check
 cspell --config cspell.json .
 ```
 
-There is no build step and no automated tests. CI (`.github/workflows/lint.yml`, on pushes to main and PRs) runs ShellCheck (pinned to v0.11.0) on `ai-engineering-lab.sh scripts/*.sh`, `cspell`, and `docker compose config -q` for each stack; run `shellcheck ai-engineering-lab.sh scripts/*.sh` and `cspell` before pushing. New words go in `cspell.json`.
+There is no build step. The unit tests use no real runtime, so they can't show that a stack starts, a quadlet is valid or a restore works; that still needs the server. `tests/TEST-PLAN.md` says what they're meant to cover and how to write them. CI (`.github/workflows/lint.yml`, on pushes to main and PRs) runs ShellCheck (pinned to v0.11.0), `cspell`, `docker compose config -q` for each stack and `./tests/run.sh --docker`; run `shellcheck ai-engineering-lab.sh scripts/*.sh tests/run.sh tests/helpers.bash tests/unit/*.bats`, `cspell` and `./tests/run.sh` before pushing. New words go in `cspell.json`.
 
 ## Architecture
 

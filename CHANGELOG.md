@@ -19,7 +19,7 @@ Notable changes to this project. The version is in `VERSION`.
   - `AI_ENGINEERING_LAB_NO_STICKY=1` turns pinning off. It is also off when output isn't a terminal or the terminal is under 20 rows.
 - **A docs index,** `docs/README.md`, lists every guide with what it covers. GitHub shows it when you open the `docs/` folder; the dashboard's README tab still shows the project README.
 - **CONTRIBUTING.md and SECURITY.md.** How to work on the project (deployment flow, checks, conventions, checklists for adding a stack, changing an image version or the menu), and how to report a security problem privately.
-- **CI checks on every push to main and every pull request** (`.github/workflows/lint.yml`): ShellCheck (pinned to v0.11.0), spelling (`cspell`) and `docker compose config` for each stack.
+- **CI checks on every push to main and every pull request** (`.github/workflows/lint.yml`): ShellCheck (pinned to v0.11.0), spelling (`cspell`), `docker compose config` for each stack and the unit tests in `tests/`.
 
 ### Changed
 
