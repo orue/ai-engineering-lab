@@ -692,6 +692,48 @@ exit_if_no_runtime() {
     require_runtime
 }
 
+# Why the active runtime can't be queried: nothing when it answers, else the
+# same two lines as runtime_problem. Unlike runtime_status it asks the runtime
+# itself, so a stale socket or a broken install is caught, and rootful Docker
+# without the docker group is asked through sudo (which may want a password).
+runtime_query_problem() {
+    local st name why
+    st=$(runtime_status)
+    case "$st" in
+        not-chosen|missing) runtime_problem; return ;;
+    esac
+    name=$(runtime_name "$AI_ENGINEERING_LAB_RUNTIME")
+    why="so what it holds can't be listed or removed."
+    case "$st" in
+        daemon-down)
+            echo "The ${name} daemon isn't running, ${why}"
+            echo "Start it: $(runtime_wake_hint "$AI_ENGINEERING_LAB_RUNTIME")" ;;
+        no-user-systemd)
+            echo "There's no systemd user session for ${name}, ${why}"
+            echo "Log in as ${USER:-$(id -un)} directly (SSH or console), not via su or sudo." ;;
+        needs-sudo)
+            echo "  Checking ${name} (needs sudo)..." >&2
+            engine ps -q >/dev/null 2>&1 && return 0
+            echo "${name} didn't answer through sudo, ${why}"
+            echo "Check that 'sudo docker ps' works, or log in again so your docker group membership applies." ;;
+        *)
+            engine ps -q >/dev/null 2>&1 && return 0
+            echo "${name} isn't answering, ${why}"
+            echo "See why: ${AI_ENGINEERING_LAB_RUNTIME} ps" ;;
+    esac
+}
+
+# Exit unless the active runtime answers. For scripts that remove things, where
+# an unanswered query would read as "nothing there".
+require_reachable_runtime() {
+    local problem
+    problem=$(runtime_query_problem)
+    [ -z "$problem" ] && return 0
+    ui_error "$(head -1 <<< "$problem")"
+    echo "    $(tail -1 <<< "$problem")"
+    exit 1
+}
+
 # Run the active container CLI: `engine ps`, `engine volume inspect x`, ...
 # Rootful Docker falls back to sudo until the user's docker group membership
 # takes effect (next login).

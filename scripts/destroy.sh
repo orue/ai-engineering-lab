@@ -1,4 +1,11 @@
 #!/usr/bin/env bash
+# destroy.sh — Remove stacks and their data: containers, volumes, networks,
+# images and definitions. Pick one installed stack or all of them; it asks
+# before removing anything. The active runtime has to answer, so a stack is
+# never taken for not installed because it couldn't be queried. Exits 1 when
+# something couldn't be removed.
+#
+# Usage: ./scripts/destroy.sh
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -9,17 +16,15 @@ source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 
 ui_header "AI-LAB — Destroy"
 
-# Check prerequisites
-if ! command -v "$AI_ENGINEERING_LAB_RUNTIME" &>/dev/null; then
-    ui_error "$AI_ENGINEERING_LAB_RUNTIME is not installed."
-    exit 1
-fi
+exit_if_no_runtime "destroy"
+require_reachable_runtime
 
 # Stack data is defined in lib-ai-engineering-lab.sh (single source of truth)
 
 # destroy_stack is defined in lib-ai-engineering-lab.sh (shared with reset.sh)
 
 # --- Destroy all (multi-server aware) ---
+# Returns what destroy_stack does: 0 destroyed, 1 nothing done, 2 something left.
 
 destroy_all() {
     load_config 2>/dev/null || true
@@ -38,7 +43,7 @@ destroy_all() {
 
     if [ ${#to_destroy[@]} -eq 0 ]; then
         echo "No stacks to destroy on this server."
-        return
+        return 1
     fi
 
     echo -e "  ${RED}╔══════════════════════════════════════════════╗${NC}"
@@ -50,18 +55,18 @@ destroy_all() {
     echo
     if ! ui_confirm "Permanently delete ALL data? This cannot be undone."; then
         echo "  Aborted."
-        return
+        return 1
     fi
     echo -e "  ${YELLOW}Type YES to confirm:${NC}"
     local confirm_text
     if [ "$HAS_GUM" = true ]; then
-        confirm_text=$(gum input --placeholder "Type YES" --width 20) || { echo "  Aborted."; return; }
+        confirm_text=$(gum input --placeholder "Type YES" --width 20) || { echo "  Aborted."; return 1; }
     else
         read -rp "  > " confirm_text
     fi
     if [ "$confirm_text" != "YES" ]; then
         echo "  Aborted."
-        return
+        return 1
     fi
     echo
 
@@ -123,7 +128,7 @@ else
     esac
 fi
 
-# destroy_stack's status: 0 destroyed, 1 declined, 2 something is left.
+# 0 destroyed, 1 declined, 2 something is left.
 rc=1
 if [ "$selected" = "Destroy ALL installed stacks" ]; then
     rc=0

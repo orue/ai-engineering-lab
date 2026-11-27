@@ -529,7 +529,7 @@ esac"
 
 # Docker with every stack installed, where one volume can't be removed.
 held_volume_host() {
-    docker_host
+    rootless_docker_host
     fake_runtime docker "" "$(holding "volume rm postgresql-data")"
 }
 
@@ -556,7 +556,7 @@ held_volume_host() {
 }
 
 @test "destroy.sh: a destroyed stack is reported complete" {
-    docker_host
+    rootless_docker_host
     run bash "$REPO_ROOT/scripts/destroy.sh" <<< $'1\ny'
     assert_success
     assert_output_contains "Destroy complete"
@@ -588,7 +588,7 @@ esac"
 }
 
 @test "reset.sh: a parked stack that can't be removed is kept for a rerun" {
-    docker_host
+    rootless_docker_host
     local parked="$HOME/.config/ai-engineering-lab/parked/podman"
     mkdir -p "$parked/postgresql" "$parked/dashboard"
     touch "$parked/postgresql/postgresql.container" "$parked/dashboard/dashboard.container"

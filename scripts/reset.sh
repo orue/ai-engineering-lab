@@ -5,7 +5,9 @@
 # settings) so it can be reinstalled from scratch. Stacks a runtime switch
 # left stopped on the inactive runtime (if it's installed) go too. The
 # container runtimes, gum, lingering, backups and anything the project didn't
-# create are kept.
+# create are kept: nothing is pruned. If the active runtime is installed but
+# can't be queried, it stops before removing anything (--dry-run lists what it
+# can).
 #
 # Usage: ./scripts/reset.sh [--dry-run] [--full] [--yes] [--leftovers]
 #                           [--wipe-settings | --keep-settings]
@@ -53,7 +55,8 @@ while [ $# -gt 0 ]; do
         --remove-firewall) firewall_mode="remove" ;;
         --keep-firewall) firewall_mode="keep" ;;
         -h|--help)
-            sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'
+            # The comment block under the shebang.
+            sed -n '1d; /^#/!q; s/^# \{0,1\}//p' "$0"
             exit 0 ;;
         *) ui_error "Unknown option: $1"; exit 1 ;;
     esac
@@ -79,6 +82,26 @@ RT_NAME="$(runtime_name "${AI_ENGINEERING_LAB_RUNTIME:-podman}")"
 if switch_pending && [ "$dry_run" != true ]; then
     ui_error "A runtime switch didn't finish. Roll it back first: ./scripts/switch-runtime.sh --rollback"
     exit 1
+fi
+
+# --- The active runtime has to answer ---
+# Otherwise its containers and volumes look absent: the definitions that point
+# at them would be deleted and the reset reported as complete.
+RUNTIME_OK=false
+if [ "$HAVE_RUNTIME" = true ]; then
+    problem=$(runtime_query_problem)
+    if [ -z "$problem" ]; then
+        RUNTIME_OK=true
+    elif [ "$dry_run" = true ]; then
+        ui_warning "$(head -1 <<< "$problem")"
+        echo "    $(tail -1 <<< "$problem")"
+        echo "    Its containers, volumes, networks and images aren't listed below."
+    else
+        ui_error "$(head -1 <<< "$problem")"
+        echo "    $(tail -1 <<< "$problem")"
+        echo "    Nothing was removed."
+        exit 1
+    fi
 fi
 
 # --- Stacks kept stopped on the inactive runtime by an earlier switch ---
@@ -151,7 +174,7 @@ clear_inactive_kept() {
 find_leftovers() {
     LEFTOVER_DEFS=() LEFTOVER_UNITS=() LEFTOVER_CONTAINERS=()
     LEFTOVER_NETWORKS=() LEFTOVER_VOLUMES=() LEFTOVER_FILES=()
-    if [ "$HAVE_RUNTIME" = true ] && [ "$(runtime_status)" = ok ]; then
+    if [ "$RUNTIME_OK" = true ]; then
         collect_leftovers
     else
         mapfile -t LEFTOVER_DEFS < <(leftover_definitions)
@@ -270,7 +293,7 @@ UFW_STATUS=""     # "", "unavailable", "inactive", "no-sudo"
 
 query_runtime() {
     HAVE_CONTAINER=() HAVE_VOLUME=() HAVE_NETWORK=() HAVE_IMAGE=() HAVE_UNIT=()
-    [ "$HAVE_RUNTIME" = true ] || return 0
+    [ "$RUNTIME_OK" = true ] || return 0
     local x
     while read -r x; do [ -n "$x" ] && HAVE_CONTAINER["$x"]=1; done \
         < <(engine ps -a --format '{{.Names}}' 2>/dev/null || true)
@@ -444,7 +467,7 @@ print_keep() {
     if [ "$level" = "full" ]; then
         echo -e "  ${RED}Full reset: ALL other ${RT_NAME} containers, images and volumes are deleted too.${NC}"
     else
-        echo "    Containers, images and volumes that this project didn't create"
+        echo "    Containers, images, volumes and networks that this project didn't create"
     fi
 }
 
@@ -519,8 +542,6 @@ if [ "$HAVE_RUNTIME" = true ]; then
         # Fails (and is kept) if something else still uses it.
         engine rmi "$img" &>/dev/null && echo "  Removed image $img" || true
     done
-    engine network prune -f &>/dev/null || true
-    engine image prune -f &>/dev/null || true
 
     if [ "$level" = "full" ]; then
         if is_docker; then
