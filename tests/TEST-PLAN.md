@@ -106,7 +106,6 @@ Seen while reading the code, not yet proven by a test:
 
 - `validate_env` sources `.env` (CLAUDE.md says scripts never do), so shell syntax in a value would run. No chunk covers it.
 - The full Docker reset runs `docker system prune -a -f --volumes` and says every volume goes. Since Docker 23, `--volumes` prunes only anonymous volumes, so named ones the lab didn't create (and leftover volumes, which aren't asked about at that level) would stay. Needs a real Docker to confirm.
-- `reset.sh`, `find_inactive_kept` returns quietly when the inactive runtime can't be queried (`needs-sudo`, `no-user-systemd`, a daemon that won't start), so the reset can report completion with parked stacks still there. No chunk covers it.
 - `remove_leftovers` ignores a failed container or network removal and deletes the definition anyway, so `leftover_definitions` can't find it again. No chunk covers it.
 
 ## Bugs

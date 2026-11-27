@@ -905,6 +905,142 @@ esac'
     refute_called "systemctl --user start"
 }
 
+@test "reset: an inactive runtime holding nothing of the lab's doesn't stop completion" {
+    server docker
+    fake_runtime podman "" 'case "$1 $2" in
+    "volume ls") echo my-volume ;;
+    "container inspect"|"network inspect"|"volume inspect") exit 1 ;;
+esac'
+    stub systemctl 'case "${2:-}" in is-active|is-enabled) exit 1 ;; esac'
+    run reset --yes
+    assert_success
+    assert_output_contains "Uninstall / reset complete"
+    refute_output_contains "(inactive)"
+    refute_called "podman volume rm"
+}
+
+# The active runtime's stacks went, and the run says what it couldn't check.
+assert_inactive_unchecked() {  # assert_inactive_unchecked <runtime name>
+    assert_failure 1
+    assert_output_contains "$1 (inactive) couldn't be checked"
+    assert_output_contains "Uninstall / reset incomplete"
+    refute_output_contains "Uninstall / reset complete"
+}
+
+@test "reset: an inactive runtime that can't be started ends the reset in error" {
+    stopped_docker
+    stub systemctl 'case "$*" in
+    "--user list-unit-files --no-legend docker.service") echo "docker.service disabled" ;;
+    "--user is-active --quiet docker.service") exit 3 ;;
+    "--user start docker.service") exit 1 ;;
+esac'
+    mkdir -p "$(compose_dir)/monitoring"
+    cp "$REPO_ROOT/compose/monitoring/compose.yaml" "$(compose_dir)/monitoring/"
+    run reset --yes
+    assert_inactive_unchecked Docker
+    assert_output_contains "couldn't be started"
+    # Its definitions are named and kept; the active runtime's stacks still go.
+    assert_output_contains "$(compose_dir)/monitoring"
+    [ -f "$(compose_dir)/monitoring/compose.yaml" ]
+    assert_called "podman volume rm postgresql-data"
+    refute_called "docker volume rm"
+    # Anything the failed start left running is stopped again.
+    assert_called "systemctl --user stop docker.service"
+}
+
+@test "reset: an inactive runtime that doesn't answer ends the reset in error" {
+    local body
+    # Nothing answers; or only the volumes can't be listed.
+    for body in 'exit 125' 'case "$1 $2" in "volume ls") exit 125 ;; esac'; do
+        rm -rf "$HOME/.config" "$(world)" "$BATS_TEST_TMPDIR/xdg"
+        parked_on_podman
+        fake_runtime podman "" "$body"
+        : > "$STUB_LOG"
+        run reset --yes
+        assert_inactive_unchecked Podman
+        assert_output_contains "$HOME/.config/ai-engineering-lab/parked/podman/monitoring"
+        [ -f "$HOME/.config/ai-engineering-lab/parked/podman/monitoring/grafana.container" ]
+        assert_called "docker volume rm postgresql-data"
+        refute_called "podman volume rm"
+    done
+}
+
+@test "reset: with nothing parked, an unanswered query still isn't 'nothing there'" {
+    parked_on_podman
+    rm -rf "$HOME/.config/ai-engineering-lab/parked"
+    fake_runtime podman "" 'exit 125'
+    run reset --yes
+    assert_inactive_unchecked Podman
+}
+
+@test "reset: the unchecked inactive runtime is named before the confirmation" {
+    parked_on_podman
+    fake_runtime podman "" 'exit 125'
+    fake_gum n
+    GUM_CHOICE="$LAB_ONLY" run reset
+    assert_success
+    assert_output_contains "Podman (inactive) couldn't be checked"
+    assert_output_contains "Aborted."
+    assert_equal "$(changes)" ""
+}
+
+@test "reset: --dry-run names an inactive runtime it can't check and changes nothing" {
+    local before
+    parked_on_podman
+    fake_runtime podman "" 'exit 125'
+    before=$(snapshot)
+    : > "$STUB_LOG"
+    run reset --dry-run
+    assert_success
+    assert_output_contains "Podman (inactive) couldn't be checked"
+    assert_output_contains "$HOME/.config/ai-engineering-lab/parked/podman/monitoring"
+    assert_output_contains "Dry run — nothing was changed."
+    assert_equal "$(changes)" ""
+    assert_equal "$(snapshot)" "$before"
+}
+
+@test "reset: --leftovers ignores an inactive runtime that doesn't answer" {
+    parked_on_podman
+    fake_runtime podman "" 'exit 125'
+    old_stack docker
+    run reset --yes --leftovers
+    assert_success
+    refute_output_contains "(inactive)"
+}
+
+# A stopped daemon can leave its socket file behind (rootful Docker's stays),
+# so the socket alone doesn't mean it's running.
+stale_socket_docker() {
+    stopped_docker
+    fake_socket "$XDG_RUNTIME_DIR/docker.sock"
+    local up="$BATS_TEST_TMPDIR/docker-up"
+    fake_runtime docker "" "[ -e '$up' ] || exit 1"'
+case "$1 $2" in
+    "volume ls") echo grafana-data ;;
+    "container inspect"|"network inspect"|"volume inspect") exit 1 ;;
+esac'
+    stub systemctl "up='$up'"'
+case "$*" in
+    "--user list-unit-files --no-legend docker.service") echo "docker.service disabled" ;;
+    "--user is-active --quiet docker.service") exit 3 ;;
+    "--user start docker.service") touch "$up" ;;
+esac'
+}
+
+@test "reset: a stopped inactive runtime with a socket left behind is still started" {
+    stale_socket_docker
+    run reset --dry-run
+    assert_success
+    assert_output_contains "Docker (inactive) is stopped"
+    refute_called "systemctl --user start"
+    : > "$STUB_LOG"
+    run reset --yes
+    assert_success
+    assert_called "systemctl --user start docker.service"
+    assert_called "docker volume rm grafana-data"
+    assert_equal "$(grep '^systemctl' "$STUB_LOG" | tail -n 1)" "systemctl --user stop docker.service"
+}
+
 # ── reset.sh: an active runtime that can't be queried ─────────
 
 @test "reset: an unreachable runtime stops every real run before anything is removed" {
