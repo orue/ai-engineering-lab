@@ -25,7 +25,7 @@ They can't show that a stack starts, a quadlet is valid or a restore works on a 
 | 2 | CI and docs | — | done |
 | 3 | Stack teardown | `destroy-stack.bats` | done |
 | 4 | Leftovers | `leftovers.bats` | done |
-| 5 | Destroy and reset | `reset.bats` | todo |
+| 5 | Destroy and reset | `reset.bats` | done |
 | 6 | Backup and restore | `backup-restore.bats` | todo |
 | 7 | Settings files | `settings.bats` | todo |
 | 8 | Image pins | `image-pins.bats` | todo |
@@ -78,11 +78,11 @@ They can't show that a stack starts, a quadlet is valid or a restore works on a 
 
 `sandbox_setup`, `stub`, `unstub`, `fake_runtime`, `fake_socket`, `write_conf`, `write_env`, `write_state`, `use_runtime`, `lib`, `fns`, `run_script` and `assert_*` are documented in [`helpers.bash`](helpers.bash). Move a fake there once two test files need it.
 
-`run.sh`'s container run works under bats 1.10, and the stubs, fake runtimes and settings-file helpers are in use. `fake_socket`, `write_state`, `fns` and `run_script` have only had a smoke test outside bats.
+`run.sh`'s container run works under bats 1.10, and the stubs, fake runtimes and settings-file helpers are in use. Only `fns` has had nothing but a smoke test outside bats.
 
-For teardown tests, `helpers.bash` has `podman_host` and `docker_host` (deployed definitions for every stack), `deploy_quadlets`, `deploy_compose`, `compose_dir`, `snapshot` (checksums of everything under `HOME`) and `tree`. Compare the whole `$STUB_LOG` to show nothing else was called. `leftovers.bats` has `fake_world`, a runtime that holds containers, networks and volumes; move it to `helpers.bash` if chunk 5 uses it.
+For teardown tests, `helpers.bash` has `podman_host` and `docker_host` (deployed definitions for every stack), `deploy_quadlets`, `deploy_compose`, `compose_dir`, `snapshot` (checksums of everything under `HOME`) and `tree`. Compare the whole `$STUB_LOG` to show nothing else was called. `fake_world` is a runtime that holds containers, networks, volumes and images.
 
-Chunk 5 should check how `reset.sh` calls the leftover functions: whether it asks before `remove_leftovers`, and whether `set -e` is in effect around `remove_leftover_volumes`. That decides how much the chunk 4 bugs matter.
+`reset.bats` runs whole scripts: `script <input> <name>` feeds stdin, and `fake_gum` answers gum's menu, confirmations (logged with their question) and text field. Under Docker it uses rootless mode with `fake_socket`, because the rootful socket path can't be faked: a rootful daemon always looks stopped.
 
 Test files that pass single-quoted code to `stub` or `lib` disable SC2016 at the top.
 
@@ -104,7 +104,7 @@ To read the library's arrays in a test, see `load_stacks` in `stack-data.bats` (
 Seen while reading the code, not yet proven by a test:
 
 - `validate_env` sources `.env` (CLAUDE.md says scripts never do), so shell syntax in a value would run. No chunk covers it.
-- `destroy.sh` before setup checks `command -v ""`, so the error names no runtime; other maintenance scripts use `exit_if_no_runtime`. Chunk 5.
+- The full Docker reset runs `docker system prune -a -f --volumes` and says every volume goes. Since Docker 23, `--volumes` prunes only anonymous volumes, so named ones the lab didn't create (and leftover volumes, which aren't asked about at that level) would stay. Needs a real Docker to confirm.
 - `remove_leftovers` ignores a failed container or network removal and deletes the definition anyway, so `leftover_definitions` can't find it again. No chunk covers it.
 
 ## Bugs
@@ -117,3 +117,17 @@ The chunk 4 bugs are all in `scripts/lib-ai-engineering-lab.sh`, with their skip
 - **Chunk 4**, `leftover_definitions` (Podman): every quadlet no stack owns counts as a leftover, including ones the user wrote, and `remove_leftovers` stops and deletes them with their containers, networks and mounted config files. This follows the documented design ("no stack in `STACK_ORDER` owns"), but `reset.sh`'s header says what the project didn't create is kept. Skipped: "a quadlet the user wrote isn't a leftover".
 - **Chunk 4**, `collect_leftovers`: config files that current stacks use are protected, but their volumes, containers and networks aren't. A volume a leftover container mounted is offered for deletion even if a stack uses it, and an old definition naming a current container or network gets it removed. Skipped: "a volume an installed stack uses isn't a leftover" and "an installed stack's container and network aren't leftovers".
 - **Chunk 4**, `collect_leftovers` (Podman): a leftover quadlet that mounts `.env` or `.ai-engineering-lab.conf` from the quadlet dir puts it in `LEFTOVER_FILES`, and `remove_leftovers` deletes it. Skipped: ".env and the lab's config are never leftover files".
+
+How `reset.sh` exposes two of these (chunk 5, skipped tests in `reset.bats`):
+
+- User quadlets: they're listed as leftovers and removed after the typed `RESET`; `--yes` and `--leftovers --yes` remove them without asking. Skipped: "reset: a quadlet the user wrote survives".
+- Missing helper image: `set -e` is in effect, so with any leftover volume the reset stops after removing the leftover definitions and before removing any stack, `--yes` included. Skipped: "reset: an absent helper image doesn't cut the reset short".
+
+The chunk 5 bugs, with skipped tests in `reset.bats`:
+
+- **Chunk 5**, `scripts/destroy.sh`, `destroy_all`: declining the question, or not typing `YES`, prints "Aborted." and then "Destroy complete". Skipped: "destroy: declining 'all' doesn't report it as complete".
+- **Chunk 5**, `scripts/destroy.sh`, `destroy_all`: "Destroy ALL installed stacks" destroys every stack assigned to this server, installed or not, including volumes kept when a stack was removed. The confirmation box names them all. Skipped: "destroy: 'all installed stacks' spares stacks that aren't installed".
+- **Chunk 5**, `scripts/destroy.sh`: no runtime check beyond `command -v`. Before setup the error is " is not installed." (skipped: "destroy: before setup the error says what to do"), and when the runtime can't be queried it says no stacks are installed and exits 0 (skipped: "destroy: an unreachable runtime isn't reported as nothing installed").
+- **Chunk 5**, `scripts/reset.sh`: the lab-only reset runs `network prune -f` and `image prune -f`, which also remove unused networks and dangling images the project didn't create. Skipped: "reset: a lab-only reset prunes nothing".
+- **Chunk 5**, `scripts/reset.sh`: with the runtime installed but unreachable it carries on. `--leftovers` deletes the leftover definitions, so their containers and volumes can't be found again, and reports "Leftovers removed"; a reset with no definitions deployed reports "Uninstall / reset complete" with the data still there. Skipped: "reset: an unreachable runtime stops leftover removal" and "reset: an unreachable runtime isn't reported as a complete reset".
+- **Chunk 5**, `scripts/reset.sh`, `--help`: prints lines 2–29, the last being `set -euo pipefail`. Skipped: "reset: --help prints only the usage".
