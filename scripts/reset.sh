@@ -7,7 +7,8 @@
 # container runtimes, gum, lingering, backups and anything the project didn't
 # create are kept: nothing is pruned. If the active runtime is installed but
 # can't be queried, it stops before removing anything (--dry-run lists what it
-# can).
+# can). If the inactive one can't be started or queried, it says so, removes
+# the rest and ends in error.
 #
 # Usage: ./scripts/reset.sh [--dry-run] [--full] [--yes] [--leftovers]
 #                           [--wipe-settings | --keep-settings]
@@ -107,24 +108,59 @@ fi
 # --- Stacks kept stopped on the inactive runtime by an earlier switch ---
 INACTIVE_RT=""
 INACTIVE_KEPT=()
+# Set when that runtime couldn't be checked: what's wrong, then how to look
+# into it. Its stacks are then left alone and the reset ends in error.
+INACTIVE_UNCHECKED=()
+
+# A stopped Docker daemon can leave its socket behind (rootful Docker's stays),
+# so one that doesn't answer and that systemd doesn't run is stopped too.
+inactive_stopped() {
+    case "$(runtime_status_of "$INACTIVE_RT")" in
+        daemon-down) return 0 ;;
+        ok|needs-sudo) ;;
+        *) return 1 ;;
+    esac
+    [ "$INACTIVE_RT" = docker ] && ! runtime_running docker \
+        && [ -n "$(act_as_runtime docker; runtime_query_problem)" ]
+}
+
 find_inactive_kept() {
     INACTIVE_KEPT=()
+    INACTIVE_UNCHECKED=()
     INACTIVE_RT=$(other_runtime)
     [ -n "$INACTIVE_RT" ] && runtime_installed "$INACTIVE_RT" || return 0
     # The inactive runtime is normally stopped; start it for the cleanup only
     # (it's stopped again when this script exits).
-    if [ "$(runtime_status_of "$INACTIVE_RT")" = daemon-down ]; then
+    if inactive_stopped; then
         if [ "$dry_run" = true ]; then
             ui_warning "$(runtime_name "$INACTIVE_RT") (inactive) is stopped, so stacks a switch left on it aren't listed. A real run starts it to remove them."
             return 0
         fi
-        wake_runtime "$INACTIVE_RT" || return 0
+        # Set first, so whatever a failed start left running is stopped again.
         trap stop_woken_units EXIT
+        if ! wake_runtime "$INACTIVE_RT" || [ "$(runtime_status_of "$INACTIVE_RT")" = daemon-down ]; then
+            local ctl="sudo systemctl"
+            [ "$(recorded_docker_mode)" = rootless ] && ctl="systemctl --user"
+            INACTIVE_UNCHECKED=(
+                "The $(runtime_name "$INACTIVE_RT") daemon couldn't be started."
+                "See why: $ctl status docker.service")
+            return 0
+        fi
     fi
-    [ "$(runtime_status_of "$INACTIVE_RT")" = ok ] || return 0
+    # An unanswered query must not read as "nothing there".
+    local problem vols_here=""
+    problem=$(act_as_runtime "$INACTIVE_RT"; runtime_query_problem)
+    if [ -z "$problem" ]; then
+        vols_here=$(act_as_runtime "$INACTIVE_RT"; engine volume ls -q 2>/dev/null) \
+            || problem="$(runtime_name "$INACTIVE_RT") couldn't list its volumes.
+See why: $INACTIVE_RT volume ls"
+    fi
+    if [ -n "$problem" ]; then
+        mapfile -t INACTIVE_UNCHECKED <<< "$problem"
+        return 0
+    fi
     mapfile -t INACTIVE_KEPT < <(
         act_as_runtime "$INACTIVE_RT"
-        vols_here=$(engine volume ls -q 2>/dev/null || true)
         for stack in "${STACK_ORDER[@]}"; do
             if is_stack_installed "$stack" || stack_parked "$stack"; then echo "$stack"; continue; fi
             IFS=',' read -ra vols <<< "${STACK_VOLUMES[$stack]}"
@@ -142,6 +178,22 @@ show_inactive_kept() {
     echo -e "  ${BOLD}On $(runtime_name "$INACTIVE_RT") (inactive), kept stopped by an earlier switch${NC}"
     for stack in "${INACTIVE_KEPT[@]}"; do
         printf "    %-15s %s\n" "stack" "${STACK_NAMES[$stack]} (containers, volumes, images, definitions)"
+    done
+}
+
+# Say that the inactive runtime couldn't be checked, naming the stack
+# definitions a switch parked there (found without asking the runtime).
+show_inactive_unchecked() {
+    [ ${#INACTIVE_UNCHECKED[@]} -gt 0 ] || return 0
+    local stack dir
+    echo
+    ui_warning "$(runtime_name "$INACTIVE_RT") (inactive) couldn't be checked, so nothing on it is listed or removed."
+    printf '    %s\n' "${INACTIVE_UNCHECKED[@]}"
+    for stack in "${STACK_ORDER[@]}"; do
+        ( act_as_runtime "$INACTIVE_RT"; stack_parked "$stack" ) || continue
+        dir="$AI_ENGINEERING_LAB_PARKED_DIR/podman/$stack"
+        [ "$INACTIVE_RT" = docker ] && dir="$COMPOSE_DEPLOY_DIR/$stack"
+        echo "    Still there: ${STACK_NAMES[$stack]} definitions in $dir"
     done
 }
 
@@ -484,6 +536,7 @@ fi
 print_inventory
 show_leftovers
 show_inactive_kept
+show_inactive_unchecked
 echo
 print_keep
 echo
@@ -638,11 +691,13 @@ inventory
 print_inventory
 find_leftovers
 show_leftovers
+show_inactive_unchecked
 echo
-if [ ${#incomplete[@]} -gt 0 ] || [ "$inactive_incomplete" = true ]; then
-    ui_error "Uninstall / reset incomplete — some things couldn't be removed (see the warnings above)."
+if [ ${#incomplete[@]} -gt 0 ] || [ "$inactive_incomplete" = true ] || [ ${#INACTIVE_UNCHECKED[@]} -gt 0 ]; then
+    ui_error "Uninstall / reset incomplete — some things couldn't be removed or checked (see the warnings above)."
     for stack in "${incomplete[@]}"; do echo "    ${STACK_NAMES[$stack]}"; done
     [ "$inactive_incomplete" = false ] || echo "    Stacks on $(runtime_name "$INACTIVE_RT") (inactive)"
+    [ ${#INACTIVE_UNCHECKED[@]} -eq 0 ] || echo "    Anything on $(runtime_name "$INACTIVE_RT") (inactive): not checked"
     echo "    Fix the cause, then run ./scripts/reset.sh again."
     exit 1
 fi
