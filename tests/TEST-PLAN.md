@@ -82,7 +82,7 @@ They can't show that a stack starts, a quadlet is valid or a restore works on a 
 
 For teardown tests, `helpers.bash` has `podman_host` and `docker_host` (deployed definitions for every stack), `deploy_quadlets`, `deploy_compose`, `compose_dir`, `snapshot` (checksums of everything under `HOME`) and `tree`. Compare the whole `$STUB_LOG` to show nothing else was called. `fake_world` is a runtime that holds containers, networks, volumes and images.
 
-`reset.bats` runs whole scripts: `script <input> <name>` feeds stdin, and `fake_gum` answers gum's menu, confirmations (logged with their question) and text field. Under Docker it uses rootless mode with `fake_socket`, because the rootful socket path can't be faked: a rootful daemon always looks stopped.
+`reset.bats` runs whole scripts: `script <input> <name>` feeds stdin, and `fake_gum` answers gum's menu, confirmations (logged with their question) and text field. `destroy.sh` and `reset.sh` refuse a runtime that doesn't answer, so whole-script Docker tests use `rootless_docker_host` (or `fake_socket`): the rootful socket path can't be faked, and a rootful daemon always looks stopped.
 
 Test files that pass single-quoted code to `stub` or `lib` disable SC2016 at the top.
 
@@ -97,6 +97,7 @@ To read the library's arrays in a test, see `load_stacks` in `stack-data.bats` (
 - **PATH:** only the tools in `_SAFE_TOOLS` plus stubs. `sudo`, `ss`, `git`, `curl`, `dpkg`, `systemctl` and the runtimes don't exist until stubbed. A pass-through sudo is `stub sudo '"$@"'`. Without a `dpkg-query` stub no package counts as installed.
 - **Prompts:** plain `ui_choose` and `ui_input` read `/dev/tty`. Redefine them in a `lib` snippet; for whole scripts, `stub gum '...'` and `unset AI_ENGINEERING_LAB_NO_GUM`. `ui_confirm` reads stdin, but without a terminal it prints no question, so a check on the question's text passes vacuously: redefine it to echo `$1`.
 - **Hardcoded host paths** (`/var/run/docker.sock`, `/etc/...`, `/var/lib/...`) can't be faked. In the container there is no Docker socket and `/etc/os-release` says Ubuntu 24.04. Tests that depend on that should `skip` when the path exists (possible with `--local`), and untestable branches get listed here.
+- Rootful Docker that needs sudo (`needs-sudo`) depends on the real socket, so only `runtime_query_problem` is tested for it, with `runtime_status` redefined; no whole-script run reaches it.
 - `.gitignore` excludes `.env`, `*.tar.gz` and `*.bak`: create such fixtures in the test, don't commit them.
 
 ## Observations to check
@@ -105,6 +106,7 @@ Seen while reading the code, not yet proven by a test:
 
 - `validate_env` sources `.env` (CLAUDE.md says scripts never do), so shell syntax in a value would run. No chunk covers it.
 - The full Docker reset runs `docker system prune -a -f --volumes` and says every volume goes. Since Docker 23, `--volumes` prunes only anonymous volumes, so named ones the lab didn't create (and leftover volumes, which aren't asked about at that level) would stay. Needs a real Docker to confirm.
+- `reset.sh`, `find_inactive_kept` returns quietly when the inactive runtime can't be queried (`needs-sudo`, `no-user-systemd`, a daemon that won't start), so the reset can report completion with parked stacks still there. No chunk covers it.
 - `remove_leftovers` ignores a failed container or network removal and deletes the definition anyway, so `leftover_definitions` can't find it again. No chunk covers it.
 
 ## Bugs
@@ -122,12 +124,3 @@ How `reset.sh` exposes two of these (chunk 5, skipped tests in `reset.bats`):
 
 - User quadlets: they're listed as leftovers and removed after the typed `RESET`; `--yes` and `--leftovers --yes` remove them without asking. Skipped: "reset: a quadlet the user wrote survives".
 - Missing helper image: `set -e` is in effect, so with any leftover volume the reset stops after removing the leftover definitions and before removing any stack, `--yes` included. Skipped: "reset: an absent helper image doesn't cut the reset short".
-
-The chunk 5 bugs, with skipped tests in `reset.bats`:
-
-- **Chunk 5**, `scripts/destroy.sh`, `destroy_all`: declining the question, or not typing `YES`, prints "Aborted." and then "Destroy complete". Skipped: "destroy: declining 'all' doesn't report it as complete".
-- **Chunk 5**, `scripts/destroy.sh`, `destroy_all`: "Destroy ALL installed stacks" destroys every stack assigned to this server, installed or not, including volumes kept when a stack was removed. The confirmation box names them all. Skipped: "destroy: 'all installed stacks' spares stacks that aren't installed".
-- **Chunk 5**, `scripts/destroy.sh`: no runtime check beyond `command -v`. Before setup the error is " is not installed." (skipped: "destroy: before setup the error says what to do"), and when the runtime can't be queried it says no stacks are installed and exits 0 (skipped: "destroy: an unreachable runtime isn't reported as nothing installed").
-- **Chunk 5**, `scripts/reset.sh`: the lab-only reset runs `network prune -f` and `image prune -f`, which also remove unused networks and dangling images the project didn't create. Skipped: "reset: a lab-only reset prunes nothing".
-- **Chunk 5**, `scripts/reset.sh`: with the runtime installed but unreachable it carries on. `--leftovers` deletes the leftover definitions, so their containers and volumes can't be found again, and reports "Leftovers removed"; a reset with no definitions deployed reports "Uninstall / reset complete" with the data still there. Skipped: "reset: an unreachable runtime stops leftover removal" and "reset: an unreachable runtime isn't reported as a complete reset".
-- **Chunk 5**, `scripts/reset.sh`, `--help`: prints lines 2–29, the last being `set -euo pipefail`. Skipped: "reset: --help prints only the usage".

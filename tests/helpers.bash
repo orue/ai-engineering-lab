@@ -147,6 +147,17 @@ docker_host() {
     deploy_compose
 }
 
+# docker_host with a daemon the scripts find up. Docker is rootless, with a
+# socket: the rootful socket's path can't be faked.
+rootless_docker_host() {
+    use_runtime docker rootless
+    stub systemctl
+    export XDG_RUNTIME_DIR="$BATS_TEST_TMPDIR/xdg"
+    fake_socket "$XDG_RUNTIME_DIR/docker.sock"
+    deploy_compose
+    write_env 'POSTGRES_PASSWORD=secret'
+}
+
 world() { echo "$BATS_TEST_TMPDIR/world"; }
 
 # fake_world podman|docker — a runtime that holds what `exists`, `has_image`

@@ -58,12 +58,7 @@ server() {
     if [ "$1" = podman ]; then
         podman_host
     else
-        use_runtime docker rootless
-        stub systemctl
-        export XDG_RUNTIME_DIR="$BATS_TEST_TMPDIR/xdg"
-        fake_socket "$XDG_RUNTIME_DIR/docker.sock"
-        deploy_compose
-        write_env 'POSTGRES_PASSWORD=secret'
+        rootless_docker_host
     fi
     populate "$1"
 }
@@ -216,9 +211,63 @@ prometheus-data"
     before=$(snapshot)
     for input in $'5\nn' $'5' $'5\ny\nyes' $'5\ny\nY' $'5\ny\n' $'5\ny'; do
         run destroy "$input"
+        assert_success
         assert_output_contains "Aborted."
+        refute_output_contains "Destroy complete"
     done
     assert_equal "$(snapshot)" "$before"
+    assert_equal "$(changes)" ""
+}
+
+@test "destroy: 'all installed stacks' spares stacks that aren't installed" {
+    local rt
+    for rt in podman docker; do
+        rm -rf "$HOME/.config" "$(world)"
+        if [ "$rt" = podman ]; then
+            only_installed postgresql monitoring
+        else
+            rootless_docker_host
+            # Removed with their data kept: no containers or compose folders.
+            rm -rf "$(compose_dir)/dashboard" "$(compose_dir)/caddy-proxy"
+            fake_runtime docker "" 'case "$*" in
+    "container inspect "*" dashboard"|"container inspect "*" caddy-proxy") exit 1 ;;
+esac'
+        fi
+        : > "$STUB_LOG"
+        run destroy $'3\ny\nYES'
+        assert_success
+        assert_output_contains "Destroy complete"
+        refute_output_contains "Caddy Proxy"
+        assert_equal "$rt: $(removed "$rt" volume)" "$rt: grafana-data
+pgadmin-data
+postgresql-data
+prometheus-data"
+        assert_equal "$(removed "$rt" network)" "monitoring
+postgresql"
+        refute_called "rm -f caddy-proxy"
+        refute_called "rm -f dashboard"
+        refute_called "rmi docker.io/library/caddy"
+    done
+}
+
+@test "destroy: 'all' with only another server's stacks installed destroys nothing" {
+    only_installed monitoring
+    write_conf DEPLOYMENT_MODE=multi THIS_SERVER=alpha SERVER_COUNT=2 \
+        SERVER_1_NAME=alpha SERVER_1_IP=10.0.0.1 SERVER_1_STACKS=postgresql \
+        SERVER_2_NAME=beta SERVER_2_IP=10.0.0.2 SERVER_2_STACKS=monitoring
+    run destroy 2
+    assert_success
+    assert_output_contains "No stacks to destroy on this server."
+    refute_output_contains "Destroy complete"
+    assert_equal "$(changes)" ""
+}
+
+@test "destroy: declining 'all' doesn't report it as complete" {
+    only_installed postgresql
+    run destroy $'2\nn'
+    assert_success
+    assert_output_contains "Aborted."
+    refute_output_contains "Destroy complete"
     assert_equal "$(changes)" ""
 }
 
@@ -243,12 +292,102 @@ postgresql-data"
     assert_equal "$(changes)" ""
 }
 
+@test "destroy: cancelling the gum text field isn't reported as complete" {
+    only_installed postgresql
+    fake_gum y
+    stub gum 'case "$1" in
+    style) printf "%s\n" "${@: -1}" ;;
+    filter) cat > /dev/null; echo "Destroy ALL installed stacks" ;;
+    input) exit 130 ;;
+esac'
+    run destroy ""
+    assert_success
+    assert_output_contains "Aborted."
+    refute_output_contains "Destroy complete"
+    assert_equal "$(changes)" ""
+}
+
 @test "destroy: a recorded runtime that isn't installed is an error" {
     only_installed postgresql
     unstub podman
     run destroy ""
     assert_failure 1
-    assert_output_contains "podman is not installed."
+    assert_output_contains "Podman is the active runtime (RUNTIME=podman), but it isn't installed."
+    refute_output_contains "No stacks installed"
+}
+
+@test "destroy: before setup with no runtime installed there's nothing to destroy" {
+    run destroy ""
+    assert_success
+    assert_output_contains "No container runtime is set up, so no stacks are installed — nothing to destroy."
+}
+
+@test "destroy: before setup the error says what to do" {
+    fake_runtime podman
+    run destroy ""
+    assert_failure 1
+    assert_output_contains "No container runtime is set up"
+    assert_output_contains "Set one up:"
+}
+
+# ── An active runtime that can't be queried ───────────────────
+
+UNREACHABLE=(daemon-down not-answering podman-not-answering no-user-systemd)
+
+# unreachable <case> — a server with every stack and an old one, whose active
+# runtime is installed but can't be queried. Sets $reason, the message's start.
+unreachable() {
+    rm -rf "$HOME/.config" "$(world)" "$BATS_TEST_TMPDIR/xdg"
+    case "$1" in
+        daemon-down)
+            server docker; old_stack docker
+            rm "$XDG_RUNTIME_DIR/docker.sock"
+            fake_runtime docker "" 'exit 1'
+            reason="The Docker daemon isn't running" ;;
+        not-answering)
+            # The socket is there, but nothing answers on it.
+            server docker; old_stack docker
+            fake_runtime docker "" 'exit 1'
+            reason="Docker isn't answering" ;;
+        podman-not-answering)
+            server podman; old_stack
+            fake_runtime podman "" 'exit 125'
+            reason="Podman isn't answering" ;;
+        no-user-systemd)
+            server podman; old_stack
+            stub systemctl 'exit 1'
+            reason="There's no systemd user session for Podman" ;;
+    esac
+    : > "$STUB_LOG"
+}
+
+@test "destroy: an unreachable runtime isn't reported as nothing installed" {
+    local c before
+    for c in "${UNREACHABLE[@]}"; do
+        unreachable "$c"
+        before=$(snapshot)
+        run destroy $'1\ny'
+        assert_failure 1
+        assert_output_contains "$reason"
+        refute_output_contains "No stacks installed"
+        assert_equal "$c: $(changes)" "$c: "
+        assert_equal "$(snapshot)" "$before"
+    done
+}
+
+@test "rootful Docker without the docker group is queried through sudo" {
+    use_runtime docker
+    stub sudo '"$@"'
+    # The real socket's path can't be faked, so say what the checks would.
+    local snippet='runtime_status() { echo needs-sudo; }; _ENGINE_SUDO=true; runtime_query_problem'
+    run lib "$snippet"
+    assert_success
+    assert_output "  Checking Docker (needs sudo)..."
+    assert_called "sudo docker ps -q"
+
+    stub sudo 'exit 1'
+    run lib "$snippet"
+    assert_output_contains "Docker didn't answer through sudo"
 }
 
 # ── reset.sh: arguments and safety ────────────────────────────
@@ -260,6 +399,14 @@ postgresql-data"
     assert_output_contains "--dry-run"
     assert_output_contains "--keep-firewall"
     assert_equal "$(changes)" ""
+}
+
+@test "reset: --help prints only the usage" {
+    run reset --help
+    assert_success
+    assert_equal "$(head -n 1 <<< "$output" | cut -c 1-8)" "reset.sh"
+    assert_equal "$(tail -n 1 <<< "$output")" "  --keep-firewall    Keep those UFW rules (don't ask)"
+    refute_output_contains "set -euo pipefail"
 }
 
 @test "reset: an unknown option fails before anything happens" {
@@ -414,6 +561,18 @@ postgresql"
         else
             assert_equal "$(tree "$(compose_dir)")" ""
         fi
+    done
+}
+
+@test "reset: a lab-only reset prunes nothing" {
+    local rt
+    for rt in podman docker; do
+        rm -rf "$HOME/.config" "$(world)"
+        server "$rt"
+        : > "$STUB_LOG"
+        run reset --yes
+        assert_success
+        refute_called "prune"
     done
 }
 
@@ -746,74 +905,66 @@ esac'
     refute_called "systemctl --user start"
 }
 
-# ── Known bugs ────────────────────────────────────────────────
+# ── reset.sh: an active runtime that can't be queried ─────────
 
-@test "destroy: declining 'all' doesn't report it as complete" {
-    skip "bug: destroy.sh prints 'Destroy complete' after destroying all is declined or mistyped"
-    only_installed postgresql
-    run destroy $'2\nn'
-    refute_output_contains "Destroy complete"
+@test "reset: an unreachable runtime stops every real run before anything is removed" {
+    local c args before
+    for c in "${UNREACHABLE[@]}"; do
+        unreachable "$c"
+        firewall
+        before=$(snapshot)
+        for args in "--yes" "--yes --full --wipe-settings --remove-firewall" "--yes --leftovers" "--leftovers" ""; do
+            run reset $args
+            assert_failure 1
+            assert_output_contains "$reason"
+            assert_output_contains "Nothing was removed."
+            refute_output_contains "Uninstall / reset complete"
+            refute_output_contains "Leftovers removed"
+        done
+        assert_equal "$c: $(changes)" "$c: "
+        assert_equal "$(snapshot)" "$before"
+    done
 }
 
-@test "destroy: 'all installed stacks' spares stacks that aren't installed" {
-    skip "bug: it destroys every stack, deleting data kept for ones that aren't installed"
-    only_installed postgresql
-    run destroy $'2\ny\nYES'
-    assert_called "podman volume rm postgresql-data"
-    refute_called "podman volume rm grafana-data"
-}
-
-@test "destroy: before setup the error says what to do" {
-    skip "bug: destroy.sh prints ' is not installed.' when no runtime is set up"
-    run destroy ""
-    assert_failure
-    assert_output_contains "No container runtime is set up"
-}
-
-@test "destroy: an unreachable runtime isn't reported as nothing installed" {
-    skip "bug: destroy.sh reports no stacks installed when it can't query the runtime"
-    server docker
-    rm "$XDG_RUNTIME_DIR/docker.sock"
-    fake_runtime docker "" 'exit 1'
-    run destroy ""
-    assert_failure
-    refute_output_contains "No stacks installed"
-}
-
-@test "reset: a lab-only reset prunes nothing" {
-    skip "bug: lab-only reset runs network prune and image prune, removing unused things it didn't create"
-    server podman
-    run reset --yes
-    refute_called "network prune"
-    refute_called "image prune"
-}
-
-@test "reset: an unreachable runtime stops leftover removal" {
-    skip "bug: with the daemon down, leftover definitions are deleted and removal reported as done"
-    server docker
-    old_stack docker
-    rm "$XDG_RUNTIME_DIR/docker.sock"
-    fake_runtime docker "" 'exit 1'
-    run reset --yes --leftovers
-    assert_failure
-    [ -d "$(compose_dir)/ollama" ]
-}
-
-@test "reset: an unreachable runtime isn't reported as a complete reset" {
-    skip "bug: with the daemon down and no definitions deployed, reset reports it completed"
+@test "reset: an unreachable runtime and nothing deployed isn't a complete reset" {
     server docker
     rm -rf "$(compose_dir)" "$XDG_RUNTIME_DIR/docker.sock"
     fake_runtime docker "" 'exit 1'
     run reset --yes
-    assert_failure
+    assert_failure 1
     refute_output_contains "Uninstall / reset complete"
 }
 
-@test "reset: --help prints only the usage" {
-    skip "bug: --help ends with the script's 'set -euo pipefail' line"
-    run reset --help
-    refute_output_contains "set -euo pipefail"
+@test "reset: --dry-run still works when the runtime can't be queried" {
+    local c before
+    for c in "${UNREACHABLE[@]}"; do
+        unreachable "$c"
+        before=$(snapshot)
+        run reset --dry-run
+        assert_success
+        assert_output_contains "$reason"
+        assert_output_contains "aren't listed below"
+        assert_output_contains "ollama"
+        assert_output_contains "$(env_file)"
+        refute_output_contains "postgresql-data"
+        assert_output_contains "Dry run — nothing was changed."
+        run reset --dry-run --leftovers
+        assert_success
+        assert_output_contains "ollama"
+        assert_equal "$c: $(changes)" "$c: "
+        assert_equal "$(snapshot)" "$before"
+    done
 }
+
+@test "reset: an unreachable runtime leaves a stopped inactive one stopped" {
+    stopped_docker
+    fake_runtime podman "" 'exit 125'
+    run reset --yes
+    assert_failure 1
+    refute_called "systemctl --user start"
+}
+
+# ── Known bugs ────────────────────────────────────────────────
 
 # The next two are chunk 4's bugs, seen from reset.sh.
 
