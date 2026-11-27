@@ -110,6 +110,48 @@ use_runtime() {
     if [ "$1" = docker ]; then write_conf "DOCKER_MODE=\"${2:-rootful}\""; fi
 }
 
+# ── Deployed stacks ───────────────────────────────────────────
+
+compose_dir() { echo "$HOME/.config/ai-engineering-lab/compose"; }
+
+# Every stack's quadlets and monitoring's config files in the quadlet dir, as
+# the installers leave them, and a .env.
+deploy_quadlets() {
+    mkdir -p "$QUADLET_DIR"
+    cp "$REPO_ROOT"/quadlets/*/* "$QUADLET_DIR/"
+    cp "$REPO_ROOT"/configs/monitoring/{prometheus,grafana-datasource,grafana-dashboards}.yml "$QUADLET_DIR/"
+    write_env 'POSTGRES_PASSWORD=secret'
+}
+
+# Every stack's compose project folder.
+deploy_compose() {
+    local stack dir
+    for stack in postgresql dashboard caddy-proxy monitoring; do
+        dir="$(compose_dir)/$stack"
+        mkdir -p "$dir"
+        cp "$REPO_ROOT/compose/$stack/compose.yaml" "$dir/"
+        echo compose.yaml > "$dir/.compose-files"
+    done
+}
+
+# A host with every stack installed. Add a fake runtime body or a systemctl
+# stub afterwards to change how they answer.
+podman_host() {
+    use_runtime podman
+    stub systemctl
+    deploy_quadlets
+}
+docker_host() {
+    use_runtime docker
+    stub systemctl
+    deploy_compose
+}
+
+# Every file under HOME with a checksum, to show what changed.
+snapshot() { find "$HOME" -type f -exec md5sum {} + | sort -k2; }
+# The paths under a directory, relative to it.
+tree() { find "$1" -mindepth 1 -printf '%P\n' | sort; }
+
 # ── Running code under test ───────────────────────────────────
 
 # lib <snippet> [args...] — run bash code in a fresh shell that has sourced the

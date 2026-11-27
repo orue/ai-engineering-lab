@@ -11,45 +11,10 @@ setup() { sandbox_setup; }
 
 # ── Fixtures ──────────────────────────────────────────────────
 
-compose_dir() { echo "$HOME/.config/ai-engineering-lab/compose"; }
-
-# Every stack's quadlets and monitoring's config files, as the installers leave
-# them, beside files the project doesn't own.
-deploy_quadlets() {
-    mkdir -p "$QUADLET_DIR"
-    cp "$REPO_ROOT"/quadlets/*/* "$QUADLET_DIR/"
-    cp "$REPO_ROOT"/configs/monitoring/{prometheus,grafana-datasource,grafana-dashboards}.yml "$QUADLET_DIR/"
+# Files in the quadlet dir that the project doesn't own.
+add_own_files() {
     touch "$QUADLET_DIR"/{my-app.container,my-data.volume,my-grafana.container,prometheus.yml.old,notes.txt}
-    write_env 'POSTGRES_PASSWORD=secret'
 }
-
-deploy_compose() {
-    local stack dir
-    for stack in postgresql dashboard caddy-proxy monitoring; do
-        dir="$(compose_dir)/$stack"
-        mkdir -p "$dir"
-        cp "$REPO_ROOT/compose/$stack/compose.yaml" "$dir/"
-        echo compose.yaml > "$dir/.compose-files"
-    done
-}
-
-# Podman with every stack installed.
-podman_host() {
-    use_runtime podman
-    stub systemctl
-    deploy_quadlets
-}
-
-docker_host() {
-    use_runtime docker
-    stub systemctl
-    deploy_compose
-}
-
-# Every file under HOME with a checksum, to show what changed.
-snapshot() { find "$HOME" -type f -exec md5sum {} + | sort -k2; }
-# The paths under a directory, relative to it.
-tree() { find "$1" -mindepth 1 -printf '%P\n' | sort; }
 
 destroy() { lib 'destroy_stack --no-confirm "$1"' "$1"; }
 
@@ -88,6 +53,7 @@ podman rmi docker.io/grafana/grafana:11.6.0"
 
 @test "podman: only the stack's quadlets and config files are deleted" {
     podman_host
+    add_own_files
     local before expected
     before=$(tree "$QUADLET_DIR")
     expected=$(grep -vxF -e prometheus.container -e grafana.container \
@@ -101,6 +67,7 @@ podman rmi docker.io/grafana/grafana:11.6.0"
 
 @test "podman: destroying a stack without config files keeps monitoring's" {
     podman_host
+    add_own_files
     local before expected
     before=$(tree "$QUADLET_DIR")
     expected=$(grep -vxF -e postgresql.container -e pgadmin.container \
@@ -369,9 +336,11 @@ docker rmi docker.io/grafana/grafana:11.6.0"
 
 @test "--no-confirm asks nothing" {
     podman_host
-    run destroy monitoring
+    # Without a terminal the real prompt prints nothing, so watch the call.
+    run lib 'ui_confirm() { echo ASKED; return 1; }; destroy_stack --no-confirm monitoring'
     assert_success
-    refute_output_contains "Permanently delete"
+    refute_output_contains "ASKED"
+    refute_output_contains "This will permanently delete"
 }
 
 # ── Reporting ─────────────────────────────────────────────────
