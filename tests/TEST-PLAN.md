@@ -24,7 +24,7 @@ They can't show that a stack starts, a quadlet is valid or a restore works on a 
 | 1 | Stack data consistency | `stack-data.bats` | done |
 | 2 | CI and docs | — | done |
 | 3 | Stack teardown | `destroy-stack.bats` | done |
-| 4 | Leftovers | `leftovers.bats` | todo |
+| 4 | Leftovers | `leftovers.bats` | done |
 | 5 | Destroy and reset | `reset.bats` | todo |
 | 6 | Backup and restore | `backup-restore.bats` | todo |
 | 7 | Settings files | `settings.bats` | todo |
@@ -80,7 +80,9 @@ They can't show that a stack starts, a quadlet is valid or a restore works on a 
 
 `run.sh`'s container run works under bats 1.10, and the stubs, fake runtimes and settings-file helpers are in use. `fake_socket`, `write_state`, `fns` and `run_script` have only had a smoke test outside bats.
 
-`destroy-stack.bats` has fixtures worth reusing for teardown: `podman_host`, `docker_host` (deployed definitions for every stack), `snapshot` (checksums of everything under `HOME`) and comparing the whole `$STUB_LOG` to show nothing else was called. Chunks 4 and 5 are the second users: move what they share into `helpers.bash`.
+For teardown tests, `helpers.bash` has `podman_host` and `docker_host` (deployed definitions for every stack), `deploy_quadlets`, `deploy_compose`, `compose_dir`, `snapshot` (checksums of everything under `HOME`) and `tree`. Compare the whole `$STUB_LOG` to show nothing else was called. `leftovers.bats` has `fake_world`, a runtime that holds containers, networks and volumes; move it to `helpers.bash` if chunk 5 uses it.
+
+Chunk 5 should check how `reset.sh` calls the leftover functions: whether it asks before `remove_leftovers`, and whether `set -e` is in effect around `remove_leftover_volumes`. That decides how much the chunk 4 bugs matter.
 
 Test files that pass single-quoted code to `stub` or `lib` disable SC2016 at the top.
 
@@ -93,7 +95,7 @@ To read the library's arrays in a test, see `load_stacks` in `stack-data.bats` (
 - **Library functions:** `run lib '<snippet>'`. Write settings files first; the library reads them as it loads.
 - **Script functions:** scripts have no source guard, so pull functions out with `fns`, or run the whole script with `run_script` and stubs.
 - **PATH:** only the tools in `_SAFE_TOOLS` plus stubs. `sudo`, `ss`, `git`, `curl`, `dpkg`, `systemctl` and the runtimes don't exist until stubbed. A pass-through sudo is `stub sudo '"$@"'`. Without a `dpkg-query` stub no package counts as installed.
-- **Prompts:** plain `ui_choose` and `ui_input` read `/dev/tty`. Redefine them in a `lib` snippet; for whole scripts, `stub gum '...'` and `unset AI_ENGINEERING_LAB_NO_GUM`.
+- **Prompts:** plain `ui_choose` and `ui_input` read `/dev/tty`. Redefine them in a `lib` snippet; for whole scripts, `stub gum '...'` and `unset AI_ENGINEERING_LAB_NO_GUM`. `ui_confirm` reads stdin, but without a terminal it prints no question, so a check on the question's text passes vacuously: redefine it to echo `$1`.
 - **Hardcoded host paths** (`/var/run/docker.sock`, `/etc/...`, `/var/lib/...`) can't be faked. In the container there is no Docker socket and `/etc/os-release` says Ubuntu 24.04. Tests that depend on that should `skip` when the path exists (possible with `--local`), and untestable branches get listed here.
 - `.gitignore` excludes `.env`, `*.tar.gz` and `*.bak`: create such fixtures in the test, don't commit them.
 
@@ -103,9 +105,17 @@ Seen while reading the code, not yet proven by a test:
 
 - `validate_env` sources `.env` (CLAUDE.md says scripts never do), so shell syntax in a value would run. No chunk covers it.
 - `destroy.sh` before setup checks `command -v ""`, so the error names no runtime; other maintenance scripts use `exit_if_no_runtime`. Chunk 5.
+- `remove_leftovers` ignores a failed container or network removal and deletes the definition anyway, so `leftover_definitions` can't find it again. No chunk covers it.
 
 ## Bugs
 
 Format: chunk, file and function, what happens, skipped test name.
 
 - **Chunk 3**, `scripts/lib-ai-engineering-lab.sh`, `destroy_stack`: failures removing containers, networks, volumes or images are ignored, and it still prints `<stack> destroyed.` and succeeds. A volume another container holds, or a runtime that isn't working, leaves data behind that the user is told is gone (`remove_leftover_volumes` does warn in the same case). Under Docker the compose folder is deleted too. Skipped: `destroy-stack.bats`, "a volume that can't be removed isn't reported as destroyed".
+
+The chunk 4 bugs are all in `scripts/lib-ai-engineering-lab.sh`, with their skipped tests in `leftovers.bats`:
+
+- **Chunk 4**, `remove_leftover_volumes`: under `set -e`, a failed size lookup (`volume_size`, when the helper image isn't present) ends the script with no message before the first volume is asked about. Nothing is deleted. Skipped: "volumes are still asked about when the helper image is absent".
+- **Chunk 4**, `leftover_definitions` (Podman): every quadlet no stack owns counts as a leftover, including ones the user wrote, and `remove_leftovers` stops and deletes them with their containers, networks and mounted config files. This follows the documented design ("no stack in `STACK_ORDER` owns"), but `reset.sh`'s header says what the project didn't create is kept. Skipped: "a quadlet the user wrote isn't a leftover".
+- **Chunk 4**, `collect_leftovers`: config files that current stacks use are protected, but their volumes, containers and networks aren't. A volume a leftover container mounted is offered for deletion even if a stack uses it, and an old definition naming a current container or network gets it removed. Skipped: "a volume an installed stack uses isn't a leftover" and "an installed stack's container and network aren't leftovers".
+- **Chunk 4**, `collect_leftovers` (Podman): a leftover quadlet that mounts `.env` or `.ai-engineering-lab.conf` from the quadlet dir puts it in `LEFTOVER_FILES`, and `remove_leftovers` deletes it. Skipped: ".env and the lab's config are never leftover files".
