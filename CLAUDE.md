@@ -61,7 +61,8 @@ When diagnosing a production issue (failed service, bad config, etc.), ask the u
 ./scripts/backup.sh
 ./scripts/restore.sh
 
-# Remove a stack (containers, optionally volumes/images)
+# Destroy one installed stack, or all installed ones, with their volumes and images
+# (data kept by the menu's "Remove a stack" → Keep data isn't touched by "all")
 ./scripts/destroy.sh
 
 # Uninstall / reset — remove everything the lab created on this server, including stacks a

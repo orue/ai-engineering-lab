@@ -200,7 +200,7 @@ With gum, use the arrow keys and Enter, and Esc to go back (Esc on the main menu
 
 Options that need installed stacks (remove, logs, restart, URLs, update, upgrade, back up, restore, migrate) say so and return to the menu when there are none. Every other option works on a fresh server.
 
-Every option is also a script in `scripts/` that you can run on its own. `scripts/destroy.sh` (remove stacks and their data, including "destroy all") is available that way but isn't in the menu, because **Remove a stack** and **Reset lab** cover it.
+Every option is also a script in `scripts/` that you can run on its own. `scripts/destroy.sh` (remove stacks and their data, one or all installed ones; data kept with **Keep data** isn't touched by "destroy all") is available that way but isn't in the menu, because **Remove a stack** and **Reset lab** cover it.
 
 Environment variables:
 
