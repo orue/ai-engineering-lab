@@ -122,17 +122,25 @@ show_inactive_kept() {
     done
 }
 
+# Set when a stack there couldn't be fully removed; reset then ends in error.
+inactive_incomplete=false
 clear_inactive_kept() {
     [ ${#INACTIVE_KEPT[@]} -gt 0 ] || return 0
     echo "Removing stacks kept on $(runtime_name "$INACTIVE_RT") (inactive)..."
     (
         act_as_runtime "$INACTIVE_RT"
+        rc=0
         for stack in "${INACTIVE_KEPT[@]}"; do
-            destroy_stack --no-confirm "$stack"
-            drop_parked_stack "$stack"
+            # The parked copy stays until the stack is gone, so a rerun finds it.
+            if destroy_stack --no-confirm "$stack"; then
+                drop_parked_stack "$stack"
+            else
+                rc=1
+            fi
         done
         is_docker || { systemctl --user daemon-reload; systemctl --user reset-failed 2>/dev/null || true; }
-    )
+        exit "$rc"
+    ) || inactive_incomplete=true
     echo
 }
 
@@ -495,13 +503,15 @@ fi
 clear_leftovers
 clear_inactive_kept
 
+incomplete=()   # stacks on the active runtime with something left
 if [ "$HAVE_RUNTIME" = true ]; then
     for stack in "${to_reset[@]}"; do
         found_here=false
         for entry in "${FOUND[@]}"; do
             [ "${entry##*|}" = "$stack" ] && { found_here=true; break; }
         done
-        [ "$found_here" = true ] && destroy_stack --no-confirm "$stack"
+        [ "$found_here" = true ] || continue
+        destroy_stack --no-confirm "$stack" || incomplete+=("$stack")
     done
 
     echo "Cleaning up remaining images..."
@@ -521,6 +531,15 @@ if [ "$HAVE_RUNTIME" = true ]; then
         else
             echo "  Running podman system reset..."
             engine system reset --force
+        fi
+        # The full reset may have removed what the stack teardown couldn't.
+        if [ ${#incomplete[@]} -gt 0 ]; then
+            echo "  Checking the stacks that weren't fully removed again..."
+            retry=("${incomplete[@]}")
+            incomplete=()
+            for stack in "${retry[@]}"; do
+                destroy_stack --no-confirm "$stack" || incomplete+=("$stack")
+            done
         fi
     fi
 
@@ -599,6 +618,13 @@ print_inventory
 find_leftovers
 show_leftovers
 echo
+if [ ${#incomplete[@]} -gt 0 ] || [ "$inactive_incomplete" = true ]; then
+    ui_error "Uninstall / reset incomplete — some things couldn't be removed (see the warnings above)."
+    for stack in "${incomplete[@]}"; do echo "    ${STACK_NAMES[$stack]}"; done
+    [ "$inactive_incomplete" = false ] || echo "    Stacks on $(runtime_name "$INACTIVE_RT") (inactive)"
+    echo "    Fix the cause, then run ./scripts/reset.sh again."
+    exit 1
+fi
 ui_success "Uninstall / reset complete"
 echo
 ui_section "Next steps"

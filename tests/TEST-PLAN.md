@@ -55,7 +55,7 @@ They can't show that a stack starts, a quadlet is valid or a restore works on a 
 ### 5. Destroy and reset
 
 - **Sources:** `scripts/destroy.sh`, `scripts/reset.sh`.
-- **Cover:** declined or mistyped confirmation changes nothing; `--dry-run` changes nothing; `--yes` keeps settings, firewall rules and leftover volumes; `--leftovers`; `--full`; parked stacks on the inactive runtime; blocked during an unfinished switch.
+- **Cover:** declined or mistyped confirmation changes nothing; `--dry-run` changes nothing; `--yes` keeps settings, firewall rules and leftover volumes; `--leftovers`; `--full`; parked stacks on the inactive runtime; blocked during an unfinished switch. `destroy-stack.bats` already covers how both scripts handle a stack that can't be fully removed.
 
 ### 6. Backup and restore
 
@@ -107,5 +107,3 @@ Seen while reading the code, not yet proven by a test:
 ## Bugs
 
 Format: chunk, file and function, what happens, skipped test name.
-
-- **Chunk 3**, `scripts/lib-ai-engineering-lab.sh`, `destroy_stack`: failures removing containers, networks, volumes or images are ignored, and it still prints `<stack> destroyed.` and succeeds. A volume another container holds, or a runtime that isn't working, leaves data behind that the user is told is gone (`remove_leftover_volumes` does warn in the same case). Under Docker the compose folder is deleted too. Skipped: `destroy-stack.bats`, "a volume that can't be removed isn't reported as destroyed".

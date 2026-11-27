@@ -1658,9 +1658,58 @@ copy_stack_quadlets() {
 # Shared by destroy.sh and reset.sh.
 # ──────────────────────────────────────────────────────────────
 
+# After a removal failed: succeed if the object is gone anyway (it was never
+# there), else name it in a warning and fail.
+# Usage: _confirm_removed container|network|volume|image <name>
+_confirm_removed() {
+    if engine "$1" inspect "$2" &>/dev/null; then
+        ui_warning "Couldn't remove $1 $2 (still in use?)"
+    elif ! engine "$1" ls -q &>/dev/null; then
+        ui_warning "Couldn't remove $1 $2: $(runtime_name "$AI_ENGINEERING_LAB_RUNTIME") isn't answering, so it may still be there"
+    else
+        return 0
+    fi
+    return 1
+}
+
+# Does a container other than the named ones use this image?
+# Usage: _image_used_elsewhere <image id> <container name>...
+_image_used_elsewhere() {
+    local id="$1" listed image name
+    shift
+    local -a ids
+    listed=$(engine ps -aq 2>/dev/null) || return 1
+    [ -n "$listed" ] || return 1
+    mapfile -t ids <<< "$listed"
+    while read -r image name; do
+        # Docker puts a / in front of container names.
+        [ "$image" = "$id" ] && [[ " $* " != *" ${name#/} "* ]] && return 0
+    done < <(engine container inspect -f '{{.Image}} {{.Name}}' "${ids[@]}" 2>/dev/null)
+    return 1
+}
+
+# _confirm_removed for images, which stacks may share: one that another
+# container uses is kept on purpose and isn't a failure.
+# Usage: _confirm_image_removed <image> <the stack's container name>...
+_confirm_image_removed() {
+    local img="$1" id
+    shift
+    if id=$(engine image inspect -f '{{.Id}}' "$img" 2>/dev/null); then
+        if _image_used_elsewhere "$id" "$@"; then
+            echo "  Kept image $img (another container uses it)"
+            return 0
+        fi
+    fi
+    _confirm_removed image "$img"
+}
+
 # Remove everything a stack's installer created: services, containers,
 # quadlet files, copied config files, networks, volumes and images.
 # Idempotent — safe to run on a stack that is partly or not installed.
+# A failure doesn't stop the teardown: whatever is left is named in a warning.
+# Returns 0 when it's all gone, 1 when nothing was done (declined, or no such
+# stack) and 2 when something is left. Callers that handle the status turn
+# `set -e` off in here, so every step that matters checks its own result.
 # Usage: destroy_stack [--no-confirm] <stack_key>
 destroy_stack() {
     local confirm_first=true
@@ -1669,7 +1718,12 @@ destroy_stack() {
         shift
     fi
 
-    local key="$1"
+    local key="${1:-}"
+    # An empty key would reach the rm -rf of the whole compose directory.
+    if [ -z "$key" ] || [ -z "${STACK_NAMES[$key]:-}" ]; then
+        ui_error "Unknown stack: '$key'"
+        return 1
+    fi
     local name="${STACK_NAMES[$key]}"
     local qdir="${QUADLET_DIR:-$HOME/.config/containers/systemd}"
     local -a services volumes quadlet_files images config_files
@@ -1698,24 +1752,29 @@ destroy_stack() {
 
     echo "Destroying $name..."
 
-    local svc f vol img net
+    local svc f vol img net ctr left=false
+    local -a containers=() unstopped=()
+    for svc in "${services[@]}"; do containers+=("$(svc_container "$svc")"); done
+
     if is_docker; then
         if [ -d "$COMPOSE_DEPLOY_DIR/$key" ]; then
             echo "  Stopping compose project $key..."
+            # What it fails to remove is caught below, item by item.
             compose_cmd "$key" down --remove-orphans &>/dev/null || true
         fi
-        for svc in "${services[@]}"; do
-            engine rm -f "$(svc_container "$svc")" &>/dev/null || true
+        for ctr in "${containers[@]}"; do
+            engine rm -f "$ctr" &>/dev/null || _confirm_removed container "$ctr" || left=true
         done
-        rm -rf "${COMPOSE_DEPLOY_DIR:?}/$key"
     else
         for svc in "${services[@]}"; do
             echo "  Stopping $svc..."
-            systemctl --user stop "$svc" 2>/dev/null || true
+            # Fails for a unit systemd doesn't know; checked after the reload.
+            systemctl --user stop "$svc" 2>/dev/null || unstopped+=("$svc")
             systemctl --user disable "$svc" 2>/dev/null || true
             # Quadlet ContainerName= always matches the service name; catch any
             # container left behind outside systemd (e.g. a failed start).
-            engine rm -f "${svc%.service}" &>/dev/null || true
+            ctr=$(svc_container "$svc")
+            engine rm -f "$ctr" &>/dev/null || _confirm_removed container "$ctr" || left=true
         done
     fi
 
@@ -1727,7 +1786,10 @@ destroy_stack() {
             is_docker || systemctl --user stop "${net}-network.service" 2>/dev/null || true
             if engine network inspect "$net" &>/dev/null; then
                 echo "  Removing network $net..."
-                engine network rm "$net" &>/dev/null || true
+                engine network rm "$net" &>/dev/null || _confirm_removed network "$net" || left=true
+            else
+                # Not there, unless the runtime isn't answering.
+                _confirm_removed network "$net" || left=true
             fi
         fi
     done
@@ -1738,22 +1800,52 @@ destroy_stack() {
             [[ "$f" == *.volume ]] && systemctl --user stop "${f%.volume}-volume.service" 2>/dev/null || true
         done
         for f in "${quadlet_files[@]}" "${config_files[@]}"; do
-            [ -n "$f" ] && rm -f "$qdir/$f"
+            [ -n "$f" ] || continue
+            if ! rm -f "${qdir:?}/${f:?}"; then
+                ui_warning "Couldn't remove file $qdir/$f"
+                left=true
+            fi
         done
-        systemctl --user daemon-reload
+        if ! systemctl --user daemon-reload; then
+            ui_warning "systemd didn't reload, so the stack's services may still be loaded"
+            left=true
+        fi
         systemctl --user reset-failed 2>/dev/null || true
+        for svc in "${unstopped[@]}"; do
+            if systemctl --user is-active --quiet "$svc" 2>/dev/null; then
+                ui_warning "Couldn't stop service $svc"
+                left=true
+            fi
+        done
     fi
 
     for vol in "${volumes[@]}"; do
         echo "  Removing volume $vol..."
-        engine volume rm "$vol" &>/dev/null || true
+        engine volume rm "$vol" &>/dev/null || _confirm_removed volume "$vol" || left=true
     done
+
+    # The compose folder goes only once its containers, networks and volumes
+    # have, so the project can still be taken down after a failure.
+    if is_docker && [ -d "$COMPOSE_DEPLOY_DIR/$key" ]; then
+        if [ "$left" = true ]; then
+            echo "  Kept $COMPOSE_DEPLOY_DIR/$key (the project isn't fully removed)"
+        elif ! rm -rf "${COMPOSE_DEPLOY_DIR:?}/${key:?}"; then
+            ui_warning "Couldn't remove folder $COMPOSE_DEPLOY_DIR/$key"
+            left=true
+        fi
+    fi
 
     for img in "${images[@]}"; do
         echo "  Removing image $img..."
-        engine rmi "$img" &>/dev/null || true
+        # Never forced: the runtime keeps an image a container still uses.
+        engine rmi "$img" &>/dev/null || _confirm_image_removed "$img" "${containers[@]}" || left=true
     done
 
+    if [ "$left" = true ]; then
+        ui_error "$name was not fully destroyed. Fix the cause, then remove what the warnings name."
+        echo
+        return 2
+    fi
     echo -e "  ${GREEN}$name destroyed.${NC}"
     echo
 }

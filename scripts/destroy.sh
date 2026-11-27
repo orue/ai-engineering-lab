@@ -65,9 +65,15 @@ destroy_all() {
     fi
     echo
 
+    local -a incomplete=()
     for stack in "${to_destroy[@]}"; do
-        destroy_stack --no-confirm "$stack"
+        destroy_stack --no-confirm "$stack" || incomplete+=("${STACK_NAMES[$stack]}")
     done
+    if [ ${#incomplete[@]} -gt 0 ]; then
+        ui_error "Not fully destroyed:"
+        printf '    %s\n' "${incomplete[@]}"
+        return 2
+    fi
 }
 
 # --- Main menu ---
@@ -117,18 +123,22 @@ else
     esac
 fi
 
-destroyed=false
+# destroy_stack's status: 0 destroyed, 1 declined, 2 something is left.
+rc=1
 if [ "$selected" = "Destroy ALL installed stacks" ]; then
-    destroy_all && destroyed=true
+    rc=0
+    destroy_all || rc=$?
 else
     for stack in "${installed[@]}"; do
         if [ "${STACK_NAMES[$stack]}" = "$selected" ]; then
-            destroy_stack "$stack" && destroyed=true
+            rc=0
+            destroy_stack "$stack" || rc=$?
             break
         fi
     done
 fi
 
-if [ "$destroyed" = true ]; then
-    ui_success "Destroy complete"
-fi
+case "$rc" in
+    0) ui_success "Destroy complete" ;;
+    2) ui_error "Destroy incomplete — see the warnings above."; exit 1 ;;
+esac
