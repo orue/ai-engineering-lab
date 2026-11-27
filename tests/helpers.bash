@@ -147,6 +147,48 @@ docker_host() {
     deploy_compose
 }
 
+world() { echo "$BATS_TEST_TMPDIR/world"; }
+
+# fake_world podman|docker — a runtime that holds what `exists`, `has_image`
+# and `in_project` say it holds. Removals succeed but change nothing, so read
+# them from $STUB_LOG. `touch "$(world)/no-helper"` makes `run` fail, as when
+# the helper image isn't present.
+fake_world() {
+    mkdir -p "$(world)"/{container,network,volume,project}
+    # shellcheck disable=SC2016  # the single-quoted part runs in the stub
+    fake_runtime "$1" "" "w='$(world)'"'
+filtered=false
+for a in "$@"; do if [ "$a" = --filter ]; then filtered=true; fi; done
+# The project of a --filter label=...=<project> argument.
+labelled() { local a; for a in "$@"; do case "$a" in label=*) echo "${a##*=}" ;; esac; done; }
+case "$1 $2" in
+    "container inspect")
+        [ -f "$w/container/$3" ] || exit 1
+        if [ "${4:-}" = --format ]; then cat "$w/container/$3"; fi ;;
+    "network inspect") [ -f "$w/network/$3" ] ;;
+    "volume inspect") [ -f "$w/volume/$3" ] ;;
+    "ps -a"|"network ls"|"volume ls")
+        case "$1" in ps) kind=container ;; *) kind=$1 ;; esac
+        if [ "$filtered" = true ]; then
+            cat "$w/project/$(labelled "$@")/${kind}s" 2>/dev/null || true
+        else
+            ls "$w/$kind"
+        fi ;;
+    "images --format") cat "$w/images" 2>/dev/null || true ;;
+    "run --rm") [ ! -e "$w/no-helper" ] || exit 125 ;;
+esac'
+}
+
+# exists container|network|volume <name> [volumes a container mounts...]
+exists() { printf '%s\n' "${@:3}" > "$(world)/$1/$2"; }
+# has_image <repository:tag>... — as the runtime lists them.
+has_image() { printf '%s\n' "$@" >> "$(world)/images"; }
+# in_project <project> containers|networks|volumes <name>... — labelled as its.
+in_project() {
+    mkdir -p "$(world)/project/$1"
+    printf '%s\n' "${@:3}" > "$(world)/project/$1/$2"
+}
+
 # Every file under HOME with a checksum, to show what changed.
 snapshot() { find "$HOME" -type f -exec md5sum {} + | sort -k2; }
 # The paths under a directory, relative to it.

@@ -44,33 +44,6 @@ old_compose() {
     done
 }
 
-world() { echo "$BATS_TEST_TMPDIR/world"; }
-
-# fake_world podman|docker — a runtime that has what `exists` and `in_project`
-# say it has.
-fake_world() {
-    mkdir -p "$(world)"/{container,network,volume,project}
-    fake_runtime "$1" "" "w='$(world)'"'
-case "$1 $2" in
-    "container inspect")
-        [ -f "$w/container/$3" ] || exit 1
-        if [ "${4:-}" = --format ]; then cat "$w/container/$3"; fi ;;
-    "network inspect") [ -f "$w/network/$3" ] ;;
-    "volume inspect") [ -f "$w/volume/$3" ] ;;
-    "ps -a") cat "$w/project/${4##*=}/containers" 2>/dev/null || true ;;
-    "network ls") cat "$w/project/${4##*=}/networks" 2>/dev/null || true ;;
-    "volume ls") cat "$w/project/${5##*=}/volumes" 2>/dev/null || true ;;
-esac'
-}
-
-# exists container|network|volume <name> [volumes a container mounts...]
-exists() { printf '%s\n' "${@:3}" > "$(world)/$1/$2"; }
-# in_project <project> containers|networks|volumes <name>... — labelled as its.
-in_project() {
-    mkdir -p "$(world)/project/$1"
-    printf '%s\n' "${@:3}" > "$(world)/project/$1/$2"
-}
-
 everything_exists() {
     exists container ollama ollama-data
     exists container systemd-webui
