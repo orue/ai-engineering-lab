@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # destroy.sh — Remove stacks and their data: containers, volumes, networks,
-# images and definitions. Pick one installed stack or all of them; it asks
-# before removing anything. The active runtime has to answer, so a stack is
-# never taken for not installed because it couldn't be queried. Exits 1 when
-# something couldn't be removed.
+# images and definitions. Pick one installed stack, or all installed ones; data
+# kept for a stack that isn't installed ("Remove a stack" → Keep data) stays.
+# It asks before removing anything. The active runtime has to answer, so a
+# stack is never taken for not installed because it couldn't be queried. Exits
+# 1 when something couldn't be removed.
 #
 # Usage: ./scripts/destroy.sh
 set -euo pipefail
@@ -34,8 +35,9 @@ destroy_all() {
         echo
     fi
 
+    # Only installed stacks: one removed with its data kept isn't touched.
     local to_destroy=()
-    for stack in "${STACK_ORDER[@]}"; do
+    for stack in "${installed[@]}"; do
         if [ "${DEPLOYMENT_MODE:-single}" != "multi" ] || is_local_stack "$stack"; then
             to_destroy+=("$stack")
         fi
@@ -47,13 +49,13 @@ destroy_all() {
     fi
 
     echo -e "  ${RED}╔══════════════════════════════════════════════╗${NC}"
-    echo -e "  ${RED}║  This will permanently destroy ALL stacks:  ║${NC}"
+    echo -e "  ${RED}║  This will destroy ALL installed stacks:    ║${NC}"
     for stack in "${to_destroy[@]}"; do
         printf "  ${RED}║${NC}    ${BOLD}%-40s${NC}${RED}║${NC}\n" "${STACK_NAMES[$stack]}"
     done
     echo -e "  ${RED}╚══════════════════════════════════════════════╝${NC}"
     echo
-    if ! ui_confirm "Permanently delete ALL data? This cannot be undone."; then
+    if ! ui_confirm "Permanently delete all data of these stacks? This cannot be undone."; then
         echo "  Aborted."
         return 1
     fi

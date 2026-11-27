@@ -219,6 +219,49 @@ prometheus-data"
     assert_equal "$(changes)" ""
 }
 
+@test "destroy: 'all installed stacks' spares stacks that aren't installed" {
+    local rt
+    for rt in podman docker; do
+        rm -rf "$HOME/.config" "$(world)"
+        if [ "$rt" = podman ]; then
+            only_installed postgresql monitoring
+        else
+            rootless_docker_host
+            # Removed with their data kept: no containers or compose folders.
+            rm -rf "$(compose_dir)/dashboard" "$(compose_dir)/caddy-proxy"
+            fake_runtime docker "" 'case "$*" in
+    "container inspect "*" dashboard"|"container inspect "*" caddy-proxy") exit 1 ;;
+esac'
+        fi
+        : > "$STUB_LOG"
+        run destroy $'3\ny\nYES'
+        assert_success
+        assert_output_contains "Destroy complete"
+        refute_output_contains "Caddy Proxy"
+        assert_equal "$rt: $(removed "$rt" volume)" "$rt: grafana-data
+pgadmin-data
+postgresql-data
+prometheus-data"
+        assert_equal "$(removed "$rt" network)" "monitoring
+postgresql"
+        refute_called "rm -f caddy-proxy"
+        refute_called "rm -f dashboard"
+        refute_called "rmi docker.io/library/caddy"
+    done
+}
+
+@test "destroy: 'all' with only another server's stacks installed destroys nothing" {
+    only_installed monitoring
+    write_conf DEPLOYMENT_MODE=multi THIS_SERVER=alpha SERVER_COUNT=2 \
+        SERVER_1_NAME=alpha SERVER_1_IP=10.0.0.1 SERVER_1_STACKS=postgresql \
+        SERVER_2_NAME=beta SERVER_2_IP=10.0.0.2 SERVER_2_STACKS=monitoring
+    run destroy 2
+    assert_success
+    assert_output_contains "No stacks to destroy on this server."
+    refute_output_contains "Destroy complete"
+    assert_equal "$(changes)" ""
+}
+
 @test "destroy: declining 'all' doesn't report it as complete" {
     only_installed postgresql
     run destroy $'2\nn'
@@ -922,14 +965,6 @@ esac'
 }
 
 # ── Known bugs ────────────────────────────────────────────────
-
-@test "destroy: 'all installed stacks' spares stacks that aren't installed" {
-    skip "bug: it destroys every stack, deleting data kept for ones that aren't installed"
-    only_installed postgresql
-    run destroy $'2\ny\nYES'
-    assert_called "podman volume rm postgresql-data"
-    refute_called "podman volume rm grafana-data"
-}
 
 # The next two are chunk 4's bugs, seen from reset.sh.
 

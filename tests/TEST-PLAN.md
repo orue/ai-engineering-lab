@@ -124,7 +124,3 @@ How `reset.sh` exposes two of these (chunk 5, skipped tests in `reset.bats`):
 
 - User quadlets: they're listed as leftovers and removed after the typed `RESET`; `--yes` and `--leftovers --yes` remove them without asking. Skipped: "reset: a quadlet the user wrote survives".
 - Missing helper image: `set -e` is in effect, so with any leftover volume the reset stops after removing the leftover definitions and before removing any stack, `--yes` included. Skipped: "reset: an absent helper image doesn't cut the reset short".
-
-The chunk 5 bug, with its skipped test in `reset.bats`:
-
-- **Chunk 5**, `scripts/destroy.sh`, `destroy_all`: "Destroy ALL installed stacks" destroys every stack assigned to this server, installed or not, including volumes kept when a stack was removed. The confirmation box names them all. Skipped: "destroy: 'all installed stacks' spares stacks that aren't installed".
