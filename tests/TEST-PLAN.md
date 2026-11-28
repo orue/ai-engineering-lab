@@ -130,13 +130,6 @@ How `reset.sh` exposes two of these (chunk 5, skipped tests in `reset.bats`):
 - User quadlets: they're listed as leftovers and removed after the typed `RESET`; `--yes` and `--leftovers --yes` remove them without asking. Skipped: "reset: a quadlet the user wrote survives".
 - Missing helper image: `set -e` is in effect, so with any leftover volume the reset stops after removing the leftover definitions and before removing any stack, `--yes` included. Skipped: "reset: an absent helper image doesn't cut the reset short".
 
-The chunk 6 bugs, with skipped tests in `backup-restore.bats`. **The first two lose data.**
-
-- **Chunk 6**, `scripts/restore.sh`, `restore_volume`: the volume is emptied before its archive is read. With a damaged or truncated archive the data is destroyed, and the script reports it restored. Skipped: "restore: a damaged archive leaves the volume's data alone".
-- **Chunk 6**, `scripts/restore.sh`, `restore_stack`: `restore_volume … || true` turns `set -e` off inside it, so a failed volume creation or extraction still prints "restored" and the script succeeds. Skipped: "restore: a failed restore is reported as failed".
-- **Chunk 6**, `scripts/restore.sh`: `--yes` is ignored when one stack is picked. Skipped: "restore: --yes skips the question for a single stack too".
-- **Chunk 6**, `scripts/restore.sh`, `--help`: prints lines 2–9, the last being `set -euo pipefail`. Skipped: "restore: --help prints only the usage".
-
 The chunk 7 bugs are all in `scripts/lib-ai-engineering-lab.sh`, with skipped tests in `settings.bats`. Which callers can reach them wasn't checked.
 
 - **Chunk 7**, `set_config_value`, `set_state`: replacing a key puts the value into a `sed` replacement, so `&` becomes the old line (`a&b` is stored as `aK="old"b`), `|` breaks the command and `\` is interpreted. Skipped: "set_config_value stores &, | and backslashes when replacing" and the `set_state` twin.

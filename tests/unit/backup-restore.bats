@@ -141,6 +141,21 @@ old_backups() {
     done
 }
 
+# tar that fails when unpacking, so an archive passes the check and then fails
+# to restore. With a volume name, only that volume's archive fails.
+failing_extraction() {
+    stub tar "case \"\$1 \${2:-}\" in *x*${1:-}*.tar.gz*) exit 2 ;; esac
+exec '$BATS_RUN_TMPDIR/safe-bin/tar' \"\$@\""
+}
+
+# folder_backup <dir> <volume>... — a backup in the older format: a plain folder
+# per volume.
+folder_backup() {
+    local dir="$1" name
+    mkdir -p "$dir"
+    for name in "${@:2}"; do cp -a "$(vol "$name")" "$dir/"; done
+}
+
 # wrap <command> <body> — run the body before an existing stub, which still
 # handles the call unless the body exits.
 wrap() {
@@ -664,7 +679,7 @@ lines_of() { grep -n -- "$1" "$STUB_LOG" | cut -d: -f1; }
     run restore --from "$(backups)/$TIMESTAMP" --all --yes
     assert_failure
     assert_equal "$(data)" "$before"
-    refute_called "podman run"
+    refute_called ":/data "
 }
 
 # ── A run that fails, or has nothing to save ──────────────────
@@ -872,41 +887,202 @@ before-upgrade"
     assert_equal "$(ls "$(backups)" | wc -l)" 8
 }
 
-# ── Known bugs ────────────────────────────────────────────────
+# ── restore.sh: which folders are offered ─────────────────────
 
-@test "restore: a failed restore is reported as failed" {
-    skip "bug: a volume that fails to restore is reported restored, and the script succeeds"
+@test "restore: empty and unfinished folders aren't offered" {
     server podman
     backup --all
-    stub tar 'exit 2'
-    run restore --from "$(backups)/$TIMESTAMP" --all --yes
-    assert_failure
-    refute_output_contains "postgresql-data restored"
-    refute_output_contains "Restore complete"
+    old_backups .partial-20270101-000000.42
+    mkdir "$(backups)/20270101-000000"
+    PICKS=0 fake_gum
+    run restore
+    assert_success
+    assert_equal "$(grep -o '^[^ ]*' "$BATS_TEST_TMPDIR/offered")" "$TIMESTAMP"
 }
 
+@test "restore: a backup directory holding only empty folders has no backups" {
+    server podman
+    mkdir -p "$(backups)/20270101-000000"
+    run restore --all --yes
+    assert_failure 1
+    assert_output_contains "No backups found"
+    refute_called "podman run"
+}
+
+# ── restore.sh: damaged backups and failures ──────────────────
+
 @test "restore: a damaged archive leaves the volume's data alone" {
-    skip "bug: the volume is emptied before the archive is read, so a damaged one destroys the data"
     server podman
     backup --all
     echo "not an archive" > "$(backups)/$TIMESTAMP/postgresql-data.tar.gz"
+    damage
     local before
-    before=$(data)
+    before=$(data | grep -E 'postgresql-data|pgadmin-data')
+    : > "$STUB_LOG"
     run restore --from "$(backups)/$TIMESTAMP" --all --yes
+    assert_failure 1
+    assert_output_contains "postgresql-data: can't read its backup"
+    assert_output_contains "PostgreSQL + pgAdmin left as it is"
+    assert_output_contains "Restore finished with errors"
+    refute_output_contains "Restore complete"
+    # Its whole stack: nothing stopped or written.
+    assert_equal "$(data | grep -E 'postgresql-data|pgadmin-data')" "$before"
+    refute_called "stop postgresql.service"
+    refute_called "stop pgadmin.service"
+    refute_called "postgresql-data:/data"
+    refute_called "pgadmin-data:/data"
+    # The other stacks are restored.
+    assert_equal "$(cat "$(vol grafana-data)/file")" "grafana-data original"
+}
+
+@test "restore: truncated and empty archives are caught on either runtime" {
+    local rt kind archive size before
+    for rt in podman docker; do
+        for kind in half trailer empty; do
+            rm -f "$(conf_file)"
+            server "$rt"
+            # Incompressible, so half the archive ends inside a file.
+            head -c 100000 /dev/urandom > "$(vol postgresql-data)/big"
+            backup --all
+            archive="$(backups)/$TIMESTAMP/postgresql-data.tar.gz"
+            size=$(stat -c %s "$archive")
+            case "$kind" in
+                half) head -c "$((size / 2))" "$archive" > "$archive.new" ;;
+                trailer) head -c "$((size - 4))" "$archive" > "$archive.new" ;;
+                empty) : > "$archive.new" ;;
+            esac
+            mv "$archive.new" "$archive"
+            damage
+            before=$(data)
+            PICKS=2 fake_gum
+            run restore --from "$(backups)/$TIMESTAMP" --yes
+            assert_failure 1
+            assert_equal "$rt $kind: $(data)" "$rt $kind: $before"
+        done
+    done
+}
+
+@test "restore: a failed restore is reported as failed" {
+    server podman
+    backup --all
+    failing_extraction
+    run restore --from "$(backups)/$TIMESTAMP" --all --yes
+    assert_failure 1
+    assert_output_contains "postgresql-data failed to restore"
+    assert_output_contains "grafana-data failed to restore"
+    refute_output_contains "postgresql-data restored"
+    refute_output_contains "restored and restarted"
+    refute_output_contains "Restore complete"
+}
+
+@test "restore: after a failed volume the rest are restored and services restarted" {
+    server podman
+    local original name
+    original=$(data)
+    backup --all
+    damage
+    failing_extraction postgresql-data
+    run restore --from "$(backups)/$TIMESTAMP" --all --yes
+    assert_failure 1
+    assert_output_contains "pgadmin-data restored"
+    assert_output_contains "PostgreSQL + pgAdmin was not fully restored"
+    assert_output_contains "postgresql-data (may be empty or incomplete)"
+    assert_equal "$(data | grep -v postgresql-data)" "$(grep -v postgresql-data <<< "$original")"
+    for name in "${SERVICES[@]}"; do [ -e "$(running "$name")" ]; done
+}
+
+@test "restore: a volume that can't be created is reported" {
+    server docker
+    backup --all
+    mv "$(vol grafana-data)" "$BATS_TEST_TMPDIR/gone"
+    wrap docker '[ "$1 ${2:-}" != "volume create" ] || exit 1'
+    : > "$STUB_LOG"
+    run restore --from "$(backups)/$TIMESTAMP" --all --yes
+    assert_failure 1
+    assert_output_contains "grafana-data failed to restore"
+    refute_output_contains "grafana-data restored"
+    assert_output_contains "prometheus-data restored"
+    refute_called "grafana-data:/data"
+}
+
+@test "restore: a service that won't start is reported, and the rest still run" {
+    server podman
+    backup --all
+    damage
+    rm -f "$(running postgresql)"
+    wrap systemctl '[ "${2:-} ${3:-}" != "start postgresql.service" ] || exit 1'
+    run restore --from "$(backups)/$TIMESTAMP" --all --yes
+    assert_failure 1
+    assert_output_contains "postgresql.service (didn't start)"
+    refute_output_contains "Restore complete"
+    [ -e "$(running pgadmin)" ]
+    assert_equal "$(cat "$(vol grafana-data)/file")" "grafana-data original"
+}
+
+# ── restore.sh: the older plain-folder format ─────────────────
+
+@test "restore: an unreadable file in a folder backup leaves the volume alone" {
+    server podman
+    local old="$BATS_TEST_TMPDIR/rsync-backup" before
+    folder_backup "$old" postgresql-data
+    damage
+    before=$(data)
+    # Root reads anything, so fail the read itself.
+    stub cat "case \"\$*\" in *rsync-backup/postgresql-data/*) exit 1 ;; esac
+exec '$BATS_RUN_TMPDIR/safe-bin/cat' \"\$@\""
+    run restore --from "$old" --all --yes
+    assert_failure 1
+    assert_output_contains "postgresql-data: can't read its backup"
     assert_equal "$(data)" "$before"
 }
 
+@test "restore: an empty folder in a backup doesn't empty the volume" {
+    server podman
+    local old="$BATS_TEST_TMPDIR/rsync-backup" before
+    folder_backup "$old" postgresql-data
+    mkdir "$old/pgadmin-data" "$old/grafana-data"
+    damage
+    before=$(data | grep -v postgresql-data)
+    run restore --from "$old" --all --yes
+    assert_success
+    assert_output_contains "Skipping pgadmin-data (its folder in this backup is empty)"
+    assert_output_contains "No volumes for Monitoring"
+    assert_equal "$(data | grep -v postgresql-data)" "$before"
+    diff -r "$old/postgresql-data" "$(vol postgresql-data)"
+}
+
+@test "restore: a relative --from restores from that folder" {
+    server podman
+    local original
+    original=$(data | grep postgresql-data)
+    folder_backup "$BATS_TEST_TMPDIR/rsync-backup" postgresql-data
+    damage
+    cd "$BATS_TEST_TMPDIR"
+    run restore --from rsync-backup --all --yes
+    assert_success
+    assert_equal "$(data | grep postgresql-data)" "$original"
+    assert_called "-v $BATS_TEST_TMPDIR/rsync-backup/postgresql-data:/backup:ro"
+}
+
+# ── restore.sh: options ───────────────────────────────────────
+
 @test "restore: --help prints only the usage" {
-    skip "bug: --help ends with the script's 'set -euo pipefail' line"
     run restore --help
+    assert_success
+    assert_output_contains "--yes"
+    assert_output_contains "BACKUP_DEST"
+    assert_output_contains "exits with an error"
     refute_output_contains "set -euo pipefail"
 }
 
 @test "restore: --yes skips the question for a single stack too" {
-    skip "bug: --yes is ignored when one stack is picked"
     server podman
     backup --all
+    damage
     PICKS="2" fake_gum n
     run restore --from "$(backups)/$TIMESTAMP" --yes
+    assert_success
     refute_called "gum confirm"
+    assert_equal "$(cat "$(vol postgresql-data)/file")" "postgresql-data original"
+    assert_equal "$(cat "$(vol grafana-data)/file")" changed
 }
