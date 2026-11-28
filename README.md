@@ -177,7 +177,7 @@ With gum, use the arrow keys and Enter, and Esc to go back (Esc on the main menu
 | | Restart a service | Restart one service or all of them, for example after editing `.env`. |
 | | Resource usage | Disk, memory, image and per-stack volume usage. |
 | Maintenance | Update containers | Re-pull the pinned image versions and restart what changed (`scripts/update.sh`). |
-| | Upgrade images to the latest versions | Look up the newest image versions, record them for this server in `~/.config/ai-engineering-lab/image-pins` (outside the repo, so `git pull` never conflicts), update the deployed stacks and restart (`scripts/upgrade.sh`). |
+| | Upgrade images to the latest versions | Look up the newest image versions, record them for this server in `~/.config/ai-engineering-lab/image-pins` (outside the repo, so `git pull` never conflicts), update the deployed stacks and restart. PostgreSQL's version isn't changed (`scripts/upgrade.sh`). |
 | | Back up volumes | Save stack volumes as `.tar.gz` archives and remove the oldest backups beyond the limit (`scripts/backup.sh`). |
 | | Edit settings (.env) | Open your `.env` in `$VISUAL`/`$EDITOR` (or nano/vim/vi). Creates it from the template if it doesn't exist. |
 | System | Configure servers | Single- or multi-server mode and which stacks run on which server (`scripts/setup-servers.sh`). |
@@ -284,7 +284,9 @@ Other kinds of updates:
 | Ubuntu packages (current release) | Update Ubuntu packages | — |
 | Ubuntu release | Upgrade Ubuntu release | `./scripts/upgrade-os.sh` |
 
-`upgrade.sh` pulls `:latest`, reads the actual version from the image's OCI label (falling back to `:latest` when there is none), records it for this server in `~/.config/ai-engineering-lab/image-pins`, updates the deployed quadlet or compose files, restarts the affected services and prunes the old images. Files in the repo are never changed, so `git pull` keeps working, and later installs and updates use the recorded versions.
+`upgrade.sh` pulls `:latest`, reads the actual version from the image's OCI label (falling back to `:latest` when there is none), records it for this server in `~/.config/ai-engineering-lab/image-pins`, updates the deployed quadlet or compose files of the lab's stacks (your own are left alone), restarts the affected services and prunes the old images. Files in the repo are never changed, so `git pull` keeps working, and later installs and updates use the recorded versions until the repo ships a different tag.
+
+PostgreSQL is the exception: a new major version can't start on the existing data, so it stays on the repo's `postgres:17` and gets minor releases through **Update containers**. Earlier versions of `upgrade.sh` moved it to `postgres:latest`; `upgrade.sh`, `update.sh` and a stack install remove that saved version and put `postgres:17` back.
 
 Under Podman, images can also be updated automatically with `podman auto-update`; see [docs/AUTO-UPDATE.md](docs/AUTO-UPDATE.md).
 

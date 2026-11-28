@@ -113,7 +113,9 @@ Seen while reading the code, not yet proven by a test:
 - A single-stack backup counts towards `MAX_BACKUPS` like a full one, so repeated single-stack runs remove every backup that holds the other stacks.
 - An unplugged backup drive leaves its mount point behind, so `backup.sh` would write to the local disk and report success. Needs a real mount to confirm.
 - `restore.sh --from <dir>` doesn't check that the folder holds any archive: it warns per stack and still says "Restore complete". `--from` as the last argument exits with no message.
-- `upgrade.sh`, `upgrade_image` moves an image to `<name>:latest` or that image's version label. A new PostgreSQL major version won't start on the old data directory. Whether `upgrade_stack` leaves PostgreSQL out wasn't read; no chunk covers it.
+- `upgrade.sh` still moves every image but PostgreSQL across major versions. Grafana migrates its database when that happens, so going back may not work. Needs a real server to confirm.
+- A pin written by hand that moves PostgreSQL to another major version is applied; only a pin to `postgres:latest` is removed.
+- After a `git pull` that changes a default tag, `upgrade.sh` run before `update.sh` finds no deployed file naming the new tag, so it records the pin but restarts the old version.
 - `upgrade.sh`, `image_base` and `image_tag` split at the last `:`, so an untagged ref with a registry port, or a digest ref, is split wrongly. No stack uses either form.
 
 ## Bugs
@@ -131,11 +133,3 @@ How `reset.sh` exposes two of these (chunk 5, skipped tests in `reset.bats`):
 
 - User quadlets: they're listed as leftovers and removed after the typed `RESET`; `--yes` and `--leftovers --yes` remove them without asking. Skipped: "reset: a quadlet the user wrote survives".
 - Missing helper image: `set -e` is in effect, so with any leftover volume the reset stops after removing the leftover definitions and before removing any stack, `--yes` included. Skipped: "reset: an absent helper image doesn't cut the reset short".
-
-The chunk 8 bugs, with skipped tests in `image-pins.bats`:
-
-- **Chunk 8**, `scripts/upgrade.sh`, `record_upgrade` with `pin_default_of`: when the repo's default has moved to a ref an older pin chose (server pinned 16 → 17, repo now ships 17), the next upgrade is recorded against the stale default (16 → new). The deployed files change, but the next library load or deploy doesn't apply it, so the old version comes back. Skipped: "an upgrade after the repo caught up with a pin stays pinned".
-- **Chunk 8**, `scripts/upgrade.sh`, `record_upgrade`: it rewrites every `.container` file in the quadlet dir that names the image, including ones the user wrote, which then get the new version. Skipped: "recording an upgrade leaves the user's own quadlets alone".
-- **Chunk 8**, `apply_image_pins`: if the pin file's last line isn't a pin (a blank line added by hand), it returns failure and the calling script stops under `set -e`. Skipped: "a blank line at the end of the pin file doesn't stop a script".
-- **Chunk 8**, `apply_image_pins`: a last line with no newline is skipped for deployed files although `STACK_IMAGES` uses it. Needs a hand edit. Skipped: "a last pin without a newline is applied to files too".
-

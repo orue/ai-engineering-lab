@@ -23,7 +23,8 @@ write_pins() { _append "$(pins)" "$@"; }
 # upgrade <snippet> [args...] — lib, with upgrade.sh's pin helpers defined.
 upgrade() {
     local defs
-    defs=$(fns scripts/upgrade.sh image_base image_tag detect_oci_version record_upgrade) || return 1
+    defs=$(fns scripts/upgrade.sh image_base image_tag detect_oci_version record_upgrade \
+        upgrade_image upgrade_stack) || return 1
     lib "$defs"$'\n'"$1" "${@:2}"
 }
 
@@ -142,6 +143,34 @@ images() { lib 'for s in "${STACK_ORDER[@]}"; do echo "$s ${STACK_IMAGES[$s]}"; 
     assert_output_contains "caddy-proxy $CADDY_NEW"
 }
 
+@test "a stale pin changes nothing, even one starting where another ends" {
+    # 17 is pinned on; an older pin once chose something from that choice.
+    write_pins "$PG $PG_NEW" "$PG_NEW older:1"
+    run lib 'pinned_image "$1"; pinned_image "$2"; pin_default_of older:1
+        pin_stack_images; echo "${STACK_IMAGES[postgresql]%%,*}"
+        printf "%s\n" "$1" > "$HOME/file"; apply_image_pins "$HOME/file"; cat "$HOME/file"' \
+        "$PG" "$PG_NEW"
+    assert_success
+    assert_output "$PG_NEW
+$PG_NEW
+older:1
+$PG_NEW
+$PG_NEW"
+}
+
+@test "both runtimes' default images can be pinned" {
+    run lib 'for rt in podman docker; do
+            act_as_runtime "$rt"
+            for csv in "${STACK_IMAGES[@]}"; do
+                IFS=, read -ra refs <<< "$csv"
+                for ref in "${refs[@]}"; do is_default_image "$ref" || echo "$rt $ref"; done
+            done
+        done
+        ! is_default_image "" && ! is_default_image nothing:1'
+    assert_success
+    assert_output ""
+}
+
 @test "a pin whose default the repo no longer uses is ignored" {
     run images
     local unpinned="$output"
@@ -258,6 +287,15 @@ EOF
     assert_file_contains "$dir/b.yaml" "image: $CADDY_NEW"
 }
 
+@test "the last of several pins for a ref is the one applied to files" {
+    local file="$BATS_TEST_TMPDIR/a.container"
+    deployed "$file" "$PG"
+    write_pins "$PG first:1" "$PG $PG_NEW"
+    run lib 'apply_image_pins "$1"' "$file"
+    assert_success
+    assert_file_contains "$file" "Image=$PG_NEW"
+}
+
 @test "apply_image_pins twice is the same as once" {
     local file="$BATS_TEST_TMPDIR/a.container" once
     deployed "$file" "$PG"
@@ -342,22 +380,65 @@ latest"
     assert_output end
 }
 
-@test "recording an upgrade pins it and updates the deployed files" {
+@test "recording an upgrade pins it and updates the deployed quadlets" {
+    use_runtime podman
     local quadlet="$QUADLET_DIR/postgresql.container"
-    local compose
-    compose="$(compose_dir)/postgresql/compose.yaml"
     deployed "$quadlet" "$PG"
-    deployed "$compose" "$PG"
     deployed "$QUADLET_DIR/dashboard.container" "$CADDY"
     run upgrade 'record_upgrade "$1" "$2"; echo "${STACK_IMAGES[postgresql]%%,*}"' "$PG" "$PG_NEW"
     assert_success
     assert_output_contains "Updated $quadlet"
-    assert_output_contains "Updated $compose"
     assert_equal "${lines[-1]}" "$PG_NEW"
     assert_equal "$(cat "$(pins)")" "$PG $PG_NEW"
     assert_file_contains "$quadlet" "Image=$PG_NEW"
-    assert_file_contains "$compose" "image: $PG_NEW"
     assert_file_contains "$QUADLET_DIR/dashboard.container" "Image=$CADDY"
+}
+
+@test "recording an upgrade under Docker updates the stacks' compose folders" {
+    use_runtime docker
+    local compose override
+    compose="$(compose_dir)/postgresql/compose.yaml"
+    override="$(compose_dir)/postgresql/extra.yaml"
+    deployed "$compose" "$PG"
+    deployed "$override" "$PG"
+    run upgrade 'record_upgrade "$1" "$2"' "$PG" "$PG_NEW"
+    assert_success
+    assert_output_contains "Updated $compose"
+    assert_file_contains "$compose" "image: $PG_NEW"
+    assert_file_contains "$override" "image: $PG_NEW"
+}
+
+@test "an image two stacks share is updated in both" {
+    use_runtime podman
+    deployed "$QUADLET_DIR/dashboard.container" "$CADDY"
+    deployed "$QUADLET_DIR/caddy-proxy.container" "$CADDY"
+    run upgrade 'record_upgrade "$1" "$2"' "$CADDY" "$CADDY_NEW"
+    assert_success
+    assert_file_contains "$QUADLET_DIR/dashboard.container" "Image=$CADDY_NEW"
+    assert_file_contains "$QUADLET_DIR/caddy-proxy.container" "Image=$CADDY_NEW"
+}
+
+@test "recording an upgrade leaves parked stacks and the other runtime alone" {
+    local parked compose before
+    parked="$HOME/.config/ai-engineering-lab/parked/podman/postgresql/postgresql.container"
+    compose="$(compose_dir)/postgresql/compose.yaml"
+    deployed "$parked" "$PG"
+    deployed "$compose" "$PG"
+    deployed "$QUADLET_DIR/postgresql.container" "$PG"
+
+    use_runtime podman
+    before=$(md5sum "$parked" "$compose")
+    run upgrade 'record_upgrade "$1" "$2"' "$PG" "$PG_NEW"
+    assert_success
+    assert_equal "$(md5sum "$parked" "$compose")" "$before"
+
+    deployed "$QUADLET_DIR/postgresql.container" "$PG"
+    rm "$(pins)"
+    before=$(md5sum "$parked" "$QUADLET_DIR/postgresql.container")
+    run upgrade 'act_as_runtime docker; record_upgrade "$1" "$2"' "$PG" "$PG_NEW"
+    assert_success
+    assert_equal "$(md5sum "$parked" "$QUADLET_DIR/postgresql.container")" "$before"
+    assert_file_contains "$compose" "image: $PG_NEW"
 }
 
 @test "a second upgrade moves the same pin on" {
@@ -395,43 +476,201 @@ latest"
     assert_equal "$(cat "$QUADLET_DIR/.env")" "$PG"
 }
 
-# ── Known bugs ────────────────────────────────────────────────
+# ── Stale and hand-edited pins ────────────────────────────────
 
 @test "an upgrade after the repo caught up with a pin stays pinned" {
-    skip "bug: the stale pin is taken for the default's, so the new version is pinned to the old default and lost"
+    use_runtime podman
     # This server once upgraded 16 → 17; the repo's default is now 17.
     write_pins "docker.io/library/postgres:16 $PG"
     run upgrade 'record_upgrade "$1" "$2"' "$PG" "$PG_NEW"
     assert_success
-    run lib 'pinned_image "$1"' "$PG"
-    assert_output "$PG_NEW"
+    run lib 'pinned_image "$1"; echo "${STACK_IMAGES[postgresql]%%,*}"
+        stage_stack postgresql >/dev/null' "$PG"
+    assert_success
+    assert_output "$PG_NEW
+$PG_NEW"
+    assert_file_contains "$QUADLET_DIR/postgresql.container" "Image=$PG_NEW"
 }
 
 @test "recording an upgrade leaves the user's own quadlets alone" {
-    skip "bug: every .container in the quadlet dir using the image is rewritten, the user's own included"
+    use_runtime podman
     deployed "$QUADLET_DIR/postgresql.container" "$PG"
     deployed "$QUADLET_DIR/my-database.container" "$PG"
     run upgrade 'record_upgrade "$1" "$2"' "$PG" "$PG_NEW"
+    assert_success
+    refute_output_contains my-database
     assert_file_contains "$QUADLET_DIR/my-database.container" "Image=$PG"
     assert_equal "$(grep -c "$PG_NEW" "$QUADLET_DIR/my-database.container")" 0
 }
 
-@test "a blank line at the end of the pin file doesn't stop a script" {
-    skip "bug: apply_image_pins returns failure when the last line isn't a pin, ending the script under set -e"
-    local file="$BATS_TEST_TMPDIR/a.container"
-    deployed "$file" "$PG"
-    write_pins "$PG $PG_NEW" ""
-    run lib 'apply_image_pins "$1"; echo done' "$file"
+@test "recording an upgrade leaves the user's own compose projects alone" {
+    use_runtime docker
+    local mine
+    mine="$(compose_dir)/my-project/compose.yaml"
+    deployed "$mine" "$PG"
+    run upgrade 'record_upgrade "$1" "$2"' "$PG" "$PG_NEW"
     assert_success
-    assert_output "done"
+    assert_output_contains "(no deployed files referenced $PG)"
+    assert_file_contains "$mine" "image: $PG"
+}
+
+@test "a pin file line that isn't a pin doesn't stop a script" {
+    local file="$BATS_TEST_TMPDIR/a.container" last
+    for last in "" "only-a-default" "   "; do
+        deployed "$file" "$PG"
+        rm -f "$(pins)"
+        write_pins "$PG $PG_NEW" "$last"
+        run lib 'apply_image_pins "$1"; echo done' "$file"
+        assert_success
+        assert_output "done"
+        assert_file_contains "$file" "Image=$PG_NEW"
+    done
 }
 
 @test "a last pin without a newline is applied to files too" {
-    skip "bug: apply_image_pins drops a last line without a newline, which STACK_IMAGES still uses"
     local file="$BATS_TEST_TMPDIR/a.container"
     deployed "$file" "$PG"
-    mkdir -p "$(dirname "$(pins)")"
-    printf '%s %s' "$PG" "$PG_NEW" > "$(pins)"
-    run lib 'apply_image_pins "$1"' "$file"
+    write_pins "$CADDY $CADDY_NEW"
+    printf '%s %s' "$PG" "$PG_NEW" >> "$(pins)"
+    run lib 'apply_image_pins "$1"; echo done' "$file"
+    assert_success
+    assert_output "done"
     assert_file_contains "$file" "Image=$PG_NEW"
+}
+
+# ── PostgreSQL's version ──────────────────────────────────────
+
+PGADMIN=docker.io/dpage/pgadmin4:9.12
+PG_LATEST=docker.io/library/postgres:latest
+
+@test "upgrade doesn't change PostgreSQL's version" {
+    use_runtime podman
+    local ref
+    for ref in "$PG" "$PG.6"; do
+        run upgrade 'upgrade_image "$1"' "$ref"
+        assert_success
+        assert_output_contains "Keeping $ref"
+        assert_output_contains "Update"
+    done
+    refute_called "podman pull"
+    [ ! -e "$(pins)" ]
+}
+
+@test "upgrading the PostgreSQL stack still upgrades pgAdmin" {
+    podman_host
+    run upgrade 'upgrade_stack postgresql'
+    assert_success
+    assert_called "podman pull docker.io/dpage/pgadmin4:latest"
+    refute_called "postgres:latest"
+    assert_equal "$(cat "$(pins)")" "$PGADMIN docker.io/dpage/pgadmin4:latest"
+    assert_file_contains "$QUADLET_DIR/postgresql.container" "Image=$PG"
+}
+
+# latest_pinned podman|docker — a host that upgraded PostgreSQL to :latest.
+latest_pinned() {
+    "$1"
+    write_pins "$PG $PG_LATEST" "$CADDY $CADDY_NEW"
+    local f
+    for f in "$QUADLET_DIR/postgresql.container" "$(compose_dir)/postgresql/compose.yaml"; do
+        if [ -f "$f" ]; then sed -i "s|$PG\$|$PG_LATEST|" "$f"; fi
+    done
+}
+
+@test "a pin to postgres:latest is removed and the stack put back" {
+    latest_pinned podman_host
+    assert_file_contains "$QUADLET_DIR/postgresql.container" "Image=$PG_LATEST"
+    deployed "$QUADLET_DIR/my-database.container" "$PG_LATEST"
+    run lib 'drop_postgres_latest_pin
+        echo "$POSTGRES_PIN_DROPPED ${STACK_IMAGES[postgresql]%%,*}"'
+    assert_success
+    assert_output_contains "Removed the saved pin that moved $PG to $PG_LATEST"
+    assert_output_contains "PostgreSQL is back on $PG."
+    assert_equal "${lines[-1]}" "true $PG"
+    assert_equal "$(cat "$(pins)")" "$CADDY $CADDY_NEW"
+    assert_file_contains "$QUADLET_DIR/postgresql.container" "Image=$PG"
+    assert_file_contains "$QUADLET_DIR/my-database.container" "Image=$PG_LATEST"
+    assert_called "systemctl --user daemon-reload"
+}
+
+@test "under Docker the compose file is put back, without systemd" {
+    latest_pinned docker_host
+    assert_file_contains "$(compose_dir)/postgresql/compose.yaml" "image: $PG_LATEST"
+    run lib 'drop_postgres_latest_pin'
+    assert_success
+    assert_file_contains "$(compose_dir)/postgresql/compose.yaml" "image: $PG"
+    refute_called "systemctl"
+}
+
+@test "other PostgreSQL pins, stale ones included, are left alone" {
+    podman_host
+    local pin before
+    for pin in "$PG $PG.6" "docker.io/library/postgres:16 $PG_LATEST" "$CADDY $CADDY_NEW"; do
+        rm -f "$(pins)"
+        write_pins "$pin"
+        before=$(snapshot)
+        run lib 'drop_postgres_latest_pin; echo "$POSTGRES_PIN_DROPPED"'
+        assert_success
+        assert_output false
+        assert_equal "$(snapshot)" "$before"
+    done
+    refute_called "daemon-reload"
+}
+
+@test "installing PostgreSQL deploys the repo's version over a :latest pin" {
+    local rt
+    for rt in podman docker; do
+        use_runtime "$rt"
+        stub systemctl
+        write_pins "$PG $PG_LATEST"
+        run lib 'stage_stack postgresql'
+        assert_success
+        assert_output_contains "Removed the saved pin"
+    done
+    assert_file_contains "$QUADLET_DIR/postgresql.container" "Image=$PG"
+    assert_file_contains "$(compose_dir)/postgresql/compose.yaml" "image: $PG"
+}
+
+@test "repairing the pin restarts PostgreSQL on Podman" {
+    latest_pinned podman_host
+    run lib 'repair_postgres_pin'
+    assert_success
+    assert_output_contains "Restarting PostgreSQL"
+    assert_called "systemctl --user restart postgresql.service"
+    assert_called "systemctl --user restart pgadmin.service"
+}
+
+@test "repairing the pin recreates PostgreSQL's containers on Docker" {
+    latest_pinned docker_host
+    fake_runtime docker "" 'case "$*" in "container inspect"*) echo running ;; esac'
+    run lib 'repair_postgres_pin'
+    assert_success
+    assert_called "compose -p postgresql"
+    assert_called "up -d"
+}
+
+@test "without a :latest pin nothing is restarted" {
+    podman_host
+    run lib 'repair_postgres_pin; echo done'
+    assert_success
+    assert_output "done"
+    refute_called "restart"
+}
+
+@test "removing the pin where PostgreSQL isn't installed restarts nothing" {
+    use_runtime podman
+    stub systemctl 'case "$*" in *LoadState*) echo not-found ;; *is-*) exit 1 ;; esac'
+    write_pins "$PG $PG_LATEST"
+    run lib 'repair_postgres_pin; echo done'
+    assert_success
+    assert_output_contains "Removed the saved pin"
+    refute_called "restart"
+}
+
+@test "a PostgreSQL that won't restart is reported, and the script goes on" {
+    latest_pinned podman_host
+    stub systemctl 'case "$*" in *restart*) exit 1 ;; esac'
+    run lib 'repair_postgres_pin; echo done'
+    assert_success
+    assert_output_contains "PostgreSQL didn't restart"
+    assert_equal "${lines[-1]}" "done"
 }
