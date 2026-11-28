@@ -90,7 +90,7 @@ In `leftovers.bats`, `quadlet` writes a quadlet the lab shipped (with its marker
 
 Test files that pass single-quoted code to `stub` or `lib` disable SC2016 at the top.
 
-CI runs `./tests/run.sh --docker` and ShellChecks `tests/unit/*.bats`, so a new test file needs no workflow change. A new `.bash` file does: add it to the ShellCheck command in `lint.yml`, `CLAUDE.md` and `CONTRIBUTING.md`.
+CI runs `./tests/run.sh --docker` and ShellChecks `tests/unit/*.bats`, so a new test file needs no workflow change. A new `.bash` file does: add it to the ShellCheck command in `lint.yml`, `CLAUDE.md` and `CONTRIBUTING.md` (`tests/*.sh` is already covered). Quadlet syntax isn't a unit test: CI runs `check-quadlets.sh` with Podman.
 
 To read the library's arrays in a test, see `load_stacks` in `stack-data.bats` (`declare -p` from `lib`, re-declared with `-g`). The same file has a reader for the compose files.
 

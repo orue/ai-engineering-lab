@@ -42,17 +42,17 @@ Deployed files (quadlets, compose files, config files, `.env`) live outside the 
 CI (`.github/workflows/lint.yml`) runs these on every push to main and every pull request. Run them first:
 
 ```bash
-shellcheck ai-engineering-lab.sh scripts/*.sh tests/run.sh tests/helpers.bash tests/unit/*.bats
+shellcheck ai-engineering-lab.sh scripts/*.sh tests/*.sh tests/helpers.bash tests/unit/*.bats
 npx --yes cspell@10.5.2 --config cspell.json --no-progress .
 for d in compose/*/; do (cd "$d" && docker compose config -q) || echo "FAIL $d"; done
 ./tests/run.sh
 ```
 
-Add real words cspell doesn't know to `cspell.json`. On the server, check quadlet syntax with `/usr/libexec/podman/quadlet --dryrun --user`.
+Add real words cspell doesn't know to `cspell.json`. CI also checks every quadlet with Podman's generator (`./tests/check-quadlets.sh`), which needs Linux with Podman, so run it there if you have one. It uses the CI runner's Podman, and it doesn't catch a reference to a missing `.network` or `.volume` file (the unit tests do). On a server, check the deployed quadlets with `/usr/libexec/podman/quadlet --dryrun --user`.
 
 ## Testing on a server
 
-The unit tests (`./tests/run.sh`; see [tests/TEST-PLAN.md](tests/TEST-PLAN.md)) use no real runtime and cover only part of the project. They can't show that a stack starts, a quadlet is valid or a restore works, and the menu, install, update, setup, migration, runtime switch and uninstall have no tests planned. So try a change on a server before calling it done. Depending on what you changed:
+The unit tests (`./tests/run.sh`; see [tests/TEST-PLAN.md](tests/TEST-PLAN.md)) use no real runtime and cover only part of the project. They can't show that a stack starts, a quadlet is valid or a restore works (CI's quadlet check covers syntax only), and the menu, install, update, setup, migration, runtime switch and uninstall have no tests planned. So try a change on a server before calling it done. Depending on what you changed:
 
 - Install the affected stack on **both runtimes** (Podman, and Docker rootful or rootless), then **Health check** and **Service URLs**.
 - **Update containers → Update All**, with some stacks installed and some not.
