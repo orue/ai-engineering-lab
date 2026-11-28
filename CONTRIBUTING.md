@@ -90,7 +90,7 @@ When something fails, the useful output is `systemctl --user status <service>` a
 
 ## Changing an image version
 
-Change the tag in the quadlet, the compose file and `STACK_IMAGES`. For monitoring, the Docker image list in `apply_runtime_settings` (`lib-ai-engineering-lab.sh`) has the tags too. `update.sh` reads what to pull from the quadlets, so it needs no change. A server's older pin (`~/.config/ai-engineering-lab/image-pins`) then matches nothing and is ignored. `grep -rn '<old tag>' .` finds anything left over.
+Change the tag in the quadlet, the compose file and `STACK_IMAGES`. For monitoring, the Docker image list, `_DOCKER_MONITORING_IMAGES` in `lib-ai-engineering-lab.sh`, has the tags too. `update.sh` reads what to pull from the quadlets, so it needs no change. A server's older pin (`~/.config/ai-engineering-lab/image-pins`) then matches no default and is ignored. `grep -rn '<old tag>' .` finds anything left over.
 
 ## Changing the menu
 
