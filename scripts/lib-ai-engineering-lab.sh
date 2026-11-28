@@ -197,15 +197,20 @@ get_config_value() {
     echo "$line"
 }
 
-# Read KEY=value from .env without sourcing it (it holds credentials).
+# Read KEY=value from .env without sourcing it (it holds credentials). Quotes
+# are removed only when a matching pair encloses the whole value, as Docker
+# Compose does; any other quote belongs to the value. Podman's --env-file
+# (what a quadlet's EnvironmentFile= becomes) removes none.
 get_env_value() {
     local key="$1" line
     [ -f "$AI_ENGINEERING_LAB_ENV_FILE" ] || return 1
     line=$(grep -E "^${key}=" "$AI_ENGINEERING_LAB_ENV_FILE" 2>/dev/null | tail -1) || return 1
     [ -n "$line" ] || return 1
     line="${line#*=}"
-    line="${line%\"}"; line="${line#\"}"
-    line="${line%\'}"; line="${line#\'}"
+    line="${line%$'\r'}"   # CRLF line ends: Podman and Compose drop them too
+    case "$line" in
+        \"*\" | \'*\') line="${line:1:${#line}-2}" ;;
+    esac
     echo "$line"
 }
 
@@ -227,16 +232,33 @@ backup_dir_has_data() {
     [ -n "$(find "$1" -maxdepth 1 -mindepth 1 \( -type d -o -name '*.tar.gz' \) -print -quit 2>/dev/null)" ]
 }
 
+# Make <line> the line for <key> in a KEY=value file, creating the file if
+# needed: it replaces every line starting "<key>=", or goes on a new line at
+# the end. The text is stored literally. The file is swapped in whole, keeping
+# its mode, so a failed write leaves the old one.
+# Usage: _write_key_line <file> <key> <line>
+_write_key_line() {
+    local file="$1" key="$2" line="$3" tmp
+    mkdir -p "$(dirname "$file")" || return 1
+    touch "$file" || return 1
+    file=$(readlink -f "$file") || return 1   # write through a symlink
+    tmp=$(mktemp "$file.XXXXXX") || return 1
+    # awk reads both strings from the environment, which leaves them as they are.
+    if KEY_PREFIX="${key}=" NEW_LINE="$line" awk '
+            index($0, ENVIRON["KEY_PREFIX"]) == 1 { print ENVIRON["NEW_LINE"]; found = 1; next }
+            { print }
+            END { if (!found) print ENVIRON["NEW_LINE"] }' "$file" > "$tmp" \
+        && chmod --reference="$file" "$tmp" \
+        && mv "$tmp" "$file"; then
+        return 0
+    fi
+    rm -f "$tmp"
+    return 1
+}
+
 # Set (or add) KEY="value" in .ai-engineering-lab.conf, creating the file if needed.
 set_config_value() {
-    local key="$1" value="$2"
-    mkdir -p "$(dirname "$AI_ENGINEERING_LAB_CONF")"
-    touch "$AI_ENGINEERING_LAB_CONF"
-    if grep -qE "^${key}=" "$AI_ENGINEERING_LAB_CONF"; then
-        sed -i "s|^${key}=.*|${key}=\"${value}\"|" "$AI_ENGINEERING_LAB_CONF"
-    else
-        echo "${key}=\"${value}\"" >> "$AI_ENGINEERING_LAB_CONF"
-    fi
+    _write_key_line "$AI_ENGINEERING_LAB_CONF" "$1" "$1=\"$2\""
 }
 
 # Remove KEY from .ai-engineering-lab.conf (no-op if absent).
@@ -267,19 +289,50 @@ _saved_runtime() {
 # A Podman removal (uninstall-runtime.sh) deletes ~/.config/containers, where
 # .env and .ai-engineering-lab.conf live. It copies them here first and puts them back
 # right after; if it was killed in between, this puts back whatever is
-# missing (never overwriting) before the runtime record is read.
+# missing (never overwriting) before the runtime record is read. A stashed
+# file that differs from the one in place moves to the backups folder, which
+# the next removal doesn't empty.
 AI_ENGINEERING_LAB_SETTINGS_STASH="${XDG_STATE_HOME:-$HOME/.local/state}/ai-engineering-lab/runtime-removal"
+AI_ENGINEERING_LAB_SETTINGS_BACKUPS="${XDG_STATE_HOME:-$HOME/.local/state}/ai-engineering-lab/settings-backups"
+# Returns 1, keeping the stash, when a file can't be restored or backed up.
 restore_settings_stash() {
     [ -d "$AI_ENGINEERING_LAB_SETTINGS_STASH" ] || return 0
-    local f
-    mkdir -p "$AI_ENGINEERING_LAB_SETTINGS_DIR"
+    local f stashed present copy
+    mkdir -p "$AI_ENGINEERING_LAB_SETTINGS_DIR" || return 1
     for f in .env .ai-engineering-lab.conf; do
-        [ -f "$AI_ENGINEERING_LAB_SETTINGS_STASH/$f" ] || continue
-        [ -e "$AI_ENGINEERING_LAB_SETTINGS_DIR/$f" ] || cp -p "$AI_ENGINEERING_LAB_SETTINGS_STASH/$f" "$AI_ENGINEERING_LAB_SETTINGS_DIR/$f"
+        stashed="$AI_ENGINEERING_LAB_SETTINGS_STASH/$f"
+        present="$AI_ENGINEERING_LAB_SETTINGS_DIR/$f"
+        [ -f "$stashed" ] || continue
+        if [ ! -e "$present" ]; then
+            cp -p "$stashed" "$present" || { rm -f "$present"; return 1; }
+        elif ! cmp -s "$stashed" "$present"; then
+            # They hold passwords: only this user may look.
+            mkdir -p "$AI_ENGINEERING_LAB_SETTINGS_BACKUPS" \
+                && chmod 700 "$AI_ENGINEERING_LAB_SETTINGS_BACKUPS" || return 1
+            # Named without the leading dot, so a plain ls shows it.
+            copy=$(mktemp "$AI_ENGINEERING_LAB_SETTINGS_BACKUPS/${f#.}.$(date +%Y%m%d-%H%M%S).XXXXXX") || return 1
+            cp -p "$stashed" "$copy" || { rm -f "$copy"; return 1; }
+        fi
     done
     rm -rf "$AI_ENGINEERING_LAB_SETTINGS_STASH"
 }
+
+# Name those backups, on every load until they're deleted.
+report_settings_backups() {
+    local f
+    local -a copies=()
+    for f in "$AI_ENGINEERING_LAB_SETTINGS_BACKUPS"/*; do
+        if [ -f "$f" ]; then copies+=("$f"); fi
+    done
+    [ ${#copies[@]} -gt 0 ] || return 0
+    {
+        echo -e "${YELLOW}!${NC} Settings saved during a runtime removal differ from those in $AI_ENGINEERING_LAB_SETTINGS_DIR:"
+        printf '    %s\n' "${copies[@]}"
+        echo "  Copy back anything you need, then delete these copies to stop this message."
+    } >&2
+}
 restore_settings_stash
+report_settings_backups
 
 # The recorded runtime and Docker mode. _RECORDED_DOCKER_MODE is the raw
 # record (empty when Docker was never set up); DOCKER_MODE defaults to rootful.
@@ -1079,13 +1132,7 @@ get_state() {
     echo "${line#*=}"
 }
 set_state() {
-    mkdir -p "$(dirname "$AI_ENGINEERING_LAB_STATE_FILE")"
-    touch "$AI_ENGINEERING_LAB_STATE_FILE"
-    if grep -qE "^${1}=" "$AI_ENGINEERING_LAB_STATE_FILE"; then
-        sed -i "s|^${1}=.*|${1}=${2}|" "$AI_ENGINEERING_LAB_STATE_FILE"
-    else
-        echo "${1}=${2}" >> "$AI_ENGINEERING_LAB_STATE_FILE"
-    fi
+    _write_key_line "$AI_ENGINEERING_LAB_STATE_FILE" "$1" "$1=$2"
 }
 unset_state() {
     [ -f "$AI_ENGINEERING_LAB_STATE_FILE" ] || return 0

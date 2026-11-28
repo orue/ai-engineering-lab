@@ -22,14 +22,15 @@ contents() { cat "$1"; }
 @test "the settings files default to their places under HOME" {
     run lib 'printf "%s\n" "$AI_ENGINEERING_LAB_CONF" "$AI_ENGINEERING_LAB_ENV_FILE" \
         "$AI_ENGINEERING_LAB_STATE_FILE" "$COMPOSE_DEPLOY_DIR" "$AI_ENGINEERING_LAB_IMAGE_PINS" \
-        "$AI_ENGINEERING_LAB_SETTINGS_STASH"'
+        "$AI_ENGINEERING_LAB_SETTINGS_STASH" "$AI_ENGINEERING_LAB_SETTINGS_BACKUPS"'
     assert_success
     assert_output "$HOME/.config/containers/systemd/.ai-engineering-lab.conf
 $HOME/.config/containers/systemd/.env
 $HOME/.config/ai-engineering-lab/install-state
 $HOME/.config/ai-engineering-lab/compose
 $HOME/.config/ai-engineering-lab/image-pins
-$HOME/.local/state/ai-engineering-lab/runtime-removal"
+$HOME/.local/state/ai-engineering-lab/runtime-removal
+$HOME/.local/state/ai-engineering-lab/settings-backups"
 }
 
 @test "the environment can move the files that allow it" {
@@ -111,6 +112,42 @@ a"b'
     run lib 'get_env_value EMPTY'
     assert_success
     assert_output ""
+}
+
+@test "get_env_value keeps a quote that belongs to the value" {
+    write_env 'PASSWORD=abc"' "OTHER=\"ends in '\"" 'OPEN="abc' "OPEN_SINGLE='abc" \
+        "MIXED=\"abc'" 'MIDDLE=a"b"c' 'LONE="' "LONE_SINGLE='" 'COMMENT="a" # c'
+    run lib 'for k in PASSWORD OTHER OPEN OPEN_SINGLE MIXED MIDDLE LONE LONE_SINGLE COMMENT; do
+        get_env_value $k; done'
+    assert_success
+    assert_output "abc\"
+ends in '
+\"abc
+'abc
+\"abc'
+a\"b\"c
+\"
+'
+\"a\" # c"
+}
+
+@test "get_env_value removes only the outer pair of quotes" {
+    write_env 'TWICE=""x""' "NESTED='\"x\"'" 'PAIR=""' "PAIR_SINGLE=''"
+    run lib 'for k in TWICE NESTED PAIR PAIR_SINGLE; do get_env_value $k; done'
+    # The two empty values leave only newlines, which `run` trims.
+    assert_output '"x"
+"x"'
+    run lib 'get_env_value PAIR; get_env_value PAIR_SINGLE; echo end'
+    assert_output "
+
+end"
+}
+
+@test "get_env_value reads a file with CRLF line ends" {
+    raw "$(env_file)" 'QUOTED="a b"\r\nPLAIN=c\r\n'
+    run lib 'get_env_value QUOTED; get_env_value PLAIN'
+    assert_output "a b
+c"
 }
 
 @test "get_env_value keeps =, |, &, \$ and backslashes in a password" {
@@ -333,7 +370,8 @@ stash() { echo "$HOME/.local/state/ai-engineering-lab/runtime-removal"; }
     raw "$(stash)/.ai-engineering-lab.conf" 'RUNTIME="docker"\n'
     write_conf 'RUNTIME="podman"'
     run lib 'echo "$AI_ENGINEERING_LAB_RUNTIME"'
-    assert_output "podman"
+    assert_success
+    assert_equal "${lines[-1]}" "podman"
     assert_equal "$(contents "$(env_file)")" 'FROM=stash'
     assert_equal "$(contents "$(conf_file)")" 'RUNTIME="podman"'
 }
@@ -359,6 +397,92 @@ stash() { echo "$HOME/.local/state/ai-engineering-lab/runtime-removal"; }
     stub cp 'exit 1'
     run lib true
     assert_failure
+    assert_equal "$(contents "$(stash)/.env")" 'K=1'
+}
+
+backups() { echo "$HOME/.local/state/ai-engineering-lab/settings-backups"; }
+# The contents of the only backup of the named file.
+backup_of() { cat "$(backups)/$1".*; }
+
+@test "a stashed file that differs from the present one isn't thrown away" {
+    raw "$(stash)/.env" 'POSTGRES_PASSWORD=original\n'
+    chmod 600 "$(stash)/.env"
+    write_env 'POSTGRES_PASSWORD=changeme'
+    run lib true
+    assert_success
+    assert_equal "$(contents "$(env_file)")" 'POSTGRES_PASSWORD=changeme'
+    assert_equal "$(backup_of env)" 'POSTGRES_PASSWORD=original'
+    assert_equal "$(stat -c %a "$(backups)"/env.*)" 600
+    assert_equal "$(stat -c %a "$(backups)")" 700
+    assert_output_contains "$(echo "$(backups)"/env.*)"
+    [ ! -e "$(stash)" ]
+}
+
+@test "both differing files are backed up" {
+    raw "$(stash)/.env" 'FROM=stash\n'
+    raw "$(stash)/.ai-engineering-lab.conf" 'RUNTIME="docker"\n'
+    write_env 'FROM=present'
+    write_conf 'RUNTIME="podman"'
+    run lib true
+    assert_success
+    assert_equal "$(backup_of env)" 'FROM=stash'
+    assert_equal "$(backup_of ai-engineering-lab.conf)" 'RUNTIME="docker"'
+}
+
+@test "a backup is reported on each load until it's deleted" {
+    raw "$(stash)/.env" 'FROM=stash\n'
+    write_env 'FROM=present'
+    run lib true
+    run lib true
+    assert_output_contains "$(backups)/env."
+    rm "$(backups)"/env.*
+    run lib true
+    assert_output ""
+}
+
+@test "the report stays off stdout" {
+    raw "$(stash)/.env" 'FROM=stash\n'
+    write_env 'FROM=present'
+    run bash -c 'source "$REPO_ROOT/scripts/lib-ai-engineering-lab.sh" 2>/dev/null; echo loaded'
+    assert_output "loaded"
+}
+
+@test "a stashed file identical to the present one is dropped without a word" {
+    raw "$(stash)/.env" 'K=1\n'
+    write_env 'K=1'
+    run lib true
+    assert_success
+    assert_output ""
+    [ ! -e "$(stash)" ]
+    [ ! -e "$(backups)" ]
+}
+
+@test "a later backup doesn't replace an earlier one" {
+    stub date 'echo 20260101-000000'
+    write_env 'FROM=present'
+    raw "$(stash)/.env" 'FROM=first\n'
+    run lib true
+    raw "$(stash)/.env" 'FROM=second\n'
+    run lib true
+    assert_success
+    assert_equal "$(cat "$(backups)"/env.* | sort)" 'FROM=first
+FROM=second'
+}
+
+@test "a differing file that can't be backed up stays in the stash" {
+    raw "$(stash)/.env" 'FROM=stash\n'
+    write_env 'FROM=present'
+    stub cp 'exit 1'
+    run lib true
+    assert_failure
+    assert_equal "$(contents "$(stash)/.env")" 'FROM=stash'
+    assert_equal "$(ls -A "$(backups)")" ""
+}
+
+@test "a failed restore keeps the stash without set -e too" {
+    raw "$(stash)/.env" 'K=1\n'
+    stub cp 'exit 1'
+    run bash -c 'source "$REPO_ROOT/scripts/lib-ai-engineering-lab.sh"; true'
     assert_equal "$(contents "$(stash)/.env")" 'K=1'
 }
 
@@ -418,32 +542,48 @@ record() { lib 'echo "$AI_ENGINEERING_LAB_RUNTIME|$_RECORDED_DOCKER_MODE|$DOCKER
     assert_output "||rootful"
 }
 
-# ── Known bugs ────────────────────────────────────────────────
+# ── Writing values literally ──────────────────────────────────
+
+# Characters sed, awk and echo treat specially in some position.
+SPECIAL=('a&b' 'a|b' 'a\nb' 'a\tb' 'a\\b' '\1' '\&' "trailing\\" '&' 'a/b' '%s' '$HOME' ' spaced ')
 
 @test "set_config_value stores &, | and backslashes when replacing" {
-    skip "bug: replacing a key passes the value to sed, so &, | and \\ corrupt it or fail"
     local value
-    write_conf 'K="old"'
-    for value in 'a&b' 'a|b' 'a\nb'; do
+    write_conf '# comment' 'K="old"' 'Z=last'
+    chmod 640 "$(conf_file)"
+    for value in "${SPECIAL[@]}"; do
         run lib 'set_config_value K "$1"; get_config_value K' "$value"
         assert_success
         assert_output "$value"
+        assert_equal "$(contents "$(conf_file)")" "# comment
+K=\"$value\"
+Z=last"
     done
+    assert_equal "$(stat -c %a "$(conf_file)")" 640
 }
 
 @test "set_state stores &, | and backslashes when replacing" {
-    skip "bug: replacing a key passes the value to sed, so &, | and \\ corrupt it or fail"
     local value
-    write_state 'K=old'
-    for value in 'a&b' 'a|b' 'a\nb'; do
+    write_state 'A=first' 'K=old' 'Z=last'
+    chmod 640 "$(state_file)"
+    for value in "${SPECIAL[@]}"; do
         run lib 'set_state K "$1"; get_state K' "$value"
         assert_success
         assert_output "$value"
+        assert_equal "$(contents "$(state_file)")" "A=first
+K=$value
+Z=last"
     done
+    assert_equal "$(stat -c %a "$(state_file)")" 640
+}
+
+@test "new keys are stored literally too" {
+    run lib 'set_config_value K "$1"; set_state K "$1"; get_config_value K; get_state K' 'a&b|c\nd'
+    assert_output 'a&b|c\nd
+a&b|c\nd'
 }
 
 @test "adding a key to a file without a final newline keeps the others" {
-    skip "bug: a new key is appended onto the last line of a file with no final newline"
     raw "$(conf_file)" 'RUNTIME="podman"'
     run lib 'set_config_value DOCKER_MODE rootless
         get_config_value RUNTIME; get_config_value DOCKER_MODE'
@@ -453,7 +593,6 @@ rootless"
 }
 
 @test "adding state to a file without a final newline keeps the others" {
-    skip "bug: a new key is appended onto the last line of a file with no final newline"
     raw "$(state_file)" 'A=1'
     run lib 'set_state B 2; get_state A; get_state B'
     assert_success
@@ -461,18 +600,35 @@ rootless"
 2"
 }
 
-@test "get_env_value keeps a quote that belongs to the value" {
-    skip "bug: a quote at either end of a value is stripped even when it isn't one of a pair"
-    write_env 'PASSWORD=abc"' "OTHER=\"ends in '\""
-    run lib 'get_env_value PASSWORD; get_env_value OTHER'
-    assert_output "abc\"
-ends in '"
+@test "replacing the last line of a file without a final newline works" {
+    raw "$(conf_file)" 'A=1\nK=old'
+    run lib 'set_config_value K new; set_config_value B 2'
+    assert_equal "$(contents "$(conf_file)")" 'A=1
+K="new"
+B="2"'
 }
 
-@test "a stashed file that differs from the present one isn't thrown away" {
-    skip "bug: the stash is deleted even when a file in it wasn't restored"
-    raw "$(stash)/.env" 'POSTGRES_PASSWORD=original\n'
-    write_env 'POSTGRES_PASSWORD=changeme'
-    run lib true
-    assert_equal "$(cat "$(stash)/.env")" 'POSTGRES_PASSWORD=original'
+@test "the setters write through a symlink" {
+    mkdir -p "$(dirname "$(state_file)")"
+    echo 'K=old' > "$HOME/real-state"
+    ln -s "$HOME/real-state" "$(state_file)"
+    run lib 'set_state K new; set_state B 2'
+    assert_success
+    [ -L "$(state_file)" ]
+    assert_equal "$(contents "$HOME/real-state")" 'K=new
+B=2'
+}
+
+@test "a failed write leaves the file as it was and fails" {
+    write_conf 'RUNTIME="podman"'
+    write_state 'K=old'
+    stub awk 'echo partial; exit 1'
+    run lib 'set_config_value RUNTIME docker'
+    assert_failure
+    run lib 'set_state K new'
+    assert_failure
+    assert_equal "$(contents "$(conf_file)")" 'RUNTIME="podman"'
+    assert_equal "$(contents "$(state_file)")" 'K=old'
+    assert_equal "$(ls -A "$(dirname "$(conf_file)")")" ".ai-engineering-lab.conf"
+    assert_equal "$(ls -A "$(dirname "$(state_file)")")" "install-state"
 }

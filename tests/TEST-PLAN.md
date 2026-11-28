@@ -130,9 +130,3 @@ How `reset.sh` exposes two of these (chunk 5, skipped tests in `reset.bats`):
 - User quadlets: they're listed as leftovers and removed after the typed `RESET`; `--yes` and `--leftovers --yes` remove them without asking. Skipped: "reset: a quadlet the user wrote survives".
 - Missing helper image: `set -e` is in effect, so with any leftover volume the reset stops after removing the leftover definitions and before removing any stack, `--yes` included. Skipped: "reset: an absent helper image doesn't cut the reset short".
 
-The chunk 7 bugs are all in `scripts/lib-ai-engineering-lab.sh`, with skipped tests in `settings.bats`. Which callers can reach them wasn't checked.
-
-- **Chunk 7**, `set_config_value`, `set_state`: replacing a key puts the value into a `sed` replacement, so `&` becomes the old line (`a&b` is stored as `aK="old"b`), `|` breaks the command and `\` is interpreted. Skipped: "set_config_value stores &, | and backslashes when replacing" and the `set_state` twin.
-- **Chunk 7**, `set_config_value`, `set_state`: a new key is appended to the last line when the file has no final newline, corrupting both; `RUNTIME` then reads as `podman"DOCKER_MODE="rootless`. Needs a hand-edited file. Skipped: "adding a key to a file without a final newline keeps the others" and "adding state to a file without a final newline keeps the others".
-- **Chunk 7**, `get_env_value`: a quote at either end is stripped even when it isn't one of a pair, so `abc"` reads as `abc`. Skipped: "get_env_value keeps a quote that belongs to the value".
-- **Chunk 7**, `restore_settings_stash`: a stashed file isn't restored over an existing one, but the stash is deleted anyway. If a new `.env` was created after an interrupted Podman removal, the original credentials are lost. Skipped: "a stashed file that differs from the present one isn't thrown away".
