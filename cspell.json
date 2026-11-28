@@ -46,6 +46,7 @@
     "endjson",
     "ethernets",
     "fargs",
+    "fips",
     "gpasswd",
     "gpgcheck",
     "gpgkey",

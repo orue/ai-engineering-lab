@@ -1,6 +1,6 @@
 # Unit test plan
 
-One chunk per session. Status is `todo` or `done`; take the first `todo`.
+One chunk per session. Status is `todo` or `done`; take the first `todo`. **All chunks are done;** open work is under [Bugs](#bugs) and [Observations to check](#observations-to-check).
 
 ## Scope
 
@@ -28,7 +28,7 @@ They can't show that a stack starts, a quadlet is valid or a restore works on a 
 | 5 | Destroy and reset | `reset.bats` | done |
 | 6 | Backup and restore | `backup-restore.bats` | done |
 | 7 | Settings files | `settings.bats` | done |
-| 8 | Image pins | `image-pins.bats` | todo |
+| 8 | Image pins | `image-pins.bats` | done |
 
 `lib` below means `scripts/lib-ai-engineering-lab.sh`.
 
@@ -78,7 +78,7 @@ They can't show that a stack starts, a quadlet is valid or a restore works on a 
 
 `sandbox_setup`, `stub`, `unstub`, `fake_runtime`, `fake_socket`, `write_conf`, `write_env`, `write_state`, `use_runtime`, `lib`, `fns`, `run_script` and `assert_*` are documented in [`helpers.bash`](helpers.bash). Move a fake there once two test files need it.
 
-`run.sh`'s container run works under bats 1.10, and the stubs, fake runtimes and settings-file helpers are in use. Only `fns` has had nothing but a smoke test outside bats.
+`run.sh`'s container run works under bats 1.10, and every helper is in use. `image-pins.bats` shows `fns`: it pulls `upgrade.sh`'s pin helpers into a `lib` snippet.
 
 For teardown tests, `helpers.bash` has `podman_host` and `docker_host` (deployed definitions for every stack), `deploy_quadlets`, `deploy_compose`, `compose_dir`, `snapshot` (checksums of everything under `HOME`) and `tree`. Compare the whole `$STUB_LOG` to show nothing else was called. `fake_world` is a runtime that holds containers, networks, volumes and images.
 
@@ -113,6 +113,8 @@ Seen while reading the code, not yet proven by a test:
 - A single-stack backup counts towards `MAX_BACKUPS` like a full one, so repeated single-stack runs remove every backup that holds the other stacks.
 - An unplugged backup drive leaves its mount point behind, so `backup.sh` would write to the local disk and report success. Needs a real mount to confirm.
 - `restore.sh --from <dir>` doesn't check that the folder holds any archive: it warns per stack and still says "Restore complete". `--from` as the last argument exits with no message.
+- `upgrade.sh`, `upgrade_image` moves an image to `<name>:latest` or that image's version label. A new PostgreSQL major version won't start on the old data directory. Whether `upgrade_stack` leaves PostgreSQL out wasn't read; no chunk covers it.
+- `upgrade.sh`, `image_base` and `image_tag` split at the last `:`, so an untagged ref with a registry port, or a digest ref, is split wrongly. No stack uses either form.
 
 ## Bugs
 
@@ -129,4 +131,11 @@ How `reset.sh` exposes two of these (chunk 5, skipped tests in `reset.bats`):
 
 - User quadlets: they're listed as leftovers and removed after the typed `RESET`; `--yes` and `--leftovers --yes` remove them without asking. Skipped: "reset: a quadlet the user wrote survives".
 - Missing helper image: `set -e` is in effect, so with any leftover volume the reset stops after removing the leftover definitions and before removing any stack, `--yes` included. Skipped: "reset: an absent helper image doesn't cut the reset short".
+
+The chunk 8 bugs, with skipped tests in `image-pins.bats`:
+
+- **Chunk 8**, `scripts/upgrade.sh`, `record_upgrade` with `pin_default_of`: when the repo's default has moved to a ref an older pin chose (server pinned 16 → 17, repo now ships 17), the next upgrade is recorded against the stale default (16 → new). The deployed files change, but the next library load or deploy doesn't apply it, so the old version comes back. Skipped: "an upgrade after the repo caught up with a pin stays pinned".
+- **Chunk 8**, `scripts/upgrade.sh`, `record_upgrade`: it rewrites every `.container` file in the quadlet dir that names the image, including ones the user wrote, which then get the new version. Skipped: "recording an upgrade leaves the user's own quadlets alone".
+- **Chunk 8**, `apply_image_pins`: if the pin file's last line isn't a pin (a blank line added by hand), it returns failure and the calling script stops under `set -e`. Skipped: "a blank line at the end of the pin file doesn't stop a script".
+- **Chunk 8**, `apply_image_pins`: a last line with no newline is skipped for deployed files although `STACK_IMAGES` uses it. Needs a hand edit. Skipped: "a last pin without a newline is applied to files too".
 
