@@ -451,7 +451,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how changes reach a server, the check
 ├── .env.example              # Template for environment variables
 ├── TODO.md                   # Future improvements and features
 ├── cspell.json               # Spell-check word list
-├── .github/workflows/lint.yml # CI: ShellCheck, cspell, compose file checks, unit tests
+├── .github/workflows/lint.yml # CI: ShellCheck, cspell, compose and quadlet checks, unit tests
 ├── tests/                    # Unit tests (bats); see tests/TEST-PLAN.md
 ├── docs/
 │   ├── README.md             # Index of the guides below

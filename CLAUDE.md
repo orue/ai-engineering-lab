@@ -77,8 +77,10 @@ When diagnosing a production issue (failed service, bad config, etc.), ask the u
 # Migrate a stack from one server to another (multi-server setups)
 ./scripts/migrate.sh
 
-# Validate quadlet file syntax (on target Ubuntu server)
+# Validate quadlet file syntax: the deployed files (on target Ubuntu server), or
+# the repo's (Linux with Podman; CI runs this)
 /usr/libexec/podman/quadlet --dryrun --user
+./tests/check-quadlets.sh
 
 # Validate a compose file (works locally; no daemon needed)
 (cd compose/<stack> && docker compose config -q)
@@ -90,7 +92,7 @@ When diagnosing a production issue (failed service, bad config, etc.), ask the u
 cspell --config cspell.json .
 ```
 
-There is no build step. The unit tests use no real runtime, so they can't show that a stack starts, a quadlet is valid or a restore works; that still needs the server. `tests/TEST-PLAN.md` says what they're meant to cover and how to write them. CI (`.github/workflows/lint.yml`, on pushes to main and PRs) runs ShellCheck (pinned to v0.11.0), `cspell`, `docker compose config -q` for each stack and `./tests/run.sh --docker`; run `shellcheck ai-engineering-lab.sh scripts/*.sh tests/run.sh tests/helpers.bash tests/unit/*.bats`, `cspell` and `./tests/run.sh` before pushing. New words go in `cspell.json`.
+There is no build step. The unit tests use no real runtime, so they can't show that a stack starts, a quadlet is valid or a restore works; that still needs the server, apart from quadlet syntax, which CI checks with Podman's generator (`tests/check-quadlets.sh`). `tests/TEST-PLAN.md` says what they're meant to cover and how to write them. CI (`.github/workflows/lint.yml`, on pushes to main and PRs) runs ShellCheck (pinned to v0.11.0), `cspell`, `docker compose config -q` for each stack, `./tests/check-quadlets.sh` and `./tests/run.sh --docker`; run `shellcheck ai-engineering-lab.sh scripts/*.sh tests/*.sh tests/helpers.bash tests/unit/*.bats`, `cspell` and `./tests/run.sh` before pushing. New words go in `cspell.json`.
 
 ## Architecture
 
