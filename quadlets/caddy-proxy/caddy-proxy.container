@@ -1,3 +1,4 @@
+# Managed by ai-engineering-lab: caddy-proxy.container
 [Unit]
 Description=Caddy TLS Reverse Proxy
 After=caddy-proxy-network.service

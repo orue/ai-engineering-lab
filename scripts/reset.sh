@@ -5,7 +5,10 @@
 # settings) so it can be reinstalled from scratch. Stacks a runtime switch
 # left stopped on the inactive runtime (if it's installed) go too. The
 # container runtimes, gum, lingering, backups and anything the project didn't
-# create are kept.
+# create are kept: nothing is pruned. If the active runtime is installed but
+# can't be queried, it stops before removing anything (--dry-run lists what it
+# can). If the inactive one can't be started or queried, it says so, removes
+# the rest and ends in error.
 #
 # Usage: ./scripts/reset.sh [--dry-run] [--full] [--yes] [--leftovers]
 #                           [--wipe-settings | --keep-settings]
@@ -53,7 +56,8 @@ while [ $# -gt 0 ]; do
         --remove-firewall) firewall_mode="remove" ;;
         --keep-firewall) firewall_mode="keep" ;;
         -h|--help)
-            sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'
+            # The comment block under the shebang.
+            sed -n '1d; /^#/!q; s/^# \{0,1\}//p' "$0"
             exit 0 ;;
         *) ui_error "Unknown option: $1"; exit 1 ;;
     esac
@@ -81,27 +85,82 @@ if switch_pending && [ "$dry_run" != true ]; then
     exit 1
 fi
 
+# --- The active runtime has to answer ---
+# Otherwise its containers and volumes look absent: the definitions that point
+# at them would be deleted and the reset reported as complete.
+RUNTIME_OK=false
+if [ "$HAVE_RUNTIME" = true ]; then
+    problem=$(runtime_query_problem)
+    if [ -z "$problem" ]; then
+        RUNTIME_OK=true
+    elif [ "$dry_run" = true ]; then
+        ui_warning "$(head -1 <<< "$problem")"
+        echo "    $(tail -1 <<< "$problem")"
+        echo "    Its containers, volumes, networks and images aren't listed below."
+    else
+        ui_error "$(head -1 <<< "$problem")"
+        echo "    $(tail -1 <<< "$problem")"
+        echo "    Nothing was removed."
+        exit 1
+    fi
+fi
+
 # --- Stacks kept stopped on the inactive runtime by an earlier switch ---
 INACTIVE_RT=""
 INACTIVE_KEPT=()
+# Set when that runtime couldn't be checked: what's wrong, then how to look
+# into it. Its stacks are then left alone and the reset ends in error.
+INACTIVE_UNCHECKED=()
+
+# A stopped Docker daemon can leave its socket behind (rootful Docker's stays),
+# so one that doesn't answer and that systemd doesn't run is stopped too.
+inactive_stopped() {
+    case "$(runtime_status_of "$INACTIVE_RT")" in
+        daemon-down) return 0 ;;
+        ok|needs-sudo) ;;
+        *) return 1 ;;
+    esac
+    [ "$INACTIVE_RT" = docker ] && ! runtime_running docker \
+        && [ -n "$(act_as_runtime docker; runtime_query_problem)" ]
+}
+
 find_inactive_kept() {
     INACTIVE_KEPT=()
+    INACTIVE_UNCHECKED=()
     INACTIVE_RT=$(other_runtime)
     [ -n "$INACTIVE_RT" ] && runtime_installed "$INACTIVE_RT" || return 0
     # The inactive runtime is normally stopped; start it for the cleanup only
     # (it's stopped again when this script exits).
-    if [ "$(runtime_status_of "$INACTIVE_RT")" = daemon-down ]; then
+    if inactive_stopped; then
         if [ "$dry_run" = true ]; then
             ui_warning "$(runtime_name "$INACTIVE_RT") (inactive) is stopped, so stacks a switch left on it aren't listed. A real run starts it to remove them."
             return 0
         fi
-        wake_runtime "$INACTIVE_RT" || return 0
+        # Set first, so whatever a failed start left running is stopped again.
         trap stop_woken_units EXIT
+        if ! wake_runtime "$INACTIVE_RT" || [ "$(runtime_status_of "$INACTIVE_RT")" = daemon-down ]; then
+            local ctl="sudo systemctl"
+            [ "$(recorded_docker_mode)" = rootless ] && ctl="systemctl --user"
+            INACTIVE_UNCHECKED=(
+                "The $(runtime_name "$INACTIVE_RT") daemon couldn't be started."
+                "See why: $ctl status docker.service")
+            return 0
+        fi
     fi
-    [ "$(runtime_status_of "$INACTIVE_RT")" = ok ] || return 0
+    # An unanswered query must not read as "nothing there".
+    local problem vols_here=""
+    problem=$(act_as_runtime "$INACTIVE_RT"; runtime_query_problem)
+    if [ -z "$problem" ]; then
+        vols_here=$(act_as_runtime "$INACTIVE_RT"; engine volume ls -q 2>/dev/null) \
+            || problem="$(runtime_name "$INACTIVE_RT") couldn't list its volumes.
+See why: $INACTIVE_RT volume ls"
+    fi
+    if [ -n "$problem" ]; then
+        mapfile -t INACTIVE_UNCHECKED <<< "$problem"
+        return 0
+    fi
     mapfile -t INACTIVE_KEPT < <(
         act_as_runtime "$INACTIVE_RT"
-        vols_here=$(engine volume ls -q 2>/dev/null || true)
         for stack in "${STACK_ORDER[@]}"; do
             if is_stack_installed "$stack" || stack_parked "$stack"; then echo "$stack"; continue; fi
             IFS=',' read -ra vols <<< "${STACK_VOLUMES[$stack]}"
@@ -122,17 +181,41 @@ show_inactive_kept() {
     done
 }
 
+# Say that the inactive runtime couldn't be checked, naming the stack
+# definitions a switch parked there (found without asking the runtime).
+show_inactive_unchecked() {
+    [ ${#INACTIVE_UNCHECKED[@]} -gt 0 ] || return 0
+    local stack dir
+    echo
+    ui_warning "$(runtime_name "$INACTIVE_RT") (inactive) couldn't be checked, so nothing on it is listed or removed."
+    printf '    %s\n' "${INACTIVE_UNCHECKED[@]}"
+    for stack in "${STACK_ORDER[@]}"; do
+        ( act_as_runtime "$INACTIVE_RT"; stack_parked "$stack" ) || continue
+        dir="$AI_ENGINEERING_LAB_PARKED_DIR/podman/$stack"
+        [ "$INACTIVE_RT" = docker ] && dir="$COMPOSE_DEPLOY_DIR/$stack"
+        echo "    Still there: ${STACK_NAMES[$stack]} definitions in $dir"
+    done
+}
+
+# Set when a stack there couldn't be fully removed; reset then ends in error.
+inactive_incomplete=false
 clear_inactive_kept() {
     [ ${#INACTIVE_KEPT[@]} -gt 0 ] || return 0
     echo "Removing stacks kept on $(runtime_name "$INACTIVE_RT") (inactive)..."
     (
         act_as_runtime "$INACTIVE_RT"
+        rc=0
         for stack in "${INACTIVE_KEPT[@]}"; do
-            destroy_stack --no-confirm "$stack"
-            drop_parked_stack "$stack"
+            # The parked copy stays until the stack is gone, so a rerun finds it.
+            if destroy_stack --no-confirm "$stack"; then
+                drop_parked_stack "$stack"
+            else
+                rc=1
+            fi
         done
         is_docker || { systemctl --user daemon-reload; systemctl --user reset-failed 2>/dev/null || true; }
-    )
+        exit "$rc"
+    ) || inactive_incomplete=true
     echo
 }
 
@@ -143,7 +226,7 @@ clear_inactive_kept() {
 find_leftovers() {
     LEFTOVER_DEFS=() LEFTOVER_UNITS=() LEFTOVER_CONTAINERS=()
     LEFTOVER_NETWORKS=() LEFTOVER_VOLUMES=() LEFTOVER_FILES=()
-    if [ "$HAVE_RUNTIME" = true ] && [ "$(runtime_status)" = ok ]; then
+    if [ "$RUNTIME_OK" = true ]; then
         collect_leftovers
     else
         mapfile -t LEFTOVER_DEFS < <(leftover_definitions)
@@ -262,7 +345,7 @@ UFW_STATUS=""     # "", "unavailable", "inactive", "no-sudo"
 
 query_runtime() {
     HAVE_CONTAINER=() HAVE_VOLUME=() HAVE_NETWORK=() HAVE_IMAGE=() HAVE_UNIT=()
-    [ "$HAVE_RUNTIME" = true ] || return 0
+    [ "$RUNTIME_OK" = true ] || return 0
     local x
     while read -r x; do [ -n "$x" ] && HAVE_CONTAINER["$x"]=1; done \
         < <(engine ps -a --format '{{.Names}}' 2>/dev/null || true)
@@ -436,7 +519,7 @@ print_keep() {
     if [ "$level" = "full" ]; then
         echo -e "  ${RED}Full reset: ALL other ${RT_NAME} containers, images and volumes are deleted too.${NC}"
     else
-        echo "    Containers, images and volumes that this project didn't create"
+        echo "    Containers, images, volumes and networks that this project didn't create"
     fi
 }
 
@@ -453,6 +536,7 @@ fi
 print_inventory
 show_leftovers
 show_inactive_kept
+show_inactive_unchecked
 echo
 print_keep
 echo
@@ -495,13 +579,15 @@ fi
 clear_leftovers
 clear_inactive_kept
 
+incomplete=()   # stacks on the active runtime with something left
 if [ "$HAVE_RUNTIME" = true ]; then
     for stack in "${to_reset[@]}"; do
         found_here=false
         for entry in "${FOUND[@]}"; do
             [ "${entry##*|}" = "$stack" ] && { found_here=true; break; }
         done
-        [ "$found_here" = true ] && destroy_stack --no-confirm "$stack"
+        [ "$found_here" = true ] || continue
+        destroy_stack --no-confirm "$stack" || incomplete+=("$stack")
     done
 
     echo "Cleaning up remaining images..."
@@ -509,8 +595,6 @@ if [ "$HAVE_RUNTIME" = true ]; then
         # Fails (and is kept) if something else still uses it.
         engine rmi "$img" &>/dev/null && echo "  Removed image $img" || true
     done
-    engine network prune -f &>/dev/null || true
-    engine image prune -f &>/dev/null || true
 
     if [ "$level" = "full" ]; then
         if is_docker; then
@@ -521,6 +605,15 @@ if [ "$HAVE_RUNTIME" = true ]; then
         else
             echo "  Running podman system reset..."
             engine system reset --force
+        fi
+        # The full reset may have removed what the stack teardown couldn't.
+        if [ ${#incomplete[@]} -gt 0 ]; then
+            echo "  Checking the stacks that weren't fully removed again..."
+            retry=("${incomplete[@]}")
+            incomplete=()
+            for stack in "${retry[@]}"; do
+                destroy_stack --no-confirm "$stack" || incomplete+=("$stack")
+            done
         fi
     fi
 
@@ -598,7 +691,16 @@ inventory
 print_inventory
 find_leftovers
 show_leftovers
+show_inactive_unchecked
 echo
+if [ ${#incomplete[@]} -gt 0 ] || [ "$inactive_incomplete" = true ] || [ ${#INACTIVE_UNCHECKED[@]} -gt 0 ]; then
+    ui_error "Uninstall / reset incomplete — some things couldn't be removed or checked (see the warnings above)."
+    for stack in "${incomplete[@]}"; do echo "    ${STACK_NAMES[$stack]}"; done
+    [ "$inactive_incomplete" = false ] || echo "    Stacks on $(runtime_name "$INACTIVE_RT") (inactive)"
+    [ ${#INACTIVE_UNCHECKED[@]} -eq 0 ] || echo "    Anything on $(runtime_name "$INACTIVE_RT") (inactive): not checked"
+    echo "    Fix the cause, then run ./scripts/reset.sh again."
+    exit 1
+fi
 ui_success "Uninstall / reset complete"
 echo
 ui_section "Next steps"

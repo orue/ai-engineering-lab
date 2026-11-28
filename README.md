@@ -177,8 +177,8 @@ With gum, use the arrow keys and Enter, and Esc to go back (Esc on the main menu
 | | Restart a service | Restart one service or all of them, for example after editing `.env`. |
 | | Resource usage | Disk, memory, image and per-stack volume usage. |
 | Maintenance | Update containers | Re-pull the pinned image versions and restart what changed (`scripts/update.sh`). |
-| | Upgrade images to the latest versions | Look up the newest image versions, record them for this server in `~/.config/ai-engineering-lab/image-pins` (outside the repo, so `git pull` never conflicts), update the deployed stacks and restart (`scripts/upgrade.sh`). |
-| | Back up volumes | Save stack volumes as `.tar.gz` archives (`scripts/backup.sh`). |
+| | Upgrade images to the latest versions | Look up the newest image versions, record them for this server in `~/.config/ai-engineering-lab/image-pins` (outside the repo, so `git pull` never conflicts), update the deployed stacks and restart. PostgreSQL's version isn't changed (`scripts/upgrade.sh`). |
+| | Back up volumes | Save stack volumes as `.tar.gz` archives and remove the oldest backups beyond the limit (`scripts/backup.sh`). |
 | | Edit settings (.env) | Open your `.env` in `$VISUAL`/`$EDITOR` (or nano/vim/vi). Creates it from the template if it doesn't exist. |
 | System | Configure servers | Single- or multi-server mode and which stacks run on which server (`scripts/setup-servers.sh`). |
 | | Migrate a stack to another server | Move a stack and its data to another server over SSH (`scripts/migrate.sh`). |
@@ -193,14 +193,14 @@ With gum, use the arrow keys and Enter, and Esc to go back (Esc on the main menu
 | | Check / repair runtime | After setup. Check the active runtime and re-run its setup script. |
 | | Update runtime packages | After setup. Update an installed runtime (it asks which when both are installed), or pin a Docker version (`scripts/update-runtime.sh`). |
 | | Remove runtime | Completely uninstalls Podman or Docker (it asks which when both are installed): containers, images, volumes, networks, packages, data and config folders, apt source, network interfaces, firewall chains, units, and the system changes the project made. It shows what will go, then asks you to type the runtime's name (`podman` or `docker`). **Deletes all of the runtime's containers and data, including any created outside this project.** The active runtime is blocked while stacks are installed on it (switch them or use **Uninstall / Reset**). Removing the inactive one also deletes the stacks a switch left stopped there. Logs every step and verifies nothing is left. After the active runtime is removed, the menu offers to make the other installed runtime active; otherwise it goes back to **Set up runtime**. If it fails partway, running it again finishes the job (`scripts/uninstall-runtime.sh`). |
-| Danger zone | Restore volumes from backup | Replace a stack's current data with a backup archive (`scripts/restore.sh`). |
-| | Uninstall / Reset | **Preview** lists, live, everything this project created on the server (services, containers, quadlet/compose and config files, volumes, networks, images, `ai-engineering-lab:` firewall rules, settings) and what's kept, without changing anything. **Uninstall / Reset** removes it all after you confirm and type `RESET`, then checks that nothing is left. Asks before deleting firewall rules and settings (backed up first). Also removes stacks a runtime switch left stopped on the inactive runtime. Keeps the runtimes (and the `RUNTIME=` record), gum, lingering, backups and anything the project didn't create (`scripts/reset.sh`, `--dry-run` to preview). **Remove leftovers** appears when the server still has deployed files of stacks this project no longer has (the header's Checks line flags them): it stops and removes their units, containers, networks and files, and asks about each of their volumes separately (`scripts/reset.sh --leftovers`). **Remove runtime** is the same option as under Container runtime. |
+| Danger zone | Restore volumes from backup | Replace a stack's current data with a backup archive, after checking that the archive can be read (`scripts/restore.sh`). |
+| | Uninstall / Reset | **Preview** lists, live, everything this project created on the server (services, containers, quadlet/compose and config files, volumes, networks, images, `ai-engineering-lab:` firewall rules, settings) and what's kept, without changing anything. **Uninstall / Reset** removes it all after you confirm and type `RESET`, then checks that nothing is left. Asks before deleting firewall rules and settings (backed up first). Also removes stacks a runtime switch left stopped on the inactive runtime. Keeps the runtimes (and the `RUNTIME=` record), gum, lingering, backups and anything the project didn't create. It stops before removing anything when the active runtime is installed but can't be queried. If the inactive one can't be started or queried, it names it and any stack definitions left there, removes the rest and ends in error (`scripts/reset.sh`, `--dry-run` to preview). **Remove leftovers** appears when the server still has deployed files of stacks this project no longer has (the header's Checks line flags them): it stops and removes their units, containers, networks and files, and asks about each of their volumes separately (`scripts/reset.sh --leftovers`). **Remove runtime** is the same option as under Container runtime. |
 | | Upgrade Ubuntu release | Upgrade to the next Ubuntu release. Stops the stacks and reboots (`scripts/upgrade-os.sh`). |
 | Help | Help / About / Quit | Describe each option, show the version and where settings are stored, or leave. Quitting leaves your services running. |
 
 Options that need installed stacks (remove, logs, restart, URLs, update, upgrade, back up, restore, migrate) say so and return to the menu when there are none. Every other option works on a fresh server.
 
-Every option is also a script in `scripts/` that you can run on its own. `scripts/destroy.sh` (remove stacks and their data, including "destroy all") is available that way but isn't in the menu, because **Remove a stack** and **Reset lab** cover it.
+Every option is also a script in `scripts/` that you can run on its own. `scripts/destroy.sh` (remove stacks and their data, one or all installed ones; data kept with **Keep data** isn't touched by "destroy all") is available that way but isn't in the menu, because **Remove a stack** and **Reset lab** cover it.
 
 Environment variables:
 
@@ -284,7 +284,9 @@ Other kinds of updates:
 | Ubuntu packages (current release) | Update Ubuntu packages | — |
 | Ubuntu release | Upgrade Ubuntu release | `./scripts/upgrade-os.sh` |
 
-`upgrade.sh` pulls `:latest`, reads the actual version from the image's OCI label (falling back to `:latest` when there is none), records it for this server in `~/.config/ai-engineering-lab/image-pins`, updates the deployed quadlet or compose files, restarts the affected services and prunes the old images. Files in the repo are never changed, so `git pull` keeps working, and later installs and updates use the recorded versions.
+`upgrade.sh` pulls `:latest`, reads the actual version from the image's OCI label (falling back to `:latest` when there is none), records it for this server in `~/.config/ai-engineering-lab/image-pins`, updates the deployed quadlet or compose files of the lab's stacks (your own are left alone), restarts the affected services and prunes the old images. Files in the repo are never changed, so `git pull` keeps working, and later installs and updates use the recorded versions until the repo ships a different tag.
+
+PostgreSQL is the exception: a new major version can't start on the existing data, so it stays on the repo's `postgres:17` and gets minor releases through **Update containers**. Earlier versions of `upgrade.sh` moved it to `postgres:latest`; `upgrade.sh`, `update.sh` and a stack install remove that saved version and put `postgres:17` back.
 
 Under Podman, images can also be updated automatically with `podman auto-update`; see [docs/AUTO-UPDATE.md](docs/AUTO-UPDATE.md).
 
@@ -296,6 +298,11 @@ Under Podman, images can also be updated automatically with `podman auto-update`
 ```
 
 Both are also in the menu (**Back up volumes**, **Restore volumes from backup**). Backups go to `/mnt/backup` by default; set `BACKUP_DEST=` in `~/.config/containers/systemd/.env` to change it (or `BACKUP_DEST=…` in the environment for one run); `restore.sh --from <dir>` restores a specific backup. They work with either runtime.
+
+- A backup is saved only if the whole run succeeds. It fails, saving nothing and removing nothing, when the runtime can't be queried, an archive can't be written or no volume is found.
+- The newest 7 are kept (`MAX_BACKUPS`, 1 or more). Only folders named `YYYYMMDD-HHMMSS` that hold a backup are counted and removed; anything else in the backup directory, including backups made with a `TIMESTAMP` of another form, is left alone. A single-stack backup counts as one too.
+- A run that was killed outright (power loss, `kill -9`) can leave a hidden `.partial-*` folder in the backup directory. Restore ignores it; delete it by hand.
+- Before touching a stack, restore reads its archives through. If one is damaged, that stack isn't stopped or changed. If a volume fails to restore after that, the others are still restored, the services are restarted, and the script ends in error naming it. Run the restore again once the cause is fixed.
 
 ## Firewall
 
@@ -411,7 +418,7 @@ See [docs/LOG-MANAGEMENT.md](docs/LOG-MANAGEMENT.md) for viewing, cleaning, and 
    ./scripts/reset.sh --dry-run
    ```
 
-2. **Remove the lab** with the menu's **Uninstall / Reset** or `./scripts/reset.sh`. It removes everything this project created: services, containers, quadlet and compose files, config files, volumes, networks and images, including stacks a runtime switch left stopped. It asks before deleting the `ai-engineering-lab:` firewall rules and your settings (`.env`, `.ai-engineering-lab.conf`), and backs those up first. It keeps the runtimes, gum, lingering and your backups. `--full` also wipes **all** of the runtime's data, not only the lab's.
+2. **Remove the lab** with the menu's **Uninstall / Reset** or `./scripts/reset.sh`. It removes everything this project created: services, containers, quadlet and compose files, config files, volumes, networks and images, including stacks a runtime switch left stopped. It asks before deleting the `ai-engineering-lab:` firewall rules and your settings (`.env`, `.ai-engineering-lab.conf`), and backs those up first. It keeps the runtimes, gum, lingering and your backups, and never prunes: unused networks and dangling images it can't tie to the lab stay. If the active runtime is installed but not answering, it removes nothing and says why. If the inactive one can't be started or queried, it removes the rest, says what it couldn't check and ends in error; fix that and run it again. `--full` also wipes **all** of the runtime's data, not only the lab's.
 
 3. **Remove a runtime** (optional) with **Container runtime → Remove runtime** or `./scripts/uninstall-runtime.sh` (`--dry-run` to preview). This deletes **every** container, image and volume of that runtime, including ones this project didn't create, and undoes the system changes the setup scripts made.
 
@@ -444,7 +451,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how changes reach a server, the check
 ├── .env.example              # Template for environment variables
 ├── TODO.md                   # Future improvements and features
 ├── cspell.json               # Spell-check word list
-├── .github/workflows/lint.yml # CI: ShellCheck, cspell, compose file checks
+├── .github/workflows/lint.yml # CI: ShellCheck, cspell, compose file checks, unit tests
+├── tests/                    # Unit tests (bats); see tests/TEST-PLAN.md
 ├── docs/
 │   ├── README.md             # Index of the guides below
 │   ├── AUTO-UPDATE.md        # Container auto-update setup

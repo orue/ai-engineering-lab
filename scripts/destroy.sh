@@ -1,4 +1,12 @@
 #!/usr/bin/env bash
+# destroy.sh — Remove stacks and their data: containers, volumes, networks,
+# images and definitions. Pick one installed stack, or all installed ones; data
+# kept for a stack that isn't installed ("Remove a stack" → Keep data) stays.
+# It asks before removing anything. The active runtime has to answer, so a
+# stack is never taken for not installed because it couldn't be queried. Exits
+# 1 when something couldn't be removed.
+#
+# Usage: ./scripts/destroy.sh
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -9,17 +17,15 @@ source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 
 ui_header "AI-LAB — Destroy"
 
-# Check prerequisites
-if ! command -v "$AI_ENGINEERING_LAB_RUNTIME" &>/dev/null; then
-    ui_error "$AI_ENGINEERING_LAB_RUNTIME is not installed."
-    exit 1
-fi
+exit_if_no_runtime "destroy"
+require_reachable_runtime
 
 # Stack data is defined in lib-ai-engineering-lab.sh (single source of truth)
 
 # destroy_stack is defined in lib-ai-engineering-lab.sh (shared with reset.sh)
 
 # --- Destroy all (multi-server aware) ---
+# Returns what destroy_stack does: 0 destroyed, 1 nothing done, 2 something left.
 
 destroy_all() {
     load_config 2>/dev/null || true
@@ -29,8 +35,9 @@ destroy_all() {
         echo
     fi
 
+    # Only installed stacks: one removed with its data kept isn't touched.
     local to_destroy=()
-    for stack in "${STACK_ORDER[@]}"; do
+    for stack in "${installed[@]}"; do
         if [ "${DEPLOYMENT_MODE:-single}" != "multi" ] || is_local_stack "$stack"; then
             to_destroy+=("$stack")
         fi
@@ -38,36 +45,42 @@ destroy_all() {
 
     if [ ${#to_destroy[@]} -eq 0 ]; then
         echo "No stacks to destroy on this server."
-        return
+        return 1
     fi
 
     echo -e "  ${RED}╔══════════════════════════════════════════════╗${NC}"
-    echo -e "  ${RED}║  This will permanently destroy ALL stacks:  ║${NC}"
+    echo -e "  ${RED}║  This will destroy ALL installed stacks:    ║${NC}"
     for stack in "${to_destroy[@]}"; do
         printf "  ${RED}║${NC}    ${BOLD}%-40s${NC}${RED}║${NC}\n" "${STACK_NAMES[$stack]}"
     done
     echo -e "  ${RED}╚══════════════════════════════════════════════╝${NC}"
     echo
-    if ! ui_confirm "Permanently delete ALL data? This cannot be undone."; then
+    if ! ui_confirm "Permanently delete all data of these stacks? This cannot be undone."; then
         echo "  Aborted."
-        return
+        return 1
     fi
     echo -e "  ${YELLOW}Type YES to confirm:${NC}"
     local confirm_text
     if [ "$HAS_GUM" = true ]; then
-        confirm_text=$(gum input --placeholder "Type YES" --width 20) || { echo "  Aborted."; return; }
+        confirm_text=$(gum input --placeholder "Type YES" --width 20) || { echo "  Aborted."; return 1; }
     else
         read -rp "  > " confirm_text
     fi
     if [ "$confirm_text" != "YES" ]; then
         echo "  Aborted."
-        return
+        return 1
     fi
     echo
 
+    local -a incomplete=()
     for stack in "${to_destroy[@]}"; do
-        destroy_stack --no-confirm "$stack"
+        destroy_stack --no-confirm "$stack" || incomplete+=("${STACK_NAMES[$stack]}")
     done
+    if [ ${#incomplete[@]} -gt 0 ]; then
+        ui_error "Not fully destroyed:"
+        printf '    %s\n' "${incomplete[@]}"
+        return 2
+    fi
 }
 
 # --- Main menu ---
@@ -117,18 +130,22 @@ else
     esac
 fi
 
-destroyed=false
+# 0 destroyed, 1 declined, 2 something is left.
+rc=1
 if [ "$selected" = "Destroy ALL installed stacks" ]; then
-    destroy_all && destroyed=true
+    rc=0
+    destroy_all || rc=$?
 else
     for stack in "${installed[@]}"; do
         if [ "${STACK_NAMES[$stack]}" = "$selected" ]; then
-            destroy_stack "$stack" && destroyed=true
+            rc=0
+            destroy_stack "$stack" || rc=$?
             break
         fi
     done
 fi
 
-if [ "$destroyed" = true ]; then
-    ui_success "Destroy complete"
-fi
+case "$rc" in
+    0) ui_success "Destroy complete" ;;
+    2) ui_error "Destroy incomplete — see the warnings above."; exit 1 ;;
+esac

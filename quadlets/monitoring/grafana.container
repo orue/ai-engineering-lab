@@ -1,3 +1,4 @@
+# Managed by ai-engineering-lab: grafana.container
 [Unit]
 Description=Grafana Dashboard
 After=monitoring-network.service

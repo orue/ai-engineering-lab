@@ -24,7 +24,17 @@ jobs:
           sudo install "shellcheck-${SHELLCHECK_VERSION}/shellcheck" /usr/local/bin/shellcheck
           shellcheck --version
       - name: Run ShellCheck
-        run: shellcheck ai-engineering-lab.sh scripts/*.sh
+        run: shellcheck ai-engineering-lab.sh scripts/*.sh tests/run.sh tests/helpers.bash tests/unit/*.bats
+
+  tests:
+    name: Unit tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      # --docker runs them in the same Ubuntu container as on a developer's
+      # machine: no network, the repo read-only and none of the runner's tools.
+      - name: Run unit tests
+        run: ./tests/run.sh --docker
 
   spelling:
     name: Spelling (cspell)

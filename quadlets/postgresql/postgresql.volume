@@ -1,3 +1,4 @@
+# Managed by ai-engineering-lab: postgresql.volume
 [Volume]
 VolumeName=postgresql-data
 

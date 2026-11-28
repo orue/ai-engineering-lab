@@ -1,3 +1,4 @@
+# Managed by ai-engineering-lab: prometheus.container
 [Unit]
 Description=Prometheus Metrics Server
 After=monitoring-network.service

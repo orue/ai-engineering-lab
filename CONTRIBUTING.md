@@ -33,7 +33,8 @@ Deployed files (quadlets, compose files, config files, `.env`) live outside the 
 | bash 5 | The scripts use bash 4+ features | macOS ships bash 3.2, which can't run them. Use a container: `docker run --rm -v "$PWD:/w:ro" bash:5.2 bash -n /w/scripts/update.sh` |
 | [ShellCheck](https://github.com/koalaman/shellcheck) 0.11.0 | Lint | The version CI uses. `.shellcheckrc` lets it follow `source` into `lib-ai-engineering-lab.sh` |
 | [cspell](https://cspell.org/) | Spelling | `npx --yes cspell@10.5.2 …` needs no install |
-| Docker with the compose plugin | Validates compose files | `docker compose config -q` needs no running daemon |
+| Docker with the compose plugin | Validates compose files, runs the unit tests | `docker compose config -q` needs no running daemon; the tests do |
+| [bats](https://bats-core.readthedocs.io/) | Unit tests | Optional: on Linux with bats installed, `./tests/run.sh` uses it. Otherwise it runs them in a container it builds on the first run |
 | An Ubuntu 24.04 server or VM | Real tests | Anything that installs packages, starts services or touches the firewall can only be tested there |
 
 ## Checks before you push
@@ -41,16 +42,17 @@ Deployed files (quadlets, compose files, config files, `.env`) live outside the 
 CI (`.github/workflows/lint.yml`) runs these on every push to main and every pull request. Run them first:
 
 ```bash
-shellcheck ai-engineering-lab.sh scripts/*.sh
+shellcheck ai-engineering-lab.sh scripts/*.sh tests/run.sh tests/helpers.bash tests/unit/*.bats
 npx --yes cspell@10.5.2 --config cspell.json --no-progress .
 for d in compose/*/; do (cd "$d" && docker compose config -q) || echo "FAIL $d"; done
+./tests/run.sh
 ```
 
 Add real words cspell doesn't know to `cspell.json`. On the server, check quadlet syntax with `/usr/libexec/podman/quadlet --dryrun --user`.
 
 ## Testing on a server
 
-There are no automated tests yet, so try a change on a server before calling it done. Depending on what you changed:
+The unit tests (`./tests/run.sh`; see [tests/TEST-PLAN.md](tests/TEST-PLAN.md)) use no real runtime and cover only part of the project. They can't show that a stack starts, a quadlet is valid or a restore works, and the menu, install, update, setup, migration, runtime switch and uninstall have no tests planned. So try a change on a server before calling it done. Depending on what you changed:
 
 - Install the affected stack on **both runtimes** (Podman, and Docker rootful or rootless), then **Health check** and **Service URLs**.
 - **Update containers → Update All**, with some stacks installed and some not.
@@ -78,7 +80,7 @@ When something fails, the useful output is `systemctl --user status <service>` a
 ## Adding a stack
 
 1. **`scripts/lib-ai-engineering-lab.sh`:** add the stack to `STACK_ORDER`, `STACK_NAMES`, `STACK_DESCRIPTIONS`, `STACK_SERVICES`, `STACK_QUADLETS`, `STACK_VOLUMES`, `STACK_IMAGES` and `STACK_SCRIPTS`; to `STACK_CONFIG_FILES` if it copies config files; and each service to `SERVICE_INFO` (name, port, protocol) and, if it has a port, `SERVICE_UFW_PORTS`. If it only works on one runtime, set `STACK_RUNTIMES[<stack>]`.
-2. **`quadlets/<stack>/`:** `.container`, `.volume` and `.network` files, with `EnvironmentFile=%h/.config/containers/systemd/.env`.
+2. **`quadlets/<stack>/`:** `.container`, `.volume` and `.network` files, with `EnvironmentFile=%h/.config/containers/systemd/.env`. Each starts with `# Managed by ai-engineering-lab: <file name>`; without it, the quadlet can't be cleaned up as a leftover if the stack is dropped.
 3. **`compose/<stack>/compose.yaml`:** the same containers, with matching `container_name`, volume `name:` and network names, and `.env` as an optional `env_file`.
 4. **`configs/<stack>/`** for config files beyond environment variables. A `<name>.docker.<ext>` file replaces `<name>.<ext>` under Docker.
 5. **`scripts/install-<stack>.sh`:** copy `install-postgresql.sh` (prerequisites, `stage_stack`, config files or volume seeding, `start_stack`, URLs, `print_status_hint`).
@@ -88,7 +90,7 @@ When something fails, the useful output is `systemctl --user status <service>` a
 
 ## Changing an image version
 
-Change the tag in the quadlet, the compose file and `STACK_IMAGES`. For monitoring, the Docker image list in `apply_runtime_settings` (`lib-ai-engineering-lab.sh`) has the tags too. `update.sh` reads what to pull from the quadlets, so it needs no change. A server's older pin (`~/.config/ai-engineering-lab/image-pins`) then matches nothing and is ignored. `grep -rn '<old tag>' .` finds anything left over.
+Change the tag in the quadlet, the compose file and `STACK_IMAGES`. For monitoring, the Docker image list, `_DOCKER_MONITORING_IMAGES` in `lib-ai-engineering-lab.sh`, has the tags too. `update.sh` reads what to pull from the quadlets, so it needs no change. A server's older pin (`~/.config/ai-engineering-lab/image-pins`) then matches no default and is ignored. `grep -rn '<old tag>' .` finds anything left over.
 
 ## Changing the menu
 

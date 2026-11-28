@@ -197,15 +197,20 @@ get_config_value() {
     echo "$line"
 }
 
-# Read KEY=value from .env without sourcing it (it holds credentials).
+# Read KEY=value from .env without sourcing it (it holds credentials). Quotes
+# are removed only when a matching pair encloses the whole value, as Docker
+# Compose does; any other quote belongs to the value. Podman's --env-file
+# (what a quadlet's EnvironmentFile= becomes) removes none.
 get_env_value() {
     local key="$1" line
     [ -f "$AI_ENGINEERING_LAB_ENV_FILE" ] || return 1
     line=$(grep -E "^${key}=" "$AI_ENGINEERING_LAB_ENV_FILE" 2>/dev/null | tail -1) || return 1
     [ -n "$line" ] || return 1
     line="${line#*=}"
-    line="${line%\"}"; line="${line#\"}"
-    line="${line%\'}"; line="${line#\'}"
+    line="${line%$'\r'}"   # CRLF line ends: Podman and Compose drop them too
+    case "$line" in
+        \"*\" | \'*\') line="${line:1:${#line}-2}" ;;
+    esac
     echo "$line"
 }
 
@@ -220,16 +225,40 @@ backup_dest() {
     echo "$dest"
 }
 
+# Does a folder hold backed-up data: a <vol>.tar.gz, or a <vol>/ directory
+# (the older backup format)? restore.sh only offers, and backup.sh only
+# counts, folders that do.
+backup_dir_has_data() {
+    [ -n "$(find "$1" -maxdepth 1 -mindepth 1 \( -type d -o -name '*.tar.gz' \) -print -quit 2>/dev/null)" ]
+}
+
+# Make <line> the line for <key> in a KEY=value file, creating the file if
+# needed: it replaces every line starting "<key>=", or goes on a new line at
+# the end. The text is stored literally. The file is swapped in whole, keeping
+# its mode, so a failed write leaves the old one.
+# Usage: _write_key_line <file> <key> <line>
+_write_key_line() {
+    local file="$1" key="$2" line="$3" tmp
+    mkdir -p "$(dirname "$file")" || return 1
+    touch "$file" || return 1
+    file=$(readlink -f "$file") || return 1   # write through a symlink
+    tmp=$(mktemp "$file.XXXXXX") || return 1
+    # awk reads both strings from the environment, which leaves them as they are.
+    if KEY_PREFIX="${key}=" NEW_LINE="$line" awk '
+            index($0, ENVIRON["KEY_PREFIX"]) == 1 { print ENVIRON["NEW_LINE"]; found = 1; next }
+            { print }
+            END { if (!found) print ENVIRON["NEW_LINE"] }' "$file" > "$tmp" \
+        && chmod --reference="$file" "$tmp" \
+        && mv "$tmp" "$file"; then
+        return 0
+    fi
+    rm -f "$tmp"
+    return 1
+}
+
 # Set (or add) KEY="value" in .ai-engineering-lab.conf, creating the file if needed.
 set_config_value() {
-    local key="$1" value="$2"
-    mkdir -p "$(dirname "$AI_ENGINEERING_LAB_CONF")"
-    touch "$AI_ENGINEERING_LAB_CONF"
-    if grep -qE "^${key}=" "$AI_ENGINEERING_LAB_CONF"; then
-        sed -i "s|^${key}=.*|${key}=\"${value}\"|" "$AI_ENGINEERING_LAB_CONF"
-    else
-        echo "${key}=\"${value}\"" >> "$AI_ENGINEERING_LAB_CONF"
-    fi
+    _write_key_line "$AI_ENGINEERING_LAB_CONF" "$1" "$1=\"$2\""
 }
 
 # Remove KEY from .ai-engineering-lab.conf (no-op if absent).
@@ -260,19 +289,50 @@ _saved_runtime() {
 # A Podman removal (uninstall-runtime.sh) deletes ~/.config/containers, where
 # .env and .ai-engineering-lab.conf live. It copies them here first and puts them back
 # right after; if it was killed in between, this puts back whatever is
-# missing (never overwriting) before the runtime record is read.
+# missing (never overwriting) before the runtime record is read. A stashed
+# file that differs from the one in place moves to the backups folder, which
+# the next removal doesn't empty.
 AI_ENGINEERING_LAB_SETTINGS_STASH="${XDG_STATE_HOME:-$HOME/.local/state}/ai-engineering-lab/runtime-removal"
+AI_ENGINEERING_LAB_SETTINGS_BACKUPS="${XDG_STATE_HOME:-$HOME/.local/state}/ai-engineering-lab/settings-backups"
+# Returns 1, keeping the stash, when a file can't be restored or backed up.
 restore_settings_stash() {
     [ -d "$AI_ENGINEERING_LAB_SETTINGS_STASH" ] || return 0
-    local f
-    mkdir -p "$AI_ENGINEERING_LAB_SETTINGS_DIR"
+    local f stashed present copy
+    mkdir -p "$AI_ENGINEERING_LAB_SETTINGS_DIR" || return 1
     for f in .env .ai-engineering-lab.conf; do
-        [ -f "$AI_ENGINEERING_LAB_SETTINGS_STASH/$f" ] || continue
-        [ -e "$AI_ENGINEERING_LAB_SETTINGS_DIR/$f" ] || cp -p "$AI_ENGINEERING_LAB_SETTINGS_STASH/$f" "$AI_ENGINEERING_LAB_SETTINGS_DIR/$f"
+        stashed="$AI_ENGINEERING_LAB_SETTINGS_STASH/$f"
+        present="$AI_ENGINEERING_LAB_SETTINGS_DIR/$f"
+        [ -f "$stashed" ] || continue
+        if [ ! -e "$present" ]; then
+            cp -p "$stashed" "$present" || { rm -f "$present"; return 1; }
+        elif ! cmp -s "$stashed" "$present"; then
+            # They hold passwords: only this user may look.
+            mkdir -p "$AI_ENGINEERING_LAB_SETTINGS_BACKUPS" \
+                && chmod 700 "$AI_ENGINEERING_LAB_SETTINGS_BACKUPS" || return 1
+            # Named without the leading dot, so a plain ls shows it.
+            copy=$(mktemp "$AI_ENGINEERING_LAB_SETTINGS_BACKUPS/${f#.}.$(date +%Y%m%d-%H%M%S).XXXXXX") || return 1
+            cp -p "$stashed" "$copy" || { rm -f "$copy"; return 1; }
+        fi
     done
     rm -rf "$AI_ENGINEERING_LAB_SETTINGS_STASH"
 }
+
+# Name those backups, on every load until they're deleted.
+report_settings_backups() {
+    local f
+    local -a copies=()
+    for f in "$AI_ENGINEERING_LAB_SETTINGS_BACKUPS"/*; do
+        if [ -f "$f" ]; then copies+=("$f"); fi
+    done
+    [ ${#copies[@]} -gt 0 ] || return 0
+    {
+        echo -e "${YELLOW}!${NC} Settings saved during a runtime removal differ from those in $AI_ENGINEERING_LAB_SETTINGS_DIR:"
+        printf '    %s\n' "${copies[@]}"
+        echo "  Copy back anything you need, then delete these copies to stop this message."
+    } >&2
+}
 restore_settings_stash
+report_settings_backups
 
 # The recorded runtime and Docker mode. _RECORDED_DOCKER_MODE is the raw
 # record (empty when Docker was never set up); DOCKER_MODE defaults to rootful.
@@ -346,9 +406,20 @@ recorded_docker_mode() {
 }
 
 # Podman's monitoring definitions, kept so apply_runtime_settings can
-# restore them.
+# restore them, and Docker's, which it swaps in: podman-exporter talks to the
+# Podman socket, so Docker uses cAdvisor for container metrics instead.
 _PODMAN_MONITORING_SERVICES="${STACK_SERVICES[monitoring]}"
 _PODMAN_MONITORING_IMAGES="${STACK_IMAGES[monitoring]}"
+_DOCKER_MONITORING_SERVICES="prometheus.service,grafana.service,node-exporter.service,cadvisor.service"
+_DOCKER_MONITORING_IMAGES="docker.io/prom/prometheus:v3.3.0,docker.io/prom/node-exporter:v1.9.0,gcr.io/cadvisor/cadvisor:v0.52.1,docker.io/grafana/grafana:11.6.0"
+# Every default image ref the repo uses on either runtime, noted before pins
+# are applied to STACK_IMAGES: only these can be pinned.
+declare -A _AI_ENGINEERING_LAB_DEFAULT_IMAGES=()
+for _csv in "${STACK_IMAGES[@]}" "$_DOCKER_MONITORING_IMAGES"; do
+    IFS=',' read -ra _refs <<< "$_csv"
+    for _ref in "${_refs[@]}"; do _AI_ENGINEERING_LAB_DEFAULT_IMAGES[$_ref]=1; done
+done
+unset _csv _refs _ref
 # DOCKER_HOST as this process found it, unless a parent AI-LAB script set it
 # (it exports _AI_ENGINEERING_LAB_DOCKER_HOST alongside). Anything else is the user's or
 # a profile's and can send docker commands to the wrong runtime.
@@ -382,11 +453,9 @@ apply_runtime_settings() {
         fi
     fi
 
-    # Docker overrides: podman-exporter talks to the Podman socket, so Docker
-    # uses cAdvisor for container metrics instead.
     if is_docker; then
-        STACK_SERVICES[monitoring]="prometheus.service,grafana.service,node-exporter.service,cadvisor.service"
-        STACK_IMAGES[monitoring]="docker.io/prom/prometheus:v3.3.0,docker.io/prom/node-exporter:v1.9.0,gcr.io/cadvisor/cadvisor:v0.52.1,docker.io/grafana/grafana:11.6.0"
+        STACK_SERVICES[monitoring]="$_DOCKER_MONITORING_SERVICES"
+        STACK_IMAGES[monitoring]="$_DOCKER_MONITORING_IMAGES"
     else
         STACK_SERVICES[monitoring]="$_PODMAN_MONITORING_SERVICES"
         STACK_IMAGES[monitoring]="$_PODMAN_MONITORING_IMAGES"
@@ -402,20 +471,37 @@ apply_runtime_settings() {
 # refs. A pin maps one default ref to the version upgrade.sh chose on this
 # server; it's applied to STACK_IMAGES when the library loads and to every
 # definition file as it's deployed. When the repo's default moves on (a newer
-# tag is committed), the old pin no longer matches anything and is ignored.
+# tag is committed), the old pin is stale: it matches no default, so it's
+# ignored everywhere.
+
+# Is this a ref the repo uses by default?
+is_default_image() {
+    [ -n "$1" ] && [ -n "${_AI_ENGINEERING_LAB_DEFAULT_IMAGES[$1]:-}" ]
+}
 
 # The ref to use for a repo default ref (the pinned one, or the ref itself).
+# Any other ref is returned as it is.
 pinned_image() {
     local ref="$1" pinned=""
-    [ -f "$AI_ENGINEERING_LAB_IMAGE_PINS" ] && pinned=$(awk -v r="$ref" '$1 == r { p = $2 } END { print p }' "$AI_ENGINEERING_LAB_IMAGE_PINS")
+    if is_default_image "$ref" && [ -f "$AI_ENGINEERING_LAB_IMAGE_PINS" ]; then
+        pinned=$(awk -v r="$ref" '$1 == r { p = $2 } END { print p }' "$AI_ENGINEERING_LAB_IMAGE_PINS")
+    fi
     echo "${pinned:-$ref}"
 }
 
-# The repo default a ref came from (the ref itself if it isn't a pinned one).
+# The repo default whose pin chose this ref (else the ref itself). Stale pins
+# don't count.
 pin_default_of() {
     local ref="$1" def=""
-    [ -f "$AI_ENGINEERING_LAB_IMAGE_PINS" ] && def=$(awk -v r="$ref" '$2 == r { d = $1 } END { print d }' "$AI_ENGINEERING_LAB_IMAGE_PINS")
-    echo "${def:-$ref}"
+    if [ -f "$AI_ENGINEERING_LAB_IMAGE_PINS" ]; then
+        while read -r def _ || [ -n "$def" ]; do
+            if is_default_image "$def" && [ "$(pinned_image "$def")" = "$ref" ]; then
+                echo "$def"
+                return 0
+            fi
+        done < "$AI_ENGINEERING_LAB_IMAGE_PINS"
+    fi
+    echo "$ref"
 }
 
 # Record (or, when chosen = default, drop) the pin for a repo default ref.
@@ -477,10 +563,89 @@ replace_image_ref() {
 # Usage: apply_image_pins <file>...
 apply_image_pins() {
     [ -f "$AI_ENGINEERING_LAB_IMAGE_PINS" ] || return 0
-    local def chosen
-    while read -r def chosen; do
-        [ -n "$def" ] && [ -n "$chosen" ] && replace_image_ref "$def" "$chosen" "$@"
+    local def="" chosen
+    # The last line counts without a newline too, as it does for pinned_image.
+    while read -r def _ || [ -n "$def" ]; do
+        chosen=$(pinned_image "$def")
+        if [ "$chosen" != "$def" ]; then
+            replace_image_ref "$def" "$chosen" "$@"
+        fi
     done < "$AI_ENGINEERING_LAB_IMAGE_PINS"
+}
+
+# The deployed definition files of the lab's stacks on the active runtime, one
+# per line: their .container quadlets, or the YAML in their compose folders.
+# Anything else there is the user's. Parked stacks and the other runtime's
+# definitions aren't listed: they're deployed afresh, with the pins, when a
+# switch installs them again.
+deployed_stack_files() {
+    local stack f qdir="${QUADLET_DIR:-$HOME/.config/containers/systemd}"
+    local -a files
+    for stack in "${STACK_ORDER[@]}"; do
+        if is_docker; then
+            for f in "$COMPOSE_DEPLOY_DIR/$stack/"*.yaml; do
+                if [ -f "$f" ]; then echo "$f"; fi
+            done
+        else
+            IFS=',' read -ra files <<< "${STACK_QUADLETS[$stack]}"
+            for f in "${files[@]}"; do
+                if [[ "$f" == *.container ]] && [ -f "$qdir/$f" ]; then echo "$qdir/$f"; fi
+            done
+        fi
+    done
+}
+
+# ──────────────────────────────────────────────────────────────
+# PostgreSQL's version
+# ──────────────────────────────────────────────────────────────
+# A data directory only works with the major version that created it, and from
+# 18 the official image won't start with the volume where this stack mounts it.
+# So upgrade.sh leaves PostgreSQL on the repo's ref (minor releases arrive
+# through update.sh).
+
+# Is this an image upgrade.sh must not move to another version?
+image_held() { [ "${1%:*}" = "docker.io/library/postgres" ]; }
+
+# upgrade.sh used to pin PostgreSQL to :latest. Drop such a pin and put the
+# deployed definitions back on the repo's ref. Sets POSTGRES_PIN_DROPPED.
+drop_postgres_latest_pin() {
+    local latest="docker.io/library/postgres:latest" ref def=""
+    local -a refs files
+    POSTGRES_PIN_DROPPED=false
+    IFS=',' read -ra refs <<< "${STACK_IMAGES[postgresql]}"
+    for ref in "${refs[@]}"; do
+        # STACK_IMAGES holds the pinned ref when there is a pin.
+        if [ "$ref" = "$latest" ]; then def=$(pin_default_of "$ref"); fi
+    done
+    [ -n "$def" ] && [ "$def" != "$latest" ] || return 0
+
+    set_image_pin "$def" "$def"
+    swap_stack_image "$latest" "$def"
+    mapfile -t files < <(deployed_stack_files)
+    replace_image_ref "$latest" "$def" "${files[@]}"
+    is_docker || systemctl --user daemon-reload
+    POSTGRES_PIN_DROPPED=true
+    ui_warning "Removed the saved pin that moved ${def} to ${latest}: that version can't start on this stack's data volume."
+    echo "    PostgreSQL is back on ${def}."
+}
+
+# drop_postgres_latest_pin, then restart an installed PostgreSQL stack on the
+# restored version. For upgrade.sh and update.sh.
+repair_postgres_pin() {
+    drop_postgres_latest_pin
+    [ "$POSTGRES_PIN_DROPPED" = true ] && is_stack_installed postgresql || return 0
+    echo "  Restarting PostgreSQL..."
+    local svc ok=true
+    local -a svcs
+    if is_docker; then
+        start_stack postgresql || ok=false   # recreates the changed container
+    else
+        IFS=',' read -ra svcs <<< "${STACK_SERVICES[postgresql]}"
+        for svc in "${svcs[@]}"; do service_ctl restart "$svc" || ok=false; done
+    fi
+    if [ "$ok" = false ]; then
+        ui_warning "PostgreSQL didn't restart; check its logs."
+    fi
 }
 
 apply_runtime_settings
@@ -692,6 +857,48 @@ exit_if_no_runtime() {
     require_runtime
 }
 
+# Why the active runtime can't be queried: nothing when it answers, else the
+# same two lines as runtime_problem. Unlike runtime_status it asks the runtime
+# itself, so a stale socket or a broken install is caught, and rootful Docker
+# without the docker group is asked through sudo (which may want a password).
+runtime_query_problem() {
+    local st name why
+    st=$(runtime_status)
+    case "$st" in
+        not-chosen|missing) runtime_problem; return ;;
+    esac
+    name=$(runtime_name "$AI_ENGINEERING_LAB_RUNTIME")
+    why="so what it holds can't be listed or removed."
+    case "$st" in
+        daemon-down)
+            echo "The ${name} daemon isn't running, ${why}"
+            echo "Start it: $(runtime_wake_hint "$AI_ENGINEERING_LAB_RUNTIME")" ;;
+        no-user-systemd)
+            echo "There's no systemd user session for ${name}, ${why}"
+            echo "Log in as ${USER:-$(id -un)} directly (SSH or console), not via su or sudo." ;;
+        needs-sudo)
+            echo "  Checking ${name} (needs sudo)..." >&2
+            engine ps -q >/dev/null 2>&1 && return 0
+            echo "${name} didn't answer through sudo, ${why}"
+            echo "Check that 'sudo docker ps' works, or log in again so your docker group membership applies." ;;
+        *)
+            engine ps -q >/dev/null 2>&1 && return 0
+            echo "${name} isn't answering, ${why}"
+            echo "See why: ${AI_ENGINEERING_LAB_RUNTIME} ps" ;;
+    esac
+}
+
+# Exit unless the active runtime answers. For scripts that remove or back up
+# things, where an unanswered query would read as "nothing there".
+require_reachable_runtime() {
+    local problem
+    problem=$(runtime_query_problem)
+    [ -z "$problem" ] && return 0
+    ui_error "$(head -1 <<< "$problem")"
+    echo "    $(tail -1 <<< "$problem")"
+    exit 1
+}
+
 # Run the active container CLI: `engine ps`, `engine volume inspect x`, ...
 # Rootful Docker falls back to sudo until the user's docker group membership
 # takes effect (next login).
@@ -804,6 +1011,7 @@ compose_cmd() {
 # Needs PROJECT_DIR (and QUADLET_DIR for Podman) set by the caller.
 stage_stack() {
     local stack="$1"
+    drop_postgres_latest_pin
     if is_docker; then
         local dir="$COMPOSE_DEPLOY_DIR/$stack"
         mkdir -p "$dir"
@@ -1030,13 +1238,7 @@ get_state() {
     echo "${line#*=}"
 }
 set_state() {
-    mkdir -p "$(dirname "$AI_ENGINEERING_LAB_STATE_FILE")"
-    touch "$AI_ENGINEERING_LAB_STATE_FILE"
-    if grep -qE "^${1}=" "$AI_ENGINEERING_LAB_STATE_FILE"; then
-        sed -i "s|^${1}=.*|${1}=${2}|" "$AI_ENGINEERING_LAB_STATE_FILE"
-    else
-        echo "${1}=${2}" >> "$AI_ENGINEERING_LAB_STATE_FILE"
-    fi
+    _write_key_line "$AI_ENGINEERING_LAB_STATE_FILE" "$1" "$1=$2"
 }
 unset_state() {
     [ -f "$AI_ENGINEERING_LAB_STATE_FILE" ] || return 0
@@ -1658,9 +1860,58 @@ copy_stack_quadlets() {
 # Shared by destroy.sh and reset.sh.
 # ──────────────────────────────────────────────────────────────
 
+# After a removal failed: succeed if the object is gone anyway (it was never
+# there), else name it in a warning and fail.
+# Usage: _confirm_removed container|network|volume|image <name>
+_confirm_removed() {
+    if engine "$1" inspect "$2" &>/dev/null; then
+        ui_warning "Couldn't remove $1 $2 (still in use?)"
+    elif ! engine "$1" ls -q &>/dev/null; then
+        ui_warning "Couldn't remove $1 $2: $(runtime_name "$AI_ENGINEERING_LAB_RUNTIME") isn't answering, so it may still be there"
+    else
+        return 0
+    fi
+    return 1
+}
+
+# Does a container other than the named ones use this image?
+# Usage: _image_used_elsewhere <image id> <container name>...
+_image_used_elsewhere() {
+    local id="$1" listed image name
+    shift
+    local -a ids
+    listed=$(engine ps -aq 2>/dev/null) || return 1
+    [ -n "$listed" ] || return 1
+    mapfile -t ids <<< "$listed"
+    while read -r image name; do
+        # Docker puts a / in front of container names.
+        [ "$image" = "$id" ] && [[ " $* " != *" ${name#/} "* ]] && return 0
+    done < <(engine container inspect -f '{{.Image}} {{.Name}}' "${ids[@]}" 2>/dev/null)
+    return 1
+}
+
+# _confirm_removed for images, which stacks may share: one that another
+# container uses is kept on purpose and isn't a failure.
+# Usage: _confirm_image_removed <image> <the stack's container name>...
+_confirm_image_removed() {
+    local img="$1" id
+    shift
+    if id=$(engine image inspect -f '{{.Id}}' "$img" 2>/dev/null); then
+        if _image_used_elsewhere "$id" "$@"; then
+            echo "  Kept image $img (another container uses it)"
+            return 0
+        fi
+    fi
+    _confirm_removed image "$img"
+}
+
 # Remove everything a stack's installer created: services, containers,
 # quadlet files, copied config files, networks, volumes and images.
 # Idempotent — safe to run on a stack that is partly or not installed.
+# A failure doesn't stop the teardown: whatever is left is named in a warning.
+# Returns 0 when it's all gone, 1 when nothing was done (declined, or no such
+# stack) and 2 when something is left. Callers that handle the status turn
+# `set -e` off in here, so every step that matters checks its own result.
 # Usage: destroy_stack [--no-confirm] <stack_key>
 destroy_stack() {
     local confirm_first=true
@@ -1669,7 +1920,12 @@ destroy_stack() {
         shift
     fi
 
-    local key="$1"
+    local key="${1:-}"
+    # An empty key would reach the rm -rf of the whole compose directory.
+    if [ -z "$key" ] || [ -z "${STACK_NAMES[$key]:-}" ]; then
+        ui_error "Unknown stack: '$key'"
+        return 1
+    fi
     local name="${STACK_NAMES[$key]}"
     local qdir="${QUADLET_DIR:-$HOME/.config/containers/systemd}"
     local -a services volumes quadlet_files images config_files
@@ -1698,24 +1954,29 @@ destroy_stack() {
 
     echo "Destroying $name..."
 
-    local svc f vol img net
+    local svc f vol img net ctr left=false
+    local -a containers=() unstopped=()
+    for svc in "${services[@]}"; do containers+=("$(svc_container "$svc")"); done
+
     if is_docker; then
         if [ -d "$COMPOSE_DEPLOY_DIR/$key" ]; then
             echo "  Stopping compose project $key..."
+            # What it fails to remove is caught below, item by item.
             compose_cmd "$key" down --remove-orphans &>/dev/null || true
         fi
-        for svc in "${services[@]}"; do
-            engine rm -f "$(svc_container "$svc")" &>/dev/null || true
+        for ctr in "${containers[@]}"; do
+            engine rm -f "$ctr" &>/dev/null || _confirm_removed container "$ctr" || left=true
         done
-        rm -rf "${COMPOSE_DEPLOY_DIR:?}/$key"
     else
         for svc in "${services[@]}"; do
             echo "  Stopping $svc..."
-            systemctl --user stop "$svc" 2>/dev/null || true
+            # Fails for a unit systemd doesn't know; checked after the reload.
+            systemctl --user stop "$svc" 2>/dev/null || unstopped+=("$svc")
             systemctl --user disable "$svc" 2>/dev/null || true
             # Quadlet ContainerName= always matches the service name; catch any
             # container left behind outside systemd (e.g. a failed start).
-            engine rm -f "${svc%.service}" &>/dev/null || true
+            ctr=$(svc_container "$svc")
+            engine rm -f "$ctr" &>/dev/null || _confirm_removed container "$ctr" || left=true
         done
     fi
 
@@ -1727,7 +1988,10 @@ destroy_stack() {
             is_docker || systemctl --user stop "${net}-network.service" 2>/dev/null || true
             if engine network inspect "$net" &>/dev/null; then
                 echo "  Removing network $net..."
-                engine network rm "$net" &>/dev/null || true
+                engine network rm "$net" &>/dev/null || _confirm_removed network "$net" || left=true
+            else
+                # Not there, unless the runtime isn't answering.
+                _confirm_removed network "$net" || left=true
             fi
         fi
     done
@@ -1738,22 +2002,52 @@ destroy_stack() {
             [[ "$f" == *.volume ]] && systemctl --user stop "${f%.volume}-volume.service" 2>/dev/null || true
         done
         for f in "${quadlet_files[@]}" "${config_files[@]}"; do
-            [ -n "$f" ] && rm -f "$qdir/$f"
+            [ -n "$f" ] || continue
+            if ! rm -f "${qdir:?}/${f:?}"; then
+                ui_warning "Couldn't remove file $qdir/$f"
+                left=true
+            fi
         done
-        systemctl --user daemon-reload
+        if ! systemctl --user daemon-reload; then
+            ui_warning "systemd didn't reload, so the stack's services may still be loaded"
+            left=true
+        fi
         systemctl --user reset-failed 2>/dev/null || true
+        for svc in "${unstopped[@]}"; do
+            if systemctl --user is-active --quiet "$svc" 2>/dev/null; then
+                ui_warning "Couldn't stop service $svc"
+                left=true
+            fi
+        done
     fi
 
     for vol in "${volumes[@]}"; do
         echo "  Removing volume $vol..."
-        engine volume rm "$vol" &>/dev/null || true
+        engine volume rm "$vol" &>/dev/null || _confirm_removed volume "$vol" || left=true
     done
+
+    # The compose folder goes only once its containers, networks and volumes
+    # have, so the project can still be taken down after a failure.
+    if is_docker && [ -d "$COMPOSE_DEPLOY_DIR/$key" ]; then
+        if [ "$left" = true ]; then
+            echo "  Kept $COMPOSE_DEPLOY_DIR/$key (the project isn't fully removed)"
+        elif ! rm -rf "${COMPOSE_DEPLOY_DIR:?}/${key:?}"; then
+            ui_warning "Couldn't remove folder $COMPOSE_DEPLOY_DIR/$key"
+            left=true
+        fi
+    fi
 
     for img in "${images[@]}"; do
         echo "  Removing image $img..."
-        engine rmi "$img" &>/dev/null || true
+        # Never forced: the runtime keeps an image a container still uses.
+        engine rmi "$img" &>/dev/null || _confirm_image_removed "$img" "${containers[@]}" || left=true
     done
 
+    if [ "$left" = true ]; then
+        ui_error "$name was not fully destroyed. Fix the cause, then remove what the warnings name."
+        echo
+        return 2
+    fi
     echo -e "  ${GREEN}$name destroyed.${NC}"
     echo
 }
@@ -1764,11 +2058,59 @@ destroy_stack() {
 # A server that ran a stack before it was dropped from the project still has
 # its deployed definitions (quadlet files, or a compose project folder) and
 # whatever they created. The menu, health checks and destroy_stack only know
-# the stacks in STACK_ORDER, so these are found from what is deployed rather
-# than from a list of old names.
+# the stacks in STACK_ORDER, so these are found from what is deployed.
+# The quadlet directory is also where users keep their own quadlets, so under
+# Podman only files the lab shipped count (see lab_quadlet). The compose folders
+# are in the lab's own directory, so there every unknown one counts.
 
-# Deployed definitions no stack in STACK_ORDER owns, one path per line:
-# quadlet unit files (Podman) or compose project folders (Docker).
+# Every file in quadlets/ starts with this comment, followed by its own name.
+# The name keeps a copy that's saved under another name from counting.
+AI_ENGINEERING_LAB_QUADLET_MARKER="# Managed by ai-engineering-lab:"
+
+# Quadlets of the stacks removed before that comment existed, each with the
+# line(s) it shipped with ("|" between them): a file counts only under that
+# name and with one of those lines. Later removals need no entry here.
+# (The GPU install copied ollama-gpu.container to ollama.container.)
+_OLLAMA_LINES="Description=Ollama LLM Server (CPU)|Description=Ollama LLM Server (NVIDIA GPU)"
+declare -A _AI_ENGINEERING_LAB_RETIRED_QUADLETS=(
+    [jupyterhub.container]="Description=JupyterLab Notebook Server|Description=JupyterHub Multi-User Notebook Server"
+    [jupyterhub.network]="NetworkName=jupyterhub"
+    [jupyterhub.volume]="VolumeName=jupyterhub-data"
+    [mongodb.container]="Description=MongoDB 8.0 Document Database"
+    [mongodb.network]="NetworkName=mongodb"
+    [mongodb.volume]="VolumeName=mongodb-data"
+    [ollama.container]="$_OLLAMA_LINES"
+    [ollama-gpu.container]="$_OLLAMA_LINES"
+    [ollama.network]="NetworkName=ollama"
+    [ollama.volume]="VolumeName=ollama-data"
+    [python.container]="Description=Python Backend Application Server"
+    [python.network]="NetworkName=python"
+    [python.volume]="VolumeName=python-app"
+    [caddy.container]="Description=Caddy Reverse Proxy"
+    [caddy.volume]="VolumeName=caddy-config"
+    [nginx.container]="Description=Nginx Reverse Proxy"
+    [nginx.volume]="VolumeName=nginx-config"
+    [node.container]="Description=Node.js 24 Application Server"
+    [node.volume]="VolumeName=node-app"
+    [webserver.network]="NetworkName=webserver"
+)
+unset _OLLAMA_LINES
+
+# Did the lab ship this quadlet file?
+lab_quadlet() {
+    local file="$1" name line
+    local -a lines
+    name=$(basename "$file")
+    grep -qxF -- "$AI_ENGINEERING_LAB_QUADLET_MARKER $name" "$file" && return 0
+    IFS='|' read -ra lines <<< "${_AI_ENGINEERING_LAB_RETIRED_QUADLETS[$name]:-}"
+    for line in "${lines[@]}"; do
+        grep -qxF -- "$line" "$file" && return 0
+    done
+    return 1
+}
+
+# Deployed definitions of stacks no longer in STACK_ORDER, one path per line:
+# the lab's quadlet unit files (Podman) or compose project folders (Docker).
 # Filesystem only, so it's cheap enough for the menu header.
 leftover_definitions() {
     if is_docker; then
@@ -1788,8 +2130,8 @@ leftover_definitions() {
             for f in "${files[@]}"; do known["$f"]=1; done
         done
         for f in "$qdir"/*.container "$qdir"/*.volume "$qdir"/*.network; do
-            [ -f "$f" ] || continue
-            [ -n "${known[$(basename "$f")]:-}" ] || echo "$f"
+            [ -f "$f" ] && [ -z "${known[$(basename "$f")]:-}" ] || continue
+            if lab_quadlet "$f"; then echo "$f"; fi
         done
     fi
 }
@@ -1799,12 +2141,32 @@ _quadlet_value() {
     sed -n "s/^$2=//p" "$1" | head -1
 }
 
+# The name of what a quadlet file creates.
+_quadlet_resource() {
+    local key name stem
+    case "$1" in
+        *.container) key=ContainerName ;;
+        *.volume)    key=VolumeName ;;
+        *.network)   key=NetworkName ;;
+    esac
+    name=$(_quadlet_value "$1" "$key")
+    stem=$(basename "${1%.*}")
+    echo "${name:-systemd-$stem}"
+}
+
+# What a quadlet file mounts from the quadlet directory, one name per line.
+_quadlet_mounted_files() {
+    sed -n 's/^Volume=%h\/\.config\/containers\/systemd\///p' "$1" | cut -d: -f1
+}
+
 # Fill the LEFTOVER_* arrays with what the leftover definitions created and
 # still exists. Needs a reachable runtime (runtime_status = ok).
 #   LEFTOVER_DEFS        quadlet files / compose folders
 #   LEFTOVER_UNITS       generated systemd units (Podman)
 #   LEFTOVER_CONTAINERS, LEFTOVER_NETWORKS, LEFTOVER_VOLUMES
 #   LEFTOVER_FILES       config files the quadlets mounted from the quadlet dir
+# Not listed: what a current stack uses, and what another quadlet defines or
+# mounts from the quadlet dir.
 collect_leftovers() {
     LEFTOVER_DEFS=() LEFTOVER_UNITS=() LEFTOVER_CONTAINERS=()
     LEFTOVER_NETWORKS=() LEFTOVER_VOLUMES=() LEFTOVER_FILES=()
@@ -1814,6 +2176,24 @@ collect_leftovers() {
     local qdir="${QUADLET_DIR:-$AI_ENGINEERING_LAB_SETTINGS_DIR}"
     local -a cands_c=() cands_n=() cands_v=()
     local def stem x
+    # What the current stacks use is never a leftover, installed or not, even
+    # if an old definition names or mounts it.
+    local -A keep_u=() keep_c=() keep_n=() keep_v=()
+    local stack f
+    local -a files
+    for stack in "${STACK_ORDER[@]}"; do
+        IFS=',' read -ra files <<< "${STACK_SERVICES[$stack]}"
+        for f in "${files[@]}"; do keep_u["$f"]=1; keep_c["${f%.service}"]=1; done
+        IFS=',' read -ra files <<< "${STACK_VOLUMES[$stack]:-}"
+        for f in "${files[@]}"; do keep_v["$f"]=1; done
+        IFS=',' read -ra files <<< "${STACK_QUADLETS[$stack]}"
+        for f in "${files[@]}"; do
+            case "$f" in
+                *.volume)  keep_u["${f%.volume}-volume.service"]=1 ;;
+                *.network) keep_u["${f%.network}-network.service"]=1; keep_n["${f%.network}"]=1 ;;
+            esac
+        done
+    done
     if is_docker; then
         local p label
         for def in "${LEFTOVER_DEFS[@]}"; do
@@ -1824,44 +2204,64 @@ collect_leftovers() {
             mapfile -t -O "${#cands_v[@]}" cands_v < <(engine volume ls -q --filter "$label" 2>/dev/null || true)
         done
     else
-        # Config files the lab still uses stay, even if a leftover mounted one.
+        # Config files the lab still uses stay, even if a leftover mounted one,
+        # and so do the settings (.env, .ai-engineering-lab.conf) and any other
+        # hidden file.
         local -A keep_files=()
-        local stack f
-        local -a files
         for stack in "${STACK_ORDER[@]}"; do
             IFS=',' read -ra files <<< "${STACK_CONFIG_FILES[$stack]:-}"
             for f in "${files[@]}"; do [ -n "$f" ] && keep_files["$f"]=1; done
         done
+        # So does what the other quadlets there, such as the user's own, define,
+        # and the files they mount.
+        local -A leftover=()
+        for def in "${LEFTOVER_DEFS[@]}"; do leftover["$def"]=1; done
+        for def in "$qdir"/*.container "$qdir"/*.volume "$qdir"/*.network; do
+            [ -f "$def" ] && [ -z "${leftover[$def]:-}" ] || continue
+            x=$(_quadlet_resource "$def")
+            case "$def" in
+                *.container)
+                    keep_c["$x"]=1
+                    while read -r f; do
+                        if [ -n "$f" ]; then keep_files["$f"]=1; fi
+                    done < <(_quadlet_mounted_files "$def")
+                    ;;
+                *.volume)  keep_v["$x"]=1 ;;
+                *.network) keep_n["$x"]=1 ;;
+            esac
+        done
         for def in "${LEFTOVER_DEFS[@]}"; do
             stem=$(basename "${def%.*}")
+            x=$(_quadlet_resource "$def")
             case "$def" in
                 *.container)
                     LEFTOVER_UNITS+=("$stem.service")
-                    x=$(_quadlet_value "$def" ContainerName)
-                    cands_c+=("${x:-systemd-$stem}")
+                    cands_c+=("$x")
                     while read -r x; do
-                        x="${x%%:*}"
-                        [[ -n "$x" && "$x" != */* && -z "${keep_files[$x]:-}" && -f "$qdir/$x" ]] \
+                        [[ -n "$x" && "$x" != */* && "$x" != .* && -z "${keep_files[$x]:-}" && -f "$qdir/$x" ]] \
                             && LEFTOVER_FILES+=("$qdir/$x")
-                    done < <(sed -n 's/^Volume=%h\/\.config\/containers\/systemd\///p' "$def")
+                    done < <(_quadlet_mounted_files "$def")
                     ;;
                 *.volume)
                     LEFTOVER_UNITS+=("$stem-volume.service")
-                    x=$(_quadlet_value "$def" VolumeName)
-                    cands_v+=("${x:-systemd-$stem}")
+                    cands_v+=("$x")
                     ;;
                 *.network)
                     LEFTOVER_UNITS+=("$stem-network.service")
-                    x=$(_quadlet_value "$def" NetworkName)
-                    cands_n+=("${x:-systemd-$stem}")
+                    cands_n+=("$x")
                     ;;
             esac
+        done
+        local -a units=("${LEFTOVER_UNITS[@]}")
+        LEFTOVER_UNITS=()
+        for x in "${units[@]}"; do
+            [ -n "${keep_u[$x]:-}" ] || LEFTOVER_UNITS+=("$x")
         done
     fi
 
     local -A seen=()
     for x in "${cands_c[@]}"; do
-        [ -n "$x" ] && [ -z "${seen[c:$x]:-}" ] || continue
+        [ -n "$x" ] && [ -z "${seen[c:$x]:-}" ] && [ -z "${keep_c[$x]:-}" ] || continue
         seen["c:$x"]=1
         engine container inspect "$x" &>/dev/null || continue
         LEFTOVER_CONTAINERS+=("$x")
@@ -1870,12 +2270,12 @@ collect_leftovers() {
             --format '{{range .Mounts}}{{if eq .Type "volume"}}{{println .Name}}{{end}}{{end}}' 2>/dev/null || true)
     done
     for x in "${cands_n[@]}"; do
-        [ -n "$x" ] && [ -z "${seen[n:$x]:-}" ] || continue
+        [ -n "$x" ] && [ -z "${seen[n:$x]:-}" ] && [ -z "${keep_n[$x]:-}" ] || continue
         seen["n:$x"]=1
         engine network inspect "$x" &>/dev/null && LEFTOVER_NETWORKS+=("$x")
     done
     for x in "${cands_v[@]}"; do
-        [ -n "$x" ] && [ -z "${seen[v:$x]:-}" ] || continue
+        [ -n "$x" ] && [ -z "${seen[v:$x]:-}" ] && [ -z "${keep_v[$x]:-}" ] || continue
         seen["v:$x"]=1
         engine volume inspect "$x" &>/dev/null && LEFTOVER_VOLUMES+=("$x")
     done
@@ -1927,7 +2327,7 @@ remove_leftovers() {
 # Disk use of a volume, read through a helper container that is never pulled
 # for this (empty if it isn't already present).
 volume_size() {
-    engine run --rm --pull=never -v "$1:/v:ro" "$HELPER_IMAGE" du -sh /v 2>/dev/null | cut -f1
+    engine run --rm --pull=never -v "$1:/v:ro" "$HELPER_IMAGE" du -sh /v 2>/dev/null | cut -f1 || true
 }
 
 # Ask about each leftover volume on its own; never delete one unasked.
