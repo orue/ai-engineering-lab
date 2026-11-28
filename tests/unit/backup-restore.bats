@@ -144,7 +144,7 @@ old_backups() {
 # tar that fails when unpacking, so an archive passes the check and then fails
 # to restore. With a volume name, only that volume's archive fails.
 failing_extraction() {
-    stub tar "case \"\$1 \${2:-}\" in *x*${1:-}*.tar.gz*) exit 2 ;; esac
+    stub tar "case \"\$1 \${2:-}\" in x*' '*${1:-}*.tar.gz) exit 2 ;; esac
 exec '$BATS_RUN_TMPDIR/safe-bin/tar' \"\$@\""
 }
 
