@@ -220,6 +220,13 @@ backup_dest() {
     echo "$dest"
 }
 
+# Does a folder hold backed-up data: a <vol>.tar.gz, or a <vol>/ directory
+# (the older backup format)? restore.sh only offers, and backup.sh only
+# counts, folders that do.
+backup_dir_has_data() {
+    [ -n "$(find "$1" -maxdepth 1 -mindepth 1 \( -type d -o -name '*.tar.gz' \) -print -quit 2>/dev/null)" ]
+}
+
 # Set (or add) KEY="value" in .ai-engineering-lab.conf, creating the file if needed.
 set_config_value() {
     local key="$1" value="$2"
@@ -723,8 +730,8 @@ runtime_query_problem() {
     esac
 }
 
-# Exit unless the active runtime answers. For scripts that remove things, where
-# an unanswered query would read as "nothing there".
+# Exit unless the active runtime answers. For scripts that remove or back up
+# things, where an unanswered query would read as "nothing there".
 require_reachable_runtime() {
     local problem
     problem=$(runtime_query_problem)

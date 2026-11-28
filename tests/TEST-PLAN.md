@@ -84,7 +84,7 @@ For teardown tests, `helpers.bash` has `podman_host` and `docker_host` (deployed
 
 `reset.bats` runs whole scripts: `script <input> <name>` feeds stdin, and `fake_gum` answers gum's menu, confirmations (logged with their question) and text field. `destroy.sh` and `reset.sh` refuse a runtime that doesn't answer, so whole-script Docker tests use `rootless_docker_host` (or `fake_socket`): the rootful socket path can't be faked, and a rootful daemon always looks stopped.
 
-`backup-restore.bats` has `volume_runtime`, which keeps each volume as a directory and runs the helper container's command on it for real, so a test can compare data. It refuses any path outside the test's directory; keep that guard if it moves to `helpers.bash`.
+`backup-restore.bats` has `volume_runtime`, which keeps each volume as a directory and runs the helper container's command on it for real, so a test can compare data. It refuses any path outside the test's directory (`/dev/null` aside); keep that guard if it moves to `helpers.bash`. It runs that command with the test image's GNU tools, not the helper image's BusyBox, and its `server docker` is rootless.
 
 Test files that pass single-quoted code to `stub` or `lib` disable SC2016 at the top.
 
@@ -110,6 +110,7 @@ Seen while reading the code, not yet proven by a test:
 - The full Docker reset runs `docker system prune -a -f --volumes` and says every volume goes. Since Docker 23, `--volumes` prunes only anonymous volumes, so named ones the lab didn't create (and leftover volumes, which aren't asked about at that level) would stay. Needs a real Docker to confirm.
 - `remove_leftovers` ignores a failed container or network removal and deletes the definition anyway, so `leftover_definitions` can't find it again. No chunk covers it.
 - `backup.sh` archives volumes while their services run. PostgreSQL's documentation requires the server to be stopped for a file-level copy, so `postgresql-data` archives may not be usable. Needs a real server to confirm.
+- A single-stack backup counts towards `MAX_BACKUPS` like a full one, so repeated single-stack runs remove every backup that holds the other stacks.
 - An unplugged backup drive leaves its mount point behind, so `backup.sh` would write to the local disk and report success. Needs a real mount to confirm.
 - `restore.sh --from <dir>` doesn't check that the folder holds any archive: it warns per stack and still says "Restore complete". `--from` as the last argument exits with no message.
 
@@ -128,17 +129,6 @@ How `reset.sh` exposes two of these (chunk 5, skipped tests in `reset.bats`):
 
 - User quadlets: they're listed as leftovers and removed after the typed `RESET`; `--yes` and `--leftovers --yes` remove them without asking. Skipped: "reset: a quadlet the user wrote survives".
 - Missing helper image: `set -e` is in effect, so with any leftover volume the reset stops after removing the leftover definitions and before removing any stack, `--yes` included. Skipped: "reset: an absent helper image doesn't cut the reset short".
-
-The chunk 6 bugs, with skipped tests in `backup-restore.bats`. **The first two lose data.**
-
-- **Chunk 6**, `scripts/restore.sh`, `restore_volume`: the volume is emptied before its archive is read. With a damaged or truncated archive the data is destroyed, and the script reports it restored. Skipped: "restore: a damaged archive leaves the volume's data alone".
-- **Chunk 6**, `scripts/backup.sh`: with the runtime unreachable every volume is skipped as "not found", the run reports "Backup complete", and the empty folder counts towards `MAX_BACKUPS`, so real backups are removed. Repeated runs remove them all. A run with no volumes does the same with a working runtime. Skipped: "backup: an unreachable runtime isn't reported as a complete backup" and "backup: an empty backup doesn't push out real ones".
-- **Chunk 6**, `scripts/restore.sh`, `restore_stack`: `restore_volume … || true` turns `set -e` off inside it, so a failed volume creation or extraction still prints "restored" and the script succeeds. Skipped: "restore: a failed restore is reported as failed".
-- **Chunk 6**, `scripts/backup.sh`: a failed run leaves its folder with partial archives. `restore.sh` offers it as a backup and retention counts it. Skipped: "backup: a failed run leaves nothing that looks like a backup".
-- **Chunk 6**, `scripts/backup.sh`, `cleanup_old_backups`: every folder in the backup directory counts and the first by name is removed, whether or not the script made it. Skipped: "backup: folders that aren't backups are neither counted nor removed".
-- **Chunk 6**, `scripts/backup.sh`: `MAX_BACKUPS=0` removes every backup, the new one included, and reports success. Skipped: "backup: MAX_BACKUPS=0 keeps the backup just made".
-- **Chunk 6**, `scripts/restore.sh`: `--yes` is ignored when one stack is picked. Skipped: "restore: --yes skips the question for a single stack too".
-- **Chunk 6**, `scripts/restore.sh`, `--help`: prints lines 2–9, the last being `set -euo pipefail`. Skipped: "restore: --help prints only the usage".
 
 The chunk 7 bugs are all in `scripts/lib-ai-engineering-lab.sh`, with skipped tests in `settings.bats`. Which callers can reach them wasn't checked.
 
