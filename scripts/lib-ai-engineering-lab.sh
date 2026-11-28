@@ -197,15 +197,20 @@ get_config_value() {
     echo "$line"
 }
 
-# Read KEY=value from .env without sourcing it (it holds credentials).
+# Read KEY=value from .env without sourcing it (it holds credentials). Quotes
+# are removed only when a matching pair encloses the whole value, as Docker
+# Compose does; any other quote belongs to the value. Podman's --env-file
+# (what a quadlet's EnvironmentFile= becomes) removes none.
 get_env_value() {
     local key="$1" line
     [ -f "$AI_ENGINEERING_LAB_ENV_FILE" ] || return 1
     line=$(grep -E "^${key}=" "$AI_ENGINEERING_LAB_ENV_FILE" 2>/dev/null | tail -1) || return 1
     [ -n "$line" ] || return 1
     line="${line#*=}"
-    line="${line%\"}"; line="${line#\"}"
-    line="${line%\'}"; line="${line#\'}"
+    line="${line%$'\r'}"   # CRLF line ends: Podman and Compose drop them too
+    case "$line" in
+        \"*\" | \'*\') line="${line:1:${#line}-2}" ;;
+    esac
     echo "$line"
 }
 

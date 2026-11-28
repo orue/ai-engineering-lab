@@ -113,6 +113,42 @@ a"b'
     assert_output ""
 }
 
+@test "get_env_value keeps a quote that belongs to the value" {
+    write_env 'PASSWORD=abc"' "OTHER=\"ends in '\"" 'OPEN="abc' "OPEN_SINGLE='abc" \
+        "MIXED=\"abc'" 'MIDDLE=a"b"c' 'LONE="' "LONE_SINGLE='" 'COMMENT="a" # c'
+    run lib 'for k in PASSWORD OTHER OPEN OPEN_SINGLE MIXED MIDDLE LONE LONE_SINGLE COMMENT; do
+        get_env_value $k; done'
+    assert_success
+    assert_output "abc\"
+ends in '
+\"abc
+'abc
+\"abc'
+a\"b\"c
+\"
+'
+\"a\" # c"
+}
+
+@test "get_env_value removes only the outer pair of quotes" {
+    write_env 'TWICE=""x""' "NESTED='\"x\"'" 'PAIR=""' "PAIR_SINGLE=''"
+    run lib 'for k in TWICE NESTED PAIR PAIR_SINGLE; do get_env_value $k; done'
+    # The two empty values leave only newlines, which `run` trims.
+    assert_output '"x"
+"x"'
+    run lib 'get_env_value PAIR; get_env_value PAIR_SINGLE; echo end'
+    assert_output "
+
+end"
+}
+
+@test "get_env_value reads a file with CRLF line ends" {
+    raw "$(env_file)" 'QUOTED="a b"\r\nPLAIN=c\r\n'
+    run lib 'get_env_value QUOTED; get_env_value PLAIN'
+    assert_output "a b
+c"
+}
+
 @test "get_env_value keeps =, |, &, \$ and backslashes in a password" {
     write_env 'PASSWORD=p=a|s&s$w\n#d'
     run lib 'get_env_value PASSWORD'
@@ -459,14 +495,6 @@ rootless"
     assert_success
     assert_output "1
 2"
-}
-
-@test "get_env_value keeps a quote that belongs to the value" {
-    skip "bug: a quote at either end of a value is stripped even when it isn't one of a pair"
-    write_env 'PASSWORD=abc"' "OTHER=\"ends in '\""
-    run lib 'get_env_value PASSWORD; get_env_value OTHER'
-    assert_output "abc\"
-ends in '"
 }
 
 @test "a stashed file that differs from the present one isn't thrown away" {
