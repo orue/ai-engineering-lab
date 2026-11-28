@@ -24,7 +24,7 @@ jobs:
           sudo install "shellcheck-${SHELLCHECK_VERSION}/shellcheck" /usr/local/bin/shellcheck
           shellcheck --version
       - name: Run ShellCheck
-        run: shellcheck ai-engineering-lab.sh scripts/*.sh tests/run.sh tests/helpers.bash tests/unit/*.bats
+        run: shellcheck ai-engineering-lab.sh scripts/*.sh tests/*.sh tests/helpers.bash tests/unit/*.bats
 
   tests:
     name: Unit tests
@@ -35,6 +35,32 @@ jobs:
       # machine: no network, the repo read-only and none of the runner's tools.
       - name: Run unit tests
         run: ./tests/run.sh --docker
+
+  quadlets:
+    name: Quadlet files
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      # The generator that turns quadlets into systemd units on a server. The
+      # runner's Podman may be older than a server's.
+      - name: Install Podman if the runner lacks it
+        run: |
+          if [ ! -x /usr/libexec/podman/quadlet ]; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends podman
+          fi
+          podman --version
+      # A check that can't fail proves nothing, so show it rejects a bad file.
+      - name: Reject a broken quadlet
+        run: |
+          bad=$(mktemp -d)
+          printf '[Container]\nImage=docker.io/library/alpine:latest\nNotAKey=1\n' > "$bad/broken.container"
+          if ./tests/check-quadlets.sh "$bad"; then
+            echo "The check accepted a broken quadlet." >&2
+            exit 1
+          fi
+      - name: Check quadlet files
+        run: ./tests/check-quadlets.sh
 
   spelling:
     name: Spelling (cspell)
