@@ -80,7 +80,7 @@ When something fails, the useful output is `systemctl --user status <service>` a
 ## Adding a stack
 
 1. **`scripts/lib-ai-engineering-lab.sh`:** add the stack to `STACK_ORDER`, `STACK_NAMES`, `STACK_DESCRIPTIONS`, `STACK_SERVICES`, `STACK_QUADLETS`, `STACK_VOLUMES`, `STACK_IMAGES` and `STACK_SCRIPTS`; to `STACK_CONFIG_FILES` if it copies config files; and each service to `SERVICE_INFO` (name, port, protocol) and, if it has a port, `SERVICE_UFW_PORTS`. If it only works on one runtime, set `STACK_RUNTIMES[<stack>]`.
-2. **`quadlets/<stack>/`:** `.container`, `.volume` and `.network` files, with `EnvironmentFile=%h/.config/containers/systemd/.env`.
+2. **`quadlets/<stack>/`:** `.container`, `.volume` and `.network` files, with `EnvironmentFile=%h/.config/containers/systemd/.env`. Each starts with `# Managed by ai-engineering-lab: <file name>`; without it, the quadlet can't be cleaned up as a leftover if the stack is dropped.
 3. **`compose/<stack>/compose.yaml`:** the same containers, with matching `container_name`, volume `name:` and network names, and `.env` as an optional `env_file`.
 4. **`configs/<stack>/`** for config files beyond environment variables. A `<name>.docker.<ext>` file replaces `<name>.<ext>` under Docker.
 5. **`scripts/install-<stack>.sh`:** copy `install-postgresql.sh` (prerequisites, `stage_stack`, config files or volume seeding, `start_stack`, URLs, `print_status_hint`).

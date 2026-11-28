@@ -84,6 +84,8 @@ For teardown tests, `helpers.bash` has `podman_host` and `docker_host` (deployed
 
 `reset.bats` runs whole scripts: `script <input> <name>` feeds stdin, and `fake_gum` answers gum's menu, confirmations (logged with their question) and text field. `destroy.sh` and `reset.sh` refuse a runtime that doesn't answer, so whole-script Docker tests use `rootless_docker_host` (or `fake_socket`): the rootful socket path can't be faked, and a rootful daemon always looks stopped.
 
+In `leftovers.bats`, `quadlet` writes a quadlet the lab shipped (with its marker line) and `user_quadlet` one without. Only the first, or a removed stack's real contents, counts as a leftover, so a test of what removal spares needs a `quadlet` (or it passes with nothing collected).
+
 `backup-restore.bats` has `volume_runtime`, which keeps each volume as a directory and runs the helper container's command on it for real, so a test can compare data. It refuses any path outside the test's directory (`/dev/null` aside); keep that guard if it moves to `helpers.bash`. It runs that command with the test image's GNU tools, not the helper image's BusyBox, and its `server docker` is rootless.
 
 Test files that pass single-quoted code to `stub` or `lib` disable SC2016 at the top.
@@ -122,14 +124,4 @@ Seen while reading the code, not yet proven by a test:
 
 Format: chunk, file and function, what happens, skipped test name.
 
-The chunk 4 bugs are all in `scripts/lib-ai-engineering-lab.sh`, with their skipped tests in `leftovers.bats`:
-
-- **Chunk 4**, `remove_leftover_volumes`: under `set -e`, a failed size lookup (`volume_size`, when the helper image isn't present) ends the script with no message before the first volume is asked about. Nothing is deleted. Skipped: "volumes are still asked about when the helper image is absent".
-- **Chunk 4**, `leftover_definitions` (Podman): every quadlet no stack owns counts as a leftover, including ones the user wrote, and `remove_leftovers` stops and deletes them with their containers, networks and mounted config files. This follows the documented design ("no stack in `STACK_ORDER` owns"), but `reset.sh`'s header says what the project didn't create is kept. Skipped: "a quadlet the user wrote isn't a leftover".
-- **Chunk 4**, `collect_leftovers`: config files that current stacks use are protected, but their volumes, containers and networks aren't. A volume a leftover container mounted is offered for deletion even if a stack uses it, and an old definition naming a current container or network gets it removed. Skipped: "a volume an installed stack uses isn't a leftover" and "an installed stack's container and network aren't leftovers".
-- **Chunk 4**, `collect_leftovers` (Podman): a leftover quadlet that mounts `.env` or `.ai-engineering-lab.conf` from the quadlet dir puts it in `LEFTOVER_FILES`, and `remove_leftovers` deletes it. Skipped: ".env and the lab's config are never leftover files".
-
-How `reset.sh` exposes two of these (chunk 5, skipped tests in `reset.bats`):
-
-- User quadlets: they're listed as leftovers and removed after the typed `RESET`; `--yes` and `--leftovers --yes` remove them without asking. Skipped: "reset: a quadlet the user wrote survives".
-- Missing helper image: `set -e` is in effect, so with any leftover volume the reset stops after removing the leftover definitions and before removing any stack, `--yes` included. Skipped: "reset: an absent helper image doesn't cut the reset short".
+None open.
