@@ -6,7 +6,9 @@ set -euo pipefail
 #               (~/.config/ai-engineering-lab/image-pins), update the deployed quadlets or
 #               compose files, clean the image cache, and restart services.
 #               It never edits files in this repository, so `git pull` on the
-#               server can't conflict with an upgrade.
+#               server can't conflict with an upgrade. In the deployed
+#               definitions it changes only the lab's stacks, on the active
+#               runtime; your own quadlets and compose projects are left alone.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
@@ -50,9 +52,9 @@ record_upgrade() {
 
     local -a targets=()
     local f
-    for f in "$QUADLET_DIR"/*.container "$COMPOSE_DEPLOY_DIR"/*/*.yaml; do
-        [ -f "$f" ] && grep -qF "$old_image" "$f" && targets+=("$f")
-    done
+    while IFS= read -r f; do
+        if grep -qF "$old_image" "$f"; then targets+=("$f"); fi
+    done < <(deployed_stack_files)
     if [ ${#targets[@]} -eq 0 ]; then
         echo -e "    ${DIM}(no deployed files referenced ${old_image})${NC}"
         return

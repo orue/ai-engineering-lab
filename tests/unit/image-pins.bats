@@ -142,6 +142,34 @@ images() { lib 'for s in "${STACK_ORDER[@]}"; do echo "$s ${STACK_IMAGES[$s]}"; 
     assert_output_contains "caddy-proxy $CADDY_NEW"
 }
 
+@test "a stale pin changes nothing, even one starting where another ends" {
+    # 17 is pinned on; an older pin once chose something from that choice.
+    write_pins "$PG $PG_NEW" "$PG_NEW older:1"
+    run lib 'pinned_image "$1"; pinned_image "$2"; pin_default_of older:1
+        pin_stack_images; echo "${STACK_IMAGES[postgresql]%%,*}"
+        printf "%s\n" "$1" > "$HOME/file"; apply_image_pins "$HOME/file"; cat "$HOME/file"' \
+        "$PG" "$PG_NEW"
+    assert_success
+    assert_output "$PG_NEW
+$PG_NEW
+older:1
+$PG_NEW
+$PG_NEW"
+}
+
+@test "both runtimes' default images can be pinned" {
+    run lib 'for rt in podman docker; do
+            act_as_runtime "$rt"
+            for csv in "${STACK_IMAGES[@]}"; do
+                IFS=, read -ra refs <<< "$csv"
+                for ref in "${refs[@]}"; do is_default_image "$ref" || echo "$rt $ref"; done
+            done
+        done
+        ! is_default_image "" && ! is_default_image nothing:1'
+    assert_success
+    assert_output ""
+}
+
 @test "a pin whose default the repo no longer uses is ignored" {
     run images
     local unpinned="$output"
@@ -258,6 +286,15 @@ EOF
     assert_file_contains "$dir/b.yaml" "image: $CADDY_NEW"
 }
 
+@test "the last of several pins for a ref is the one applied to files" {
+    local file="$BATS_TEST_TMPDIR/a.container"
+    deployed "$file" "$PG"
+    write_pins "$PG first:1" "$PG $PG_NEW"
+    run lib 'apply_image_pins "$1"' "$file"
+    assert_success
+    assert_file_contains "$file" "Image=$PG_NEW"
+}
+
 @test "apply_image_pins twice is the same as once" {
     local file="$BATS_TEST_TMPDIR/a.container" once
     deployed "$file" "$PG"
@@ -342,22 +379,65 @@ latest"
     assert_output end
 }
 
-@test "recording an upgrade pins it and updates the deployed files" {
+@test "recording an upgrade pins it and updates the deployed quadlets" {
+    use_runtime podman
     local quadlet="$QUADLET_DIR/postgresql.container"
-    local compose
-    compose="$(compose_dir)/postgresql/compose.yaml"
     deployed "$quadlet" "$PG"
-    deployed "$compose" "$PG"
     deployed "$QUADLET_DIR/dashboard.container" "$CADDY"
     run upgrade 'record_upgrade "$1" "$2"; echo "${STACK_IMAGES[postgresql]%%,*}"' "$PG" "$PG_NEW"
     assert_success
     assert_output_contains "Updated $quadlet"
-    assert_output_contains "Updated $compose"
     assert_equal "${lines[-1]}" "$PG_NEW"
     assert_equal "$(cat "$(pins)")" "$PG $PG_NEW"
     assert_file_contains "$quadlet" "Image=$PG_NEW"
-    assert_file_contains "$compose" "image: $PG_NEW"
     assert_file_contains "$QUADLET_DIR/dashboard.container" "Image=$CADDY"
+}
+
+@test "recording an upgrade under Docker updates the stacks' compose folders" {
+    use_runtime docker
+    local compose override
+    compose="$(compose_dir)/postgresql/compose.yaml"
+    override="$(compose_dir)/postgresql/extra.yaml"
+    deployed "$compose" "$PG"
+    deployed "$override" "$PG"
+    run upgrade 'record_upgrade "$1" "$2"' "$PG" "$PG_NEW"
+    assert_success
+    assert_output_contains "Updated $compose"
+    assert_file_contains "$compose" "image: $PG_NEW"
+    assert_file_contains "$override" "image: $PG_NEW"
+}
+
+@test "an image two stacks share is updated in both" {
+    use_runtime podman
+    deployed "$QUADLET_DIR/dashboard.container" "$CADDY"
+    deployed "$QUADLET_DIR/caddy-proxy.container" "$CADDY"
+    run upgrade 'record_upgrade "$1" "$2"' "$CADDY" "$CADDY_NEW"
+    assert_success
+    assert_file_contains "$QUADLET_DIR/dashboard.container" "Image=$CADDY_NEW"
+    assert_file_contains "$QUADLET_DIR/caddy-proxy.container" "Image=$CADDY_NEW"
+}
+
+@test "recording an upgrade leaves parked stacks and the other runtime alone" {
+    local parked compose before
+    parked="$HOME/.config/ai-engineering-lab/parked/podman/postgresql/postgresql.container"
+    compose="$(compose_dir)/postgresql/compose.yaml"
+    deployed "$parked" "$PG"
+    deployed "$compose" "$PG"
+    deployed "$QUADLET_DIR/postgresql.container" "$PG"
+
+    use_runtime podman
+    before=$(md5sum "$parked" "$compose")
+    run upgrade 'record_upgrade "$1" "$2"' "$PG" "$PG_NEW"
+    assert_success
+    assert_equal "$(md5sum "$parked" "$compose")" "$before"
+
+    deployed "$QUADLET_DIR/postgresql.container" "$PG"
+    rm "$(pins)"
+    before=$(md5sum "$parked" "$QUADLET_DIR/postgresql.container")
+    run upgrade 'act_as_runtime docker; record_upgrade "$1" "$2"' "$PG" "$PG_NEW"
+    assert_success
+    assert_equal "$(md5sum "$parked" "$QUADLET_DIR/postgresql.container")" "$before"
+    assert_file_contains "$compose" "image: $PG_NEW"
 }
 
 @test "a second upgrade moves the same pin on" {
@@ -395,43 +475,64 @@ latest"
     assert_equal "$(cat "$QUADLET_DIR/.env")" "$PG"
 }
 
-# ── Known bugs ────────────────────────────────────────────────
+# ── Stale and hand-edited pins ────────────────────────────────
 
 @test "an upgrade after the repo caught up with a pin stays pinned" {
-    skip "bug: the stale pin is taken for the default's, so the new version is pinned to the old default and lost"
+    use_runtime podman
     # This server once upgraded 16 → 17; the repo's default is now 17.
     write_pins "docker.io/library/postgres:16 $PG"
     run upgrade 'record_upgrade "$1" "$2"' "$PG" "$PG_NEW"
     assert_success
-    run lib 'pinned_image "$1"' "$PG"
-    assert_output "$PG_NEW"
+    run lib 'pinned_image "$1"; echo "${STACK_IMAGES[postgresql]%%,*}"
+        stage_stack postgresql >/dev/null' "$PG"
+    assert_success
+    assert_output "$PG_NEW
+$PG_NEW"
+    assert_file_contains "$QUADLET_DIR/postgresql.container" "Image=$PG_NEW"
 }
 
 @test "recording an upgrade leaves the user's own quadlets alone" {
-    skip "bug: every .container in the quadlet dir using the image is rewritten, the user's own included"
+    use_runtime podman
     deployed "$QUADLET_DIR/postgresql.container" "$PG"
     deployed "$QUADLET_DIR/my-database.container" "$PG"
     run upgrade 'record_upgrade "$1" "$2"' "$PG" "$PG_NEW"
+    assert_success
+    refute_output_contains my-database
     assert_file_contains "$QUADLET_DIR/my-database.container" "Image=$PG"
     assert_equal "$(grep -c "$PG_NEW" "$QUADLET_DIR/my-database.container")" 0
 }
 
-@test "a blank line at the end of the pin file doesn't stop a script" {
-    skip "bug: apply_image_pins returns failure when the last line isn't a pin, ending the script under set -e"
-    local file="$BATS_TEST_TMPDIR/a.container"
-    deployed "$file" "$PG"
-    write_pins "$PG $PG_NEW" ""
-    run lib 'apply_image_pins "$1"; echo done' "$file"
+@test "recording an upgrade leaves the user's own compose projects alone" {
+    use_runtime docker
+    local mine
+    mine="$(compose_dir)/my-project/compose.yaml"
+    deployed "$mine" "$PG"
+    run upgrade 'record_upgrade "$1" "$2"' "$PG" "$PG_NEW"
     assert_success
-    assert_output "done"
+    assert_output_contains "(no deployed files referenced $PG)"
+    assert_file_contains "$mine" "image: $PG"
+}
+
+@test "a pin file line that isn't a pin doesn't stop a script" {
+    local file="$BATS_TEST_TMPDIR/a.container" last
+    for last in "" "only-a-default" "   "; do
+        deployed "$file" "$PG"
+        rm -f "$(pins)"
+        write_pins "$PG $PG_NEW" "$last"
+        run lib 'apply_image_pins "$1"; echo done' "$file"
+        assert_success
+        assert_output "done"
+        assert_file_contains "$file" "Image=$PG_NEW"
+    done
 }
 
 @test "a last pin without a newline is applied to files too" {
-    skip "bug: apply_image_pins drops a last line without a newline, which STACK_IMAGES still uses"
     local file="$BATS_TEST_TMPDIR/a.container"
     deployed "$file" "$PG"
-    mkdir -p "$(dirname "$(pins)")"
-    printf '%s %s' "$PG" "$PG_NEW" > "$(pins)"
-    run lib 'apply_image_pins "$1"' "$file"
+    write_pins "$CADDY $CADDY_NEW"
+    printf '%s %s' "$PG" "$PG_NEW" >> "$(pins)"
+    run lib 'apply_image_pins "$1"; echo done' "$file"
+    assert_success
+    assert_output "done"
     assert_file_contains "$file" "Image=$PG_NEW"
 }

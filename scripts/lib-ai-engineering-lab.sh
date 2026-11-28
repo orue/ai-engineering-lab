@@ -406,9 +406,20 @@ recorded_docker_mode() {
 }
 
 # Podman's monitoring definitions, kept so apply_runtime_settings can
-# restore them.
+# restore them, and Docker's, which it swaps in: podman-exporter talks to the
+# Podman socket, so Docker uses cAdvisor for container metrics instead.
 _PODMAN_MONITORING_SERVICES="${STACK_SERVICES[monitoring]}"
 _PODMAN_MONITORING_IMAGES="${STACK_IMAGES[monitoring]}"
+_DOCKER_MONITORING_SERVICES="prometheus.service,grafana.service,node-exporter.service,cadvisor.service"
+_DOCKER_MONITORING_IMAGES="docker.io/prom/prometheus:v3.3.0,docker.io/prom/node-exporter:v1.9.0,gcr.io/cadvisor/cadvisor:v0.52.1,docker.io/grafana/grafana:11.6.0"
+# Every default image ref the repo uses on either runtime, noted before pins
+# are applied to STACK_IMAGES: only these can be pinned.
+declare -A _AI_ENGINEERING_LAB_DEFAULT_IMAGES=()
+for _csv in "${STACK_IMAGES[@]}" "$_DOCKER_MONITORING_IMAGES"; do
+    IFS=',' read -ra _refs <<< "$_csv"
+    for _ref in "${_refs[@]}"; do _AI_ENGINEERING_LAB_DEFAULT_IMAGES[$_ref]=1; done
+done
+unset _csv _refs _ref
 # DOCKER_HOST as this process found it, unless a parent AI-LAB script set it
 # (it exports _AI_ENGINEERING_LAB_DOCKER_HOST alongside). Anything else is the user's or
 # a profile's and can send docker commands to the wrong runtime.
@@ -442,11 +453,9 @@ apply_runtime_settings() {
         fi
     fi
 
-    # Docker overrides: podman-exporter talks to the Podman socket, so Docker
-    # uses cAdvisor for container metrics instead.
     if is_docker; then
-        STACK_SERVICES[monitoring]="prometheus.service,grafana.service,node-exporter.service,cadvisor.service"
-        STACK_IMAGES[monitoring]="docker.io/prom/prometheus:v3.3.0,docker.io/prom/node-exporter:v1.9.0,gcr.io/cadvisor/cadvisor:v0.52.1,docker.io/grafana/grafana:11.6.0"
+        STACK_SERVICES[monitoring]="$_DOCKER_MONITORING_SERVICES"
+        STACK_IMAGES[monitoring]="$_DOCKER_MONITORING_IMAGES"
     else
         STACK_SERVICES[monitoring]="$_PODMAN_MONITORING_SERVICES"
         STACK_IMAGES[monitoring]="$_PODMAN_MONITORING_IMAGES"
@@ -462,20 +471,37 @@ apply_runtime_settings() {
 # refs. A pin maps one default ref to the version upgrade.sh chose on this
 # server; it's applied to STACK_IMAGES when the library loads and to every
 # definition file as it's deployed. When the repo's default moves on (a newer
-# tag is committed), the old pin no longer matches anything and is ignored.
+# tag is committed), the old pin is stale: it matches no default, so it's
+# ignored everywhere.
+
+# Is this a ref the repo uses by default?
+is_default_image() {
+    [ -n "$1" ] && [ -n "${_AI_ENGINEERING_LAB_DEFAULT_IMAGES[$1]:-}" ]
+}
 
 # The ref to use for a repo default ref (the pinned one, or the ref itself).
+# Any other ref is returned as it is.
 pinned_image() {
     local ref="$1" pinned=""
-    [ -f "$AI_ENGINEERING_LAB_IMAGE_PINS" ] && pinned=$(awk -v r="$ref" '$1 == r { p = $2 } END { print p }' "$AI_ENGINEERING_LAB_IMAGE_PINS")
+    if is_default_image "$ref" && [ -f "$AI_ENGINEERING_LAB_IMAGE_PINS" ]; then
+        pinned=$(awk -v r="$ref" '$1 == r { p = $2 } END { print p }' "$AI_ENGINEERING_LAB_IMAGE_PINS")
+    fi
     echo "${pinned:-$ref}"
 }
 
-# The repo default a ref came from (the ref itself if it isn't a pinned one).
+# The repo default whose pin chose this ref (else the ref itself). Stale pins
+# don't count.
 pin_default_of() {
     local ref="$1" def=""
-    [ -f "$AI_ENGINEERING_LAB_IMAGE_PINS" ] && def=$(awk -v r="$ref" '$2 == r { d = $1 } END { print d }' "$AI_ENGINEERING_LAB_IMAGE_PINS")
-    echo "${def:-$ref}"
+    if [ -f "$AI_ENGINEERING_LAB_IMAGE_PINS" ]; then
+        while read -r def _ || [ -n "$def" ]; do
+            if is_default_image "$def" && [ "$(pinned_image "$def")" = "$ref" ]; then
+                echo "$def"
+                return 0
+            fi
+        done < "$AI_ENGINEERING_LAB_IMAGE_PINS"
+    fi
+    echo "$ref"
 }
 
 # Record (or, when chosen = default, drop) the pin for a repo default ref.
@@ -537,10 +563,36 @@ replace_image_ref() {
 # Usage: apply_image_pins <file>...
 apply_image_pins() {
     [ -f "$AI_ENGINEERING_LAB_IMAGE_PINS" ] || return 0
-    local def chosen
-    while read -r def chosen; do
-        [ -n "$def" ] && [ -n "$chosen" ] && replace_image_ref "$def" "$chosen" "$@"
+    local def="" chosen
+    # The last line counts without a newline too, as it does for pinned_image.
+    while read -r def _ || [ -n "$def" ]; do
+        chosen=$(pinned_image "$def")
+        if [ "$chosen" != "$def" ]; then
+            replace_image_ref "$def" "$chosen" "$@"
+        fi
     done < "$AI_ENGINEERING_LAB_IMAGE_PINS"
+}
+
+# The deployed definition files of the lab's stacks on the active runtime, one
+# per line: their .container quadlets, or the YAML in their compose folders.
+# Anything else there is the user's. Parked stacks and the other runtime's
+# definitions aren't listed: they're deployed afresh, with the pins, when a
+# switch installs them again.
+deployed_stack_files() {
+    local stack f qdir="${QUADLET_DIR:-$HOME/.config/containers/systemd}"
+    local -a files
+    for stack in "${STACK_ORDER[@]}"; do
+        if is_docker; then
+            for f in "$COMPOSE_DEPLOY_DIR/$stack/"*.yaml; do
+                if [ -f "$f" ]; then echo "$f"; fi
+            done
+        else
+            IFS=',' read -ra files <<< "${STACK_QUADLETS[$stack]}"
+            for f in "${files[@]}"; do
+                if [[ "$f" == *.container ]] && [ -f "$qdir/$f" ]; then echo "$qdir/$f"; fi
+            done
+        fi
+    done
 }
 
 apply_runtime_settings
