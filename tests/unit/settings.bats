@@ -542,32 +542,48 @@ record() { lib 'echo "$AI_ENGINEERING_LAB_RUNTIME|$_RECORDED_DOCKER_MODE|$DOCKER
     assert_output "||rootful"
 }
 
-# ── Known bugs ────────────────────────────────────────────────
+# ── Writing values literally ──────────────────────────────────
+
+# Characters sed, awk and echo treat specially in some position.
+SPECIAL=('a&b' 'a|b' 'a\nb' 'a\tb' 'a\\b' '\1' '\&' "trailing\\" '&' 'a/b' '%s' '$HOME' ' spaced ')
 
 @test "set_config_value stores &, | and backslashes when replacing" {
-    skip "bug: replacing a key passes the value to sed, so &, | and \\ corrupt it or fail"
     local value
-    write_conf 'K="old"'
-    for value in 'a&b' 'a|b' 'a\nb'; do
+    write_conf '# comment' 'K="old"' 'Z=last'
+    chmod 640 "$(conf_file)"
+    for value in "${SPECIAL[@]}"; do
         run lib 'set_config_value K "$1"; get_config_value K' "$value"
         assert_success
         assert_output "$value"
+        assert_equal "$(contents "$(conf_file)")" "# comment
+K=\"$value\"
+Z=last"
     done
+    assert_equal "$(stat -c %a "$(conf_file)")" 640
 }
 
 @test "set_state stores &, | and backslashes when replacing" {
-    skip "bug: replacing a key passes the value to sed, so &, | and \\ corrupt it or fail"
     local value
-    write_state 'K=old'
-    for value in 'a&b' 'a|b' 'a\nb'; do
+    write_state 'A=first' 'K=old' 'Z=last'
+    chmod 640 "$(state_file)"
+    for value in "${SPECIAL[@]}"; do
         run lib 'set_state K "$1"; get_state K' "$value"
         assert_success
         assert_output "$value"
+        assert_equal "$(contents "$(state_file)")" "A=first
+K=$value
+Z=last"
     done
+    assert_equal "$(stat -c %a "$(state_file)")" 640
+}
+
+@test "new keys are stored literally too" {
+    run lib 'set_config_value K "$1"; set_state K "$1"; get_config_value K; get_state K' 'a&b|c\nd'
+    assert_output 'a&b|c\nd
+a&b|c\nd'
 }
 
 @test "adding a key to a file without a final newline keeps the others" {
-    skip "bug: a new key is appended onto the last line of a file with no final newline"
     raw "$(conf_file)" 'RUNTIME="podman"'
     run lib 'set_config_value DOCKER_MODE rootless
         get_config_value RUNTIME; get_config_value DOCKER_MODE'
@@ -577,10 +593,42 @@ rootless"
 }
 
 @test "adding state to a file without a final newline keeps the others" {
-    skip "bug: a new key is appended onto the last line of a file with no final newline"
     raw "$(state_file)" 'A=1'
     run lib 'set_state B 2; get_state A; get_state B'
     assert_success
     assert_output "1
 2"
+}
+
+@test "replacing the last line of a file without a final newline works" {
+    raw "$(conf_file)" 'A=1\nK=old'
+    run lib 'set_config_value K new; set_config_value B 2'
+    assert_equal "$(contents "$(conf_file)")" 'A=1
+K="new"
+B="2"'
+}
+
+@test "the setters write through a symlink" {
+    mkdir -p "$(dirname "$(state_file)")"
+    echo 'K=old' > "$HOME/real-state"
+    ln -s "$HOME/real-state" "$(state_file)"
+    run lib 'set_state K new; set_state B 2'
+    assert_success
+    [ -L "$(state_file)" ]
+    assert_equal "$(contents "$HOME/real-state")" 'K=new
+B=2'
+}
+
+@test "a failed write leaves the file as it was and fails" {
+    write_conf 'RUNTIME="podman"'
+    write_state 'K=old'
+    stub awk 'echo partial; exit 1'
+    run lib 'set_config_value RUNTIME docker'
+    assert_failure
+    run lib 'set_state K new'
+    assert_failure
+    assert_equal "$(contents "$(conf_file)")" 'RUNTIME="podman"'
+    assert_equal "$(contents "$(state_file)")" 'K=old'
+    assert_equal "$(ls -A "$(dirname "$(conf_file)")")" ".ai-engineering-lab.conf"
+    assert_equal "$(ls -A "$(dirname "$(state_file)")")" "install-state"
 }

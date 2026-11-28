@@ -225,16 +225,33 @@ backup_dest() {
     echo "$dest"
 }
 
+# Make <line> the line for <key> in a KEY=value file, creating the file if
+# needed: it replaces every line starting "<key>=", or goes on a new line at
+# the end. The text is stored literally. The file is swapped in whole, keeping
+# its mode, so a failed write leaves the old one.
+# Usage: _write_key_line <file> <key> <line>
+_write_key_line() {
+    local file="$1" key="$2" line="$3" tmp
+    mkdir -p "$(dirname "$file")" || return 1
+    touch "$file" || return 1
+    file=$(readlink -f "$file") || return 1   # write through a symlink
+    tmp=$(mktemp "$file.XXXXXX") || return 1
+    # awk reads both strings from the environment, which leaves them as they are.
+    if KEY_PREFIX="${key}=" NEW_LINE="$line" awk '
+            index($0, ENVIRON["KEY_PREFIX"]) == 1 { print ENVIRON["NEW_LINE"]; found = 1; next }
+            { print }
+            END { if (!found) print ENVIRON["NEW_LINE"] }' "$file" > "$tmp" \
+        && chmod --reference="$file" "$tmp" \
+        && mv "$tmp" "$file"; then
+        return 0
+    fi
+    rm -f "$tmp"
+    return 1
+}
+
 # Set (or add) KEY="value" in .ai-engineering-lab.conf, creating the file if needed.
 set_config_value() {
-    local key="$1" value="$2"
-    mkdir -p "$(dirname "$AI_ENGINEERING_LAB_CONF")"
-    touch "$AI_ENGINEERING_LAB_CONF"
-    if grep -qE "^${key}=" "$AI_ENGINEERING_LAB_CONF"; then
-        sed -i "s|^${key}=.*|${key}=\"${value}\"|" "$AI_ENGINEERING_LAB_CONF"
-    else
-        echo "${key}=\"${value}\"" >> "$AI_ENGINEERING_LAB_CONF"
-    fi
+    _write_key_line "$AI_ENGINEERING_LAB_CONF" "$1" "$1=\"$2\""
 }
 
 # Remove KEY from .ai-engineering-lab.conf (no-op if absent).
@@ -1108,13 +1125,7 @@ get_state() {
     echo "${line#*=}"
 }
 set_state() {
-    mkdir -p "$(dirname "$AI_ENGINEERING_LAB_STATE_FILE")"
-    touch "$AI_ENGINEERING_LAB_STATE_FILE"
-    if grep -qE "^${1}=" "$AI_ENGINEERING_LAB_STATE_FILE"; then
-        sed -i "s|^${1}=.*|${1}=${2}|" "$AI_ENGINEERING_LAB_STATE_FILE"
-    else
-        echo "${1}=${2}" >> "$AI_ENGINEERING_LAB_STATE_FILE"
-    fi
+    _write_key_line "$AI_ENGINEERING_LAB_STATE_FILE" "$1" "$1=$2"
 }
 unset_state() {
     [ -f "$AI_ENGINEERING_LAB_STATE_FILE" ] || return 0

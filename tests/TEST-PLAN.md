@@ -139,8 +139,3 @@ The chunk 6 bugs, with skipped tests in `backup-restore.bats`. **The first two l
 - **Chunk 6**, `scripts/backup.sh`: `MAX_BACKUPS=0` removes every backup, the new one included, and reports success. Skipped: "backup: MAX_BACKUPS=0 keeps the backup just made".
 - **Chunk 6**, `scripts/restore.sh`: `--yes` is ignored when one stack is picked. Skipped: "restore: --yes skips the question for a single stack too".
 - **Chunk 6**, `scripts/restore.sh`, `--help`: prints lines 2–9, the last being `set -euo pipefail`. Skipped: "restore: --help prints only the usage".
-
-The chunk 7 bugs are all in `scripts/lib-ai-engineering-lab.sh`, with skipped tests in `settings.bats`. Which callers can reach them wasn't checked.
-
-- **Chunk 7**, `set_config_value`, `set_state`: replacing a key puts the value into a `sed` replacement, so `&` becomes the old line (`a&b` is stored as `aK="old"b`), `|` breaks the command and `\` is interpreted. Skipped: "set_config_value stores &, | and backslashes when replacing" and the `set_state` twin.
-- **Chunk 7**, `set_config_value`, `set_state`: a new key is appended to the last line when the file has no final newline, corrupting both; `RUNTIME` then reads as `podman"DOCKER_MODE="rootless`. Needs a hand-edited file. Skipped: "adding a key to a file without a final newline keeps the others" and "adding state to a file without a final newline keeps the others".
