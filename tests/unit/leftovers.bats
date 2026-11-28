@@ -453,7 +453,6 @@ ask_shown() {
 # ── Known bugs ────────────────────────────────────────────────
 
 @test "volumes are still asked about when the helper image is absent" {
-    skip "bug: a failed size lookup ends remove_leftover_volumes under set -e"
     use_runtime podman
     # --pull=never fails when the image isn't present.
     fake_runtime podman "" '[ "$1" != run ] || exit 125'

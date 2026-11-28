@@ -1113,7 +1113,6 @@ esac'
 }
 
 @test "reset: an absent helper image doesn't cut the reset short" {
-    skip "bug: with a leftover volume and no helper image, reset stops before removing any stack"
     server podman
     old_stack
     touch "$(world)/no-helper"

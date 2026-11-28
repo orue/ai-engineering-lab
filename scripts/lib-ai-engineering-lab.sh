@@ -2221,7 +2221,7 @@ remove_leftovers() {
 # Disk use of a volume, read through a helper container that is never pulled
 # for this (empty if it isn't already present).
 volume_size() {
-    engine run --rm --pull=never -v "$1:/v:ro" "$HELPER_IMAGE" du -sh /v 2>/dev/null | cut -f1
+    engine run --rm --pull=never -v "$1:/v:ro" "$HELPER_IMAGE" du -sh /v 2>/dev/null | cut -f1 || true
 }
 
 # Ask about each leftover volume on its own; never delete one unasked.
