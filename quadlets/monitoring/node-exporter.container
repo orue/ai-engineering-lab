@@ -1,3 +1,4 @@
+# Managed by ai-engineering-lab: node-exporter.container
 [Unit]
 Description=Prometheus Node Exporter
 After=monitoring-network.service

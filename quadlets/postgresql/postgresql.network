@@ -1,3 +1,4 @@
+# Managed by ai-engineering-lab: postgresql.network
 [Network]
 NetworkName=postgresql
 Driver=bridge

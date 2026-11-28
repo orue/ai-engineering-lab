@@ -1,3 +1,4 @@
+# Managed by ai-engineering-lab: dashboard.container
 [Unit]
 Description=AI-LAB Dashboard
 After=dashboard-network.service

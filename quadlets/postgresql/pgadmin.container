@@ -1,3 +1,4 @@
+# Managed by ai-engineering-lab: pgadmin.container
 [Unit]
 Description=pgAdmin 4 Web Interface
 After=postgresql.service

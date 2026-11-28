@@ -68,7 +68,8 @@ old_stack() {
     if [ "${1:-podman}" = podman ]; then
         mkdir -p "$QUADLET_DIR"
         printf '[Volume]\nVolumeName=ollama-data\n' > "$QUADLET_DIR/ollama.volume"
-        printf '[Container]\nContainerName=ollama\n' > "$QUADLET_DIR/ollama.container"
+        printf '[Unit]\nDescription=Ollama LLM Server (CPU)\n[Container]\nContainerName=ollama\n' \
+            > "$QUADLET_DIR/ollama.container"
     else
         mkdir -p "$(compose_dir)/ollama"
         touch "$(compose_dir)/ollama/compose.yaml"
@@ -1102,14 +1103,21 @@ esac'
 
 # ── Known bugs ────────────────────────────────────────────────
 
-# The next two are chunk 4's bugs, seen from reset.sh.
-
 @test "reset: a quadlet the user wrote survives" {
-    skip "bug: reset removes the user's own quadlets as leftovers (--yes without asking)"
+    local args
     server podman
+    old_stack
     printf '[Container]\nContainerName=my-app\n' > "$QUADLET_DIR/my-app.container"
-    run reset --yes
-    [ -f "$QUADLET_DIR/my-app.container" ]
+    exists container my-app
+    for args in "--yes --leftovers" "--yes"; do
+        run reset $args
+        assert_success
+        [ -f "$QUADLET_DIR/my-app.container" ]
+        refute_output_contains "my-app"
+    done
+    [ ! -e "$QUADLET_DIR/ollama.container" ]
+    refute_called "stop my-app.service"
+    refute_called "rm -f my-app"
 }
 
 @test "reset: an absent helper image doesn't cut the reset short" {

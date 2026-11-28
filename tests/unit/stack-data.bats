@@ -209,6 +209,14 @@ each_shared() {
     done
 }
 
+# leftover_definitions only knows a dropped stack's quadlets by this line.
+@test "every quadlet starts with the lab's marker and its own name" {
+    local f
+    for f in "$REPO_ROOT"/quadlets/*/*; do
+        assert_equal "$(head -n 1 "$f")" "# Managed by ai-engineering-lab: ${f##*/}"
+    done
+}
+
 @test "compose/ has one directory per stack, and each project is named after it" {
     local stack
     load_stacks docker

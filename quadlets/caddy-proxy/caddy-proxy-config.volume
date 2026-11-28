@@ -1,3 +1,4 @@
+# Managed by ai-engineering-lab: caddy-proxy-config.volume
 [Volume]
 VolumeName=caddy-proxy-config
 

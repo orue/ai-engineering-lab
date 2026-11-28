@@ -173,6 +173,7 @@
     "unpark",
     "unstub",
     "fastapi",
+    "jupyterhub",
     "ollama",
     "println",
     "sourcelist",

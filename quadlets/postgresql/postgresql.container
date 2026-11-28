@@ -1,3 +1,4 @@
+# Managed by ai-engineering-lab: postgresql.container
 [Unit]
 Description=PostgreSQL 17 Database Server
 After=postgresql-network.service

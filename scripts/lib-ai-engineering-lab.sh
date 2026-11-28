@@ -2058,11 +2058,59 @@ destroy_stack() {
 # A server that ran a stack before it was dropped from the project still has
 # its deployed definitions (quadlet files, or a compose project folder) and
 # whatever they created. The menu, health checks and destroy_stack only know
-# the stacks in STACK_ORDER, so these are found from what is deployed rather
-# than from a list of old names.
+# the stacks in STACK_ORDER, so these are found from what is deployed.
+# The quadlet directory is also where users keep their own quadlets, so under
+# Podman only files the lab shipped count (see lab_quadlet). The compose folders
+# are in the lab's own directory, so there every unknown one counts.
 
-# Deployed definitions no stack in STACK_ORDER owns, one path per line:
-# quadlet unit files (Podman) or compose project folders (Docker).
+# Every file in quadlets/ starts with this comment, followed by its own name.
+# The name keeps a copy that's saved under another name from counting.
+AI_ENGINEERING_LAB_QUADLET_MARKER="# Managed by ai-engineering-lab:"
+
+# Quadlets of the stacks removed before that comment existed, each with the
+# line(s) it shipped with ("|" between them): a file counts only under that
+# name and with one of those lines. Later removals need no entry here.
+# (The GPU install copied ollama-gpu.container to ollama.container.)
+_OLLAMA_LINES="Description=Ollama LLM Server (CPU)|Description=Ollama LLM Server (NVIDIA GPU)"
+declare -A _AI_ENGINEERING_LAB_RETIRED_QUADLETS=(
+    [jupyterhub.container]="Description=JupyterLab Notebook Server|Description=JupyterHub Multi-User Notebook Server"
+    [jupyterhub.network]="NetworkName=jupyterhub"
+    [jupyterhub.volume]="VolumeName=jupyterhub-data"
+    [mongodb.container]="Description=MongoDB 8.0 Document Database"
+    [mongodb.network]="NetworkName=mongodb"
+    [mongodb.volume]="VolumeName=mongodb-data"
+    [ollama.container]="$_OLLAMA_LINES"
+    [ollama-gpu.container]="$_OLLAMA_LINES"
+    [ollama.network]="NetworkName=ollama"
+    [ollama.volume]="VolumeName=ollama-data"
+    [python.container]="Description=Python Backend Application Server"
+    [python.network]="NetworkName=python"
+    [python.volume]="VolumeName=python-app"
+    [caddy.container]="Description=Caddy Reverse Proxy"
+    [caddy.volume]="VolumeName=caddy-config"
+    [nginx.container]="Description=Nginx Reverse Proxy"
+    [nginx.volume]="VolumeName=nginx-config"
+    [node.container]="Description=Node.js 24 Application Server"
+    [node.volume]="VolumeName=node-app"
+    [webserver.network]="NetworkName=webserver"
+)
+unset _OLLAMA_LINES
+
+# Did the lab ship this quadlet file?
+lab_quadlet() {
+    local file="$1" name line
+    local -a lines
+    name=$(basename "$file")
+    grep -qxF -- "$AI_ENGINEERING_LAB_QUADLET_MARKER $name" "$file" && return 0
+    IFS='|' read -ra lines <<< "${_AI_ENGINEERING_LAB_RETIRED_QUADLETS[$name]:-}"
+    for line in "${lines[@]}"; do
+        grep -qxF -- "$line" "$file" && return 0
+    done
+    return 1
+}
+
+# Deployed definitions of stacks no longer in STACK_ORDER, one path per line:
+# the lab's quadlet unit files (Podman) or compose project folders (Docker).
 # Filesystem only, so it's cheap enough for the menu header.
 leftover_definitions() {
     if is_docker; then
@@ -2082,8 +2130,8 @@ leftover_definitions() {
             for f in "${files[@]}"; do known["$f"]=1; done
         done
         for f in "$qdir"/*.container "$qdir"/*.volume "$qdir"/*.network; do
-            [ -f "$f" ] || continue
-            [ -n "${known[$(basename "$f")]:-}" ] || echo "$f"
+            [ -f "$f" ] && [ -z "${known[$(basename "$f")]:-}" ] || continue
+            if lab_quadlet "$f"; then echo "$f"; fi
         done
     fi
 }
@@ -2093,12 +2141,32 @@ _quadlet_value() {
     sed -n "s/^$2=//p" "$1" | head -1
 }
 
+# The name of what a quadlet file creates.
+_quadlet_resource() {
+    local key name stem
+    case "$1" in
+        *.container) key=ContainerName ;;
+        *.volume)    key=VolumeName ;;
+        *.network)   key=NetworkName ;;
+    esac
+    name=$(_quadlet_value "$1" "$key")
+    stem=$(basename "${1%.*}")
+    echo "${name:-systemd-$stem}"
+}
+
+# What a quadlet file mounts from the quadlet directory, one name per line.
+_quadlet_mounted_files() {
+    sed -n 's/^Volume=%h\/\.config\/containers\/systemd\///p' "$1" | cut -d: -f1
+}
+
 # Fill the LEFTOVER_* arrays with what the leftover definitions created and
 # still exists. Needs a reachable runtime (runtime_status = ok).
 #   LEFTOVER_DEFS        quadlet files / compose folders
 #   LEFTOVER_UNITS       generated systemd units (Podman)
 #   LEFTOVER_CONTAINERS, LEFTOVER_NETWORKS, LEFTOVER_VOLUMES
 #   LEFTOVER_FILES       config files the quadlets mounted from the quadlet dir
+# Not listed: what a current stack uses, and what another quadlet defines or
+# mounts from the quadlet dir.
 collect_leftovers() {
     LEFTOVER_DEFS=() LEFTOVER_UNITS=() LEFTOVER_CONTAINERS=()
     LEFTOVER_NETWORKS=() LEFTOVER_VOLUMES=() LEFTOVER_FILES=()
@@ -2108,6 +2176,24 @@ collect_leftovers() {
     local qdir="${QUADLET_DIR:-$AI_ENGINEERING_LAB_SETTINGS_DIR}"
     local -a cands_c=() cands_n=() cands_v=()
     local def stem x
+    # What the current stacks use is never a leftover, installed or not, even
+    # if an old definition names or mounts it.
+    local -A keep_u=() keep_c=() keep_n=() keep_v=()
+    local stack f
+    local -a files
+    for stack in "${STACK_ORDER[@]}"; do
+        IFS=',' read -ra files <<< "${STACK_SERVICES[$stack]}"
+        for f in "${files[@]}"; do keep_u["$f"]=1; keep_c["${f%.service}"]=1; done
+        IFS=',' read -ra files <<< "${STACK_VOLUMES[$stack]:-}"
+        for f in "${files[@]}"; do keep_v["$f"]=1; done
+        IFS=',' read -ra files <<< "${STACK_QUADLETS[$stack]}"
+        for f in "${files[@]}"; do
+            case "$f" in
+                *.volume)  keep_u["${f%.volume}-volume.service"]=1 ;;
+                *.network) keep_u["${f%.network}-network.service"]=1; keep_n["${f%.network}"]=1 ;;
+            esac
+        done
+    done
     if is_docker; then
         local p label
         for def in "${LEFTOVER_DEFS[@]}"; do
@@ -2118,44 +2204,64 @@ collect_leftovers() {
             mapfile -t -O "${#cands_v[@]}" cands_v < <(engine volume ls -q --filter "$label" 2>/dev/null || true)
         done
     else
-        # Config files the lab still uses stay, even if a leftover mounted one.
+        # Config files the lab still uses stay, even if a leftover mounted one,
+        # and so do the settings (.env, .ai-engineering-lab.conf) and any other
+        # hidden file.
         local -A keep_files=()
-        local stack f
-        local -a files
         for stack in "${STACK_ORDER[@]}"; do
             IFS=',' read -ra files <<< "${STACK_CONFIG_FILES[$stack]:-}"
             for f in "${files[@]}"; do [ -n "$f" ] && keep_files["$f"]=1; done
         done
+        # So does what the other quadlets there, such as the user's own, define,
+        # and the files they mount.
+        local -A leftover=()
+        for def in "${LEFTOVER_DEFS[@]}"; do leftover["$def"]=1; done
+        for def in "$qdir"/*.container "$qdir"/*.volume "$qdir"/*.network; do
+            [ -f "$def" ] && [ -z "${leftover[$def]:-}" ] || continue
+            x=$(_quadlet_resource "$def")
+            case "$def" in
+                *.container)
+                    keep_c["$x"]=1
+                    while read -r f; do
+                        if [ -n "$f" ]; then keep_files["$f"]=1; fi
+                    done < <(_quadlet_mounted_files "$def")
+                    ;;
+                *.volume)  keep_v["$x"]=1 ;;
+                *.network) keep_n["$x"]=1 ;;
+            esac
+        done
         for def in "${LEFTOVER_DEFS[@]}"; do
             stem=$(basename "${def%.*}")
+            x=$(_quadlet_resource "$def")
             case "$def" in
                 *.container)
                     LEFTOVER_UNITS+=("$stem.service")
-                    x=$(_quadlet_value "$def" ContainerName)
-                    cands_c+=("${x:-systemd-$stem}")
+                    cands_c+=("$x")
                     while read -r x; do
-                        x="${x%%:*}"
-                        [[ -n "$x" && "$x" != */* && -z "${keep_files[$x]:-}" && -f "$qdir/$x" ]] \
+                        [[ -n "$x" && "$x" != */* && "$x" != .* && -z "${keep_files[$x]:-}" && -f "$qdir/$x" ]] \
                             && LEFTOVER_FILES+=("$qdir/$x")
-                    done < <(sed -n 's/^Volume=%h\/\.config\/containers\/systemd\///p' "$def")
+                    done < <(_quadlet_mounted_files "$def")
                     ;;
                 *.volume)
                     LEFTOVER_UNITS+=("$stem-volume.service")
-                    x=$(_quadlet_value "$def" VolumeName)
-                    cands_v+=("${x:-systemd-$stem}")
+                    cands_v+=("$x")
                     ;;
                 *.network)
                     LEFTOVER_UNITS+=("$stem-network.service")
-                    x=$(_quadlet_value "$def" NetworkName)
-                    cands_n+=("${x:-systemd-$stem}")
+                    cands_n+=("$x")
                     ;;
             esac
+        done
+        local -a units=("${LEFTOVER_UNITS[@]}")
+        LEFTOVER_UNITS=()
+        for x in "${units[@]}"; do
+            [ -n "${keep_u[$x]:-}" ] || LEFTOVER_UNITS+=("$x")
         done
     fi
 
     local -A seen=()
     for x in "${cands_c[@]}"; do
-        [ -n "$x" ] && [ -z "${seen[c:$x]:-}" ] || continue
+        [ -n "$x" ] && [ -z "${seen[c:$x]:-}" ] && [ -z "${keep_c[$x]:-}" ] || continue
         seen["c:$x"]=1
         engine container inspect "$x" &>/dev/null || continue
         LEFTOVER_CONTAINERS+=("$x")
@@ -2164,12 +2270,12 @@ collect_leftovers() {
             --format '{{range .Mounts}}{{if eq .Type "volume"}}{{println .Name}}{{end}}{{end}}' 2>/dev/null || true)
     done
     for x in "${cands_n[@]}"; do
-        [ -n "$x" ] && [ -z "${seen[n:$x]:-}" ] || continue
+        [ -n "$x" ] && [ -z "${seen[n:$x]:-}" ] && [ -z "${keep_n[$x]:-}" ] || continue
         seen["n:$x"]=1
         engine network inspect "$x" &>/dev/null && LEFTOVER_NETWORKS+=("$x")
     done
     for x in "${cands_v[@]}"; do
-        [ -n "$x" ] && [ -z "${seen[v:$x]:-}" ] || continue
+        [ -n "$x" ] && [ -z "${seen[v:$x]:-}" ] && [ -z "${keep_v[$x]:-}" ] || continue
         seen["v:$x"]=1
         engine volume inspect "$x" &>/dev/null && LEFTOVER_VOLUMES+=("$x")
     done

@@ -11,10 +11,15 @@ setup() { sandbox_setup; }
 
 # ── Fixtures ──────────────────────────────────────────────────
 
-# quadlet <file> <line>... — write a quadlet file into the quadlet dir.
-quadlet() {
+# user_quadlet <file> <line>... — write a quadlet file into the quadlet dir.
+user_quadlet() {
     mkdir -p "$QUADLET_DIR"
     printf '%s\n' "${@:2}" > "$QUADLET_DIR/$1"
+}
+
+# The same for one the lab shipped, which says so in its first line.
+quadlet() {
+    user_quadlet "$1" "# Managed by ai-engineering-lab: $1" "${@:2}"
 }
 
 # Definitions of two removed stacks: one names what it creates, one leaves the
@@ -83,6 +88,79 @@ changes() { grep -E '(^| )(rm|rmi|stop|disable|down|prune|daemon-reload)( |$)' "
     assert_success
     assert_equal "$(sort <<< "$output")" "$(printf "$QUADLET_DIR/%s\n" ollama.container \
         ollama.network ollama.volume webui.container webui.network webui.volume | sort)"
+}
+
+@test "podman: the removed stacks' quadlets are leftovers without the marker" {
+    podman_host
+    local file line expected=""
+    # As they were shipped, before quadlets carried the marker.
+    while read -r file line; do
+        user_quadlet "$file" '[Unit]' "$line"
+        expected+="$QUADLET_DIR/$file"$'\n'
+        run lib leftover_definitions
+        assert_output_contains "$QUADLET_DIR/$file"
+    done <<'END'
+jupyterhub.container Description=JupyterLab Notebook Server
+jupyterhub.network NetworkName=jupyterhub
+jupyterhub.volume VolumeName=jupyterhub-data
+mongodb.container Description=MongoDB 8.0 Document Database
+mongodb.network NetworkName=mongodb
+mongodb.volume VolumeName=mongodb-data
+ollama.container Description=Ollama LLM Server (CPU)
+ollama-gpu.container Description=Ollama LLM Server (NVIDIA GPU)
+ollama.network NetworkName=ollama
+ollama.volume VolumeName=ollama-data
+python.container Description=Python Backend Application Server
+python.network NetworkName=python
+python.volume VolumeName=python-app
+caddy.container Description=Caddy Reverse Proxy
+caddy.volume VolumeName=caddy-config
+nginx.container Description=Nginx Reverse Proxy
+nginx.volume VolumeName=nginx-config
+node.container Description=Node.js 24 Application Server
+node.volume VolumeName=node-app
+webserver.network NetworkName=webserver
+END
+    run lib leftover_definitions
+    assert_equal "$(sort <<< "$output")" "$(sort <<< "${expected%$'\n'}")"
+    # The GPU install saved its quadlet under the CPU one's name, and
+    # JupyterHub was once described differently.
+    rm -f "$QUADLET_DIR"/*
+    user_quadlet ollama.container 'Description=Ollama LLM Server (NVIDIA GPU)'
+    user_quadlet jupyterhub.container 'Description=JupyterHub Multi-User Notebook Server'
+    run lib leftover_definitions
+    assert_output "$QUADLET_DIR/jupyterhub.container
+$QUADLET_DIR/ollama.container"
+}
+
+@test "podman: a removed stack's file name alone doesn't make a leftover" {
+    podman_host
+    user_quadlet ollama.container '[Unit]' 'Description=My Ollama' '[Container]' 'ContainerName=ollama'
+    user_quadlet ollama.volume '[Volume]' 'VolumeName=my-models'
+    user_quadlet ollama.network '[Network]' 'NetworkName=ollama-lan'
+    user_quadlet node.container '[Unit]' 'Description=Node.js 24 Application Server (mine)'
+    user_quadlet python.container '[Unit]' '# Description=Python Backend Application Server'
+    run lib leftover_definitions
+    assert_success
+    assert_output ""
+}
+
+@test "podman: a copy of a lab quadlet under another name is the user's" {
+    podman_host
+    cp "$REPO_ROOT/quadlets/postgresql/postgresql.container" "$QUADLET_DIR/my-database.container"
+    user_quadlet mine.volume '# Managed by ai-engineering-lab: ollama.volume' 'VolumeName=ollama-data'
+    run lib leftover_definitions
+    assert_success
+    assert_output ""
+}
+
+@test "podman: a dropped stack's deployed quadlets are leftovers" {
+    podman_host
+    run lib 'STACK_ORDER=(postgresql dashboard caddy-proxy); leftover_definitions'
+    assert_success
+    local f expected=""
+    for f in "$REPO_ROOT"/quadlets/monitoring/*; do expected+="$QUADLET_DIR/${f##*/}"$'\n'; done
+    assert_equal "$(sort <<< "$output")" "$(sort <<< "${expected%$'\n'}")"
 }
 
 @test "podman: a missing quadlet dir has no leftovers" {
@@ -273,6 +351,80 @@ VOLUMES models"
     assert_output_contains "Volume (data)   ollama-data  (asked separately)"
 }
 
+# Old definitions that name, and containers that mount, what the current
+# stacks use.
+@test "what a current stack uses is never collected" {
+    local rt kind name stem
+    for rt in podman docker; do
+        rm -rf "$HOME/.config" "$(world)"
+        "${rt}_host"
+        fake_world "$rt"
+        local -a mounts=()
+        while read -r kind name; do
+            exists "$kind" "$name"
+            stem="old-$kind-$name"
+            case "$kind" in
+                container)
+                    quadlet "$stem.container" '[Container]' "ContainerName=$name"
+                    in_project old containers "$name" ;;
+                volume)
+                    mounts+=("$name")
+                    quadlet "$stem.volume" '[Volume]' "VolumeName=$name"
+                    in_project old volumes "$name" ;;
+                network)
+                    quadlet "$stem.network" '[Network]' "NetworkName=$name"
+                    in_project old networks "$name" ;;
+            esac
+        done < <(lib 'for s in "${STACK_ORDER[@]}"; do
+            for x in ${STACK_SERVICES[$s]//,/ }; do echo "container ${x%.service}"; done
+            for x in ${STACK_VOLUMES[$s]//,/ }; do echo "volume $x"; done
+            for x in ${STACK_QUADLETS[$s]//,/ }; do
+                case "$x" in *.network) echo "network ${x%.network}" ;; esac
+            done
+        done')
+        [ ${#mounts[@]} -gt 0 ]
+        quadlet gone.container '[Container]' 'ContainerName=gone'
+        mkdir -p "$(compose_dir)/old"
+        in_project old containers gone
+        exists container gone "${mounts[@]}" gone-data
+        exists volume gone-data
+        run collect
+        assert_success
+        assert_equal "$rt: $(grep -E '^(CONTAINERS|NETWORKS|VOLUMES)' <<< "$output")" \
+            "$rt: CONTAINERS gone
+VOLUMES gone-data"
+    done
+}
+
+@test "podman: an old file name can't stop a current stack's unit" {
+    podman_host
+    fake_world podman
+    quadlet postgresql-network.container '[Container]'
+    quadlet postgresql-volume.container '[Container]'
+    quadlet gone.container '[Container]'
+    run collect
+    assert_equal "$(grep '^UNITS' <<< "$output")" "UNITS gone.service"
+}
+
+@test "podman: what the user's quadlets name or mount is never collected" {
+    podman_host
+    fake_world podman
+    old_quadlets
+    everything_exists
+    local mount='Volume=%h/.config/containers/systemd'
+    user_quadlet mine.container '[Container]' 'ContainerName=ollama' \
+        "$mount/ollama.yml:/etc/mine.yml:ro"
+    user_quadlet mine.volume '[Volume]' 'VolumeName=ollama-data'
+    user_quadlet mine.network '[Network]' 'NetworkName=ollama-net'
+    run collect
+    assert_success
+    assert_equal "$(grep -E '^(CONTAINERS|NETWORKS|VOLUMES|FILES)' <<< "$output")" \
+        "CONTAINERS systemd-webui
+NETWORKS systemd-webui
+VOLUMES systemd-webui"
+    refute_output_contains "mine"
+}
+
 # ── Removing ──────────────────────────────────────────────────
 
 @test "podman: removal stops units, then removes containers and networks" {
@@ -450,7 +602,7 @@ ask_shown() {
     refute_called "volume rm"
 }
 
-# ── Known bugs ────────────────────────────────────────────────
+# ── What removal must never touch ─────────────────────────────
 
 @test "volumes are still asked about when the helper image is absent" {
     use_runtime podman
@@ -463,15 +615,13 @@ ask_shown() {
 }
 
 @test "a quadlet the user wrote isn't a leftover" {
-    skip "bug: every quadlet the lab doesn't own counts as a leftover, the user's own included"
     podman_host
-    quadlet my-app.container '[Container]' 'ContainerName=my-app' 'Image=example'
+    user_quadlet my-app.container '[Container]' 'ContainerName=my-app' 'Image=example'
     run lib leftover_definitions
     assert_output ""
 }
 
 @test "a volume an installed stack uses isn't a leftover" {
-    skip "bug: volumes mounted by a leftover container are listed even if a stack uses them"
     podman_host
     fake_world podman
     old_quadlets
@@ -482,7 +632,6 @@ ask_shown() {
 }
 
 @test "an installed stack's container and network aren't leftovers" {
-    skip "bug: an old definition naming a current container or network gets it removed"
     podman_host
     fake_world podman
     quadlet postgres-old.container '[Container]' 'ContainerName=postgresql'
@@ -495,13 +644,15 @@ ask_shown() {
 }
 
 @test ".env and the lab's config are never leftover files" {
-    skip "bug: a leftover quadlet that mounts .env or the lab's config gets it deleted"
     podman_host
     fake_world podman
     local mount='Volume=%h/.config/containers/systemd'
     quadlet old.container '[Container]' "$mount/.env:/app/.env:ro" \
-        "$mount/.ai-engineering-lab.conf:/app/lab.conf:ro"
+        "$mount/.ai-engineering-lab.conf:/app/lab.conf:ro" \
+        "$mount/.env.bak:/app/old.env:ro"
+    touch "$QUADLET_DIR/.env.bak"
     run collect
+    assert_output_contains "DEFS old.container"
     refute_output_contains "FILES .env"
-    refute_output_contains "FILES .ai-engineering-lab.conf"
+    refute_output_contains "FILES "
 }

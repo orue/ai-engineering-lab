@@ -1,3 +1,4 @@
+# Managed by ai-engineering-lab: prometheus-data.volume
 [Volume]
 VolumeName=prometheus-data
 

@@ -1,3 +1,4 @@
+# Managed by ai-engineering-lab: podman-exporter.container
 [Unit]
 Description=Prometheus Podman Exporter
 After=monitoring-network.service
