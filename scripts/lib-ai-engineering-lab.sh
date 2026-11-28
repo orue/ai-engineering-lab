@@ -595,6 +595,59 @@ deployed_stack_files() {
     done
 }
 
+# ──────────────────────────────────────────────────────────────
+# PostgreSQL's version
+# ──────────────────────────────────────────────────────────────
+# A data directory only works with the major version that created it, and from
+# 18 the official image won't start with the volume where this stack mounts it.
+# So upgrade.sh leaves PostgreSQL on the repo's ref (minor releases arrive
+# through update.sh).
+
+# Is this an image upgrade.sh must not move to another version?
+image_held() { [ "${1%:*}" = "docker.io/library/postgres" ]; }
+
+# upgrade.sh used to pin PostgreSQL to :latest. Drop such a pin and put the
+# deployed definitions back on the repo's ref. Sets POSTGRES_PIN_DROPPED.
+drop_postgres_latest_pin() {
+    local latest="docker.io/library/postgres:latest" ref def=""
+    local -a refs files
+    POSTGRES_PIN_DROPPED=false
+    IFS=',' read -ra refs <<< "${STACK_IMAGES[postgresql]}"
+    for ref in "${refs[@]}"; do
+        # STACK_IMAGES holds the pinned ref when there is a pin.
+        if [ "$ref" = "$latest" ]; then def=$(pin_default_of "$ref"); fi
+    done
+    [ -n "$def" ] && [ "$def" != "$latest" ] || return 0
+
+    set_image_pin "$def" "$def"
+    swap_stack_image "$latest" "$def"
+    mapfile -t files < <(deployed_stack_files)
+    replace_image_ref "$latest" "$def" "${files[@]}"
+    is_docker || systemctl --user daemon-reload
+    POSTGRES_PIN_DROPPED=true
+    ui_warning "Removed the saved pin that moved ${def} to ${latest}: that version can't start on this stack's data volume."
+    echo "    PostgreSQL is back on ${def}."
+}
+
+# drop_postgres_latest_pin, then restart an installed PostgreSQL stack on the
+# restored version. For upgrade.sh and update.sh.
+repair_postgres_pin() {
+    drop_postgres_latest_pin
+    [ "$POSTGRES_PIN_DROPPED" = true ] && is_stack_installed postgresql || return 0
+    echo "  Restarting PostgreSQL..."
+    local svc ok=true
+    local -a svcs
+    if is_docker; then
+        start_stack postgresql || ok=false   # recreates the changed container
+    else
+        IFS=',' read -ra svcs <<< "${STACK_SERVICES[postgresql]}"
+        for svc in "${svcs[@]}"; do service_ctl restart "$svc" || ok=false; done
+    fi
+    if [ "$ok" = false ]; then
+        ui_warning "PostgreSQL didn't restart; check its logs."
+    fi
+}
+
 apply_runtime_settings
 
 # Stop setup-docker.sh from changing the mode of a Docker that's already set
@@ -958,6 +1011,7 @@ compose_cmd() {
 # Needs PROJECT_DIR (and QUADLET_DIR for Podman) set by the caller.
 stage_stack() {
     local stack="$1"
+    drop_postgres_latest_pin
     if is_docker; then
         local dir="$COMPOSE_DEPLOY_DIR/$stack"
         mkdir -p "$dir"

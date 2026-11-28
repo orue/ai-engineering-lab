@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# update.sh — Pull the repo, sync the installed stacks' definitions, re-pull
+#             their pinned images and restart them. A saved pin to
+#             postgres:latest (written by an earlier upgrade.sh) is removed
+#             first and PostgreSQL restarted on the repo's version.
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 QUADLET_DIR="$HOME/.config/containers/systemd"
@@ -207,6 +212,8 @@ else
             fi ;;
     esac
 fi
+
+repair_postgres_pin
 
 case "$selected" in
     "Update All") update_all ;;

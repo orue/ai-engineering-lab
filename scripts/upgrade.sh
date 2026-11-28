@@ -9,6 +9,9 @@ set -euo pipefail
 #               server can't conflict with an upgrade. In the deployed
 #               definitions it changes only the lab's stacks, on the active
 #               runtime; your own quadlets and compose projects are left alone.
+#               PostgreSQL's version is never changed (minor releases arrive
+#               through update.sh), and a saved pin to postgres:latest from an
+#               earlier version of this script is removed.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
@@ -68,6 +71,13 @@ record_upgrade() {
 # Pull latest for one image, detect version, update files.
 upgrade_image() {
     local old_image="$1"
+
+    if image_held "$old_image"; then
+        echo -e "  ${YELLOW}Keeping ${old_image}${NC} — a new PostgreSQL major version can't start on the existing data, so Upgrade doesn't change its version."
+        echo -e "  ${DIM}Minor releases arrive through Update (./scripts/update.sh).${NC}"
+        echo
+        return 0
+    fi
 
     local base
     base=$(image_base "$old_image")
@@ -195,6 +205,8 @@ else
             fi ;;
     esac
 fi
+
+repair_postgres_pin
 
 case "$selected" in
     "Upgrade All")
