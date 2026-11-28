@@ -104,6 +104,7 @@
     "pkgs",
     "podman",
     "postinst",
+    "PPID",
     "prereq",
     "prereqs",
     "promtail",
