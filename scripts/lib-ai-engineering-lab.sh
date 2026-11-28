@@ -265,19 +265,50 @@ _saved_runtime() {
 # A Podman removal (uninstall-runtime.sh) deletes ~/.config/containers, where
 # .env and .ai-engineering-lab.conf live. It copies them here first and puts them back
 # right after; if it was killed in between, this puts back whatever is
-# missing (never overwriting) before the runtime record is read.
+# missing (never overwriting) before the runtime record is read. A stashed
+# file that differs from the one in place moves to the backups folder, which
+# the next removal doesn't empty.
 AI_ENGINEERING_LAB_SETTINGS_STASH="${XDG_STATE_HOME:-$HOME/.local/state}/ai-engineering-lab/runtime-removal"
+AI_ENGINEERING_LAB_SETTINGS_BACKUPS="${XDG_STATE_HOME:-$HOME/.local/state}/ai-engineering-lab/settings-backups"
+# Returns 1, keeping the stash, when a file can't be restored or backed up.
 restore_settings_stash() {
     [ -d "$AI_ENGINEERING_LAB_SETTINGS_STASH" ] || return 0
-    local f
-    mkdir -p "$AI_ENGINEERING_LAB_SETTINGS_DIR"
+    local f stashed present copy
+    mkdir -p "$AI_ENGINEERING_LAB_SETTINGS_DIR" || return 1
     for f in .env .ai-engineering-lab.conf; do
-        [ -f "$AI_ENGINEERING_LAB_SETTINGS_STASH/$f" ] || continue
-        [ -e "$AI_ENGINEERING_LAB_SETTINGS_DIR/$f" ] || cp -p "$AI_ENGINEERING_LAB_SETTINGS_STASH/$f" "$AI_ENGINEERING_LAB_SETTINGS_DIR/$f"
+        stashed="$AI_ENGINEERING_LAB_SETTINGS_STASH/$f"
+        present="$AI_ENGINEERING_LAB_SETTINGS_DIR/$f"
+        [ -f "$stashed" ] || continue
+        if [ ! -e "$present" ]; then
+            cp -p "$stashed" "$present" || { rm -f "$present"; return 1; }
+        elif ! cmp -s "$stashed" "$present"; then
+            # They hold passwords: only this user may look.
+            mkdir -p "$AI_ENGINEERING_LAB_SETTINGS_BACKUPS" \
+                && chmod 700 "$AI_ENGINEERING_LAB_SETTINGS_BACKUPS" || return 1
+            # Named without the leading dot, so a plain ls shows it.
+            copy=$(mktemp "$AI_ENGINEERING_LAB_SETTINGS_BACKUPS/${f#.}.$(date +%Y%m%d-%H%M%S).XXXXXX") || return 1
+            cp -p "$stashed" "$copy" || { rm -f "$copy"; return 1; }
+        fi
     done
     rm -rf "$AI_ENGINEERING_LAB_SETTINGS_STASH"
 }
+
+# Name those backups, on every load until they're deleted.
+report_settings_backups() {
+    local f
+    local -a copies=()
+    for f in "$AI_ENGINEERING_LAB_SETTINGS_BACKUPS"/*; do
+        if [ -f "$f" ]; then copies+=("$f"); fi
+    done
+    [ ${#copies[@]} -gt 0 ] || return 0
+    {
+        echo -e "${YELLOW}!${NC} Settings saved during a runtime removal differ from those in $AI_ENGINEERING_LAB_SETTINGS_DIR:"
+        printf '    %s\n' "${copies[@]}"
+        echo "  Copy back anything you need, then delete these copies to stop this message."
+    } >&2
+}
 restore_settings_stash
+report_settings_backups
 
 # The recorded runtime and Docker mode. _RECORDED_DOCKER_MODE is the raw
 # record (empty when Docker was never set up); DOCKER_MODE defaults to rootful.

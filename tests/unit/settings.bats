@@ -22,14 +22,15 @@ contents() { cat "$1"; }
 @test "the settings files default to their places under HOME" {
     run lib 'printf "%s\n" "$AI_ENGINEERING_LAB_CONF" "$AI_ENGINEERING_LAB_ENV_FILE" \
         "$AI_ENGINEERING_LAB_STATE_FILE" "$COMPOSE_DEPLOY_DIR" "$AI_ENGINEERING_LAB_IMAGE_PINS" \
-        "$AI_ENGINEERING_LAB_SETTINGS_STASH"'
+        "$AI_ENGINEERING_LAB_SETTINGS_STASH" "$AI_ENGINEERING_LAB_SETTINGS_BACKUPS"'
     assert_success
     assert_output "$HOME/.config/containers/systemd/.ai-engineering-lab.conf
 $HOME/.config/containers/systemd/.env
 $HOME/.config/ai-engineering-lab/install-state
 $HOME/.config/ai-engineering-lab/compose
 $HOME/.config/ai-engineering-lab/image-pins
-$HOME/.local/state/ai-engineering-lab/runtime-removal"
+$HOME/.local/state/ai-engineering-lab/runtime-removal
+$HOME/.local/state/ai-engineering-lab/settings-backups"
 }
 
 @test "the environment can move the files that allow it" {
@@ -369,7 +370,8 @@ stash() { echo "$HOME/.local/state/ai-engineering-lab/runtime-removal"; }
     raw "$(stash)/.ai-engineering-lab.conf" 'RUNTIME="docker"\n'
     write_conf 'RUNTIME="podman"'
     run lib 'echo "$AI_ENGINEERING_LAB_RUNTIME"'
-    assert_output "podman"
+    assert_success
+    assert_equal "${lines[-1]}" "podman"
     assert_equal "$(contents "$(env_file)")" 'FROM=stash'
     assert_equal "$(contents "$(conf_file)")" 'RUNTIME="podman"'
 }
@@ -395,6 +397,92 @@ stash() { echo "$HOME/.local/state/ai-engineering-lab/runtime-removal"; }
     stub cp 'exit 1'
     run lib true
     assert_failure
+    assert_equal "$(contents "$(stash)/.env")" 'K=1'
+}
+
+backups() { echo "$HOME/.local/state/ai-engineering-lab/settings-backups"; }
+# The contents of the only backup of the named file.
+backup_of() { cat "$(backups)/$1".*; }
+
+@test "a stashed file that differs from the present one isn't thrown away" {
+    raw "$(stash)/.env" 'POSTGRES_PASSWORD=original\n'
+    chmod 600 "$(stash)/.env"
+    write_env 'POSTGRES_PASSWORD=changeme'
+    run lib true
+    assert_success
+    assert_equal "$(contents "$(env_file)")" 'POSTGRES_PASSWORD=changeme'
+    assert_equal "$(backup_of env)" 'POSTGRES_PASSWORD=original'
+    assert_equal "$(stat -c %a "$(backups)"/env.*)" 600
+    assert_equal "$(stat -c %a "$(backups)")" 700
+    assert_output_contains "$(echo "$(backups)"/env.*)"
+    [ ! -e "$(stash)" ]
+}
+
+@test "both differing files are backed up" {
+    raw "$(stash)/.env" 'FROM=stash\n'
+    raw "$(stash)/.ai-engineering-lab.conf" 'RUNTIME="docker"\n'
+    write_env 'FROM=present'
+    write_conf 'RUNTIME="podman"'
+    run lib true
+    assert_success
+    assert_equal "$(backup_of env)" 'FROM=stash'
+    assert_equal "$(backup_of ai-engineering-lab.conf)" 'RUNTIME="docker"'
+}
+
+@test "a backup is reported on each load until it's deleted" {
+    raw "$(stash)/.env" 'FROM=stash\n'
+    write_env 'FROM=present'
+    run lib true
+    run lib true
+    assert_output_contains "$(backups)/env."
+    rm "$(backups)"/env.*
+    run lib true
+    assert_output ""
+}
+
+@test "the report stays off stdout" {
+    raw "$(stash)/.env" 'FROM=stash\n'
+    write_env 'FROM=present'
+    run bash -c 'source "$REPO_ROOT/scripts/lib-ai-engineering-lab.sh" 2>/dev/null; echo loaded'
+    assert_output "loaded"
+}
+
+@test "a stashed file identical to the present one is dropped without a word" {
+    raw "$(stash)/.env" 'K=1\n'
+    write_env 'K=1'
+    run lib true
+    assert_success
+    assert_output ""
+    [ ! -e "$(stash)" ]
+    [ ! -e "$(backups)" ]
+}
+
+@test "a later backup doesn't replace an earlier one" {
+    stub date 'echo 20260101-000000'
+    write_env 'FROM=present'
+    raw "$(stash)/.env" 'FROM=first\n'
+    run lib true
+    raw "$(stash)/.env" 'FROM=second\n'
+    run lib true
+    assert_success
+    assert_equal "$(cat "$(backups)"/env.* | sort)" 'FROM=first
+FROM=second'
+}
+
+@test "a differing file that can't be backed up stays in the stash" {
+    raw "$(stash)/.env" 'FROM=stash\n'
+    write_env 'FROM=present'
+    stub cp 'exit 1'
+    run lib true
+    assert_failure
+    assert_equal "$(contents "$(stash)/.env")" 'FROM=stash'
+    assert_equal "$(ls -A "$(backups)")" ""
+}
+
+@test "a failed restore keeps the stash without set -e too" {
+    raw "$(stash)/.env" 'K=1\n'
+    stub cp 'exit 1'
+    run bash -c 'source "$REPO_ROOT/scripts/lib-ai-engineering-lab.sh"; true'
     assert_equal "$(contents "$(stash)/.env")" 'K=1'
 }
 
@@ -495,12 +583,4 @@ rootless"
     assert_success
     assert_output "1
 2"
-}
-
-@test "a stashed file that differs from the present one isn't thrown away" {
-    skip "bug: the stash is deleted even when a file in it wasn't restored"
-    raw "$(stash)/.env" 'POSTGRES_PASSWORD=original\n'
-    write_env 'POSTGRES_PASSWORD=changeme'
-    run lib true
-    assert_equal "$(cat "$(stash)/.env")" 'POSTGRES_PASSWORD=original'
 }

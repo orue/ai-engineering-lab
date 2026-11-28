@@ -16,7 +16,7 @@ export REPO_ROOT
 # The only real commands a test can run. Never add one that changes the host or
 # talks to a container runtime, a package manager or the network: stub those.
 _SAFE_TOOLS=(
-    awk basename bash cat chmod comm cp cut date diff dirname du env find grep
+    awk basename bash cat chmod cmp comm cp cut date diff dirname du env find grep
     gzip head id install ln ls md5sum mkdir mktemp mv od paste perl readlink rm
     rmdir sed seq sh sleep sort stat tail tar tee timeout touch tr uname uniq wc
     xargs
