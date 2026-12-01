@@ -182,6 +182,7 @@ With gum, use the arrow keys and Enter, and Esc to go back (Esc on the main menu
 | | Edit settings (.env) | Open your `.env` in `$VISUAL`/`$EDITOR` (or nano/vim/vi). Creates it from the template if it doesn't exist. |
 | System | Configure servers | Single- or multi-server mode and which stacks run on which server (`scripts/setup-servers.sh`). |
 | | Migrate a stack to another server | Move a stack and its data to another server over SSH (`scripts/migrate.sh`). |
+| | Add, remove or check servers | Multi-server only: list the servers, ask each for its runtime, stacks and copy of the server list, or add and remove servers (`scripts/servers.sh`). |
 | | Sync server list | Multi-server only: copy this server's server registry to the other servers, e.g. after one couldn't be reached (`scripts/sync-servers.sh`). |
 | | Firewall (UFW) | Open or close the stack ports in UFW (`scripts/ufw-setup.sh`). |
 | | Update Ubuntu packages | `apt update` + `apt upgrade` for the current release (security and bug fixes). Works with nothing installed; held packages, such as a pinned Docker version, stay held. |
@@ -486,7 +487,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how changes reach a server, the check
 │   ├── destroy.sh            # Stack removal with volume/image cleanup
 │   ├── reset.sh              # Uninstall / reset: remove everything the lab created (--dry-run to preview)
 │   ├── migrate.sh            # Migrate stacks between servers
-│   ├── sync-servers.sh       # Copy the server registry to every server (--check to compare)
+│   ├── sync-servers.sh       # Copy the server registry to every server (--check to compare, --force to settle a conflict)
+│   ├── servers.sh            # List, check, add and remove servers (multi-server)
 │   └── ufw-setup.sh          # Firewall management
 ├── compose/                  # Docker Compose definitions (same stacks as quadlets/)
 ├── quadlets/                 # Podman quadlet definitions
