@@ -470,6 +470,7 @@ inventory() {
     for r in "${UFW_RULES[@]}"; do FOUND+=("Firewall rule|${r#*|}|firewall"); done
     [ -f "$ENV_FILE" ] && FOUND+=("Settings|$ENV_FILE|settings")
     [ -f "$AI_ENGINEERING_LAB_CONF" ] && FOUND+=("Settings|$AI_ENGINEERING_LAB_CONF|settings")
+    [ -f "$AI_ENGINEERING_LAB_SERVERS" ] && FOUND+=("Settings|$AI_ENGINEERING_LAB_SERVERS|settings")
     return 0
 }
 
@@ -650,7 +651,11 @@ fi
 settings_files=()
 [ -f "$ENV_FILE" ] && settings_files+=("$ENV_FILE")
 [ -f "$AI_ENGINEERING_LAB_CONF" ] && settings_files+=("$AI_ENGINEERING_LAB_CONF")
+[ -f "$AI_ENGINEERING_LAB_SERVERS" ] && settings_files+=("$AI_ENGINEERING_LAB_SERVERS")
 
+# The server registry is a setting too, named only when there is one.
+settings_extra=""
+[ -f "$AI_ENGINEERING_LAB_SERVERS" ] && settings_extra=" and the server registry"
 wipe_settings=false
 if [ ${#settings_files[@]} -gt 0 ]; then
     case "$settings_mode" in
@@ -658,7 +663,7 @@ if [ ${#settings_files[@]} -gt 0 ]; then
         keep) wipe_settings=false ;;
         ask)
             if [ "$assume_yes" != true ] && \
-               ui_confirm "Also delete .env and .ai-engineering-lab.conf? (a backup is saved first)"; then
+               ui_confirm "Also delete .env and .ai-engineering-lab.conf${settings_extra}? (a backup is saved first)"; then
                 wipe_settings=true
             fi
             ;;
