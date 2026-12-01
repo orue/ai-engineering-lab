@@ -1630,6 +1630,7 @@ MENU=(
     "#|System|"
     "servers|Configure servers|Choose single- or multi-server mode and which stacks run on which server."
     "migrate|Migrate a stack to another server|Move a stack and its data to another server over SSH."
+    "manage_servers|Add, remove or check servers|Multi-server only: list the servers, ask each one for its runtime, stacks and copy of the server list, or add and remove servers (scripts/servers.sh)."
     "sync_servers|Sync server list|Copy this server's server list to the other servers over SSH, e.g. after one couldn't be reached. Multi-server only."
     "firewall|Firewall (UFW)|Open or close the stack ports in the UFW firewall."
     "osupdate|Update Ubuntu packages|Install security and bug-fix updates for the current Ubuntu release (apt upgrade)."
@@ -1669,7 +1670,7 @@ menu_entry_shown() {
         rt_check|rt_update) runtime_chosen ;;
         rt_status) runtime_chosen || runtime_installed podman || runtime_installed docker ;;
         rt_remove) runtime_removable ;;
-        sync_servers) [ "${DEPLOYMENT_MODE:-}" = multi ] ;;
+        sync_servers|manage_servers) [ "${DEPLOYMENT_MODE:-}" = multi ] ;;
         *) return 0 ;;
     esac
 }
@@ -1710,6 +1711,7 @@ handle_action() {
         servers) run_step "$SCRIPT_DIR/setup-servers.sh" ;;
         migrate) run_step "$SCRIPT_DIR/migrate.sh" ;;
         sync_servers) run_step "$SCRIPT_DIR/sync-servers.sh" ;;
+        manage_servers) run_step "$SCRIPT_DIR/servers.sh" ;;
         firewall) run_step "$SCRIPT_DIR/ufw-setup.sh" ;;
         rt_status) run_step "$SCRIPT_DIR/runtime-status.sh" ;;
         rt_setup) run_step rt_setup_menu ;;

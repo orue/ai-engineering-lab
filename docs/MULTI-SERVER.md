@@ -21,7 +21,7 @@ stack caddy-proxy alpha
 
 Each `server` line holds a name, the address the other servers reach it on, the SSH user and the repo path on that server. A stack runs on at most one server. Which server *this* machine is (`THIS_SERVER=`) stays in `.ai-engineering-lab.conf`.
 
-Whatever changes the registry (**Configure servers**, **Migrate a stack to another server**) raises its `serial` and copies it to every other server over SSH. Each server then updates `POSTGRES_HOST` in its `.env`, refreshes its Dashboard and, when a stack's server changed, its Caddy proxy. A server takes a copy only if the serial is higher than its own, so an old copy never replaces a newer one. A different copy with the *same* serial (changed on two servers at once) is refused; re-run **Configure servers** on one server to settle it.
+There is no primary server: any server can change the registry. Before a change is saved (**Configure servers**, **Migrate a stack to another server**, **Add, remove or check servers**), every other server is asked for its copy, and the change is refused if one has a newer copy, or a different one with the same serial, so it can never overwrite a change made elsewhere. A server that can't be reached is only noted. Saving raises the `serial` and copies the registry to every other server over SSH. Each server then updates `POSTGRES_HOST` in its `.env`, refreshes its Dashboard and, when a stack's server changed, its Caddy proxy. A server takes a copy only if the serial is higher than its own, so an old copy never replaces a newer one. A different copy with the *same* serial (changed on two servers at once) is refused. To settle it, run `./scripts/sync-servers.sh --force` on the server whose list is right: it becomes the list on every server, and changes made only on the other copy are lost.
 
 A server that can't be reached keeps its old copy. The menu names it under the server list; run **Sync server list** (`./scripts/sync-servers.sh`) once it's back. `./scripts/sync-servers.sh --check` compares every server's copy without changing anything.
 
@@ -54,7 +54,10 @@ Install the stacks: **Install all stacks for this server** installs only the one
 
 - **Place a stack that isn't placed yet:** **Configure servers → place stacks on the servers**, on any server.
 - **Move a stack with its data:** **Migrate a stack to another server**, on the server that runs it. The registry is updated and copied to every server.
-- Changing a placed stack's server in **Configure servers** only changes the record, so it is refused for a stack installed on this machine. Adding and removing servers isn't supported yet.
+- Changing a placed stack's server in **Configure servers** only changes the record, so it is refused for a stack installed on this machine.
+- **Add a server:** **Add, remove or check servers → Add a server**, or `./scripts/servers.sh add <name> <address> [--user <ssh user>] [--repo <path>]`. The new server must already have the repo cloned (current `git pull`) and accept key-based SSH from this one; it gets the list right away and knows which server it is, so it doesn't need to **Join**. `--force` adds one that can't be reached yet; run **Sync server list** once it can. Then place stacks on it and install them there.
+- **Remove a server:** **Add, remove or check servers → Remove a server**, or `./scripts/servers.sh remove <name>`, from any *other* server. It's refused while stacks are placed on the server: migrate them first. If the server is gone for good, `--unplace` (or confirming in the menu) takes its stacks off the list instead; their data stays on that server. The removed server keeps its old copy, which the others refuse; if it's still in use, choose **Configure servers → Single server** on it.
+- **Check every server:** `./scripts/servers.sh status` asks each one for its runtime, its stacks' states and its copy of the list, and flags a stack running on a server it isn't placed on (for example one a migration left behind).
 - **Single server — everything on this machine** takes this machine out of the setup here only: the other servers still list it.
 
 ## Cross-Server Communication

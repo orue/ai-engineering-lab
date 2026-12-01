@@ -171,6 +171,7 @@
     "subshell",
     "Subshells",
     "unpark",
+    "unplace",
     "unstub",
     "fastapi",
     "jupyterhub",

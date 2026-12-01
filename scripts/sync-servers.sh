@@ -6,10 +6,13 @@
 # servers after changing it; run this when a server couldn't be reached then,
 # or to see whether they all have the same one.
 #
-# Usage: ./scripts/sync-servers.sh [--check]
+# Usage: ./scripts/sync-servers.sh [--check | --force [--yes]]
 #   (no option)       Copy this server's registry to every other server
 #   --check           Show each server's registry serial; changes nothing
 #                     (exit 1 when one differs or can't be reached)
+#   --force           Make this server's registry the one on every server, over
+#                     a newer or conflicting copy elsewhere (changes made only
+#                     there are lost); asks first unless --yes
 #   --print           Print this server's registry (used over SSH)
 #   --receive <name>  Take the registry on stdin as server <name> (used over
 #                     SSH by the other servers; refuses an older or conflicting one)
@@ -22,7 +25,7 @@ QUADLET_DIR="$HOME/.config/containers/systemd"
 
 source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 
-usage() { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; }
 
 case "${1:-}" in
     -h|--help) usage; exit 0 ;;
@@ -45,7 +48,7 @@ case "${1:-}" in
         rc=0
         receive_registry "$tmp" "$name" || rc=$?
         exit "$rc" ;;
-    --check|"") ;;
+    --check|--force|"") ;;
     *) usage >&2; exit 1 ;;
 esac
 
@@ -97,6 +100,27 @@ if [ "$mode" = --check ]; then
         fi
     done
     exit "$rc"
+fi
+
+if [ "$mode" = --force ]; then
+    ui_header "AI-LAB — Make this server list the one everywhere"
+    echo "  This server: $THIS_SERVER (serial $REGISTRY_SERIAL)"
+    echo
+    check_registry_current || true
+    echo
+    echo "  Every server's list becomes this one, as serial $((REGISTRY_HIGHEST_SERIAL + 1))."
+    echo "  Changes made only on another server's copy are lost."
+    if [ "${2:-}" != --yes ] && ! ui_confirm "Replace the list on every server with this one?"; then
+        echo "  Cancelled."
+        exit 0
+    fi
+    before=$(registry_hosts_fingerprint)
+    REGISTRY_SERIAL="$REGISTRY_HIGHEST_SERIAL"
+    write_registry || { ui_error "Couldn't write $AI_ENGINEERING_LAB_SERVERS"; exit 1; }
+    apply_registry_here "$before"
+    echo
+    push_registry
+    exit $?
 fi
 
 ui_header "AI-LAB — Sync server registry"

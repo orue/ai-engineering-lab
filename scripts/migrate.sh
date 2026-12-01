@@ -35,6 +35,12 @@ check_migrate_prerequisites() {
         ok=false
     else
         echo -e "  ${GREEN}✓${NC} Multi-server mode active (this server: $THIS_SERVER)"
+        # Before anything stops: saving the move must not overwrite a newer list.
+        if check_registry_current; then
+            echo -e "  ${GREEN}✓${NC} Server list up to date with the other servers"
+        else
+            ok=false
+        fi
     fi
 
     # ssh
