@@ -30,6 +30,7 @@ They can't show that a stack starts, a quadlet is valid or a restore works on a 
 | 7 | Settings files | `settings.bats` | done |
 | 8 | Image pins | `image-pins.bats` | done |
 | 9 | Server registry | `servers.bats` | done |
+| 10 | Managing servers | `manage-servers.bats` | done |
 
 `lib` below means `scripts/lib-ai-engineering-lab.sh`.
 
@@ -77,6 +78,11 @@ They can't show that a stack starts, a quadlet is valid or a restore works on a 
 
 - **Sources:** the "Server/deployment helpers" section of lib; `scripts/sync-servers.sh`.
 - **Cover:** `parse_registry` (valid file, every rejection, nothing loaded after one), `load_config` (no settings, registry, older layout, registry winning, unreadable file), `write_registry` (serial, older layout converted, unknown stacks kept), `registry_set_server`/`registry_place_stack` refusing bad values, `receive_registry` (newer, joining, older, same, conflict, wrong server, invalid; nothing changed on refusal), `push_registry` with `ssh` stubbed, `sync-servers.sh --receive/--print`. The setup wizard and `migrate.sh` are tested on servers.
+
+### 10. Managing servers
+
+- **Sources:** `check_registry_current`, `registry_remove_server` and `server_probe` in lib; `scripts/servers.sh`; `sync-servers.sh --force`.
+- **Cover:** the check against other servers' copies (same, older, newer, conflict, unreachable); removal with and without placed stacks; `servers.sh add` (answers, no answer, `--force`, already another server, newer list elsewhere, duplicate or bad values, single-server mode); `servers.sh remove` (placed stacks, `--unplace`, this server, unknown); `server_probe` without a runtime; `servers.sh status` (stray running stack, older list, no answer); `--force` settling a conflict and asking first. `ssh` is a stub answering for per-address folders.
 
 ## Notes for test writers
 
