@@ -31,25 +31,6 @@ confirm_or_exit() {
     fi
 }
 
-# Ask until the answer is a valid registry field; returns 1 when cancelled,
-# so callers use: x=$(ask ...) || cancelled. Usage: ask <kind> <prompt> [default]
-ask() {
-    local kind="$1" prompt="$2" default="${3:-}" answer
-    while true; do
-        answer=$(ui_input "$prompt" "$default") || return 1
-        if registry_field_ok "$kind" "$answer"; then
-            echo "$answer"
-            return
-        fi
-        case "$kind" in
-            name) echo "  Letters, digits, '.', '_' and '-' only." >&2 ;;
-            addr) echo "  An IP address or host name." >&2 ;;
-            user) echo "  A user name (letters, digits, '.', '_', '-')." >&2 ;;
-            path) echo "  An absolute path without spaces." >&2 ;;
-        esac
-    done
-}
-
 show_current_config() {
     echo -e "${BLUE}Current configuration:${NC}"
     if [ "${DEPLOYMENT_MODE:-}" != multi ]; then
@@ -186,10 +167,10 @@ setup_new() {
     echo "This machine is server 1. The others reach it over SSH, so give the"
     echo "address, user and repo path they should use."
     echo
-    name=$(ask name "Server 1 name" "$DETECTED_HOSTNAME") || cancelled
-    addr=$(ask addr "Server 1 address" "$DETECTED_IP") || cancelled
-    user=$(ask user "Server 1 SSH user" "${USER:-}") || cancelled
-    repo=$(ask path "Server 1 repo path" "$PROJECT_DIR") || cancelled
+    name=$(ask_registry_field name "Server 1 name" "$DETECTED_HOSTNAME") || cancelled
+    addr=$(ask_registry_field addr "Server 1 address" "$DETECTED_IP") || cancelled
+    user=$(ask_registry_field user "Server 1 SSH user" "${USER:-}") || cancelled
+    repo=$(ask_registry_field path "Server 1 repo path" "$PROJECT_DIR") || cancelled
     registry_set_server "$name" "$addr" "$user" "$repo"
     THIS_SERVER="$name"
 
@@ -201,10 +182,10 @@ setup_new() {
     for (( i=2; i<=count; i++ )); do
         echo
         while true; do
-            name=$(ask name "Server $i name") || cancelled
-            addr=$(ask addr "Server $i address") || cancelled
-            user=$(ask user "Server $i SSH user" "${USER:-}") || cancelled
-            repo=$(ask path "Server $i repo path" "$PROJECT_DIR") || cancelled
+            name=$(ask_registry_field name "Server $i name") || cancelled
+            addr=$(ask_registry_field addr "Server $i address") || cancelled
+            user=$(ask_registry_field user "Server $i SSH user" "${USER:-}") || cancelled
+            repo=$(ask_registry_field path "Server $i repo path" "$PROJECT_DIR") || cancelled
             if [ -n "${SERVER_ADDR[$name]:-}" ]; then
                 echo "  There's already a server named $name."
                 continue
@@ -228,19 +209,22 @@ setup_edit() {
         echo "    Choose \"Join\" to take its place, or add it from a server in the registry."
         exit 1
     fi
+    echo
+    echo "Checking the other servers' copies of the server list..."
+    check_registry_current || exit 1
     if [ "$REGISTRY_SOURCE" = legacy ]; then
         echo
         echo "The older layout has no SSH details. How does this server reach the others?"
         for name in "${SERVER_NAMES[@]}"; do
             [ "$name" = "$THIS_SERVER" ] && continue
             echo
-            user=$(ask user "$name SSH user" "${SERVER_SSH_USER[$name]}") || cancelled
-            repo=$(ask path "$name repo path" "${SERVER_REPO[$name]}") || cancelled
+            user=$(ask_registry_field user "$name SSH user" "${SERVER_SSH_USER[$name]}") || cancelled
+            repo=$(ask_registry_field path "$name repo path" "${SERVER_REPO[$name]}") || cancelled
             registry_set_server "$name" "${SERVER_ADDR[$name]}" "$user" "$repo"
         done
         echo
     fi
-    echo -e "${DIM}Adding or removing servers isn't supported yet; define the servers again on a fresh setup.${NC}"
+    echo -e "${DIM}To add or remove a server: ./scripts/servers.sh (menu: Add, remove or check servers).${NC}"
     echo
     place_stacks
     ui_section "Summary"
@@ -257,9 +241,9 @@ setup_join() {
     echo
     echo "Copy the server list from a server that already has it (over SSH)."
     echo
-    addr=$(ask addr "Its address") || cancelled
-    user=$(ask user "SSH user there" "${USER:-}") || cancelled
-    repo=$(ask path "Repo path there" "$PROJECT_DIR") || cancelled
+    addr=$(ask_registry_field addr "Its address") || cancelled
+    user=$(ask_registry_field user "SSH user there" "${USER:-}") || cancelled
+    repo=$(ask_registry_field path "Repo path there" "$PROJECT_DIR") || cancelled
     tmp=$(mktemp)
     trap 'rm -f "$tmp"' EXIT
     fetch_registry "$user" "$addr" "$repo" "$tmp" || exit 1

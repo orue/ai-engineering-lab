@@ -1655,6 +1655,51 @@ stacks_on_server() {
     echo "${out%,}"
 }
 
+# Take a server out of the loaded registry (write_registry saves). A server
+# that still has stacks placed on it is refused, unless --unplace, which drops
+# those placements: the stacks' data stays on that server, untouched.
+# Usage: registry_remove_server <name> [--unplace]
+registry_remove_server() {
+    local name="$1" unplace="${2:-}" s placed
+    local -a kept=()
+    [ -n "${SERVER_ADDR[$name]:-}" ] || { echo "No server named '$name'" >&2; return 1; }
+    placed=$(stacks_on_server "$name")
+    if [ -n "$placed" ]; then
+        if [ "$unplace" != --unplace ]; then
+            echo "$name still has stacks placed on it: $placed" >&2
+            return 1
+        fi
+        for s in "${!STACK_SERVER[@]}"; do
+            if [ "${STACK_SERVER[$s]}" = "$name" ]; then unset 'STACK_SERVER[$s]'; fi
+        done
+    fi
+    for s in "${SERVER_NAMES[@]}"; do
+        [ "$s" = "$name" ] || kept+=("$s")
+    done
+    SERVER_NAMES=("${kept[@]}")
+    unset 'SERVER_ADDR[$name]' 'SERVER_SSH_USER[$name]' 'SERVER_REPO[$name]'
+}
+
+# Ask until the answer is a valid registry field (see registry_field_ok).
+# Returns 1 when cancelled, so callers use: x=$(ask_registry_field ...) || stop
+# Usage: ask_registry_field <kind> <prompt> [default]
+ask_registry_field() {
+    local kind="$1" prompt="$2" default="${3:-}" answer
+    while true; do
+        answer=$(ui_input "$prompt" "$default") || return 1
+        if registry_field_ok "$kind" "$answer"; then
+            echo "$answer"
+            return
+        fi
+        case "$kind" in
+            name) echo "  Letters, digits, '.', '_' and '-' only." >&2 ;;
+            addr) echo "  An IP address or host name." >&2 ;;
+            user) echo "  A user name (letters, digits, '.', '_', '-')." >&2 ;;
+            path) echo "  An absolute path without spaces." >&2 ;;
+        esac
+    done
+}
+
 # Is THIS_SERVER one of the registry's servers?
 this_server_listed() { [ -n "${THIS_SERVER:-}" ] && [ -n "${SERVER_ADDR[$THIS_SERVER]:-}" ]; }
 
@@ -1842,7 +1887,7 @@ receive_registry() {
                 echo "already current (serial $here_serial)"
                 return 0
             fi
-            echo "Rejected: $name has a different registry with the same serial $here_serial (changed in two places); re-run setup-servers.sh on one server"
+            echo "Rejected: $name has a different registry with the same serial $here_serial (changed in two places); on the server whose list is right, run ./scripts/sync-servers.sh --force"
             return 4
         fi
     elif [ -n "$REGISTRY_ERROR" ]; then
@@ -1854,6 +1899,75 @@ receive_registry() {
     unset_state REGISTRY_UNSYNCED
     apply_registry_here "$before" >&2
     echo "updated to serial $in_serial"
+}
+
+# Before changing the registry here, ask every other server for its copy. A
+# server with a newer copy, or a different one with the same serial, would have
+# its change overwritten by saving here, so this returns 1 and says what to do.
+# Servers that can't be read are only noted: they refuse an older copy anyway.
+# Sets REGISTRY_HIGHEST_SERIAL to the highest serial seen, this server's included.
+check_registry_current() {
+    local name tmp their rc=0
+    REGISTRY_HIGHEST_SERIAL="$REGISTRY_SERIAL"
+    tmp=$(mktemp) || return 1
+    for name in "${SERVER_NAMES[@]}"; do
+        [ "$name" = "${THIS_SERVER:-}" ] && continue
+        if ! server_ssh "$name" "cd ${SERVER_REPO[$name]} && ./scripts/sync-servers.sh --print" \
+                > "$tmp" 2>/dev/null </dev/null; then
+            echo -e "  ${DIM}· $name: its server list can't be read now; it gets the new one later${NC}"
+            continue
+        fi
+        [ -f "$AI_ENGINEERING_LAB_SERVERS" ] && cmp -s "$tmp" "$AI_ENGINEERING_LAB_SERVERS" && continue
+        their=$(parse_registry "$tmp" >/dev/null 2>&1 && echo "$REGISTRY_SERIAL" || echo 0)
+        [ "$their" -gt "$REGISTRY_HIGHEST_SERIAL" ] && REGISTRY_HIGHEST_SERIAL="$their"
+        if [ "$their" -gt "$REGISTRY_SERIAL" ]; then
+            echo -e "  ${RED}✗${NC} $name has a newer server list (serial $their, here $REGISTRY_SERIAL)."
+            echo "    Run ./scripts/sync-servers.sh on $name, then try again here."
+            rc=1
+        elif [ "$their" -eq "$REGISTRY_SERIAL" ] && [ "$their" -gt 0 ]; then
+            echo -e "  ${RED}✗${NC} $name has a different server list with the same serial $their (changed in two places)."
+            echo "    On the server whose list is right, run ./scripts/sync-servers.sh --force."
+            rc=1
+        fi
+    done
+    rm -f "$tmp"
+    return "$rc"
+}
+
+# This server's state for `servers.sh status` on another server, one fact per
+# line: "serial <n>", "mode <single|multi>", "this <name>",
+# "runtime <status> <runtime>" and
+# "stack <stack> <running|partial|stopped|not-installed|unknown>" for each
+# stack. Read-only.
+server_probe() {
+    local stack svc st status n_inst n_run
+    local -a svcs
+    load_config 2>/dev/null || true
+    echo "serial ${REGISTRY_SERIAL:-0}"
+    echo "mode ${DEPLOYMENT_MODE:-single}"
+    echo "this ${THIS_SERVER:--}"
+    status=$(runtime_status)
+    echo "runtime $status ${AI_ENGINEERING_LAB_RUNTIME:--}"
+    for stack in "${STACK_ORDER[@]}"; do
+        if [ "$status" != ok ]; then
+            echo "stack $stack unknown"
+            continue
+        fi
+        n_inst=0 n_run=0
+        IFS=',' read -ra svcs <<< "${STACK_SERVICES[$stack]}"
+        for svc in "${svcs[@]}"; do
+            st=$(service_state "$svc")
+            [ "$st" = not-installed ] && continue
+            n_inst=$((n_inst + 1))
+            [ "$st" = running ] && n_run=$((n_run + 1))
+        done
+        if [ "$n_inst" -eq 0 ]; then st=not-installed
+        elif [ "$n_run" -eq "${#svcs[@]}" ]; then st=running
+        elif [ "$n_run" -gt 0 ]; then st=partial
+        else st=stopped
+        fi
+        echo "stack $stack $st"
+    done
 }
 
 # Fetch the registry of another server (sync-servers.sh --print there) into
