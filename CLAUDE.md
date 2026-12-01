@@ -77,6 +77,9 @@ When diagnosing a production issue (failed service, bad config, etc.), ask the u
 # Migrate a stack from one server to another (multi-server setups)
 ./scripts/migrate.sh
 
+# Copy the server registry to every other server / compare their copies (multi-server)
+./scripts/sync-servers.sh [--check]
+
 # Validate quadlet file syntax: the deployed files (on target Ubuntu server), or
 # the repo's (Linux with Podman; CI runs this)
 /usr/libexec/podman/quadlet --dryrun --user
@@ -156,7 +159,7 @@ Template at `.env.example`. Must be copied to `~/.config/containers/systemd/.env
 
 ### Multi-Server Support
 
-`setup-servers.sh` writes server assignments to `~/.config/containers/systemd/.ai-engineering-lab.conf` (which also holds `RUNTIME`/`DOCKER_MODE` and `upgrade-os.sh`'s in-progress `OS_UPGRADE_*` keys). Different servers may run different runtimes; `migrate.sh` streams volumes through helper containers on both ends, so it works across them. Helpers in `lib-ai-engineering-lab.sh` (`is_local_stack`, `get_stack_host`, `update_env_hosts`) use this file to decide which stacks run on the current machine.
+Which server runs which stack is in the **server registry**, `AI_ENGINEERING_LAB_SERVERS` (`~/.config/ai-engineering-lab/servers`), one file every server keeps an identical copy of: `serial <n>`, `server <name> <address> <ssh user> <repo path>`, `stack <stack> <server>`. `.ai-engineering-lab.conf` keeps only this machine's `THIS_SERVER=` and `DEPLOYMENT_MODE=` (plus `RUNTIME`/`DOCKER_MODE` and `upgrade-os.sh`'s in-progress `OS_UPGRADE_*` keys); a registry file means multi-server. `load_config` sources the conf and calls `load_registry`, which fills `SERVER_NAMES`, `SERVER_ADDR`/`SERVER_SSH_USER`/`SERVER_REPO`, `STACK_SERVER`, `REGISTRY_SERIAL` and `REGISTRY_SOURCE` (`file`, `legacy` or empty; `REGISTRY_ERROR` when the file can't be read). `parse_registry` is strict and loads nothing on any bad line; every field must match its `_REG_*` pattern (`registry_field_ok`) because names, addresses, users and paths go into SSH commands unquoted — never loosen those patterns. Change it only through `registry_set_server`/`registry_place_stack` then `write_registry` (raises the serial, swaps the file in whole via `install_registry`, drops the old layout keys); never edit `SERVER_*` or write the file directly. After a change, `apply_registry_here <fingerprint>` (`.env` `POSTGRES_HOST` via `update_env_hosts`, re-seeds the dashboard, re-runs the Caddy installer when `registry_hosts_fingerprint` changed) and `push_registry` (ssh to every other server: `sync-servers.sh --receive <name>` with the file on stdin; unreachable ones go in install-state as `REGISTRY_UNSYNCED`). `receive_registry` takes a copy only with a higher serial (exit 3 older, 4 same serial but different, 5 this machine is another server, 1 invalid). `setup-servers.sh` defines the servers (first server), joins (`fetch_registry` + `receive_registry`) or places stacks on servers; re-placing a stack only changes the record, so it refuses that for a stack installed here (moving one with its data is `migrate.sh`). Older versions kept the layout in the conf as `SERVER_COUNT`/`SERVER_<n>_NAME/IP/STACKS`; `_registry_from_legacy` still reads it (serial 0, SSH user and repo guessed) until the registry is first written. Accessors: `is_local_stack`, `get_stack_host`, `server_of_stack`, `stacks_on_server`, `this_server_listed`, `server_ssh`. Different servers may run different runtimes; `migrate.sh` streams volumes through helper containers on both ends, so it works across them, and records the move in the registry.
 
 ## Bash Conventions
 

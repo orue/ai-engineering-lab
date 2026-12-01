@@ -182,6 +182,7 @@ With gum, use the arrow keys and Enter, and Esc to go back (Esc on the main menu
 | | Edit settings (.env) | Open your `.env` in `$VISUAL`/`$EDITOR` (or nano/vim/vi). Creates it from the template if it doesn't exist. |
 | System | Configure servers | Single- or multi-server mode and which stacks run on which server (`scripts/setup-servers.sh`). |
 | | Migrate a stack to another server | Move a stack and its data to another server over SSH (`scripts/migrate.sh`). |
+| | Sync server list | Multi-server only: copy this server's server registry to the other servers, e.g. after one couldn't be reached (`scripts/sync-servers.sh`). |
 | | Firewall (UFW) | Open or close the stack ports in UFW (`scripts/ufw-setup.sh`). |
 | | Update Ubuntu packages | `apt update` + `apt upgrade` for the current release (security and bug fixes). Works with nothing installed; held packages, such as a pinned Docker version, stay held. |
 | Container runtime | Runtime status | Shown once a runtime is installed. Podman and Docker side by side (installed, active, running, enabled at boot, containers, volumes, quadlet files), then checks: both running containers, the inactive one running or starting at boot, Podman's `podman-docker` shim, a `DOCKER_HOST` the lab didn't set. Changes nothing (`scripts/runtime-status.sh`). |
@@ -216,7 +217,7 @@ Pinning uses a terminal scroll region, which has a few side effects:
 
 ### Multi-Server Deployments
 
-The setup wizard can spread stacks across several servers. Run it on each server, pick **Multi-server**, define the servers and assign stacks to them. The menu then shows which stacks belong to the current machine, and **Install all stacks for this server** installs only those. Reconfigure any time with `./ai-engineering-lab.sh --setup`. See [docs/MULTI-SERVER.md](docs/MULTI-SERVER.md).
+The setup wizard can spread stacks across any number of servers. On the first server, pick **Multi-server**, define the servers and choose where each stack runs; on the others, pick **Join** to copy that layout. Every server keeps the same server registry, copied over SSH whenever it changes. The menu then shows which stacks belong to the current machine, and **Install all stacks for this server** installs only those. Reconfigure any time with `./ai-engineering-lab.sh --setup`. See [docs/MULTI-SERVER.md](docs/MULTI-SERVER.md).
 
 ## Container Runtime
 
@@ -485,6 +486,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how changes reach a server, the check
 │   ├── destroy.sh            # Stack removal with volume/image cleanup
 │   ├── reset.sh              # Uninstall / reset: remove everything the lab created (--dry-run to preview)
 │   ├── migrate.sh            # Migrate stacks between servers
+│   ├── sync-servers.sh       # Copy the server registry to every server (--check to compare)
 │   └── ufw-setup.sh          # Firewall management
 ├── compose/                  # Docker Compose definitions (same stacks as quadlets/)
 ├── quadlets/                 # Podman quadlet definitions

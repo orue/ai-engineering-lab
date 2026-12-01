@@ -4,48 +4,58 @@ This guide covers deploying AI-LAB containers across multiple servers on your LA
 
 > **Single-server setup?** You can run everything on one machine — just run `./ai-engineering-lab.sh`. Without a server configuration it assumes a single server.
 
-## Setup
+## The server registry
 
-The easiest way to configure a multi-server deployment is through the setup wizard:
+One file, `~/.config/ai-engineering-lab/servers`, lists every server and which stack runs on which. Every server keeps an identical copy:
 
-```bash
-./ai-engineering-lab.sh --setup
+```text
+serial 7
+server alpha 10.0.0.1 ops /home/ops/ai-engineering-lab
+server beta 10.0.0.2 ops /home/ops/ai-engineering-lab
+server gamma 10.0.0.3 ops /home/ops/ai-engineering-lab
+stack postgresql beta
+stack monitoring gamma
+stack dashboard alpha
+stack caddy-proxy alpha
 ```
 
-The wizard will ask you to:
-1. Choose multi-server mode
-2. Define your servers (name and IP for each)
-3. Assign stacks to each server (any stack can go on any server)
-4. Identify which server you're currently on
+Each `server` line holds a name, the address the other servers reach it on, the SSH user and the repo path on that server. A stack runs on at most one server. Which server *this* machine is (`THIS_SERVER=`) stays in `.ai-engineering-lab.conf`.
 
-It saves the config to `~/.config/containers/systemd/.ai-engineering-lab.conf` and updates your `.env` with cross-server host variables. Run it again any time to reconfigure.
+Whatever changes the registry (**Configure servers**, **Migrate a stack to another server**) raises its `serial` and copies it to every other server over SSH. Each server then updates `POSTGRES_HOST` in its `.env`, refreshes its Dashboard and, when a stack's server changed, its Caddy proxy. A server takes a copy only if the serial is higher than its own, so an old copy never replaces a newer one. A different copy with the *same* serial (changed on two servers at once) is refused; re-run **Configure servers** on one server to settle it.
 
-## Per-Server Install Steps
+A server that can't be reached keeps its old copy. The menu names it under the server list; run **Sync server list** (`./scripts/sync-servers.sh`) once it's back. `./scripts/sync-servers.sh --check` compares every server's copy without changing anything.
 
-### All servers
+Copying needs key-based SSH from each server to the others (`ssh-copy-id`), and the repo cloned at the listed path, up to date with `sync-servers.sh`.
 
-1. Install Podman — follow [INSTALL-PODMAN.md](INSTALL-PODMAN.md)
-2. Clone the repo:
-   ```bash
-   git clone https://github.com/orue/ai-engineering-lab.git
-   cd ai-engineering-lab
-   ```
-3. Copy and edit the environment file:
-   ```bash
-   cp .env.example ~/.config/containers/systemd/.env
-   # Fill in passwords
-   ```
-4. Run the setup wizard:
-   ```bash
-   ./ai-engineering-lab.sh --setup
-   ```
-5. Install stacks — the installer shows which stacks belong to this server:
-   ```bash
-   ./ai-engineering-lab.sh
-   # "Install all stacks for this server" only installs stacks assigned to this server
-   ```
+Older versions kept the layout in `.ai-engineering-lab.conf` (`SERVER_COUNT`, `SERVER_<n>_*`), separately on each server. Those still work until you run **Configure servers** once on any server: it asks for the SSH details the old layout lacks, writes the registry and copies it to the others.
 
-Repeat on each server, selecting the correct "this machine" during setup.
+## Setup
+
+### First server
+
+1. Install a runtime, clone the repo and copy `.env.example` to `~/.config/containers/systemd/.env` (fill in the passwords).
+2. Run `./ai-engineering-lab.sh --setup` and choose **Multi-server — define the servers**.
+3. Enter this machine's name, address, SSH user and repo path, then the same for every other server (any number, 2 to 64).
+4. Choose the server for each stack, or **Not used**.
+
+The registry is saved and copied to the servers that are already reachable. The others get it when they join.
+
+### Every other server
+
+1. Install a runtime, clone the repo and set up `.env` as above.
+2. Run `./ai-engineering-lab.sh --setup` and choose **Multi-server — join servers already set up**.
+3. Give the address, SSH user and repo path of a server that has the registry, then pick which listed server this machine is.
+
+### Then, on each server
+
+Install the stacks: **Install all stacks for this server** installs only the ones placed on it.
+
+### Changing the layout
+
+- **Place a stack that isn't placed yet:** **Configure servers → place stacks on the servers**, on any server.
+- **Move a stack with its data:** **Migrate a stack to another server**, on the server that runs it. The registry is updated and copied to every server.
+- Changing a placed stack's server in **Configure servers** only changes the record, so it is refused for a stack installed on this machine. Adding and removing servers isn't supported yet.
+- **Single server — everything on this machine** takes this machine out of the setup here only: the other servers still list it.
 
 ## Cross-Server Communication
 
