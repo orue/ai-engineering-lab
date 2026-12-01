@@ -18,6 +18,13 @@ COMPOSE_DEPLOY_DIR="${COMPOSE_DEPLOY_DIR:-$HOME/.config/ai-engineering-lab/compo
 # `git pull` never conflicts with them. One "<repo ref> <chosen ref>" per line.
 AI_ENGINEERING_LAB_IMAGE_PINS="${AI_ENGINEERING_LAB_IMAGE_PINS:-$HOME/.config/ai-engineering-lab/image-pins}"
 
+# Which server runs which stack, the same on every server (see "Server
+# registry" below). Outside ~/.config/containers, which a Podman removal deletes.
+AI_ENGINEERING_LAB_SERVERS="${AI_ENGINEERING_LAB_SERVERS:-$HOME/.config/ai-engineering-lab/servers}"
+
+# The repo this library belongs to.
+_AI_ENGINEERING_LAB_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
 # ──────────────────────────────────────────────────────────────
 # Colors — Catppuccin Macchiato palette (256-color approximations)
 # ──────────────────────────────────────────────────────────────
@@ -1123,7 +1130,7 @@ copy_stack_config_files() {
 # Shared by install-dashboard.sh and update.sh. Runs in a subshell so its
 # temp dir is always removed. Needs PROJECT_DIR set by the caller.
 seed_dashboard_volumes() (
-    local tmp has_config=false pgadmin_host proxy_host i
+    local tmp has_config=false pgadmin_host proxy_host i name
     tmp=$(mktemp -d) || { ui_error "Could not create a temp dir"; exit 1; }
     trap 'rm -rf "$tmp"' EXIT
 
@@ -1148,11 +1155,12 @@ seed_dashboard_volumes() (
             printf '    "pgadmin": "%s"\n'     "$pgadmin_host"
             printf '  },\n'
             printf '  "servers": [\n'
-            for (( i=1; i<=SERVER_COUNT; i++ )); do
-                local name_var="SERVER_${i}_NAME" ip_var="SERVER_${i}_IP" stacks_var="SERVER_${i}_STACKS"
-                if [ "$i" -gt 1 ]; then printf ',\n'; fi
+            i=0
+            for name in "${SERVER_NAMES[@]}"; do
+                if [ "$i" -gt 0 ]; then printf ',\n'; fi
                 printf '    {"name": "%s", "ip": "%s", "stacks": "%s"}' \
-                    "${!name_var}" "${!ip_var}" "${!stacks_var}"
+                    "$name" "${SERVER_ADDR[$name]}" "$(stacks_on_server "$name")"
+                i=$((i + 1))
             done
             printf '\n  ]\n'
             printf '}\n'
@@ -1368,55 +1376,309 @@ is_stack_installed() {
 
 # ──────────────────────────────────────────────────────────────
 # Server/deployment helpers
+#
+# Which server runs which stack is in the server registry
+# ($AI_ENGINEERING_LAB_SERVERS), one file that is the same on every server:
+#
+#   serial <n>
+#   server <name> <address> <ssh user> <repo path>
+#   stack <stack> <server name>
+#
+# Whatever changes it (setup-servers.sh, migrate.sh) raises the serial and
+# copies it to the other servers over SSH (push_registry, which runs
+# `sync-servers.sh --receive` there). A server takes a copy only when its
+# serial is higher than its own, so an old copy never replaces a newer one, and
+# refuses a different copy with the same serial (two servers changed it at
+# once). Which server this machine is (THIS_SERVER=) and DEPLOYMENT_MODE= stay
+# in .ai-engineering-lab.conf. No registry means a single server.
+#
+# Names, addresses, users and paths are checked against _REG_* patterns when
+# the file is read or changed; they go into SSH commands unquoted, so nothing
+# outside those patterns is ever accepted.
+#
+# Older versions kept the layout in .ai-engineering-lab.conf as SERVER_COUNT
+# and SERVER_<n>_NAME/IP/STACKS. Until the registry is first written it is read
+# from there (REGISTRY_SOURCE=legacy, serial 0, SSH user and repo path guessed
+# as this machine's); writing it removes those keys.
 # ──────────────────────────────────────────────────────────────
 
-# Load the AI-LAB config file into the current shell
+_REG_NAME='^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$'
+_REG_ADDR='^[A-Za-z0-9][A-Za-z0-9.:-]{0,252}$'
+_REG_USER='^[A-Za-z_][A-Za-z0-9._-]{0,31}$'
+_REG_PATH='^/[A-Za-z0-9._/+@-]*$'
+_REG_STACK='^[a-z0-9][a-z0-9-]*$'
+
+REGISTRY_SERIAL=0
+REGISTRY_SOURCE=""        # file, legacy, or empty when there is none
+REGISTRY_ERROR=""         # why the registry file couldn't be read
+SERVER_NAMES=()
+declare -gA SERVER_ADDR=() SERVER_SSH_USER=() SERVER_REPO=() STACK_SERVER=()
+
+_registry_reset() {
+    REGISTRY_SERIAL=0 REGISTRY_SOURCE="" REGISTRY_ERROR=""
+    SERVER_NAMES=()
+    SERVER_ADDR=() SERVER_SSH_USER=() SERVER_REPO=() STACK_SERVER=()
+}
+
+# Is <value> a valid <kind> (name|addr|user|path|stack)?
+registry_field_ok() {
+    local re
+    case "$1" in
+        name) re="$_REG_NAME" ;; addr) re="$_REG_ADDR" ;; user) re="$_REG_USER" ;;
+        path) re="$_REG_PATH" ;; stack) re="$_REG_STACK" ;; *) return 1 ;;
+    esac
+    [[ "$2" =~ $re ]]
+}
+
+# Read a registry file into SERVER_NAMES, SERVER_ADDR, SERVER_SSH_USER,
+# SERVER_REPO, STACK_SERVER and REGISTRY_SERIAL. Returns 1, with the reason on
+# stderr and nothing loaded, when any line is wrong.
+parse_registry() {
+    local file="$1" line kind a b c d extra n=0 err="" serial_seen=false s
+    _registry_reset
+    if [ ! -r "$file" ]; then
+        echo "$file: can't be read" >&2
+        return 1
+    fi
+    while IFS= read -r line || [ -n "$line" ]; do
+        n=$((n + 1))
+        line="${line%$'\r'}"
+        case "$line" in ''|'#'*) continue ;; esac
+        a="" b="" c="" d="" extra=""
+        read -r kind a b c d extra <<< "$line"
+        case "$kind" in
+            serial)
+                if [ "$serial_seen" = true ] || [ -n "$b" ] || ! [[ "$a" =~ ^[1-9][0-9]{0,8}$ ]]; then
+                    err="line $n: expected one 'serial <number>' line"; break
+                fi
+                serial_seen=true
+                REGISTRY_SERIAL="$a" ;;
+            server)
+                if [ -z "$d" ] || [ -n "$extra" ]; then
+                    err="line $n: expected 'server <name> <address> <ssh user> <repo path>'"; break
+                fi
+                if ! registry_field_ok name "$a"; then err="line $n: bad server name '$a'"; break; fi
+                if ! registry_field_ok addr "$b"; then err="line $n: bad address '$b'"; break; fi
+                if ! registry_field_ok user "$c"; then err="line $n: bad SSH user '$c'"; break; fi
+                if ! registry_field_ok path "$d"; then err="line $n: bad repo path '$d'"; break; fi
+                if [ -n "${SERVER_ADDR[$a]:-}" ]; then err="line $n: server '$a' is listed twice"; break; fi
+                for s in "${SERVER_NAMES[@]}"; do
+                    if [ "${SERVER_ADDR[$s]}" = "$b" ]; then err="line $n: '$a' and '$s' have the same address"; break 2; fi
+                done
+                SERVER_NAMES+=("$a")
+                SERVER_ADDR[$a]="$b" SERVER_SSH_USER[$a]="$c" SERVER_REPO[$a]="$d" ;;
+            stack)
+                if [ -z "$b" ] || [ -n "$c" ]; then err="line $n: expected 'stack <stack> <server>'"; break; fi
+                if ! registry_field_ok stack "$a"; then err="line $n: bad stack name '$a'"; break; fi
+                if [ -n "${STACK_SERVER[$a]:-}" ]; then err="line $n: stack '$a' is placed twice"; break; fi
+                STACK_SERVER[$a]="$b" ;;
+            *)
+                err="line $n: unknown entry '$kind'"; break ;;
+        esac
+    done < "$file"
+    if [ -z "$err" ]; then
+        if [ "$serial_seen" = false ]; then
+            err="no 'serial' line"
+        elif [ ${#SERVER_NAMES[@]} -eq 0 ]; then
+            err="no servers"
+        else
+            for s in "${!STACK_SERVER[@]}"; do
+                if [ -z "${SERVER_ADDR[${STACK_SERVER[$s]}]:-}" ]; then
+                    err="stack '$s' is on '${STACK_SERVER[$s]}', which isn't a listed server"; break
+                fi
+            done
+        fi
+    fi
+    if [ -n "$err" ]; then
+        _registry_reset
+        echo "$file: $err" >&2
+        return 1
+    fi
+    REGISTRY_SOURCE="file"
+}
+
+# The layout older versions kept in .ai-engineering-lab.conf (already sourced
+# by load_config). A stack listed on two servers stays on the first.
+_registry_from_legacy() {
+    local i name_var ip_var stacks_var s
+    local -a placed
+    [ "${DEPLOYMENT_MODE:-}" = multi ] && [[ "${SERVER_COUNT:-}" =~ ^[0-9]+$ ]] || return 1
+    for (( i=1; i<=SERVER_COUNT; i++ )); do
+        name_var="SERVER_${i}_NAME" ip_var="SERVER_${i}_IP" stacks_var="SERVER_${i}_STACKS"
+        [ -n "${!name_var:-}" ] || continue
+        SERVER_NAMES+=("${!name_var}")
+        SERVER_ADDR[${!name_var}]="${!ip_var:-}"
+        SERVER_SSH_USER[${!name_var}]="${USER:-$(id -un)}"
+        SERVER_REPO[${!name_var}]="$_AI_ENGINEERING_LAB_REPO"
+        IFS=',' read -ra placed <<< "${!stacks_var:-}"
+        for s in "${placed[@]}"; do
+            [ -n "$s" ] && [ -z "${STACK_SERVER[$s]:-}" ] && STACK_SERVER[$s]="${!name_var}"
+        done
+    done
+    [ ${#SERVER_NAMES[@]} -gt 0 ] || return 1
+    REGISTRY_SOURCE=legacy
+}
+
+# Load the registry: the file when there is one (which makes this a
+# multi-server setup), else the old layout in .ai-engineering-lab.conf.
+# Returns 1 when there is neither, or the file is unreadable (REGISTRY_ERROR).
+load_registry() {
+    _registry_reset
+    if [ -f "$AI_ENGINEERING_LAB_SERVERS" ]; then
+        DEPLOYMENT_MODE=multi
+        parse_registry "$AI_ENGINEERING_LAB_SERVERS" 2>/dev/null && return 0
+        REGISTRY_ERROR=$(parse_registry "$AI_ENGINEERING_LAB_SERVERS" 2>&1 >/dev/null)
+        return 1
+    fi
+    _registry_from_legacy
+}
+
+# Load .ai-engineering-lab.conf (THIS_SERVER, DEPLOYMENT_MODE, the runtime
+# record) and the registry into the current shell. Returns 1 when neither
+# exists.
 load_config() {
+    local v
+    unset DEPLOYMENT_MODE THIS_SERVER SERVER_COUNT
+    for v in $(compgen -v SERVER_); do
+        [[ "$v" =~ ^SERVER_[0-9]+_ ]] && unset "$v"
+    done
+    if [ ! -f "$AI_ENGINEERING_LAB_CONF" ] && [ ! -f "$AI_ENGINEERING_LAB_SERVERS" ]; then
+        _registry_reset
+        return 1
+    fi
     if [ -f "$AI_ENGINEERING_LAB_CONF" ]; then
         # shellcheck disable=SC1090
         source "$AI_ENGINEERING_LAB_CONF"
+    fi
+    load_registry || true
+    return 0
+}
+
+# The registry's stacks: those in STACK_ORDER first, then any this version
+# doesn't know (kept as they are), sorted.
+_registry_stacks() {
+    local s
+    for s in "${STACK_ORDER[@]}"; do
+        [ -n "${STACK_SERVER[$s]:-}" ] && echo "$s"
+    done
+    for s in "${!STACK_SERVER[@]}"; do
+        [ -n "${STACK_NAMES[$s]:-}" ] || echo "$s"
+    done | sort
+}
+
+# The loaded registry as file text.
+registry_text() {
+    local n s
+    echo "# AI-LAB server registry: the same file on every server."
+    echo "# Changed by ./scripts/setup-servers.sh and ./scripts/migrate.sh;"
+    echo "# ./scripts/sync-servers.sh copies it to the other servers."
+    echo "serial $REGISTRY_SERIAL"
+    for n in "${SERVER_NAMES[@]}"; do
+        echo "server $n ${SERVER_ADDR[$n]} ${SERVER_SSH_USER[$n]} ${SERVER_REPO[$n]}"
+    done
+    while IFS= read -r s; do
+        [ -n "$s" ] && echo "stack $s ${STACK_SERVER[$s]}"
+    done < <(_registry_stacks)
+}
+
+# Put a registry file in place as it is (checked first, swapped in whole),
+# record multi-server mode and drop the old layout keys from
+# .ai-engineering-lab.conf.
+install_registry() {
+    local src="$1" dest="$AI_ENGINEERING_LAB_SERVERS" tmp
+    ( parse_registry "$src" >/dev/null ) || return 1
+    mkdir -p "$(dirname "$dest")" || return 1
+    tmp=$(mktemp "$dest.XXXXXX") || return 1
+    if ! { cp "$src" "$tmp" && chmod 644 "$tmp" && mv "$tmp" "$dest"; }; then
+        rm -f "$tmp"
+        return 1
+    fi
+    if [ -f "$AI_ENGINEERING_LAB_CONF" ]; then
+        sed -i -E '/^(SERVER_COUNT|SERVER_[0-9]+_(NAME|IP|STACKS))=/d' "$AI_ENGINEERING_LAB_CONF"
+    fi
+    set_config_value DEPLOYMENT_MODE multi
+}
+
+# Save the loaded registry (as changed by the registry_* setters) with the
+# next serial.
+write_registry() {
+    local tmp rc=0
+    tmp=$(mktemp) || return 1
+    REGISTRY_SERIAL=$((REGISTRY_SERIAL + 1))
+    { registry_text > "$tmp" && install_registry "$tmp"; } || rc=1
+    rm -f "$tmp"
+    if [ "$rc" -ne 0 ]; then REGISTRY_SERIAL=$((REGISTRY_SERIAL - 1)); fi
+    return "$rc"
+}
+
+# Add a server, or change one, in the loaded registry (write_registry saves).
+# Usage: registry_set_server <name> <address> <ssh user> <repo path>
+registry_set_server() {
+    local name="$1" addr="$2" user="$3" repo="$4" s
+    registry_field_ok name "$name" || { echo "Not a valid server name: '$name'" >&2; return 1; }
+    registry_field_ok addr "$addr" || { echo "Not a valid address: '$addr'" >&2; return 1; }
+    registry_field_ok user "$user" || { echo "Not a valid SSH user: '$user'" >&2; return 1; }
+    registry_field_ok path "$repo" || { echo "Not a valid repo path (absolute, no spaces): '$repo'" >&2; return 1; }
+    for s in "${SERVER_NAMES[@]}"; do
+        if [ "$s" != "$name" ] && [ "${SERVER_ADDR[$s]}" = "$addr" ]; then
+            echo "$s already has the address $addr" >&2
+            return 1
+        fi
+    done
+    [ -n "${SERVER_ADDR[$name]:-}" ] || SERVER_NAMES+=("$name")
+    SERVER_ADDR[$name]="$addr" SERVER_SSH_USER[$name]="$user" SERVER_REPO[$name]="$repo"
+}
+
+# Place a stack on a server in the loaded registry, or take it off any server
+# with an empty name. This only records where it runs: it moves nothing.
+# Usage: registry_place_stack <stack> [server]
+registry_place_stack() {
+    local stack="$1" server="${2:-}"
+    registry_field_ok stack "$stack" || { echo "Not a valid stack name: '$stack'" >&2; return 1; }
+    if [ -z "$server" ]; then
+        unset 'STACK_SERVER[$stack]'
         return 0
     fi
-    return 1
+    [ -n "${SERVER_ADDR[$server]:-}" ] || { echo "No server named '$server'" >&2; return 1; }
+    STACK_SERVER[$stack]="$server"
 }
+
+# The server a stack is placed on (empty if none). Needs load_config first.
+server_of_stack() { echo "${STACK_SERVER[$1]:-}"; }
+
+# The stacks placed on a server, comma-separated. Needs load_config first.
+stacks_on_server() {
+    local s out=""
+    while IFS= read -r s; do
+        [ -n "$s" ] && [ "${STACK_SERVER[$s]}" = "$1" ] && out+="$s,"
+    done < <(_registry_stacks)
+    echo "${out%,}"
+}
+
+# Is THIS_SERVER one of the registry's servers?
+this_server_listed() { [ -n "${THIS_SERVER:-}" ] && [ -n "${SERVER_ADDR[$THIS_SERVER]:-}" ]; }
 
 # Check if a stack is assigned to THIS server (returns 0 = yes, 1 = no)
 is_local_stack() {
     local stack="$1"
     load_config 2>/dev/null || return 0  # no config = treat everything as local
 
-    if [ "${DEPLOYMENT_MODE:-single}" = "single" ]; then
+    if [ "${DEPLOYMENT_MODE:-single}" != "multi" ]; then
         return 0  # single-server: everything is local
     fi
-
-    local i
-    for (( i=1; i<=SERVER_COUNT; i++ )); do
-        local name_var="SERVER_${i}_NAME"
-        local stacks_var="SERVER_${i}_STACKS"
-        if [ "${!name_var}" = "${THIS_SERVER}" ]; then
-            if echo ",${!stacks_var}," | grep -q ",${stack},"; then
-                return 0
-            fi
-        fi
-    done
-    return 1
+    [ -n "${STACK_SERVER[$stack]:-}" ] && [ "${STACK_SERVER[$stack]}" = "${THIS_SERVER:-}" ]
 }
 
-# Get the IP/host of the server running a given stack (falls back to localhost)
+# Get the address of the server running a given stack (falls back to localhost)
 get_stack_host() {
-    local stack="$1"
+    local stack="$1" server
     load_config 2>/dev/null || { echo "localhost"; return; }
-
-    local i
-    for (( i=1; i<=SERVER_COUNT; i++ )); do
-        local stacks_var="SERVER_${i}_STACKS"
-        local ip_var="SERVER_${i}_IP"
-        if echo ",${!stacks_var}," | grep -q ",${stack},"; then
-            echo "${!ip_var}"
-            return
-        fi
-    done
-    echo "localhost"
+    server="${STACK_SERVER[$stack]:-}"
+    if [ "${DEPLOYMENT_MODE:-single}" = "multi" ] && [ -n "$server" ] && [ -n "${SERVER_ADDR[$server]:-}" ]; then
+        echo "${SERVER_ADDR[$server]}"
+    else
+        echo "localhost"
+    fi
 }
 
 # Print a warning if the user is installing a stack not assigned to this server
@@ -1424,17 +1686,190 @@ check_server_hint() {
     local stack="$1"
     load_config 2>/dev/null || return 0
 
-    if [ "${DEPLOYMENT_MODE:-single}" = "single" ]; then
+    if [ "${DEPLOYMENT_MODE:-single}" != "multi" ]; then
         return 0
     fi
 
     if ! is_local_stack "$stack"; then
-        local target_host
-        target_host=$(get_stack_host "$stack")
-        echo -e "${YELLOW}Note:${NC} The '$stack' stack is assigned to ${target_host}, not this server."
+        local target
+        target=$(server_of_stack "$stack")
+        if [ -n "$target" ]; then
+            echo -e "${YELLOW}Note:${NC} The '$stack' stack is assigned to ${target} (${SERVER_ADDR[$target]}), not this server."
+        else
+            echo -e "${YELLOW}Note:${NC} The '$stack' stack isn't assigned to any server."
+        fi
         echo "      You can still install it here, but your config says it belongs elsewhere."
         echo
     fi
+}
+
+# Set POSTGRES_HOST in .env to the server PostgreSQL is on (multi-server only).
+update_env_hosts() {
+    [ -f "$AI_ENGINEERING_LAB_ENV_FILE" ] || return 0
+    [ "${DEPLOYMENT_MODE:-single}" = "multi" ] || return 0
+    local host current
+    host=$(get_stack_host postgresql)
+    current=$(get_env_value POSTGRES_HOST 2>/dev/null || true)
+    [ "$current" = "$host" ] && return 0
+    _write_key_line "$AI_ENGINEERING_LAB_ENV_FILE" POSTGRES_HOST "POSTGRES_HOST=$host" || return 1
+    echo -e "  ${GREEN}✓${NC} POSTGRES_HOST=$host in .env"
+}
+
+# Every stack's host, one line: compared before and after a registry change
+# to tell whether the proxies' upstreams moved.
+registry_hosts_fingerprint() {
+    local s
+    for s in "${STACK_ORDER[@]}"; do printf '%s=%s ' "$s" "$(get_stack_host "$s")"; done
+}
+
+# After the registry changed on this server: update .env, re-seed the
+# dashboard (its config.json lists the servers) and, when stack hosts moved,
+# restart it and re-run the Caddy proxy's installer so their upstreams follow.
+# Only what is installed here; nothing when the runtime can't be queried.
+# Needs PROJECT_DIR. Usage: apply_registry_here <fingerprint from before>
+apply_registry_here() {
+    local before="${1:-}" moved=false
+    load_config 2>/dev/null || return 0
+    update_env_hosts || ui_warning "Couldn't update POSTGRES_HOST in .env"
+    [ "$(registry_hosts_fingerprint)" = "$before" ] || moved=true
+    if [ "$(runtime_status)" != ok ]; then
+        echo -e "  ${DIM}Runtime not reachable here: the dashboard and proxy weren't refreshed.${NC}"
+        return 0
+    fi
+    if is_local_stack dashboard && is_stack_installed dashboard; then
+        if seed_dashboard_volumes >/dev/null; then
+            if [ "$moved" = true ]; then service_ctl restart dashboard.service || true; fi
+            echo -e "  ${GREEN}✓${NC} Dashboard refreshed"
+        else
+            ui_warning "Couldn't refresh the dashboard: run ./scripts/update.sh → Dashboard"
+        fi
+    fi
+    if [ "$moved" = true ] && is_local_stack caddy-proxy && is_stack_installed caddy-proxy; then
+        if "$PROJECT_DIR/scripts/install-caddy-proxy.sh" >/dev/null; then
+            echo -e "  ${GREEN}✓${NC} Caddy proxy upstreams updated"
+        else
+            ui_warning "Couldn't update the Caddy proxy: run ./scripts/install-caddy-proxy.sh"
+        fi
+    fi
+}
+
+# SSH to a registry server: no prompts, short timeout. Usage: server_ssh <name> <command>
+server_ssh() {
+    local name="$1"; shift
+    ssh -o BatchMode=yes -o ConnectTimeout=5 \
+        "${SERVER_SSH_USER[$name]}@${SERVER_ADDR[$name]}" "$@"
+}
+
+# Can each other server be reached, with a repo that has sync-servers.sh?
+# Prints a line per server; returns 1 when any can't.
+check_servers_reachable() {
+    local name rc=0
+    for name in "${SERVER_NAMES[@]}"; do
+        [ "$name" = "${THIS_SERVER:-}" ] && continue
+        if server_ssh "$name" "test -x ${SERVER_REPO[$name]}/scripts/sync-servers.sh" </dev/null 2>/dev/null; then
+            echo -e "  ${GREEN}✓${NC} $name (${SERVER_ADDR[$name]})"
+        else
+            echo -e "  ${YELLOW}!${NC} $name (${SERVER_ADDR[$name]}): no SSH, or no up-to-date repo at ${SERVER_REPO[$name]}"
+            rc=1
+        fi
+    done
+    return "$rc"
+}
+
+# Copy this server's registry to every other server in it and have each one
+# apply it (sync-servers.sh --receive). Servers that couldn't take it are
+# recorded as REGISTRY_UNSYNCED in install-state (the menu shows them) until a
+# later push reaches them. Returns 1 when any server couldn't.
+push_registry() {
+    local name out last
+    local -a unreached=()
+    load_config 2>/dev/null || true
+    [ "$REGISTRY_SOURCE" = file ] || { ui_error "No server registry to copy"; return 1; }
+    for name in "${SERVER_NAMES[@]}"; do
+        [ "$name" = "${THIS_SERVER:-}" ] && continue
+        if out=$(server_ssh "$name" \
+                "cd ${SERVER_REPO[$name]} && ./scripts/sync-servers.sh --receive $name" \
+                < "$AI_ENGINEERING_LAB_SERVERS" 2>&1); then
+            echo -e "  ${GREEN}✓${NC} $name: $(printf '%s\n' "$out" | tail -1)"
+        else
+            last=$(printf '%s\n' "$out" | grep -v '^[[:space:]]*$' | tail -1)
+            echo -e "  ${RED}✗${NC} $name: ${last:-no answer}"
+            unreached+=("$name")
+        fi
+    done
+    if [ ${#unreached[@]} -gt 0 ]; then
+        set_state REGISTRY_UNSYNCED "${unreached[*]}"
+        echo -e "  ${DIM}Run ./scripts/sync-servers.sh once they can be reached.${NC}"
+        return 1
+    fi
+    unset_state REGISTRY_UNSYNCED
+    return 0
+}
+
+# Take a registry another server sent (sync-servers.sh --receive) as server
+# <name>. Refuses (and changes nothing) when it is invalid, doesn't list
+# <name>, this machine is recorded as another server, or it is older than, or
+# conflicts with, the registry here. Exit codes: 0 taken or already current,
+# 1 invalid, 3 older, 4 conflict, 5 wrong server.
+# Usage: receive_registry <file> <name>
+receive_registry() {
+    local file="$1" name="$2" in_serial before here_serial=0 here_ok=false
+    if ! ( parse_registry "$file" >/dev/null ); then
+        parse_registry "$file" 2>&1 >/dev/null | sed 's/^/Rejected: /'
+        return 1
+    fi
+    in_serial=$(parse_registry "$file" >/dev/null 2>&1; echo "$REGISTRY_SERIAL")
+    if ! ( parse_registry "$file" >/dev/null && [ -n "${SERVER_ADDR[$name]:-}" ] ); then
+        echo "Rejected: '$name' isn't in this registry"
+        return 1
+    fi
+    load_config 2>/dev/null || true
+    if [ -n "${THIS_SERVER:-}" ] && [ "$THIS_SERVER" != "$name" ] && [ "${DEPLOYMENT_MODE:-}" = multi ]; then
+        echo "Rejected: this machine is '$THIS_SERVER', not '$name' (wrong address?)"
+        return 5
+    fi
+    if [ "$REGISTRY_SOURCE" = file ]; then
+        here_ok=true
+        here_serial="$REGISTRY_SERIAL"
+    fi
+    if [ "$here_ok" = true ]; then
+        if [ "$in_serial" -lt "$here_serial" ]; then
+            echo "Rejected: $name has a newer registry (serial $here_serial > $in_serial); run sync-servers.sh there"
+            return 3
+        fi
+        if [ "$in_serial" -eq "$here_serial" ]; then
+            if cmp -s "$file" "$AI_ENGINEERING_LAB_SERVERS"; then
+                echo "already current (serial $here_serial)"
+                return 0
+            fi
+            echo "Rejected: $name has a different registry with the same serial $here_serial (changed in two places); re-run setup-servers.sh on one server"
+            return 4
+        fi
+    elif [ -n "$REGISTRY_ERROR" ]; then
+        echo "Replacing an unreadable registry: $REGISTRY_ERROR" >&2
+    fi
+    before=$(registry_hosts_fingerprint)
+    install_registry "$file" || { echo "Couldn't write $AI_ENGINEERING_LAB_SERVERS"; return 1; }
+    set_config_value THIS_SERVER "$name"
+    unset_state REGISTRY_UNSYNCED
+    apply_registry_here "$before" >&2
+    echo "updated to serial $in_serial"
+}
+
+# Fetch the registry of another server (sync-servers.sh --print there) into
+# <out>, checked. Usage: fetch_registry <ssh user> <address> <repo path> <out>
+fetch_registry() {
+    local user="$1" addr="$2" repo="$3" out="$4"
+    if ! { registry_field_ok user "$user" && registry_field_ok addr "$addr" && registry_field_ok path "$repo"; }; then
+        ui_error "Not a valid SSH user, address or repo path"
+        return 1
+    fi
+    if ! ssh -o BatchMode=yes -o ConnectTimeout=5 "$user@$addr" \
+            "cd $repo && ./scripts/sync-servers.sh --print" > "$out" </dev/null; then
+        ui_error "Couldn't read the server list from $user@$addr:$repo"
+        return 1
+    fi
+    ( parse_registry "$out" >/dev/null )
 }
 
 # ──────────────────────────────────────────────────────────────
@@ -2589,15 +3024,7 @@ stack_marker() {
 
     if is_local_stack "$stack"; then
         echo -e " ${GREEN}[this server]${NC}"
-    else
-        local i
-        for (( i=1; i<=SERVER_COUNT; i++ )); do
-            local stacks_var="SERVER_${i}_STACKS"
-            local name_var="SERVER_${i}_NAME"
-            if echo ",${!stacks_var}," | grep -q ",${stack},"; then
-                echo -e " ${CYAN}[${!name_var}]${NC}"
-                return
-            fi
-        done
+    elif [ -n "${STACK_SERVER[$stack]:-}" ]; then
+        echo -e " ${CYAN}[${STACK_SERVER[$stack]}]${NC}"
     fi
 }

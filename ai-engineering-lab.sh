@@ -347,7 +347,6 @@ HI_MODE="" HI_MODE_COLOR=""
 HI_RT_TEXT="" HI_RT_DOT="" HI_RT_MODE="" HI_RT_TAG="" HI_RT_OTHER="" HI_RT_OTHER_MODE=""
 collect_header_info() {
     read_host_info
-    unset DEPLOYMENT_MODE THIS_SERVER SERVER_COUNT
     load_config 2>/dev/null || true
 
     HI_VERSION=$(cat "$PROJECT_DIR/VERSION" 2>/dev/null || echo "?")
@@ -552,16 +551,28 @@ render_header() {
 # (kept out of the pinned header so its height never changes).
 print_servers() {
     [ "${DEPLOYMENT_MODE:-}" = "multi" ] || return 0
-    local i
-    for (( i=1; i<=${SERVER_COUNT:-0}; i++ )); do
-        local name_var="SERVER_${i}_NAME" ip_var="SERVER_${i}_IP" stacks_var="SERVER_${i}_STACKS"
+    if [ -n "${REGISTRY_ERROR:-}" ]; then
+        hdr_more "${RED}Server registry can't be read:${NC} ${REGISTRY_ERROR}"
+        echo
+        return 0
+    fi
+    local name
+    for name in "${SERVER_NAMES[@]}"; do
         local marker="" sk joined=""
-        [ "${!name_var:-}" = "${THIS_SERVER:-}" ] && marker="  ${GREEN}← this server${NC}"
+        [ "$name" = "${THIS_SERVER:-}" ] && marker="  ${GREEN}← this server${NC}"
         local -a keys=()
-        IFS=',' read -ra keys <<< "${!stacks_var:-}"
+        IFS=',' read -ra keys <<< "$(stacks_on_server "$name")"
         for sk in "${keys[@]}"; do joined+="${STACK_NAMES[$sk]:-$sk}, "; done
-        hdr_more "$(printf '%-14s %-16s' "${!name_var:-?}" "${!ip_var:-?}")${DIM}${joined%, }${NC}${marker}"
+        hdr_more "$(printf '%-14s %-16s' "$name" "${SERVER_ADDR[$name]}")${DIM}${joined%, }${NC}${marker}"
     done
+    if ! this_server_listed; then
+        hdr_more "${YELLOW}This server (${THIS_SERVER:-not set}) isn't in the server list:${NC} Configure servers → Join"
+    elif [ "${REGISTRY_SOURCE:-}" = legacy ]; then
+        hdr_more "${YELLOW}Older server layout:${NC} Configure servers once to share it with the other servers"
+    fi
+    local unsynced
+    unsynced=$(get_state REGISTRY_UNSYNCED 2>/dev/null || true)
+    [ -z "$unsynced" ] || hdr_more "${YELLOW}Server list not copied to:${NC} ${unsynced} — Sync server list"
     echo
 }
 
@@ -890,14 +901,9 @@ stack_label() {
 }
 
 stack_server_name() {
-    local i
-    for (( i=1; i<=SERVER_COUNT; i++ )); do
-        local stacks_var="SERVER_${i}_STACKS" name_var="SERVER_${i}_NAME"
-        if [[ ",${!stacks_var}," == *",$1,"* ]]; then
-            echo "${!name_var}"; return
-        fi
-    done
-    echo "no server"
+    local server
+    server=$(server_of_stack "$1")
+    echo "${server:-no server}"
 }
 
 # Is a runtime ready for installs? Podman (and rootless Docker) need
@@ -1624,6 +1630,7 @@ MENU=(
     "#|System|"
     "servers|Configure servers|Choose single- or multi-server mode and which stacks run on which server."
     "migrate|Migrate a stack to another server|Move a stack and its data to another server over SSH."
+    "sync_servers|Sync server list|Copy this server's server list to the other servers over SSH, e.g. after one couldn't be reached. Multi-server only."
     "firewall|Firewall (UFW)|Open or close the stack ports in the UFW firewall."
     "osupdate|Update Ubuntu packages|Install security and bug-fix updates for the current Ubuntu release (apt upgrade)."
     "#|Container runtime|"
@@ -1662,6 +1669,7 @@ menu_entry_shown() {
         rt_check|rt_update) runtime_chosen ;;
         rt_status) runtime_chosen || runtime_installed podman || runtime_installed docker ;;
         rt_remove) runtime_removable ;;
+        sync_servers) [ "${DEPLOYMENT_MODE:-}" = multi ] ;;
         *) return 0 ;;
     esac
 }
@@ -1701,6 +1709,7 @@ handle_action() {
         env) run_step edit_env ;;
         servers) run_step "$SCRIPT_DIR/setup-servers.sh" ;;
         migrate) run_step "$SCRIPT_DIR/migrate.sh" ;;
+        sync_servers) run_step "$SCRIPT_DIR/sync-servers.sh" ;;
         firewall) run_step "$SCRIPT_DIR/ufw-setup.sh" ;;
         rt_status) run_step "$SCRIPT_DIR/runtime-status.sh" ;;
         rt_setup) run_step rt_setup_menu ;;

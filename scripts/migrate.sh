@@ -19,13 +19,22 @@ check_migrate_prerequisites() {
     echo "Checking prerequisites..."
     echo
 
-    # Multi-server mode
-    if load_config 2>/dev/null && [ "${DEPLOYMENT_MODE:-single}" = "multi" ]; then
-        echo -e "  ${GREEN}✓${NC} Multi-server mode active"
-    else
+    # Multi-server mode, with the shared registry
+    load_config 2>/dev/null || true
+    if [ "${DEPLOYMENT_MODE:-single}" != "multi" ]; then
         echo -e "  ${RED}✗${NC} Multi-server mode not active"
         echo "    Migration requires multi-server mode. Run: ./scripts/setup-servers.sh"
         ok=false
+    elif [ "$REGISTRY_SOURCE" != file ]; then
+        echo -e "  ${RED}✗${NC} No shared server registry${REGISTRY_ERROR:+ ($REGISTRY_ERROR)}"
+        echo "    Run ./scripts/setup-servers.sh once to create it."
+        ok=false
+    elif ! this_server_listed; then
+        echo -e "  ${RED}✗${NC} This server (${THIS_SERVER:-not set}) isn't in the registry"
+        echo "    Run ./scripts/setup-servers.sh → Join."
+        ok=false
+    else
+        echo -e "  ${GREEN}✓${NC} Multi-server mode active (this server: $THIS_SERVER)"
     fi
 
     # ssh
@@ -122,98 +131,52 @@ select_stack() {
 # --- Step 2: Select destination server ---
 
 select_destination() {
-    local available_servers=()
-    local server_labels=()
-    for (( s=1; s<=SERVER_COUNT; s++ )); do
-        local name_var="SERVER_${s}_NAME"
-        if [ "${!name_var}" != "$THIS_SERVER" ]; then
-            available_servers+=("$s")
-            local ip_var="SERVER_${s}_IP"
-            local stacks_var="SERVER_${s}_STACKS"
-            server_labels+=("${!name_var} (${!ip_var}) — ${!stacks_var}")
-        fi
+    local name
+    local -a names=() labels=()
+    for name in "${SERVER_NAMES[@]}"; do
+        [ "$name" = "$THIS_SERVER" ] && continue
+        names+=("$name")
+        labels+=("$name (${SERVER_ADDR[$name]}) — $(stacks_on_server "$name" | sed 's/^$/no stacks/')")
     done
 
-    if [ ${#available_servers[@]} -eq 0 ]; then
+    if [ ${#names[@]} -eq 0 ]; then
         ui_error "No other servers configured."
         exit 1
     fi
 
-    local selected
-    if [ "$HAS_GUM" = true ]; then
-        selected=$(printf '%s\n' "${server_labels[@]}" | gum filter \
-            --header="Select destination server" --header.foreground="111" --limit=1) || { echo "Cancelled."; exit 0; }
-    else
-        echo -e "  ${BOLD}Select destination server:${NC}"
-        echo
-        local j=1
-        for lbl in "${server_labels[@]}"; do
-            echo -e "    ${CYAN}$j${NC}) $lbl"
-            j=$((j + 1))
-        done
-        echo -e "    ${DIM}q) Quit${NC}"
-        echo
-        local choice
-        read -rp "  Choose: " choice
-        case "$choice" in
-            q|Q) echo "Bye."; exit 0 ;;
-            *)
-                if [[ "$choice" =~ ^[0-9]+$ ]] && [ "$choice" -ge 1 ] && [ "$choice" -le ${#server_labels[@]} ]; then
-                    selected="${server_labels[$((choice - 1))]}"
-                else
-                    echo "  Invalid choice."; exit 1
-                fi ;;
-        esac
-    fi
-
-    for (( i=0; i<${#server_labels[@]}; i++ )); do
-        if [ "${server_labels[$i]}" = "$selected" ]; then
-            local server_idx="${available_servers[$i]}"
-            local name_var="SERVER_${server_idx}_NAME"
-            local ip_var="SERVER_${server_idx}_IP"
-            DEST_SERVER_IDX="$server_idx"
-            DEST_SERVER_NAME="${!name_var}"
-            DEST_SERVER_IP="${!ip_var}"
-            break
-        fi
+    local selected i
+    selected=$(ui_choose "Select destination server" "${labels[@]}") || { echo "Cancelled."; exit 0; }
+    for i in "${!labels[@]}"; do
+        [ "${labels[$i]}" = "$selected" ] && DEST_SERVER_NAME="${names[$i]}"
     done
+    DEST_SERVER_IP="${SERVER_ADDR[$DEST_SERVER_NAME]}"
 
     echo
     echo -e "  Destination: ${GREEN}${DEST_SERVER_NAME}${NC} (${DEST_SERVER_IP})"
     echo
 }
 
-# --- Step 3: Get SSH details and verify connectivity ---
+# --- Step 3: Verify SSH and the repo on the destination (from the registry) ---
 
 verify_ssh() {
-    if [ "$HAS_GUM" = true ]; then
-        SSH_USER=$(ui_input "SSH user for ${DEST_SERVER_NAME}" "$USER")
-        REMOTE_PROJECT_DIR=$(ui_input "Repo path on ${DEST_SERVER_NAME}" "$PROJECT_DIR")
-    else
-        local ssh_user remote_path
-        read -rp "  SSH user for ${DEST_SERVER_NAME} [${USER}]: " ssh_user
-        SSH_USER="${ssh_user:-$USER}"
-        read -rp "  Repo path on ${DEST_SERVER_NAME} [${PROJECT_DIR}]: " remote_path
-        REMOTE_PROJECT_DIR="${remote_path:-$PROJECT_DIR}"
-    fi
-
+    SSH_USER="${SERVER_SSH_USER[$DEST_SERVER_NAME]}"
+    REMOTE_PROJECT_DIR="${SERVER_REPO[$DEST_SERVER_NAME]}"
     SSH_TARGET="${SSH_USER}@${DEST_SERVER_IP}"
 
-    echo
     echo -e "Testing SSH connection to ${CYAN}${SSH_TARGET}${NC}..."
 
     # Single SSH call: if the repo check succeeds, connectivity is proven too
-    if ssh -o ConnectTimeout=5 -o BatchMode=yes "$SSH_TARGET" "test -d '${REMOTE_PROJECT_DIR}/scripts'" 2>/dev/null; then
+    if server_ssh "$DEST_SERVER_NAME" "test -x '${REMOTE_PROJECT_DIR}/scripts/sync-servers.sh'" </dev/null 2>/dev/null; then
         echo -e "  ${GREEN}✓${NC} SSH connection successful"
         echo -e "  ${GREEN}✓${NC} Repository found on destination"
-    elif ssh -o ConnectTimeout=5 -o BatchMode=yes "$SSH_TARGET" true 2>/dev/null; then
+    elif server_ssh "$DEST_SERVER_NAME" true </dev/null 2>/dev/null; then
         echo -e "  ${GREEN}✓${NC} SSH connection successful"
-        echo -e "  ${RED}✗${NC} Repository not found at ${REMOTE_PROJECT_DIR} on ${DEST_SERVER_NAME}"
-        echo "    Clone the repo on the destination first."
+        echo -e "  ${RED}✗${NC} No up-to-date repository at ${REMOTE_PROJECT_DIR} on ${DEST_SERVER_NAME}"
+        echo "    Clone it there, or git pull."
         exit 1
     else
         echo -e "  ${RED}✗${NC} Cannot connect to ${SSH_TARGET}"
-        echo "    Make sure SSH key-based auth is set up."
+        echo "    Make sure SSH key-based auth is set up (the SSH user is in the server registry)."
         exit 1
     fi
 
@@ -307,139 +270,25 @@ install_on_destination() {
     echo
 }
 
-# --- Step 7: Update config on both servers ---
+# --- Step 7: Record the move in the registry and copy it to every server ---
 
 update_configs() {
-    echo -e "${CYAN}Step 4/4: Updating server configuration...${NC}"
+    echo -e "${CYAN}Step 4/4: Updating the server registry...${NC}"
 
-    # Find source and destination server indices
-    local src_idx=""
-    local i
-    for (( i=1; i<=SERVER_COUNT; i++ )); do
-        local name_var="SERVER_${i}_NAME"
-        if [ "${!name_var}" = "$THIS_SERVER" ]; then
-            src_idx="$i"
-            break
-        fi
-    done
-
-    if [ -z "$src_idx" ]; then
-        echo -e "  ${RED}Could not find source server in config.${NC}"
+    local before
+    before=$(registry_hosts_fingerprint)
+    registry_place_stack "$SELECTED_STACK" "$DEST_SERVER_NAME"
+    if ! write_registry; then
+        ui_error "Couldn't write $AI_ENGINEERING_LAB_SERVERS"
+        echo "    The stack runs on ${DEST_SERVER_NAME}; place it there with ./scripts/setup-servers.sh."
         return 1
     fi
+    echo -e "  ${GREEN}✓${NC} Registry saved (serial $REGISTRY_SERIAL)"
+    apply_registry_here "$before"
 
-    local src_stacks_var="SERVER_${src_idx}_STACKS"
-    local dest_stacks_var="SERVER_${DEST_SERVER_IDX}_STACKS"
-    local src_stacks="${!src_stacks_var}"
-    local dest_stacks="${!dest_stacks_var}"
-
-    # Remove stack from source server's list
-    local new_src_stacks
-    new_src_stacks=$(echo "$src_stacks" | tr ',' '\n' | grep -v "^${SELECTED_STACK}$" | paste -sd ',' -)
-
-    # Add stack to destination server's list
-    local new_dest_stacks
-    if [ -n "$dest_stacks" ]; then
-        new_dest_stacks="${dest_stacks},${SELECTED_STACK}"
-    else
-        new_dest_stacks="$SELECTED_STACK"
-    fi
-
-    # Update the variables
-    printf -v "SERVER_${src_idx}_STACKS" '%s' "$new_src_stacks"
-    printf -v "SERVER_${DEST_SERVER_IDX}_STACKS" '%s' "$new_dest_stacks"
-
-    # Write config locally
-    write_local_config
-    update_env_hosts
-
-    # Write config on destination and update env hosts in a single SSH call.
-    # Generate with THIS_SERVER set to destination name so no sed fixup is needed.
-    echo "  Updating config on ${DEST_SERVER_NAME}..."
-    local saved_this_server="$THIS_SERVER"
-    THIS_SERVER="$DEST_SERVER_NAME"
-    # shellcheck disable=SC2029  # REMOTE_PROJECT_DIR is expanded locally on purpose
-    generate_config | ssh "$SSH_TARGET" "
-        conf=\$HOME/.config/containers/systemd/.ai-engineering-lab.conf
-        mkdir -p \"\$(dirname \"\$conf\")\"
-        rt_lines=\$(grep -E '^(RUNTIME|DOCKER_MODE)=' \"\$conf\" 2>/dev/null || true)
-        cat > \"\$conf\"
-        [ -n \"\$rt_lines\" ] && echo \"\$rt_lines\" >> \"\$conf\"
-        cd '${REMOTE_PROJECT_DIR}'
-        source scripts/lib-ai-engineering-lab.sh
-        load_config
-        QUADLET_DIR=\$HOME/.config/containers/systemd
-        env_file=\$QUADLET_DIR/.env
-        if [ -f \"\$env_file\" ] && [ \"\$DEPLOYMENT_MODE\" = \"multi\" ]; then
-            for pair in \"POSTGRES_HOST=\$(get_stack_host postgresql)\"; do
-                vn=\"\${pair%%=*}\"; vv=\"\${pair#*=}\"
-                if grep -q \"^\${vn}=\" \"\$env_file\" 2>/dev/null; then
-                    sed -i \"s|^\${vn}=.*|\${vn}=\${vv}|\" \"\$env_file\"
-                elif grep -q \"^#.*\${vn}=\" \"\$env_file\" 2>/dev/null; then
-                    sed -i \"s|^#.*\${vn}=.*|\${vn}=\${vv}|\" \"\$env_file\"
-                else
-                    echo \"\${vn}=\${vv}\" >> \"\$env_file\"
-                fi
-            done
-        fi
-    " 2>/dev/null || true
-    THIS_SERVER="$saved_this_server"
-
-    echo -e "  ${GREEN}Configuration updated on both servers.${NC}"
+    echo "  Copying it to the other servers..."
+    push_registry || true
     echo
-}
-
-# Update cross-server host vars in .env (same logic as setup-servers.sh)
-update_env_hosts() {
-    local env_file="$QUADLET_DIR/.env"
-    [ -f "$env_file" ] || return 0
-
-    if [ "${DEPLOYMENT_MODE}" = "single" ]; then
-        return 0
-    fi
-
-    local pg_host
-    pg_host=$(get_stack_host "postgresql")
-
-    local var_name="POSTGRES_HOST" var_value="$pg_host"
-    if grep -q "^${var_name}=" "$env_file" 2>/dev/null; then
-        sed -i.bak "s|^${var_name}=.*|${var_name}=${var_value}|" "$env_file"
-    elif grep -q "^#.*${var_name}=" "$env_file" 2>/dev/null; then
-        sed -i.bak "s|^#.*${var_name}=.*|${var_name}=${var_value}|" "$env_file"
-    else
-        echo "${var_name}=${var_value}" >> "$env_file"
-    fi
-    rm -f "$env_file.bak"
-
-    echo -e "  ${GREEN}Updated cross-server host vars in .env${NC}"
-}
-
-# Generate config file content
-generate_config() {
-    echo "# AI-LAB — Server Configuration"
-    echo "# Generated by migrate.sh"
-    echo "DEPLOYMENT_MODE=$DEPLOYMENT_MODE"
-    echo "THIS_SERVER=$THIS_SERVER"
-    echo "SERVER_COUNT=$SERVER_COUNT"
-
-    local i
-    for (( i=1; i<=SERVER_COUNT; i++ )); do
-        local name_var="SERVER_${i}_NAME"
-        local ip_var="SERVER_${i}_IP"
-        local stacks_var="SERVER_${i}_STACKS"
-        echo "SERVER_${i}_NAME=${!name_var}"
-        echo "SERVER_${i}_IP=${!ip_var}"
-        echo "SERVER_${i}_STACKS=${!stacks_var}"
-    done
-}
-
-# Write config locally (same format as setup-servers.sh)
-write_local_config() {
-    local conf_file="$AI_ENGINEERING_LAB_CONF"
-    mkdir -p "$(dirname "$conf_file")"
-    generate_config > "$conf_file"
-    save_runtime_config
-    echo -e "  ${GREEN}Local config updated.${NC}"
 }
 
 # --- Main ---
