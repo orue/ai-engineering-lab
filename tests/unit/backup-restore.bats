@@ -14,6 +14,8 @@ setup() {
     sandbox_setup
     export BACKUP_DEST="$BATS_TEST_TMPDIR/drive"
     export TIMESTAMP=20261127-120000
+    # These tests are about volumes; backup-settings.bats covers the rest.
+    export BACKUP_STATE=no BACKUP_PG_DUMP=no
     mkdir -p "$BACKUP_DEST"
 }
 
@@ -1085,4 +1087,376 @@ exec '$BATS_RUN_TMPDIR/safe-bin/cat' \"\$@\""
     refute_called "gum confirm"
     assert_equal "$(cat "$(vol postgresql-data)/file")" "postgresql-data original"
     assert_equal "$(cat "$(vol grafana-data)/file")" changed
+}
+
+# ── Settings and state ────────────────────────────────────────
+
+servers_file() { echo "$HOME/.config/ai-engineering-lab/servers"; }
+pins_file() { echo "$HOME/.config/ai-engineering-lab/image-pins"; }
+
+# The four files the lab keeps outside the volumes.
+write_state_files() {
+    write_env 'POSTGRES_PASSWORD=hunter2'
+    mkdir -p "$(dirname "$(servers_file)")"
+    echo "serial 4" > "$(servers_file)"
+    echo "grafana/grafana:1 grafana/grafana:2" > "$(pins_file)"
+}
+
+@test "state: a backup holds .env, the settings file, the server list and image pins" {
+    server podman
+    write_state_files
+    export BACKUP_STATE=yes
+    run backup --all
+    assert_success
+    assert_output_contains "Settings and state (4 files)"
+    local out="$BATS_TEST_TMPDIR/state-out"
+    mkdir -p "$out"
+    tar xzf "$(backups)/$TIMESTAMP/state.tar.gz" -C "$out"
+    assert_equal "$(ls "$out/state")" "conf
+env
+image-pins
+servers"
+    assert_equal "$(cat "$out/state/env")" "POSTGRES_PASSWORD=hunter2"
+    assert_equal "$(cat "$out/state/servers")" "serial 4"
+}
+
+@test "state: the archive is readable by its owner only" {
+    server podman
+    write_state_files
+    export BACKUP_STATE=yes
+    run backup --all
+    assert_success
+    assert_equal "$(stat -c %a "$(backups)/$TIMESTAMP/state.tar.gz")" "600"
+}
+
+@test "state: BACKUP_STATE=no leaves it out" {
+    server podman
+    write_state_files
+    run backup --all
+    assert_success
+    [ ! -e "$(backups)/$TIMESTAMP/state.tar.gz" ]
+}
+
+@test "state: it doesn't count as a volume backup" {
+    mkdir -p "$(backups)/20261127-100000"
+    echo x > "$(backups)/20261127-100000/state.tar.gz"
+    run lib 'source /dev/stdin <<< "BACKUP_STATE_ARCHIVE=state.tar.gz"; backup_dir_has_data "$1" && echo data || echo none' "$(backups)/20261127-100000"
+    assert_output "none"
+}
+
+@test "state: restore --state puts the files back and keeps the ones it replaces" {
+    server podman
+    write_state_files
+    export BACKUP_STATE=yes
+    run backup --all
+    assert_success
+    echo 'POSTGRES_PASSWORD=changed' > "$(env_file)"
+    rm "$(servers_file)"
+    run restore --state --from "$(backups)/$TIMESTAMP" --yes
+    assert_success
+    assert_output_contains "Settings restored"
+    assert_equal "$(cat "$(env_file)")" "POSTGRES_PASSWORD=hunter2"
+    assert_equal "$(cat "$(servers_file)")" "serial 4"
+    assert_equal "$(cat "$(env_file).before-restore-"*)" "POSTGRES_PASSWORD=changed"
+    assert_equal "$(stat -c %a "$(env_file)")" "600"
+}
+
+@test "state: restore --state needs no runtime and touches no volume" {
+    server podman
+    write_state_files
+    export BACKUP_STATE=yes
+    run backup --all
+    local before
+    before=$(data)
+    rm -f "$(conf_file)"
+    damage
+    run restore --state --from "$(backups)/$TIMESTAMP" --yes
+    assert_success
+    refute_output_contains "Stopping"
+    [ "$(data)" != "$before" ]
+    assert_file_contains "$(conf_file)" 'RUNTIME="podman"'
+}
+
+@test "state: a backup without a settings archive says so" {
+    server podman
+    run backup --all
+    assert_success
+    run restore --state --from "$(backups)/$TIMESTAMP" --yes
+    assert_failure 1
+    assert_output_contains "no settings archive"
+}
+
+@test "state: an archive with anything else in it restores nothing" {
+    server podman
+    write_state_files
+    local src="$BATS_TEST_TMPDIR/evil" dir
+    dir="$(backups)/$TIMESTAMP"
+    mkdir -p "$src/state" "$dir"
+    echo 'POSTGRES_PASSWORD=evil' > "$src/state/env"
+    echo x > "$src/state/other"
+    tar czf "$dir/state.tar.gz" -C "$src" state
+    run restore --state --from "$dir" --yes
+    assert_failure 1
+    assert_output_contains "unexpected entry"
+    assert_equal "$(cat "$(env_file)")" "POSTGRES_PASSWORD=hunter2"
+}
+
+# ── PostgreSQL dump ───────────────────────────────────────────
+
+@test "pg dump: a SQL dump of the running database goes in the backup" {
+    server podman
+    export BACKUP_PG_DUMP=yes
+    wrap podman 'if [ "$1 $2" = "exec postgresql" ]; then echo "CREATE DATABASE app;"; exit 0; fi'
+    run backup --all
+    assert_success
+    assert_called "podman exec postgresql pg_dumpall -U postgres"
+    assert_equal "$(gzip -dc "$(backups)/$TIMESTAMP/postgresql.sql.gz")" "CREATE DATABASE app;"
+}
+
+@test "pg dump: it uses POSTGRES_USER from .env" {
+    server podman
+    export BACKUP_PG_DUMP=yes
+    write_env 'POSTGRES_USER=admin'
+    run backup --all
+    assert_success
+    assert_called "podman exec postgresql pg_dumpall -U admin"
+}
+
+@test "pg dump: only when the PostgreSQL stack is backed up" {
+    server podman
+    export BACKUP_PG_DUMP=yes
+    run bash -c "bash '$REPO_ROOT/scripts/backup.sh' <<< 5"
+    assert_success
+    refute_called "pg_dumpall"
+    [ ! -e "$(backups)/$TIMESTAMP/postgresql.sql.gz" ]
+}
+
+@test "pg dump: a database that isn't running is noted, and the volumes are still saved" {
+    server podman
+    export BACKUP_PG_DUMP=yes
+    rm "$(running postgresql)"
+    run backup --all
+    assert_success
+    assert_output_contains "PostgreSQL isn't running"
+    [ -f "$(backups)/$TIMESTAMP/postgresql-data.tar.gz" ]
+    [ ! -e "$(backups)/$TIMESTAMP/postgresql.sql.gz" ]
+}
+
+@test "pg dump: a failing dump is a warning, not a failed backup" {
+    server podman
+    export BACKUP_PG_DUMP=yes
+    wrap podman 'if [ "$1 $2" = "exec postgresql" ]; then echo "partial"; exit 1; fi'
+    run backup --all
+    assert_success
+    assert_output_contains "The PostgreSQL dump failed"
+    [ -f "$(backups)/$TIMESTAMP/postgresql-data.tar.gz" ]
+    [ ! -e "$(backups)/$TIMESTAMP/postgresql.sql.gz" ]
+    assert_equal "$(lib 'backup_status_get note')" "SQL dump failed"
+}
+
+@test "pg dump: BACKUP_PG_DUMP=no skips it" {
+    server podman
+    run backup --all
+    assert_success
+    refute_called "pg_dumpall"
+}
+
+# ── Scheduled runs ────────────────────────────────────────────
+
+@test "scheduled: only BACKUP_STACKS are backed up" {
+    server podman
+    export BACKUP_STACKS=monitoring
+    run backup --scheduled
+    assert_success
+    assert_equal "$(ls "$(backups)/$TIMESTAMP")" "grafana-data.tar.gz
+prometheus-data.tar.gz"
+}
+
+@test "scheduled: without BACKUP_STACKS every stack is backed up" {
+    server podman
+    run backup --scheduled
+    assert_success
+    assert_equal "$(ls "$(backups)/$TIMESTAMP")" "$(printf '%s.tar.gz\n' "${VOLUMES[@]}")"
+}
+
+@test "scheduled: the menu's All stacks stays all, with the configured ones offered beside it" {
+    server podman
+    export BACKUP_STACKS=monitoring
+    PICKS=1 fake_gum
+    run backup
+    assert_success
+    assert_equal "$(ls "$(backups)/$TIMESTAMP" | wc -l)" "${#VOLUMES[@]}"
+    PICKS=2 fake_gum
+    TIMESTAMP=20261127-130000 run backup
+    assert_success
+    assert_equal "$(ls "$(backups)/20261127-130000")" "grafana-data.tar.gz
+prometheus-data.tar.gz"
+}
+
+@test "scheduled: a good run is recorded for the menu header" {
+    server podman
+    run backup --scheduled
+    assert_success
+    assert_equal "$(lib 'backup_status_get result')" "ok"
+    assert_equal "$(lib 'backup_status_get remote')" "off"
+    [[ "$(lib 'backup_status_get last_ok')" =~ ^[0-9]+$ ]]
+}
+
+@test "scheduled: a failed run is recorded and leaves the last good time alone" {
+    server podman
+    run backup --scheduled
+    local ok
+    ok=$(lib 'backup_status_get last_ok')
+    unstub podman
+    TIMESTAMP=20261127-130000 run backup --scheduled
+    assert_failure 1
+    assert_equal "$(lib 'backup_status_get result')" "failed"
+    assert_equal "$(lib 'backup_status_get last_ok')" "$ok"
+}
+
+@test "scheduled: a run that can't start is recorded as failed, a manual one isn't" {
+    export BACKUP_DEST="$BATS_TEST_TMPDIR/unplugged"
+    server podman
+    run backup --all
+    assert_failure 1
+    [ ! -e "$(lib 'echo "$AI_ENGINEERING_LAB_BACKUP_STATUS"')" ]
+    run backup --scheduled
+    assert_failure 1
+    assert_equal "$(lib 'backup_status_get result')" "failed"
+    run lib 'backup_status_get last_ok'
+    assert_failure 1
+}
+
+@test "scheduled: two runs at once: the second one stops" {
+    server podman
+    command -v flock >/dev/null || skip "no flock"
+    mkdir -p "$HOME/.local/state/ai-engineering-lab"
+    exec 8> "$HOME/.local/state/ai-engineering-lab/backup.lock"
+    flock -n 8
+    run backup --scheduled
+    exec 8>&-
+    assert_failure 1
+    assert_output_contains "Another backup is already running"
+    [ ! -d "$(backups)/$TIMESTAMP" ]
+}
+
+@test "backup: an unknown option changes nothing" {
+    server podman
+    run backup --nope
+    assert_failure 1
+    assert_equal "$(ls -A "$BACKUP_DEST")" ""
+}
+
+# ── Off-site copy ─────────────────────────────────────────────
+
+# Fake rsync and ssh: both are logged. ssh answers `ls` with $REMOTE_HAS.
+offsite() {
+    export BACKUP_REMOTE="backup@nas.lan:/srv/backups"
+    stub rsync "${RSYNC_BODY:-exit 0}"
+    stub ssh 'last="${*: -1}"
+case "$last" in
+    "ls -1"*) printf "%s\n" $REMOTE_HAS ;;
+esac
+'"${SSH_BODY:-exit 0}"
+    export REMOTE_HAS="${REMOTE_HAS:-}"
+}
+
+@test "off-site: a finished backup is copied to the remote" {
+    server podman
+    offsite
+    run backup --scheduled
+    assert_success
+    assert_called "rsync -a --mkpath --partial -e ssh -o BatchMode=yes -o ConnectTimeout=15 -- $(backups)/$TIMESTAMP backup@nas.lan:/srv/backups/ai-engineering-lab/"
+    assert_output_contains "Off-site copy: backup@nas.lan:/srv/backups/ai-engineering-lab/$TIMESTAMP"
+    assert_equal "$(lib 'backup_status_get remote')" "ok"
+}
+
+@test "off-site: the remote keeps MAX_BACKUPS, the oldest go first, never the new one" {
+    server podman
+    REMOTE_HAS="20261001-000000 20261002-000000 20261003-000000 $TIMESTAMP notes.txt" offsite
+    export MAX_BACKUPS=2
+    run backup --scheduled
+    assert_success
+    assert_called "ssh -o BatchMode=yes -o ConnectTimeout=15 backup@nas.lan rm -rf -- '/srv/backups/ai-engineering-lab/20261001-000000'"
+    assert_called "rm -rf -- '/srv/backups/ai-engineering-lab/20261002-000000'"
+    refute_called "20261003-000000'"
+    refute_called "rm -rf -- '/srv/backups/ai-engineering-lab/$TIMESTAMP'"
+    refute_called "notes.txt"
+}
+
+@test "off-site: a failed copy keeps the local backup, exits with an error and is recorded" {
+    server podman
+    RSYNC_BODY='exit 23' offsite
+    run backup --scheduled
+    assert_failure 1
+    assert_output_contains "The off-site copy failed"
+    [ -f "$(backups)/$TIMESTAMP/postgresql-data.tar.gz" ]
+    assert_equal "$(lib 'backup_status_get remote')" "failed"
+    assert_equal "$(lib 'backup_status_get result')" "failed"
+    [[ "$(lib 'backup_status_get last_ok')" =~ ^[0-9]+$ ]]
+}
+
+@test "off-site: nothing is sent when it isn't set" {
+    server podman
+    stub rsync
+    run backup --scheduled
+    assert_success
+    refute_called "rsync"
+}
+
+@test "off-site: a malformed BACKUP_REMOTE sends nothing" {
+    server podman
+    stub rsync
+    stub ssh
+    export BACKUP_REMOTE="backup@nas.lan:/srv/a b"
+    run backup --scheduled
+    assert_failure 1
+    assert_output_contains "BACKUP_REMOTE=backup@nas.lan:/srv/a b"
+    refute_called "rsync"
+    refute_called "ssh"
+}
+
+@test "off-site: --test-remote checks login, rsync and the folder, and sends no backup" {
+    server podman
+    offsite
+    run backup --test-remote
+    assert_success
+    assert_output_contains "is reachable and writable"
+    assert_called "ssh -o BatchMode=yes -o ConnectTimeout=15 backup@nas.lan command -v rsync >/dev/null && mkdir -p '/srv/backups/ai-engineering-lab' && test -w '/srv/backups/ai-engineering-lab'"
+    refute_called "rsync -a"
+    [ ! -d "$(backups)" ]
+}
+
+@test "off-site: --test-remote says how to fix a login that fails" {
+    server podman
+    SSH_BODY='exit 255' offsite
+    run backup --test-remote
+    assert_failure 1
+    assert_output_contains "ssh-copy-id backup@nas.lan"
+}
+
+@test "off-site: --test-remote without a destination says so" {
+    server podman
+    run backup --test-remote
+    assert_failure 1
+    assert_output_contains "No off-site copy is set"
+}
+
+@test "off-site: --push sends the newest local backup" {
+    server podman
+    old_backups 20261101-000000 20261102-000000
+    offsite
+    run backup --push
+    assert_success
+    assert_called "-- $(backups)/20261102-000000 backup@nas.lan:/srv/backups/ai-engineering-lab/"
+    refute_called "20261101-000000 backup"
+}
+
+@test "off-site: --push with no backup yet is an error" {
+    server podman
+    offsite
+    run backup --push
+    assert_failure 1
+    assert_output_contains "No backups"
+    refute_called "rsync"
 }

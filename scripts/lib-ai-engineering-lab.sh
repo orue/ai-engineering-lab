@@ -236,7 +236,157 @@ backup_dest() {
 # (the older backup format)? restore.sh only offers, and backup.sh only
 # counts, folders that do.
 backup_dir_has_data() {
-    [ -n "$(find "$1" -maxdepth 1 -mindepth 1 \( -type d -o -name '*.tar.gz' \) -print -quit 2>/dev/null)" ]
+    [ -n "$(find "$1" -maxdepth 1 -mindepth 1 \( -type d -o \( -name '*.tar.gz' ! -name "$BACKUP_STATE_ARCHIVE" \) \) -print -quit 2>/dev/null)" ]
+}
+
+# ── Backup settings ───────────────────────────────────────────
+# Kept in .env beside BACKUP_DEST, so the menu, backup.sh and the timer read the
+# same values. The environment wins for one run, then .env, then the default.
+#   BACKUP_DEST     where backups go (default /mnt/backup; see backup_dest)
+#   MAX_BACKUPS     how many to keep, here and off-site (7)
+#   BACKUP_STACKS   comma-separated stacks a scheduled run backs up (all)
+#   BACKUP_STATE    also save .env, the server list and image pins: yes|no (yes)
+#   BACKUP_PG_DUMP  also save a SQL dump of PostgreSQL: yes|no (yes)
+#   BACKUP_DAYS     daily, or Mon,Tue,... — when the timer runs (daily)
+#   BACKUP_TIMES    HH:MM, comma-separated — when the timer runs (03:00)
+#   BACKUP_REMOTE   user@host:/path — copy each backup there over SSH (off)
+BACKUP_STATE_ARCHIVE="state.tar.gz"
+BACKUP_PG_DUMP_FILE="postgresql.sql.gz"
+BACKUP_UNIT="ai-engineering-lab-backup"
+BACKUP_UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+AI_ENGINEERING_LAB_BACKUP_STATUS="${AI_ENGINEERING_LAB_BACKUP_STATUS:-${XDG_STATE_HOME:-$HOME/.local/state}/ai-engineering-lab/backup-status}"
+
+backup_default() {
+    case "$1" in
+        MAX_BACKUPS) echo 7 ;;
+        BACKUP_STATE|BACKUP_PG_DUMP) echo yes ;;
+        BACKUP_DAYS) echo daily ;;
+        BACKUP_TIMES) echo 03:00 ;;
+        *) echo "" ;;
+    esac
+}
+
+backup_setting() {
+    local key="$1" val="${!1:-}"
+    [ -n "$val" ] || val=$(get_env_value "$key") || true
+    [ -n "$val" ] || val=$(backup_default "$key")
+    echo "$val"
+}
+
+# Exit 0 when <value> is fine for <key>; otherwise print why and exit 1.
+backup_validate() {
+    local key="$1" val="$2" s
+    local -a stack_list
+    case "$key" in
+        BACKUP_DEST)
+            # shellcheck disable=SC2088  # matching a literal "~/" on purpose
+            case "$val" in /*|"~/"*) ;; *) echo "Use a full path (/mnt/backup) or one under your home (~/backups)."; return 1 ;; esac
+            case "$val" in
+                *[:\'\"\\\$\`]*|*$'\n'*) echo "The path can't contain : ' \" \\ \$ or a backtick."; return 1 ;;
+            esac ;;
+        MAX_BACKUPS)
+            [[ "$val" =~ ^[1-9][0-9]{0,8}$ ]] || { echo "Use a whole number, 1 or more."; return 1; } ;;
+        BACKUP_STATE|BACKUP_PG_DUMP)
+            case "$val" in yes|no) ;; *) echo "Use yes or no."; return 1 ;; esac ;;
+        BACKUP_DAYS)
+            [[ "$val" =~ ^(daily|(Mon|Tue|Wed|Thu|Fri|Sat|Sun)(,(Mon|Tue|Wed|Thu|Fri|Sat|Sun))*)$ ]] \
+                || { echo "Use daily, or days like Mon,Wed,Fri."; return 1; } ;;
+        BACKUP_TIMES)
+            [[ "$val" =~ ^([01][0-9]|2[0-3]):[0-5][0-9](,([01][0-9]|2[0-3]):[0-5][0-9]){0,5}$ ]] \
+                || { echo "Use 24-hour times like 03:00 or 03:00,15:30 (up to 6)."; return 1; } ;;
+        BACKUP_STACKS)
+            IFS=',' read -ra stack_list <<< "$val"
+            [ "${#stack_list[@]}" -gt 0 ] || { echo "Name at least one stack."; return 1; }
+            for s in "${stack_list[@]}"; do
+                [ -n "${STACK_NAMES[$s]:-}" ] || { echo "Unknown stack: $s"; return 1; }
+            done ;;
+        BACKUP_REMOTE)
+            [[ "$val" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9.-]*:/[A-Za-z0-9._/-]*$ ]] \
+                || { echo "Use user@host:/absolute/path (letters, digits and . _ - / only)."; return 1; } ;;
+        *) echo "Unknown backup setting: $key"; return 1 ;;
+    esac
+}
+
+# Save <key>=<value> in .env (created with mode 600 when missing). An empty
+# value removes the key, which brings the default back.
+backup_set() {
+    local key="$1" val="$2" msg
+    if [ -z "$val" ]; then
+        backup_unset "$key"
+        return
+    fi
+    if ! msg=$(backup_validate "$key" "$val"); then
+        echo "$msg" >&2
+        return 1
+    fi
+    if [ ! -f "$AI_ENGINEERING_LAB_ENV_FILE" ]; then
+        (umask 077; mkdir -p "$(dirname "$AI_ENGINEERING_LAB_ENV_FILE")" && : > "$AI_ENGINEERING_LAB_ENV_FILE") || return 1
+    fi
+    _write_key_line "$AI_ENGINEERING_LAB_ENV_FILE" "$key" "$key=$val"
+}
+
+backup_unset() {
+    [ -f "$AI_ENGINEERING_LAB_ENV_FILE" ] || return 0
+    sed -i "/^${1}=/d" "$AI_ENGINEERING_LAB_ENV_FILE"
+}
+
+# One systemd OnCalendar= line per time of day, from BACKUP_DAYS and BACKUP_TIMES.
+backup_oncalendar() {
+    local days times prefix="" t
+    local -a ts
+    days=$(backup_setting BACKUP_DAYS)
+    times=$(backup_setting BACKUP_TIMES)
+    [ "$days" = daily ] || prefix="$days "
+    IFS=',' read -ra ts <<< "$times"
+    for t in "${ts[@]}"; do
+        printf '%s*-*-* %s:00\n' "$prefix" "$t"
+    done
+}
+
+# What the last backup run left behind: result, last_run, last_ok, remote, note.
+backup_status_get() {
+    [ -f "$AI_ENGINEERING_LAB_BACKUP_STATUS" ] || return 1
+    local line
+    line=$(grep -E "^${1}=" "$AI_ENGINEERING_LAB_BACKUP_STATUS" 2>/dev/null | tail -1) || return 1
+    [ -n "$line" ] || return 1
+    echo "${line#*=}"
+}
+backup_status_set() {
+    _write_key_line "$AI_ENGINEERING_LAB_BACKUP_STATUS" "$1" "$1=$2"
+}
+
+backup_schedule_installed() {
+    [ -f "$BACKUP_UNIT_DIR/$BACKUP_UNIT.timer" ]
+}
+
+# "5m", "3h", "2d" for a number of seconds.
+backup_age_text() {
+    local s="$1"
+    if [ "$s" -lt 3600 ]; then echo "$((s / 60))m"
+    elif [ "$s" -lt 86400 ]; then echo "$((s / 3600))h"
+    else echo "$((s / 86400))d"; fi
+}
+
+# "ok|<text>" or "warn|<text>" for the menu header; nothing until a run is
+# recorded. A failed last run, or none for 3 days (10 when the timer isn't
+# daily), is a warning.
+backup_last_summary() {
+    local result last_ok now age limit=259200
+    result=$(backup_status_get result) || return 0
+    last_ok=$(backup_status_get last_ok) || last_ok=""
+    now=$(date +%s)
+    [ "$(backup_setting BACKUP_DAYS)" = daily ] || limit=864000
+    if [ "$result" != ok ]; then
+        echo "warn|last backup failed"
+    elif [[ "$last_ok" =~ ^[0-9]+$ ]]; then
+        age=$((now - last_ok))
+        [ "$age" -ge 0 ] || age=0
+        if [ "$age" -gt "$limit" ] && backup_schedule_installed; then
+            echo "warn|last backup $(backup_age_text "$age") ago"
+        else
+            echo "ok|backup $(backup_age_text "$age") ago"
+        fi
+    fi
 }
 
 # Make <line> the line for <key> in a KEY=value file, creating the file if

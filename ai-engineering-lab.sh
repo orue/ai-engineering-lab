@@ -754,6 +754,18 @@ print_checks() {
         hints+=("${n_left// /} deployed file(s) no stack uses any more: choose Uninstall / Reset → \"Remove leftovers\"")
     fi
 
+    # The last backup run, once there is one: a failed run or a stale schedule is flagged.
+    local bk
+    bk=$(backup_last_summary)
+    if [ -n "$bk" ]; then
+        if [ "${bk%%|*}" = ok ]; then
+            parts+=("$ok ${bk#*|}")
+        else
+            parts+=("$warn ${bk#*|}")
+            hints+=("Check it: choose \"Backup settings & schedule\" → \"Last result and next run\"")
+        fi
+    fi
+
     [ "$HAS_GUM" = true ] && parts+=("$ok gum")
 
     local line="" p
@@ -1552,6 +1564,177 @@ confirm_then() {
     fi
 }
 
+# ──────────────────────────────────────────────────────────────
+# Backup settings & schedule
+# ──────────────────────────────────────────────────────────────
+
+# What a backup run is set to do, as the menu shows it.
+backup_show_settings() {
+    local dest keep stacks state pg sched remote last
+    dest=$(backup_dest)
+    keep=$(backup_setting MAX_BACKUPS)
+    stacks=$(backup_setting BACKUP_STACKS); stacks="${stacks:-all}"
+    state=$(backup_setting BACKUP_STATE)
+    pg=$(backup_setting BACKUP_PG_DUMP)
+    remote=$(backup_setting BACKUP_REMOTE); remote="${remote:-not set (backups stay on this server)}"
+    if backup_schedule_installed; then
+        sched="on — $(backup_setting BACKUP_DAYS) at $(backup_setting BACKUP_TIMES)"
+    else
+        sched="off"
+    fi
+    last=$(backup_last_summary); last="${last#*|}"
+    ui_section "Backup settings"
+    printf "  %-18s %s\n" "Destination" "$dest"
+    printf "  %-18s %s\n" "Keep" "the newest $keep"
+    printf "  %-18s %s\n" "Stacks (scheduled)" "$stacks"
+    printf "  %-18s %s\n" "Settings and state" "$state"
+    printf "  %-18s %s\n" "PostgreSQL dump" "$pg"
+    printf "  %-18s %s\n" "Schedule" "$sched"
+    printf "  %-18s %s\n" "Off-site copy" "$remote"
+    [ -z "$last" ] || printf "  %-18s %s\n" "Last result" "$last"
+}
+
+# Ask for a new value of <key>; an empty answer brings the default back.
+backup_edit_value() {
+    local key="$1" prompt="$2" cur val
+    if [ "$key" = BACKUP_DEST ]; then cur=$(backup_dest); else cur=$(backup_setting "$key"); fi
+    val=$(ui_input "$prompt" "$cur") || return 0
+    if [ "$val" = "$cur" ]; then
+        echo "  Unchanged."
+        return 0
+    fi
+    if backup_set "$key" "$val"; then
+        ui_success "Saved"
+        case "$key" in BACKUP_DAYS|BACKUP_TIMES) backup_apply_schedule ;; esac
+    fi
+}
+
+# yes ↔ no.
+backup_toggle() {
+    local key="$1" cur
+    cur=$(backup_setting "$key")
+    if [ "$cur" = yes ]; then backup_set "$key" no; else backup_set "$key" yes; fi
+    ui_success "$key is now $(backup_setting "$key")"
+}
+
+# After the days or times changed, rewrite the timer if it's on.
+backup_apply_schedule() {
+    backup_schedule_installed || return 0
+    "$SCRIPT_DIR/backup-schedule.sh" apply
+}
+
+backup_pick_days() {
+    pick "Run the backup on which days?" \
+        "Every day" \
+        "Weekdays (Mon–Fri)" \
+        "Weekends (Sat, Sun)" \
+        "Choose the days…" || return 0
+    local days
+    case "$PICK" in
+        0) days=daily ;;
+        1) days=Mon,Tue,Wed,Thu,Fri ;;
+        2) days=Sat,Sun ;;
+        3) days=$(ui_input "Days (Mon,Tue,Wed,Thu,Fri,Sat,Sun — comma-separated)" "$(backup_setting BACKUP_DAYS)") || return 0 ;;
+    esac
+    if backup_set BACKUP_DAYS "$days"; then
+        ui_success "Saved"
+        backup_apply_schedule
+    fi
+}
+
+backup_pick_stacks() {
+    local cur val stack_keys="${STACK_ORDER[*]}"
+    cur=$(backup_setting BACKUP_STACKS); cur="${cur:-all}"
+    echo -e "  ${DIM}Stacks: ${stack_keys}${NC}"
+    val=$(ui_input "Stacks to back up on a schedule (comma-separated, or all)" "$cur") || return 0
+    [ "$val" != all ] || val=""
+    if backup_set BACKUP_STACKS "$val"; then ui_success "Saved"; fi
+}
+
+# Off-site copy: where it goes, SSH access, a test and a manual send.
+backup_remote_menu() {
+    local remote host
+    while true; do
+        remote=$(backup_setting BACKUP_REMOTE)
+        echo
+        ui_section "Off-site copy"
+        echo "  Each backup is copied to another machine with rsync over SSH, so losing this"
+        echo "  server (or its disk) doesn't lose the backups. The remote keeps the same number."
+        echo -e "  Now: ${remote:-not set}"
+        pick "Off-site copy" \
+            "Set the destination (user@host:/path)" \
+            "Set up SSH access — make a key and copy it to the remote" \
+            "Test the connection" \
+            "Send the newest backup now" \
+            "Turn the off-site copy off" || return 0
+        echo
+        case "$PICK" in
+            0) backup_edit_value BACKUP_REMOTE "Remote (user@host:/path)" ;;
+            1)
+                if [ -z "$remote" ]; then ui_warning "Set the destination first."; continue; fi
+                host="${remote%%:*}"
+                if [ -z "$(ls "$HOME"/.ssh/id_*.pub 2>/dev/null)" ]; then
+                    ui_confirm "No SSH key found. Create one (ed25519, no passphrase)?" "Yes" || continue
+                    mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
+                    ssh-keygen -t ed25519 -N '' -f "$HOME/.ssh/id_ed25519" || continue
+                fi
+                echo "  Copying your key to $host (it asks for that account's password once)..."
+                ssh-copy-id "$host" || ui_error "ssh-copy-id failed — see above."
+                ui_pause ;;
+            2) run_step "$SCRIPT_DIR/backup.sh" --test-remote; ui_pause ;;
+            3) run_step "$SCRIPT_DIR/backup.sh" --push; ui_pause ;;
+            4)
+                backup_unset BACKUP_REMOTE
+                ui_success "The off-site copy is off (nothing on the remote was deleted)" ;;
+        esac
+    done
+}
+
+backup_settings_menu() {
+    local -a opts keys
+    local sched_label
+    while true; do
+        echo
+        backup_show_settings
+        if backup_schedule_installed; then sched_label="Schedule — turn off"; else sched_label="Schedule — turn on"; fi
+        opts=(
+            "Back up now"
+            "Destination — where backups are saved"
+            "Keep — how many backups to keep"
+            "Stacks — which stacks a scheduled backup covers"
+            "Settings and state — include .env, server list and image pins (yes/no)"
+            "PostgreSQL dump — include a SQL dump of the database (yes/no)"
+            "$sched_label"
+            "Schedule — days"
+            "Schedule — times"
+            "Off-site copy — send each backup to another machine"
+            "Last result and next run"
+        )
+        keys=(now dest keep stacks state pg sched days times remote status)
+        pick "Backup settings & schedule" "${opts[@]}" || return 0
+        echo
+        case "${keys[$PICK]}" in
+            now) run_step "$SCRIPT_DIR/backup.sh"; ui_pause ;;
+            dest) backup_edit_value BACKUP_DEST "Backup destination (a full path)" ;;
+            keep) backup_edit_value MAX_BACKUPS "How many backups to keep" ;;
+            stacks) backup_pick_stacks ;;
+            state) backup_toggle BACKUP_STATE ;;
+            pg) backup_toggle BACKUP_PG_DUMP ;;
+            sched)
+                if backup_schedule_installed; then
+                    run_step "$SCRIPT_DIR/backup-schedule.sh" disable
+                else
+                    run_step "$SCRIPT_DIR/backup-schedule.sh" enable
+                fi
+                ui_pause ;;
+            days) backup_pick_days ;;
+            times) backup_edit_value BACKUP_TIMES "Times of day (24-hour HH:MM, comma-separated)" ;;
+            remote) backup_remote_menu ;;
+            status) run_step "$SCRIPT_DIR/backup-schedule.sh" status; ui_pause ;;
+        esac
+    done
+}
+
 # Ubuntu package updates (security and bug fixes) within the current
 # release. Needs nothing from the lab; held packages (a pinned Docker
 # version) stay held.
@@ -1625,7 +1808,8 @@ MENU=(
     "#|Maintenance|"
     "update|Update containers|Re-pull the pinned image versions and restart what changed."
     "upgrade|Upgrade images to the latest versions|Look up the newest image versions, update the pinned tags and restart."
-    "backup|Back up volumes|Save stack volumes to .tar.gz archives (e.g. on an external drive)."
+    "backup|Back up now|Save stack volumes, a PostgreSQL SQL dump and the settings (.env, server list) to .tar.gz archives (e.g. on an external drive)."
+    "backup_settings|Backup settings & schedule|Choose where backups go, how many to keep, which stacks and what they include, the days and times of the automatic backup, and an off-site copy on another machine over SSH."
     "env|Edit settings (.env)|Open the settings file (passwords, domains). Creates it from the template if missing."
     "#|System|"
     "servers|Configure servers|Choose single- or multi-server mode and which stacks run on which server."
@@ -1707,6 +1891,7 @@ handle_action() {
         update) run_step "$SCRIPT_DIR/update.sh" ;;
         upgrade) run_step "$SCRIPT_DIR/upgrade.sh" ;;
         backup) run_step "$SCRIPT_DIR/backup.sh" ;;
+        backup_settings) backup_settings_menu ;;
         env) run_step edit_env ;;
         servers) run_step "$SCRIPT_DIR/setup-servers.sh" ;;
         migrate) run_step "$SCRIPT_DIR/migrate.sh" ;;

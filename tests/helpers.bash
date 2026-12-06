@@ -16,7 +16,7 @@ export REPO_ROOT
 # The only real commands a test can run. Never add one that changes the host or
 # talks to a container runtime, a package manager or the network: stub those.
 _SAFE_TOOLS=(
-    awk basename bash cat chmod cmp comm cp cut date diff dirname du env find grep
+    awk basename bash cat chmod cmp comm cp cut date diff dirname du env find flock grep
     gzip head id install ln ls md5sum mkdir mktemp mv od paste perl readlink rm
     rmdir sed seq sh sleep sort stat tail tar tee timeout touch tr uname uniq wc
     xargs
@@ -25,6 +25,7 @@ _SAFE_TOOLS=(
 sandbox_setup() {
     unset "${!AI_ENGINEERING_LAB_@}" "${!_AI_ENGINEERING_LAB_@}" "${!XDG_@}"
     unset DOCKER_HOST DOCKER_MODE COMPOSE_DEPLOY_DIR BACKUP_DEST MAX_BACKUPS TIMESTAMP
+    unset BACKUP_STACKS BACKUP_STATE BACKUP_PG_DUMP BACKUP_DAYS BACKUP_TIMES BACKUP_REMOTE
 
     export HOME="$BATS_TEST_TMPDIR/home"
     export USER=tester

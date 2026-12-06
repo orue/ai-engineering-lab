@@ -178,6 +178,13 @@
     "ollama",
     "println",
     "sourcelist",
-    "sourceparts"
+    "sourceparts",
+    "funday",
+    "inpq",
+    "pickq",
+    "keygen",
+    "mkpath",
+    "oncalendar",
+    "sched"
   ]
 }

@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
 # restore.sh — Restore stack volumes from a backup made by backup.sh
 #
-# Usage: ./scripts/restore.sh [--from <backup-dir>] [--all] [--yes]
+# Usage: ./scripts/restore.sh [--from <backup-dir>] [--all | --state] [--yes]
 #   --from   Backup directory to restore (skips the backup picker)
 #   --all    Restore every stack found in the backup (skips the stack picker)
+#   --state  Restore only the settings: .env, the server list, image pins and
+#            the settings file (state.tar.gz). Run it on a new server before
+#            installing the stacks. A file that differs is first kept as
+#            <file>.before-restore-<time>.
 #   --yes    Don't ask before overwriting volume data
 # Env: BACKUP_DEST (default: BACKUP_DEST= in .env, else /mnt/backup)
 #
@@ -21,11 +25,13 @@ BACKUP_DIR="$BACKUP_DEST/ai-engineering-lab"
 
 SELECTED_BACKUP=""
 restore_all=false
+state_only=false
 assume_yes=false
 while [ $# -gt 0 ]; do
     case "$1" in
         --from) SELECTED_BACKUP="${2:-}"; shift ;;
         --all) restore_all=true ;;
+        --state) state_only=true ;;
         --yes|-y) assume_yes=true ;;
         -h|--help) sed -n '2,/^set /{/^#/p;}' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "Unknown option: $1"; exit 1 ;;
@@ -39,7 +45,7 @@ ui_header "AI-LAB — Restore"
 
 # --- Prerequisites ---
 
-exit_if_no_runtime "restore into"
+[ "$state_only" = true ] || exit_if_no_runtime "restore into"
 
 if [ -n "$SELECTED_BACKUP" ]; then
     if [ ! -d "$SELECTED_BACKUP" ]; then
@@ -271,6 +277,49 @@ restore_stack() {
     fi
 }
 
+# Put back the settings archive. Only the four known files are accepted, and
+# each goes to its fixed place, whatever the archive says.
+restore_state() {
+    local backup_path="$1" archive="$1/$BACKUP_STATE_ARCHIVE" tmp entry name path stamp n=0
+    if [ ! -f "$archive" ]; then
+        ui_error "This backup has no settings archive ($BACKUP_STATE_ARCHIVE)."
+        echo "  It was made with BACKUP_STATE=no, or by an older version."
+        return 1
+    fi
+    while IFS= read -r entry; do
+        case "$entry" in
+            state/|state/env|state/conf|state/servers|state/image-pins) ;;
+            *) ui_error "The settings archive holds an unexpected entry ($entry); nothing was restored."; return 1 ;;
+        esac
+    done < <(tar tzf "$archive")
+    tmp=$(mktemp -d) || return 1
+    if ! tar xzf "$archive" -C "$tmp"; then
+        rm -rf "$tmp"
+        ui_error "Couldn't read the settings archive; nothing was restored."
+        return 1
+    fi
+    stamp=$(date +%Y%m%d-%H%M%S)
+    for name in env conf servers image-pins; do
+        [ -f "$tmp/state/$name" ] || continue
+        case "$name" in
+            env) path="$AI_ENGINEERING_LAB_ENV_FILE" ;;
+            conf) path="$AI_ENGINEERING_LAB_CONF" ;;
+            servers) path="$AI_ENGINEERING_LAB_SERVERS" ;;
+            image-pins) path="$AI_ENGINEERING_LAB_IMAGE_PINS" ;;
+        esac
+        mkdir -p "$(dirname "$path")"
+        if [ -f "$path" ] && ! cmp -s "$tmp/state/$name" "$path"; then
+            mv "$path" "$path.before-restore-$stamp"
+            echo -e "  ${DIM}Kept the current file as $path.before-restore-$stamp${NC}"
+        fi
+        (umask 077 && cp "$tmp/state/$name" "$path") || { rm -rf "$tmp"; return 1; }
+        ui_success "$path"
+        n=$((n + 1))
+    done
+    rm -rf "$tmp"
+    [ "$n" -gt 0 ] || { ui_warning "The settings archive was empty."; return 0; }
+}
+
 # --- Main ---
 
 [ -n "$SELECTED_BACKUP" ] || select_backup
@@ -281,7 +330,9 @@ echo
 echo -e "  Selected: ${GREEN}$(basename "$SELECTED_BACKUP")${NC}"
 echo
 
-if [ "$restore_all" = true ]; then
+if [ "$state_only" = true ]; then
+    selected="Settings only"
+elif [ "$restore_all" = true ]; then
     selected="All stacks"
 else
     # Build restore menu options
@@ -289,11 +340,23 @@ else
     for stack in "${STACK_ORDER[@]}"; do
         restore_options+=("${STACK_NAMES[$stack]}")
     done
+    restore_options+=("Settings only (.env, server list, image pins)")
 
     selected=$(ui_choose "Restore which stack?" "${restore_options[@]}") || { echo "Cancelled."; exit 0; }
 fi
 
 case "$selected" in
+    "Settings only"*)
+        if [ "$assume_yes" = true ] || ui_confirm "This replaces .env, the server list and the other settings with the backup's copies (the current ones are kept beside them). Continue?"; then
+            restore_state "$SELECTED_BACKUP" || exit 1
+            echo
+            ui_success "Settings restored"
+            exit 0
+        else
+            echo "Cancelled."
+            exit 0
+        fi
+        ;;
     "All stacks")
         if [ "$assume_yes" = true ] || ui_confirm "This will overwrite ALL current volume data. Continue?"; then
             for stack in "${STACK_ORDER[@]}"; do
