@@ -178,7 +178,8 @@ With gum, use the arrow keys and Enter, and Esc to go back (Esc on the main menu
 | | Resource usage | Disk, memory, image and per-stack volume usage. |
 | Maintenance | Update containers | Re-pull the pinned image versions and restart what changed (`scripts/update.sh`). |
 | | Upgrade images to the latest versions | Look up the newest image versions, record them for this server in `~/.config/ai-engineering-lab/image-pins` (outside the repo, so `git pull` never conflicts), update the deployed stacks and restart. PostgreSQL's version isn't changed (`scripts/upgrade.sh`). |
-| | Back up volumes | Save stack volumes as `.tar.gz` archives and remove the oldest backups beyond the limit (`scripts/backup.sh`). |
+| | Back up now | Save stack volumes as `.tar.gz` archives, a PostgreSQL SQL dump and your settings (`.env`, server list), and remove the oldest backups beyond the limit (`scripts/backup.sh`). |
+| | Backup settings & schedule | Set where backups go, how many to keep, which stacks and extras they include, the days and times of the automatic backup, and an off-site copy on another machine over SSH. Shows the last result (`scripts/backup-schedule.sh`, `docs/BACKUP.md`). |
 | | Edit settings (.env) | Open your `.env` in `$VISUAL`/`$EDITOR` (or nano/vim/vi). Creates it from the template if it doesn't exist. |
 | System | Configure servers | Single- or multi-server mode and which stacks run on which server (`scripts/setup-servers.sh`). |
 | | Migrate a stack to another server | Move a stack and its data to another server over SSH (`scripts/migrate.sh`). |
@@ -297,10 +298,13 @@ Under Podman, images can also be updated automatically with `podman auto-update`
 ```bash
 ./scripts/backup.sh                    # save stack volumes as .tar.gz archives
 ./scripts/restore.sh                   # replace a stack's data with a backup
+./scripts/restore.sh --state           # put back only .env, the server list and image pins
+./scripts/backup-schedule.sh enable    # run backups on a schedule (days and times are settings)
 ```
 
-Both are also in the menu (**Back up volumes**, **Restore volumes from backup**). Backups go to `/mnt/backup` by default; set `BACKUP_DEST=` in `~/.config/containers/systemd/.env` to change it (or `BACKUP_DEST=…` in the environment for one run); `restore.sh --from <dir>` restores a specific backup. They work with either runtime.
+All of it is in the menu (**Back up now**, **Backup settings & schedule**, **Restore volumes from backup**), and every option, including the schedule and an off-site copy over SSH, is set there. See [docs/BACKUP.md](docs/BACKUP.md) for the settings, the off-site copy and recovering a lost server. Backups go to `/mnt/backup` by default; set `BACKUP_DEST=` in `~/.config/containers/systemd/.env` to change it (or `BACKUP_DEST=…` in the environment for one run); `restore.sh --from <dir>` restores a specific backup. They work with either runtime.
 
+- A backup also holds `postgresql.sql.gz` (a SQL dump, because a volume copied while the database runs may not restore cleanly) and `state.tar.gz` (`.env`, the server registry, image pins; mode 600). Both can be turned off.
 - A backup is saved only if the whole run succeeds. It fails, saving nothing and removing nothing, when the runtime can't be queried, an archive can't be written or no volume is found.
 - The newest 7 are kept (`MAX_BACKUPS`, 1 or more). Only folders named `YYYYMMDD-HHMMSS` that hold a backup are counted and removed; anything else in the backup directory, including backups made with a `TIMESTAMP` of another form, is left alone. A single-stack backup counts as one too.
 - A run that was killed outright (power loss, `kill -9`) can leave a hidden `.partial-*` folder in the backup directory. Restore ignores it; delete it by hand.
@@ -482,7 +486,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how changes reach a server, the check
 │   ├── health.sh             # Service health checker with table output
 │   ├── update.sh             # Update containers and configs (re-pull pinned versions)
 │   ├── upgrade.sh            # Upgrade images to the latest available version
-│   ├── backup.sh             # Volume backup tool
+│   ├── backup.sh             # Volume backup tool (also --scheduled, --test-remote, --push)
+│   ├── backup-schedule.sh    # Turn the scheduled backup (a systemd user timer) on or off
 │   ├── restore.sh            # Volume restore tool
 │   ├── destroy.sh            # Stack removal with volume/image cleanup
 │   ├── reset.sh              # Uninstall / reset: remove everything the lab created (--dry-run to preview)

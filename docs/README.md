@@ -24,6 +24,7 @@ Guides for running the lab. Start with the project [README](../README.md) for in
 
 | Guide | What it covers |
 |---|---|
+| [BACKUP.md](BACKUP.md) | What a backup holds, every backup setting, the scheduled backup (days and times), an off-site copy over SSH, and rebuilding a lost server |
 | [LOG-MANAGEMENT.md](LOG-MANAGEMENT.md) | Viewing container logs, and cleaning up and limiting the journal's disk use |
 
 ## Project
