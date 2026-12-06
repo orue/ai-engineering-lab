@@ -127,7 +127,7 @@ deploy_quadlets() {
 # Every stack's compose project folder.
 deploy_compose() {
     local stack dir
-    for stack in postgresql dashboard caddy-proxy monitoring; do
+    for stack in postgresql object-storage llm jupyter dashboard caddy-proxy monitoring; do
         dir="$(compose_dir)/$stack"
         mkdir -p "$dir"
         cp "$REPO_ROOT/compose/$stack/compose.yaml" "$dir/"

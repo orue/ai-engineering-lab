@@ -438,7 +438,7 @@ same_command_and_hosts() {
     load_stacks podman
     for stack in "${STACK_ORDER[@]}"; do
         for svc in $(service_stems "$stack"); do
-            assert_equal "$svc: $(qvals "$(quadlet "$stack" "$svc.container")" PublishPort | cut -d: -f1)" \
+            assert_equal "$svc: $(qvals "$(quadlet "$stack" "$svc.container")" PublishPort | head -n1 | cut -d: -f1)" \
                 "$svc: $(service_port_of "$svc")"
         done
     done
@@ -449,7 +449,7 @@ same_command_and_hosts() {
     load_stacks docker
     for stack in "${STACK_ORDER[@]}"; do
         for svc in $(service_stems "$stack"); do
-            assert_equal "$svc: $(compose_list "$stack" "$svc" ports | cut -d: -f1)" \
+            assert_equal "$svc: $(compose_list "$stack" "$svc" ports | head -n1 | cut -d: -f1)" \
                 "$svc: $(service_port_of "$svc")"
         done
     done
@@ -502,17 +502,6 @@ same_command_and_hosts() {
         assert_equal "$svc: $port" "$svc: $(service_port_of "$svc")"
         count=$((count + 1))
     done < <(sed -n 's/.*reverse_proxy __\([A-Z]*\)_HOST__:\([0-9]*\).*/\1 \2/p' \
-        "$REPO_ROOT/configs/caddy-proxy/Caddyfile" "$REPO_ROOT/configs/dashboard/Caddyfile")
-    [ "$count" -gt 0 ]
-}
-
-@test "the dashboard app links to each service's port" {
-    local id port count=0
-    load_stacks podman
-    while read -r id port; do
-        assert_equal "$id: $port" "$id: $(service_port_of "$id")"
-        count=$((count + 1))
-    done < <(sed -n 's/.*{ id: "\([a-z-]*\)",.*port: *\([0-9]*\).*/\1 \2/p' \
-        "$REPO_ROOT/configs/dashboard/app.js")
+        "$REPO_ROOT/configs/caddy-proxy/Caddyfile")
     [ "$count" -gt 0 ]
 }

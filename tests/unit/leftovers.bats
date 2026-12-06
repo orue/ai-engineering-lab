@@ -23,38 +23,38 @@ quadlet() {
 }
 
 # Definitions of two removed stacks: one names what it creates, one leaves the
-# names to Podman. ollama also mounts files from the quadlet dir.
+# names to Podman. mongodb also mounts files from the quadlet dir.
 old_quadlets() {
     local mount='Volume=%h/.config/containers/systemd'
-    quadlet ollama.container '[Container]' 'ContainerName=ollama' \
-        'Network=ollama.network' 'Volume=ollama.volume:/root/.ollama:Z' \
-        "$mount/ollama.yml:/etc/ollama.yml:ro,Z" \
+    quadlet mongodb.container '[Container]' 'ContainerName=mongodb' \
+        'Network=mongodb.network' 'Volume=mongodb.volume:/data/db:Z' \
+        "$mount/mongodb.yml:/etc/mongodb.yml:ro,Z" \
         "$mount/prometheus.yml:/etc/shared.yml:ro" \
         "$mount/missing.yml:/etc/missing.yml:ro" \
         "$mount/extra/nested.yml:/etc/nested.yml:ro"
-    quadlet ollama.volume '[Volume]' 'VolumeName=ollama-data'
-    quadlet ollama.network '[Network]' 'NetworkName=ollama-net'
+    quadlet mongodb.volume '[Volume]' 'VolumeName=mongodb-data'
+    quadlet mongodb.network '[Network]' 'NetworkName=mongodb-net'
     quadlet webui.container '[Container]' 'Image=example'
     quadlet webui.volume '[Volume]'
     quadlet webui.network '[Network]'
     mkdir -p "$QUADLET_DIR/extra"
-    touch "$QUADLET_DIR/ollama.yml" "$QUADLET_DIR/extra/nested.yml"
+    touch "$QUADLET_DIR/mongodb.yml" "$QUADLET_DIR/extra/nested.yml"
 }
 
 old_compose() {
     local name
-    for name in ollama webui; do
+    for name in mongodb webui; do
         mkdir -p "$(compose_dir)/$name"
         echo "name: $name" > "$(compose_dir)/$name/compose.yaml"
     done
 }
 
 everything_exists() {
-    exists container ollama ollama-data
+    exists container mongodb mongodb-data
     exists container systemd-webui
-    exists network ollama-net
+    exists network mongodb-net
     exists network systemd-webui
-    exists volume ollama-data
+    exists volume mongodb-data
     exists volume systemd-webui
 }
 
@@ -82,12 +82,12 @@ changes() { grep -E '(^| )(rm|rmi|stop|disable|down|prune|daemon-reload)( |$)' "
 @test "podman: other container, volume and network quadlets are leftovers" {
     podman_host
     old_quadlets
-    touch "$QUADLET_DIR"/{notes.txt,ollama.pod,ollama.container.bak}
+    touch "$QUADLET_DIR"/{notes.txt,mongodb.pod,mongodb.container.bak}
     mkdir "$QUADLET_DIR/folder.container"
     run lib leftover_definitions
     assert_success
-    assert_equal "$(sort <<< "$output")" "$(printf "$QUADLET_DIR/%s\n" ollama.container \
-        ollama.network ollama.volume webui.container webui.network webui.volume | sort)"
+    assert_equal "$(sort <<< "$output")" "$(printf "$QUADLET_DIR/%s\n" mongodb.container \
+        mongodb.network mongodb.volume webui.container webui.network webui.volume | sort)"
 }
 
 @test "podman: the removed stacks' quadlets are leftovers without the marker" {
@@ -106,7 +106,6 @@ jupyterhub.volume VolumeName=jupyterhub-data
 mongodb.container Description=MongoDB 8.0 Document Database
 mongodb.network NetworkName=mongodb
 mongodb.volume VolumeName=mongodb-data
-ollama.container Description=Ollama LLM Server (CPU)
 ollama-gpu.container Description=Ollama LLM Server (NVIDIA GPU)
 ollama.network NetworkName=ollama
 ollama.volume VolumeName=ollama-data
@@ -123,21 +122,20 @@ webserver.network NetworkName=webserver
 END
     run lib leftover_definitions
     assert_equal "$(sort <<< "$output")" "$(sort <<< "${expected%$'\n'}")"
-    # The GPU install saved its quadlet under the CPU one's name, and
-    # JupyterHub was once described differently.
+    # JupyterHub was once described differently. ollama.container is the LLM
+    # stack's now, so an old copy of it isn't a leftover.
     rm -f "$QUADLET_DIR"/*
-    user_quadlet ollama.container 'Description=Ollama LLM Server (NVIDIA GPU)'
+    user_quadlet ollama.container 'Description=Ollama LLM Server (CPU)'
     user_quadlet jupyterhub.container 'Description=JupyterHub Multi-User Notebook Server'
     run lib leftover_definitions
-    assert_output "$QUADLET_DIR/jupyterhub.container
-$QUADLET_DIR/ollama.container"
+    assert_output "$QUADLET_DIR/jupyterhub.container"
 }
 
 @test "podman: a removed stack's file name alone doesn't make a leftover" {
     podman_host
-    user_quadlet ollama.container '[Unit]' 'Description=My Ollama' '[Container]' 'ContainerName=ollama'
-    user_quadlet ollama.volume '[Volume]' 'VolumeName=my-models'
-    user_quadlet ollama.network '[Network]' 'NetworkName=ollama-lan'
+    user_quadlet mongodb.container '[Unit]' 'Description=My Mongo' '[Container]' 'ContainerName=mongodb'
+    user_quadlet mongodb.volume '[Volume]' 'VolumeName=my-models'
+    user_quadlet mongodb.network '[Network]' 'NetworkName=mongodb-lan'
     user_quadlet node.container '[Unit]' 'Description=Node.js 24 Application Server (mine)'
     user_quadlet python.container '[Unit]' '# Description=Python Backend Application Server'
     run lib leftover_definitions
@@ -148,7 +146,7 @@ $QUADLET_DIR/ollama.container"
 @test "podman: a copy of a lab quadlet under another name is the user's" {
     podman_host
     cp "$REPO_ROOT/quadlets/postgresql/postgresql.container" "$QUADLET_DIR/my-database.container"
-    user_quadlet mine.volume '# Managed by ai-engineering-lab: ollama.volume' 'VolumeName=ollama-data'
+    user_quadlet mine.volume '# Managed by ai-engineering-lab: mongodb.volume' 'VolumeName=mongodb-data'
     run lib leftover_definitions
     assert_success
     assert_output ""
@@ -156,7 +154,7 @@ $QUADLET_DIR/ollama.container"
 
 @test "podman: a dropped stack's deployed quadlets are leftovers" {
     podman_host
-    run lib 'STACK_ORDER=(postgresql dashboard caddy-proxy); leftover_definitions'
+    run lib 'STACK_ORDER=(postgresql object-storage llm jupyter dashboard caddy-proxy); leftover_definitions'
     assert_success
     local f expected=""
     for f in "$REPO_ROOT"/quadlets/monitoring/*; do expected+="$QUADLET_DIR/${f##*/}"$'\n'; done
@@ -175,7 +173,7 @@ $QUADLET_DIR/ollama.container"
     use_runtime podman
     old_quadlets
     run lib 'unset QUADLET_DIR; leftover_definitions'
-    assert_output_contains "$HOME/.config/containers/systemd/ollama.container"
+    assert_output_contains "$HOME/.config/containers/systemd/mongodb.container"
 }
 
 @test "docker: compose folders that aren't stacks are leftovers" {
@@ -184,7 +182,7 @@ $QUADLET_DIR/ollama.container"
     touch "$(compose_dir)/a-file"
     run lib leftover_definitions
     assert_success
-    assert_output "$(compose_dir)/ollama
+    assert_output "$(compose_dir)/mongodb
 $(compose_dir)/webui"
 }
 
@@ -229,25 +227,25 @@ $(compose_dir)/webui"
     everything_exists
     run collect
     assert_success
-    assert_output "DEFS ollama.container
+    assert_output "DEFS mongodb.container
 DEFS webui.container
-DEFS ollama.volume
+DEFS mongodb.volume
 DEFS webui.volume
-DEFS ollama.network
+DEFS mongodb.network
 DEFS webui.network
-UNITS ollama.service
+UNITS mongodb.service
 UNITS webui.service
-UNITS ollama-volume.service
+UNITS mongodb-volume.service
 UNITS webui-volume.service
-UNITS ollama-network.service
+UNITS mongodb-network.service
 UNITS webui-network.service
-CONTAINERS ollama
+CONTAINERS mongodb
 CONTAINERS systemd-webui
-NETWORKS ollama-net
+NETWORKS mongodb-net
 NETWORKS systemd-webui
-VOLUMES ollama-data
+VOLUMES mongodb-data
 VOLUMES systemd-webui
-FILES ollama.yml"
+FILES mongodb.yml"
 }
 
 # FILES leaves out prometheus.yml (a stack still uses it), a file that isn't
@@ -261,20 +259,20 @@ FILES ollama.yml"
     refute_output_contains "CONTAINERS "
     refute_output_contains "NETWORKS "
     refute_output_contains "VOLUMES "
-    assert_output_contains "UNITS ollama.service"
+    assert_output_contains "UNITS mongodb.service"
 }
 
 @test "a volume a leftover container mounts is collected, once" {
     podman_host
     fake_world podman
     old_quadlets
-    exists container ollama ollama-data models
+    exists container mongodb mongodb-data models
     exists container systemd-webui models
-    exists volume ollama-data
+    exists volume mongodb-data
     exists volume models
     run collect
     assert_success
-    assert_equal "$(grep '^VOLUMES' <<< "$output")" "VOLUMES ollama-data
+    assert_equal "$(grep '^VOLUMES' <<< "$output")" "VOLUMES mongodb-data
 VOLUMES models"
 }
 
@@ -282,26 +280,26 @@ VOLUMES models"
     docker_host
     fake_world docker
     old_compose
-    in_project ollama containers ollama
-    in_project ollama networks ollama_default
-    in_project ollama volumes ollama-data
+    in_project mongodb containers mongodb
+    in_project mongodb networks mongodb_default
+    in_project mongodb volumes mongodb-data
     in_project webui containers webui
     in_project monitoring containers grafana
-    exists container ollama ollama-data models
+    exists container mongodb mongodb-data models
     exists container webui
     exists container grafana grafana-data
-    exists network ollama_default
-    exists volume ollama-data
+    exists network mongodb_default
+    exists volume mongodb-data
     exists volume models
     exists volume grafana-data
     run collect
     assert_success
-    assert_output "DEFS ollama
+    assert_output "DEFS mongodb
 DEFS webui
-CONTAINERS ollama
+CONTAINERS mongodb
 CONTAINERS webui
-NETWORKS ollama_default
-VOLUMES ollama-data
+NETWORKS mongodb_default
+VOLUMES mongodb-data
 VOLUMES models"
     refute_called "com.docker.compose.project=monitoring"
 }
@@ -326,7 +324,7 @@ VOLUMES models"
         old_quadlets
         old_compose
         everything_exists
-        in_project ollama containers ollama
+        in_project mongodb containers mongodb
         before=$(snapshot)
         : > "$STUB_LOG"
         run lib 'collect_leftovers; print_leftovers'
@@ -343,12 +341,12 @@ VOLUMES models"
     everything_exists
     run lib 'collect_leftovers; print_leftovers'
     assert_success
-    assert_output_contains "Definition      $QUADLET_DIR/ollama.container"
-    assert_output_contains "Service         ollama.service"
-    assert_output_contains "Container       ollama"
-    assert_output_contains "Network         ollama-net"
-    assert_output_contains "Config file     $QUADLET_DIR/ollama.yml"
-    assert_output_contains "Volume (data)   ollama-data  (asked separately)"
+    assert_output_contains "Definition      $QUADLET_DIR/mongodb.container"
+    assert_output_contains "Service         mongodb.service"
+    assert_output_contains "Container       mongodb"
+    assert_output_contains "Network         mongodb-net"
+    assert_output_contains "Config file     $QUADLET_DIR/mongodb.yml"
+    assert_output_contains "Volume (data)   mongodb-data  (asked separately)"
 }
 
 # Old definitions that name, and containers that mount, what the current
@@ -412,10 +410,10 @@ VOLUMES gone-data"
     old_quadlets
     everything_exists
     local mount='Volume=%h/.config/containers/systemd'
-    user_quadlet mine.container '[Container]' 'ContainerName=ollama' \
-        "$mount/ollama.yml:/etc/mine.yml:ro"
-    user_quadlet mine.volume '[Volume]' 'VolumeName=ollama-data'
-    user_quadlet mine.network '[Network]' 'NetworkName=ollama-net'
+    user_quadlet mine.container '[Container]' 'ContainerName=mongodb' \
+        "$mount/mongodb.yml:/etc/mine.yml:ro"
+    user_quadlet mine.volume '[Volume]' 'VolumeName=mongodb-data'
+    user_quadlet mine.network '[Network]' 'NetworkName=mongodb-net'
     run collect
     assert_success
     assert_equal "$(grep -E '^(CONTAINERS|NETWORKS|VOLUMES|FILES)' <<< "$output")" \
@@ -434,15 +432,15 @@ VOLUMES systemd-webui"
     everything_exists
     run lib 'collect_leftovers; : > "$STUB_LOG"; remove_leftovers'
     assert_success
-    assert_equal "$(cat "$STUB_LOG")" "systemctl --user stop ollama.service
+    assert_equal "$(cat "$STUB_LOG")" "systemctl --user stop mongodb.service
 systemctl --user stop webui.service
-systemctl --user stop ollama-volume.service
+systemctl --user stop mongodb-volume.service
 systemctl --user stop webui-volume.service
-systemctl --user stop ollama-network.service
+systemctl --user stop mongodb-network.service
 systemctl --user stop webui-network.service
-podman rm -f ollama
+podman rm -f mongodb
 podman rm -f systemd-webui
-podman network rm ollama-net
+podman network rm mongodb-net
 podman network rm systemd-webui
 systemctl --user daemon-reload
 systemctl --user reset-failed"
@@ -471,18 +469,18 @@ systemctl --user reset-failed"
     dir=$(compose_dir)
     before=$(snapshot)
     old_compose
-    in_project ollama containers ollama
-    in_project ollama networks ollama_default
-    exists container ollama
-    exists network ollama_default
+    in_project mongodb containers mongodb
+    in_project mongodb networks mongodb_default
+    exists container mongodb
+    exists network mongodb_default
     run lib 'collect_leftovers; : > "$STUB_LOG"; remove_leftovers'
     assert_success
-    assert_equal "$(cat "$STUB_LOG")" "docker compose -p ollama --project-directory $dir/ollama -f $dir/ollama/compose.yaml down --remove-orphans
+    assert_equal "$(cat "$STUB_LOG")" "docker compose -p mongodb --project-directory $dir/mongodb -f $dir/mongodb/compose.yaml down --remove-orphans
 docker compose -p webui --project-directory $dir/webui -f $dir/webui/compose.yaml down --remove-orphans
-docker rm -f ollama
-docker network rm ollama_default"
+docker rm -f mongodb
+docker network rm mongodb_default"
     assert_equal "$(snapshot)" "$before"
-    [ ! -e "$dir/ollama" ]
+    [ ! -e "$dir/mongodb" ]
     [ ! -e "$dir/webui" ]
 }
 
@@ -495,7 +493,7 @@ docker network rm ollama_default"
         old_quadlets
         old_compose
         everything_exists
-        in_project ollama volumes ollama-data
+        in_project mongodb volumes mongodb-data
         : > "$STUB_LOG"
         run lib 'collect_leftovers; remove_leftovers'
         assert_success
@@ -589,7 +587,7 @@ ask_shown() {
     fake_runtime podman "" 'if [ "$1" = run ]; then printf "12M\t/v\n"; fi'
     run ask_shown n
     assert_success
-    assert_called "podman run --rm --pull=never -v one:/v:ro docker.io/library/alpine:latest du -sh /v"
+    assert_called "podman run --rm --pull=never -v one:/v:ro docker.io/library/alpine:3.24.4 du -sh /v"
     assert_output_contains "ASK: Delete volume one (12M)? Its data can't be recovered."
     assert_output_contains "Kept volume one (12M)."
 }
@@ -625,7 +623,7 @@ ask_shown() {
     podman_host
     fake_world podman
     old_quadlets
-    exists container ollama postgresql-data
+    exists container mongodb postgresql-data
     exists volume postgresql-data
     run collect
     refute_output_contains "VOLUMES postgresql-data"

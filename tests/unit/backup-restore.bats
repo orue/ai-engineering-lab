@@ -21,9 +21,11 @@ setup() {
 
 # ── Fixtures ──────────────────────────────────────────────────
 
-VOLUMES=(caddy-proxy-config caddy-proxy-data dashboard-app dashboard-config
-    grafana-data pgadmin-data postgresql-data prometheus-data)
-SERVICES=(postgresql pgadmin dashboard caddy-proxy prometheus grafana node-exporter)
+VOLUMES=(caddy-proxy-config caddy-proxy-data cloudbeaver-data dashboard-app garage-data
+    garage-meta grafana-data jupyter-packages jupyter-work ollama-data postgresql-data
+    prometheus-data)
+SERVICES=(postgresql cloudbeaver dashboard caddy-proxy prometheus grafana node-exporter
+    garage ollama litellm jupyter)
 
 vol() { echo "$BATS_TEST_TMPDIR/volumes/$1"; }
 backups() { echo "$BACKUP_DEST/ai-engineering-lab"; }
@@ -269,7 +271,7 @@ esac'
     run backup --all
     assert_success
     assert_equal "$(data)" "$before"
-    assert_equal "$(grep -c '^podman run .*:/data:ro ' "$STUB_LOG")" 8
+    assert_equal "$(grep -c '^podman run .*:/data:ro ' "$STUB_LOG")" 12
     refute_called "volume rm"
     refute_called "volume create"
 }
@@ -289,7 +291,7 @@ esac'
     PICKS=2 fake_gum
     run backup
     assert_success
-    assert_equal "$(ls "$(backups)/$TIMESTAMP")" "pgadmin-data.tar.gz
+    assert_equal "$(ls "$(backups)/$TIMESTAMP")" "cloudbeaver-data.tar.gz
 postgresql-data.tar.gz"
 }
 
@@ -515,7 +517,7 @@ $TIMESTAMP"
     PICKS="1 2" fake_gum n
     run restore
     assert_success
-    assert_called "gum confirm This will overwrite PostgreSQL + pgAdmin volume data."
+    assert_called "gum confirm This will overwrite PostgreSQL + CloudBeaver volume data."
     assert_equal "$(data)" "$before"
     refute_called "systemctl --user stop"
 }
@@ -525,13 +527,13 @@ $TIMESTAMP"
     backup --all
     damage
     local others
-    others=$(data | grep -vE 'postgresql-data|pgadmin-data')
+    others=$(data | grep -vE 'postgresql-data|cloudbeaver-data')
     : > "$STUB_LOG"
     PICKS="1 2" fake_gum y
     run restore
     assert_success
     assert_equal "$(cat "$(vol postgresql-data)/file")" "postgresql-data original"
-    assert_equal "$(data | grep -vE 'postgresql-data|pgadmin-data')" "$others"
+    assert_equal "$(data | grep -vE 'postgresql-data|cloudbeaver-data')" "$others"
     refute_called "grafana"
 }
 
@@ -594,15 +596,15 @@ $TIMESTAMP"
 @test "restore: volumes the backup doesn't hold are left alone" {
     server podman
     backup --all
-    rm "$(backups)/$TIMESTAMP"/{pgadmin-data,grafana-data,prometheus-data}.tar.gz
+    rm "$(backups)/$TIMESTAMP"/{cloudbeaver-data,grafana-data,prometheus-data}.tar.gz
     damage
     local untouched
-    untouched=$(data | grep -E 'pgadmin-data|grafana-data|prometheus-data')
+    untouched=$(data | grep -E 'cloudbeaver-data|grafana-data|prometheus-data')
     : > "$STUB_LOG"
     run restore --from "$(backups)/$TIMESTAMP" --all --yes
     assert_success
-    assert_equal "$(data | grep -E 'pgadmin-data|grafana-data|prometheus-data')" "$untouched"
-    assert_output_contains "Skipping pgadmin-data (not in this backup)"
+    assert_equal "$(data | grep -E 'cloudbeaver-data|grafana-data|prometheus-data')" "$untouched"
+    assert_output_contains "Skipping cloudbeaver-data (not in this backup)"
     assert_output_contains "No volumes for Monitoring (Prometheus + Grafana) found in this backup"
     refute_called "systemctl --user stop grafana.service"
 }
@@ -631,7 +633,7 @@ lines_of() { grep -n -- "$1" "$STUB_LOG" | cut -d: -f1; }
     run restore --from "$(backups)/$TIMESTAMP" --all --yes
     assert_success
     local stopped removed written started
-    stopped=$(lines_of 'systemctl --user stop pgadmin.service')
+    stopped=$(lines_of 'systemctl --user stop cloudbeaver.service')
     removed=$(lines_of 'podman rm -f postgresql')
     written=$(lines_of '^podman run .*postgresql-data:/data')
     started=$(lines_of 'systemctl --user start postgresql.service')
@@ -649,7 +651,7 @@ lines_of() { grep -n -- "$1" "$STUB_LOG" | cut -d: -f1; }
     run restore --from "$(backups)/$TIMESTAMP" --all --yes
     assert_success
     local stopped written started
-    stopped=$(lines_of 'docker stop pgadmin')
+    stopped=$(lines_of 'docker stop cloudbeaver')
     written=$(lines_of '^docker run .*postgresql-data:/data')
     started=$(lines_of 'docker start postgresql')
     [ "$stopped" -lt "$written" ]
@@ -776,12 +778,12 @@ exec '$BATS_RUN_TMPDIR/safe-bin/tar' \"\$@\""
     server podman
     PICKS=2 fake_gum
     backup
-    PICKS=5 fake_gum
+    PICKS=7 fake_gum
     run backup
     assert_success
     assert_equal "$(ls -A "$(backups)")" "$TIMESTAMP"
-    assert_equal "$(ls -A "$(backups)/$TIMESTAMP")" "grafana-data.tar.gz
-pgadmin-data.tar.gz
+    assert_equal "$(ls -A "$(backups)/$TIMESTAMP")" "cloudbeaver-data.tar.gz
+grafana-data.tar.gz
 postgresql-data.tar.gz
 prometheus-data.tar.gz"
 }
@@ -919,20 +921,20 @@ before-upgrade"
     echo "not an archive" > "$(backups)/$TIMESTAMP/postgresql-data.tar.gz"
     damage
     local before
-    before=$(data | grep -E 'postgresql-data|pgadmin-data')
+    before=$(data | grep -E 'postgresql-data|cloudbeaver-data')
     : > "$STUB_LOG"
     run restore --from "$(backups)/$TIMESTAMP" --all --yes
     assert_failure 1
     assert_output_contains "postgresql-data: can't read its backup"
-    assert_output_contains "PostgreSQL + pgAdmin left as it is"
+    assert_output_contains "PostgreSQL + CloudBeaver left as it is"
     assert_output_contains "Restore finished with errors"
     refute_output_contains "Restore complete"
     # Its whole stack: nothing stopped or written.
-    assert_equal "$(data | grep -E 'postgresql-data|pgadmin-data')" "$before"
+    assert_equal "$(data | grep -E 'postgresql-data|cloudbeaver-data')" "$before"
     refute_called "stop postgresql.service"
-    refute_called "stop pgadmin.service"
+    refute_called "stop cloudbeaver.service"
     refute_called "postgresql-data:/data"
-    refute_called "pgadmin-data:/data"
+    refute_called "cloudbeaver-data:/data"
     # The other stacks are restored.
     assert_equal "$(cat "$(vol grafana-data)/file")" "grafana-data original"
 }
@@ -986,8 +988,8 @@ before-upgrade"
     failing_extraction postgresql-data
     run restore --from "$(backups)/$TIMESTAMP" --all --yes
     assert_failure 1
-    assert_output_contains "pgadmin-data restored"
-    assert_output_contains "PostgreSQL + pgAdmin was not fully restored"
+    assert_output_contains "cloudbeaver-data restored"
+    assert_output_contains "PostgreSQL + CloudBeaver was not fully restored"
     assert_output_contains "postgresql-data (may be empty or incomplete)"
     assert_equal "$(data | grep -v postgresql-data)" "$(grep -v postgresql-data <<< "$original")"
     for name in "${SERVICES[@]}"; do [ -e "$(running "$name")" ]; done
@@ -1017,7 +1019,7 @@ before-upgrade"
     assert_failure 1
     assert_output_contains "postgresql.service (didn't start)"
     refute_output_contains "Restore complete"
-    [ -e "$(running pgadmin)" ]
+    [ -e "$(running cloudbeaver)" ]
     assert_equal "$(cat "$(vol grafana-data)/file")" "grafana-data original"
 }
 
@@ -1042,12 +1044,12 @@ exec '$BATS_RUN_TMPDIR/safe-bin/cat' \"\$@\""
     server podman
     local old="$BATS_TEST_TMPDIR/rsync-backup" before
     folder_backup "$old" postgresql-data
-    mkdir "$old/pgadmin-data" "$old/grafana-data"
+    mkdir "$old/cloudbeaver-data" "$old/grafana-data"
     damage
     before=$(data | grep -v postgresql-data)
     run restore --from "$old" --all --yes
     assert_success
-    assert_output_contains "Skipping pgadmin-data (its folder in this backup is empty)"
+    assert_output_contains "Skipping cloudbeaver-data (its folder in this backup is empty)"
     assert_output_contains "No volumes for Monitoring"
     assert_equal "$(data | grep -v postgresql-data)" "$before"
     diff -r "$old/postgresql-data" "$(vol postgresql-data)"

@@ -236,9 +236,12 @@ mode multi
 this alpha
 runtime not-chosen -
 stack postgresql unknown
+stack object-storage unknown
+stack llm unknown
+stack jupyter unknown
 stack dashboard unknown
-stack caddy-proxy unknown
-stack monitoring unknown"
+stack monitoring unknown
+stack caddy-proxy unknown"
 }
 
 @test "servers.sh status: flags a stack running where it isn't placed, and an old list" {
@@ -248,7 +251,7 @@ stack monitoring unknown"
         'stack caddy-proxy not-installed' 'stack monitoring running'
     run servers status
     assert_failure 1
-    assert_output_contains "PostgreSQL + pgAdmin: running"
+    assert_output_contains "PostgreSQL + CloudBeaver: running"
     assert_output_contains "Monitoring (Prometheus + Grafana): running here, but placed on no server"
     assert_output_contains "serial 3, older (here 4)"
 }

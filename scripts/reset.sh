@@ -458,7 +458,7 @@ inventory() {
         IFS=',' read -ra imgs <<< "${STACK_IMAGES[$stack]}"
         SHARED_IMAGES+=("${imgs[@]}")
     done
-    SHARED_IMAGES+=("${HELPER_IMAGES[@]}")
+    SHARED_IMAGES+=("${HELPER_IMAGES[@]}" "${LEGACY_IMAGES[@]}")
     for img in "${SHARED_IMAGES[@]}"; do
         [ -n "${listed_img[$img]:-}" ] && continue
         if [ -n "${HAVE_IMAGE[$(norm_image "$img")]:-}" ]; then
