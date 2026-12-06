@@ -1,4 +1,4 @@
-# PostgreSQL + pgAdmin — Docker Compose equivalent of quadlets/postgresql/.
+# PostgreSQL + CloudBeaver — Docker Compose equivalent of quadlets/postgresql/.
 # Deployed by scripts/install-postgresql.sh as project "postgresql"; .env is a
 # symlink to ~/.config/containers/systemd/.env. Keep names and image tags in
 # sync with the quadlets (scripts/upgrade.sh patches both).
@@ -6,7 +6,8 @@ name: postgresql
 
 services:
   postgresql:
-    image: docker.io/library/postgres:17
+    image: docker.io/pgvector/pgvector:0.8.7-pg17-trixie
+    command: postgres -c shared_preload_libraries=pg_stat_statements -c pg_stat_statements.track=all
     container_name: postgresql
     ports:
       - "5432:5432"
@@ -23,25 +24,23 @@ services:
     mem_limit: 2g
     restart: unless-stopped
 
-  pgadmin:
-    image: docker.io/dpage/pgadmin4:9.12
-    container_name: pgadmin
+  cloudbeaver:
+    image: docker.io/dbeaver/cloudbeaver:26.3.0
+    container_name: cloudbeaver
     ports:
-      - "5050:80"
+      - "8978:8978"
     volumes:
-      - pgadmin-data:/var/lib/pgadmin
+      - cloudbeaver-data:/opt/cloudbeaver/workspace
     env_file:
       - path: .env
         required: false
-    environment:
-      PGADMIN_CONFIG_SERVER_MODE: "True"
-      PGADMIN_CONFIG_MASTER_PASSWORD_REQUIRED: "False"
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:80/misc/ping || exit 1"]
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8978'"]
       interval: 30s
       timeout: 10s
       retries: 5
-    mem_limit: 512m
+      start_period: 60s
+    mem_limit: 1g
     depends_on:
       postgresql:
         condition: service_healthy
@@ -55,5 +54,5 @@ networks:
 volumes:
   postgresql-data:
     name: postgresql-data
-  pgadmin-data:
-    name: pgadmin-data
+  cloudbeaver-data:
+    name: cloudbeaver-data

@@ -1,0 +1,28 @@
+# Managed by ai-engineering-lab: cloudbeaver.container
+[Unit]
+Description=CloudBeaver Web Database Browser
+After=postgresql.service
+Requires=postgresql.service
+
+[Container]
+ContainerName=cloudbeaver
+Image=docker.io/dbeaver/cloudbeaver:26.3.0
+PublishPort=8978:8978
+Network=postgresql.network
+Volume=cloudbeaver.volume:/opt/cloudbeaver/workspace:Z
+EnvironmentFile=%h/.config/containers/systemd/.env
+HealthCmd=bash -c 'echo > /dev/tcp/127.0.0.1/8978'
+HealthInterval=30s
+HealthTimeout=10s
+HealthRetries=5
+HealthStartPeriod=60s
+PodmanArgs=--memory=1g
+AutoUpdate=registry
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=180
+
+[Install]
+WantedBy=default.target
