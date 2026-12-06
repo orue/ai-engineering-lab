@@ -87,14 +87,35 @@ Once a runtime is set up and stacks are installed, **Runtime**, **Checks** and *
 
 ## Container Stacks
 
-Every stack runs on either runtime, with the same container, volume and network names.
+Every stack runs on either runtime, with the same container, volume and network names. The stacks are the ones that show up in 2026 AI and data engineering job postings, installed in tiers:
 
-| Stack | Containers | Ports | Description |
+| Tier | Stacks | Pre-selected | Needs |
 |---|---|---|---|
-| **PostgreSQL** | postgresql, pgadmin | 5432, 5050 | Relational database with web admin |
-| **Dashboard** | dashboard | 8090 | Web dashboard with service health, config, and docs |
-| **Caddy Proxy** | caddy-proxy | 8443 | TLS reverse proxy for all services — [guide](docs/HTTPS-SETUP.md) |
-| **Monitoring** | prometheus, grafana, node-exporter, plus podman-exporter (Podman) or cadvisor (Docker) | 9090, 3000 | Metrics collection and dashboards |
+| **1: minimum** | PostgreSQL, Object storage, LLM gateway, JupyterLab, Dashboard | Always | No GPU and no API keys; about 9 GB of RAM by the catalog's estimate (under 12 GB in practice) |
+| **2: recommended** | Langfuse, Pipelines (Airflow + dbt) — *planned, not installable yet* — and Monitoring | From 24 GB of RAM | |
+| **Optional** | Caddy Proxy | Never | |
+
+| Stack | Containers | Ports | What it is | Cloud equivalent |
+|---|---|---|---|---|
+| **PostgreSQL** | postgresql, cloudbeaver | 5432, 8978 | PostgreSQL 17 with pgvector and `pg_stat_statements`, plus the CloudBeaver web client | RDS / Cloud SQL |
+| **Object storage** | garage | 3900 (S3), 3903 (admin, `127.0.0.1` only) | Single-node Garage with the buckets `lakehouse`, `mlflow` and `langfuse` | S3 / GCS |
+| **LLM gateway** | ollama, litellm | 4000 | Ollama runs the models (CPU, or an NVIDIA GPU when the container toolkit is set up); LiteLLM is the one OpenAI-compatible API apps call. Ollama isn't published | Bedrock / Azure OpenAI |
+| **JupyterLab** | jupyter | 8888 | DuckDB, dlt, Polars, LangGraph, Pydantic AI, MCP, Ragas, psycopg and an OpenAI client already pointed at LiteLLM | SageMaker Studio |
+| **Dashboard** | dashboard | 8090 | The catalog by tier and phase: what is installed, RAM budget, what to install next | Cloud console |
+| **Monitoring** | prometheus, grafana, node-exporter, plus podman-exporter (Podman) or cadvisor (Docker) | 9090, 3000 | Metrics collection and dashboards | CloudWatch |
+| **Caddy Proxy** | caddy-proxy | 8443 | TLS reverse proxy for the web UIs — [guide](docs/HTTPS-SETUP.md) | Load balancer |
+
+Each stack belongs to one learning phase: `1-sql`, `2-data`, `3-llm`, `4-agents`, `5-observability`, `6-mlops`. The catalog (tier, phase, RAM, dependencies, skills, cloud equivalent, docs link) lives in `scripts/lib-ai-engineering-lab.sh`; `./scripts/catalog.sh` prints it as JSON.
+
+**Tier 1 quick start:** run `./ai-engineering-lab.sh`, set up a runtime, then choose **Install all stacks for this server** and press Enter on the pre-selected Tier 1. Stacks install in dependency order. When it's done:
+
+- Dashboard: `http://<server>:8090`
+- JupyterLab: `http://<server>:8888` (token: `JUPYTER_TOKEN` in `.env`), then open `work/quickstart.ipynb`
+- LiteLLM: `http://<server>:4000/v1`, model `default` (key: `LITELLM_MASTER_KEY` in `.env`); the one model pulled on first install is `OLLAMA_DEFAULT_MODEL` in `.env` (default `llama3.2:3b`, about 2 GB)
+- CloudBeaver: `http://<server>:8978` (login: `CB_ADMIN_NAME` / `CB_ADMIN_PASSWORD` in `.env`); the database is already registered, you enter its password once
+- Garage S3: `http://<server>:3900`, region `garage`, path-style addressing (keys: `GARAGE_S3_ACCESS_KEY` / `GARAGE_S3_SECRET_KEY` in `.env`)
+
+Secrets for Garage, LiteLLM and Jupyter are generated into `.env` the first time and kept after that.
 
 ## Requirements
 
@@ -169,7 +190,7 @@ With gum, use the arrow keys and Enter, and Esc to go back (Esc on the main menu
 | Group | Option | What it does |
 |---|---|---|
 | Stacks | Install a stack | Install or reinstall one stack. Before setup it first asks for the runtime (as **Set up runtime**); afterwards it uses the recorded one and stops if it's missing. |
-| | Install all stacks for this server | Install every stack assigned to this server (all of them on a single server). Starts with the same runtime step. |
+| | Install all stacks for this server | A multi-select of the stacks assigned to this server, each with its tier and RAM estimate. Tier 1 is always pre-selected, Tier 2 too from 24 GB of RAM. It adds what the selection needs, shows the total against this server's RAM (warning, not blocking, above 85%) and installs in dependency order. Starts with the same runtime step. On a server with no stacks the header suggests it. |
 | | Remove a stack | Remove one stack. Choose **Keep data** (volumes and images stay, so a reinstall picks the data back up) or **Delete everything** (also deletes its volumes and images). |
 | Services | Health check | Table of each service's state, health check and port (`scripts/health.sh`). |
 | | Service URLs | Web and network addresses of the installed services, including HTTPS URLs when Caddy Proxy is installed. |
@@ -197,7 +218,7 @@ With gum, use the arrow keys and Enter, and Esc to go back (Esc on the main menu
 | | Update runtime packages | After setup. Update an installed runtime (it asks which when both are installed), or pin a Docker version (`scripts/update-runtime.sh`). |
 | | Remove runtime | Completely uninstalls Podman or Docker (it asks which when both are installed): containers, images, volumes, networks, packages, data and config folders, apt source, network interfaces, firewall chains, units, and the system changes the project made. It shows what will go, then asks you to type the runtime's name (`podman` or `docker`). **Deletes all of the runtime's containers and data, including any created outside this project.** The active runtime is blocked while stacks are installed on it (switch them or use **Uninstall / Reset**). Removing the inactive one also deletes the stacks a switch left stopped there. Logs every step and verifies nothing is left. After the active runtime is removed, the menu offers to make the other installed runtime active; otherwise it goes back to **Set up runtime**. If it fails partway, running it again finishes the job (`scripts/uninstall-runtime.sh`). |
 | Danger zone | Restore volumes from backup | Replace a stack's current data with a backup archive, after checking that the archive can be read (`scripts/restore.sh`). |
-| | Uninstall / Reset | **Preview** lists, live, everything this project created on the server (services, containers, quadlet/compose and config files, volumes, networks, images, `ai-engineering-lab:` firewall rules, settings) and what's kept, without changing anything. **Uninstall / Reset** removes it all after you confirm and type `RESET`, then checks that nothing is left. Asks before deleting firewall rules and settings (backed up first). Also removes stacks a runtime switch left stopped on the inactive runtime. Keeps the runtimes (and the `RUNTIME=` record), gum, lingering, backups and anything the project didn't create. It stops before removing anything when the active runtime is installed but can't be queried. If the inactive one can't be started or queried, it names it and any stack definitions left there, removes the rest and ends in error (`scripts/reset.sh`, `--dry-run` to preview). **Remove leftovers** appears when the server still has deployed files of stacks this project no longer has (the header's Checks line flags them): it stops and removes their units, containers, networks and files, and asks about each of their volumes separately (`scripts/reset.sh --leftovers`). **Remove runtime** is the same option as under Container runtime. |
+| | Uninstall / Reset | **Preview** lists, live, everything this project created on the server (services, containers, quadlet/compose and config files, volumes, networks, images, `ai-engineering-lab:` firewall rules, settings) and what's kept, without changing anything. **Uninstall / Reset** removes it all after you confirm and type `RESET`, then checks that nothing is left. Asks before deleting firewall rules and settings (backed up first). Also removes stacks a runtime switch left stopped on the inactive runtime. Keeps the runtimes (and the `RUNTIME=` record), gum, lingering, backups and anything the project didn't create. It stops before removing anything when the active runtime is installed but can't be queried. If the inactive one can't be started or queried, it names it and any stack definitions left there, removes the rest and ends in error (`scripts/reset.sh`, `--dry-run` to preview). **Remove leftovers** appears when the server still has deployed files of stacks this project no longer has (the header's Checks line flags them): it stops and removes their units, containers, networks and files, and asks about each of their volumes separately (`scripts/reset.sh --leftovers`). **Start fresh with Tier 1** (preview with `--dry-run`, which changes nothing) shows the installed stacks with their volumes and images, offers a backup of every volume, asks whether to **keep the data volumes (default) or delete them too**, removes every installed stack and the images the lab pulled (current and earlier versions'), installs Tier 1 and refreshes the dashboard. The runtime stays installed and active (`scripts/start-fresh.sh`). **Remove runtime** is the same option as under Container runtime. |
 | | Upgrade Ubuntu release | Upgrade to the next Ubuntu release. Stops the stacks and reboots (`scripts/upgrade-os.sh`). |
 | Help | Help / About / Quit | Describe each option, show the version and where settings are stored, or leave. Quitting leaves your services running. |
 
@@ -436,7 +457,7 @@ See [docs/LOG-MANAGEMENT.md](docs/LOG-MANAGEMENT.md) for viewing, cleaning, and 
 - **Rootless by default.** Podman runs every container as your user under systemd. Docker can run rootless too. Rootful Docker runs containers through a root daemon that only trusted users should control ([Docker docs](https://docs.docker.com/engine/security/#docker-daemon-attack-surface)), and membership in the `docker` group grants root-level privileges ([Docker docs](https://docs.docker.com/engine/install/linux-postinstall/)).
 - **What uses `sudo`:** installing packages (the runtime, gum), the firewall, enabling lingering, and Docker's setup (its apt repository, the `docker` group, rootless prerequisites). Stacks are installed and run without it.
 - **Secrets live in one file:** `~/.config/containers/systemd/.env`, outside the repo. **Edit settings (.env)** creates it readable only by you (`chmod 600`). Replace every `changeme_*` password before installing anything.
-- **Published ports listen on every interface:** 5432 (PostgreSQL), 5050 (pgAdmin), 8090 (Dashboard), 8443 (Caddy), 9090 (Prometheus) and 3000 (Grafana). Open only what you need with **Firewall (UFW)**, and prefer the HTTPS URLs through Caddy Proxy ([docs/HTTPS-SETUP.md](docs/HTTPS-SETUP.md)) or a VPN for access from outside your network ([docs/REMOTE-ACCESS.md](docs/REMOTE-ACCESS.md)).
+- **Published ports listen on every interface:** 5432 (PostgreSQL), 8978 (CloudBeaver), 3900 (Garage S3; its admin port 3903 listens on 127.0.0.1 only), 4000 (LiteLLM), 8888 (JupyterLab), 8090 (Dashboard), 8443 (Caddy), 9090 (Prometheus) and 3000 (Grafana). Open only what you need with **Firewall (UFW)**, and prefer the HTTPS URLs through Caddy Proxy ([docs/HTTPS-SETUP.md](docs/HTTPS-SETUP.md)) or a VPN for access from outside your network ([docs/REMOTE-ACCESS.md](docs/REMOTE-ACCESS.md)).
 - **Rootful Docker bypasses UFW.** Docker writes its own firewall rules, so ports it publishes are reachable even when UFW would block them ([Docker docs](https://docs.docker.com/engine/network/packet-filtering-firewalls/#docker-and-ufw)). Podman and rootless Docker publish ports as normal user processes, which UFW does filter.
 - **Caddy uses its own certificate authority** for the internal HTTPS URLs. Trust its root certificate only on your own devices ([docs/HTTPS-SETUP.md](docs/HTTPS-SETUP.md#trusting-the-ca-certificate)).
 - **Found a security problem?** Report it privately, as described in [SECURITY.md](SECURITY.md).
@@ -491,6 +512,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how changes reach a server, the check
 │   ├── restore.sh            # Volume restore tool
 │   ├── destroy.sh            # Stack removal with volume/image cleanup
 │   ├── reset.sh              # Uninstall / reset: remove everything the lab created (--dry-run to preview)
+│   ├── start-fresh.sh        # Remove the stacks and images, then install Tier 1 (--dry-run to preview)
+│   ├── catalog.sh            # Print the stack catalog as JSON
 │   ├── migrate.sh            # Migrate stacks between servers
 │   ├── sync-servers.sh       # Copy the server registry to every server (--check to compare, --force to settle a conflict)
 │   ├── servers.sh            # List, check, add and remove servers (multi-server)
@@ -498,10 +521,17 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how changes reach a server, the check
 ├── compose/                  # Docker Compose definitions (same stacks as quadlets/)
 ├── quadlets/                 # Podman quadlet definitions
 │   ├── postgresql/
+│   ├── object-storage/
+│   ├── llm/
+│   ├── jupyter/
 │   ├── dashboard/
 │   ├── caddy-proxy/
 │   └── monitoring/
+├── assets/                   # Files an installer writes into a volume (JupyterLab's requirements and quickstart notebook)
 └── configs/                  # Configuration files
+    ├── object-storage/
+    ├── llm/
+    ├── jupyter/
     ├── dashboard/
     ├── caddy-proxy/
     └── monitoring/

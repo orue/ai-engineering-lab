@@ -8,10 +8,10 @@ How containers communicate with each other — within a stack, across stacks, an
 
 Containers in the same stack share a Podman network and can reach each other by **container name** as a hostname. No published ports are needed for internal communication.
 
-For example, in the PostgreSQL stack both `postgres` and `pgadmin` are on the `postgresql` network:
+For example, in the PostgreSQL stack both `postgres` and `cloudbeaver` are on the `postgresql` network:
 
 ```
-pgadmin → postgresql:5432    (container name, internal port)
+cloudbeaver → postgresql:5432    (container name, internal port)
 ```
 
 This is defined by the `Network=` line in each container's quadlet file. Containers on the same network get automatic DNS resolution for sibling container names.
@@ -25,24 +25,24 @@ ContainerName=postgresql
 Network=postgresql.network
 PublishPort=5432:5432
 
-# pgadmin.container
+# cloudbeaver.container
 [Container]
-ContainerName=pgadmin
+ContainerName=cloudbeaver
 Network=postgresql.network
-PublishPort=5050:80
+PublishPort=8978:8978
 ```
 
-Both containers are on `postgresql.network`, so pgAdmin connects to Postgres at `postgresql:5432` — no host networking involved.
+Both containers are on `postgresql.network`, so CloudBeaver connects to Postgres at `postgresql:5432` — no host networking involved.
 
 ### Cross-Stack (Different Podman Networks)
 
 Containers on **different** networks cannot reach each other directly. Instead, they connect through the host's published ports using the special hostname `host.containers.internal`.
 
 ```
-dashboard container → host.containers.internal:5050 → host → pgadmin container
+jupyter container → host.containers.internal:4000 → host → litellm container
 ```
 
-This is how the Dashboard's health checks and the Caddy Proxy reach the other stacks (see `configs/dashboard/Caddyfile` and `configs/caddy-proxy/Caddyfile`). Your own app containers can do the same:
+This is how JupyterLab and LiteLLM reach each other and PostgreSQL, and how the Caddy Proxy reaches the other stacks (see `configs/caddy-proxy/Caddyfile`). Your own app containers can do the same:
 
 ```ini
 # Connection string for an app in its own stack, reaching PostgreSQL
