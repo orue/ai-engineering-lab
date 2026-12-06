@@ -1,0 +1,6 @@
+# Managed by ai-engineering-lab: dashboard.volume
+[Volume]
+VolumeName=dashboard-app
+
+[Install]
+WantedBy=default.target
