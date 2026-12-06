@@ -1,0 +1,61 @@
+# Ollama + LiteLLM — Docker Compose equivalent of quadlets/llm/.
+# Deployed by scripts/install-llm.sh as project "llm"; .env is a symlink to
+# ~/.config/containers/systemd/.env and litellm-config.yaml is copied next to
+# this file. With an NVIDIA GPU the installer also lists compose.gpu.yaml in
+# .compose-files. Keep names and image tags in sync with the quadlets.
+name: llm
+
+services:
+  ollama:
+    image: docker.io/ollama/ollama:0.40.21
+    container_name: ollama
+    volumes:
+      - ollama-data:/root/.ollama
+    environment:
+      OLLAMA_KEEP_ALIVE: 10m
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+    mem_limit: 6g
+    restart: unless-stopped
+
+  litellm:
+    image: ghcr.io/berriai/litellm:v1.112.2
+    container_name: litellm
+    command:
+      - --config
+      - /app/config.yaml
+      - --port
+      - "4000"
+    ports:
+      - "4000:4000"
+    extra_hosts:
+      - "host.containers.internal:host-gateway"
+    volumes:
+      - ./litellm-config.yaml:/app/config.yaml:ro
+    env_file:
+      - path: .env
+        required: false
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c 'import sys,urllib.request as u; u.urlopen(sys.argv[1])' http://localhost:4000/health/liveliness"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 90s
+    mem_limit: 1536m
+    depends_on:
+      ollama:
+        condition: service_healthy
+    restart: unless-stopped
+
+networks:
+  default:
+    name: llm
+    driver: bridge
+
+volumes:
+  ollama-data:
+    name: ollama-data
