@@ -1,0 +1,34 @@
+# Managed by ai-engineering-lab: jupyter.container
+# install-jupyter.sh adds AddDevice=nvidia.com/gpu=all to the deployed copy when
+# a GPU is usable, and installs the Python libraries into jupyter-packages.
+[Unit]
+Description=JupyterLab (data and AI libraries, wired to LiteLLM)
+After=jupyter-network.service
+Requires=jupyter-network.service
+
+[Container]
+ContainerName=jupyter
+Image=quay.io/jupyter/scipy-notebook:2026-12-03
+PublishPort=8888:8888
+Network=jupyter.network
+PodmanArgs=--add-host=host.containers.internal:host-gateway
+PodmanArgs=--memory=3g
+Volume=jupyter-work.volume:/home/jovyan/work:Z
+Volume=jupyter-packages.volume:/home/jovyan/.local:Z
+Volume=%h/.config/containers/systemd/10-lab-openai.sh:/usr/local/bin/before-notebook.d/10-lab-openai.sh:ro,Z
+EnvironmentFile=%h/.config/containers/systemd/.env
+Environment=JUPYTER_ENABLE_LAB=yes
+HealthCmd=wget -qO /dev/null http://localhost:8888/api || exit 1
+HealthInterval=30s
+HealthTimeout=10s
+HealthRetries=5
+HealthStartPeriod=60s
+AutoUpdate=registry
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=180
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,11 @@
+# Adds the NVIDIA GPU to JupyterLab. Listed in .compose-files by
+# install-jupyter.sh only when the NVIDIA Container Toolkit is set up for Docker.
+services:
+  jupyter:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
