@@ -1,0 +1,39 @@
+# Garage object storage — Docker Compose equivalent of quadlets/object-storage/.
+# Deployed by scripts/install-object-storage.sh as project "object-storage"; .env
+# is a symlink to ~/.config/containers/systemd/.env and garage.toml is copied
+# next to this file. Keep names and image tags in sync with the quadlets.
+name: object-storage
+
+services:
+  garage:
+    image: docker.io/dxflrs/garage:v2.6.0
+    container_name: garage
+    ports:
+      - "3900:3900"
+      - "127.0.0.1:3903:3903"
+    volumes:
+      - garage-data:/var/lib/garage/data
+      - garage-meta:/var/lib/garage/meta
+      - ./garage.toml:/etc/garage.toml:ro
+    env_file:
+      - path: .env
+        required: false
+    healthcheck:
+      test: ["CMD-SHELL", "/garage status"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+    mem_limit: 512m
+    restart: unless-stopped
+
+networks:
+  default:
+    name: object-storage
+    driver: bridge
+
+volumes:
+  garage-data:
+    name: garage-data
+  garage-meta:
+    name: garage-meta

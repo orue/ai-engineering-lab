@@ -1,0 +1,7 @@
+# Managed by ai-engineering-lab: object-storage.network
+[Network]
+NetworkName=object-storage
+Driver=bridge
+
+[Install]
+WantedBy=default.target
