@@ -22,7 +22,9 @@ if [ "$(service_state postgresql.service)" != "running" ]; then
     echo "  then set LITELLM_DATABASE_URL in .env."
 fi
 
-ensure_env_value OLLAMA_DEFAULT_MODEL llama3.2:3b
+# The default model suits the machine (see docs/SERVER-SCAN.md); a value in .env wins.
+get_env_value OLLAMA_DEFAULT_MODEL >/dev/null 2>&1 \
+    || ensure_env_value OLLAMA_DEFAULT_MODEL "$(default_ollama_model)"
 ensure_env_value LITELLM_MASTER_KEY "sk-$(random_secret 24)"
 ensure_env_secret LITELLM_DB_PASSWORD 24
 model=$(get_env_value OLLAMA_DEFAULT_MODEL)
