@@ -16,7 +16,6 @@ Guides for running the lab. Start with the project [README](../README.md) for in
 |---|---|
 | [LAN-ACCESS.md](LAN-ACCESS.md) | Reaching the services from a Mac on the same network, without tunnels or a VPN |
 | [REMOTE-ACCESS.md](REMOTE-ACCESS.md) | Reaching the services from outside your network: SSH tunnels and VPN |
-| [HTTPS-SETUP.md](HTTPS-SETUP.md) | The Caddy Proxy stack: one HTTPS port with a subdomain per service, and trusting its certificate authority |
 | [CONTAINER-NETWORKING.md](CONTAINER-NETWORKING.md) | How containers reach each other within a stack, across stacks and across servers |
 | [MULTI-SERVER.md](MULTI-SERVER.md) | Spreading the stacks across several servers on your LAN |
 

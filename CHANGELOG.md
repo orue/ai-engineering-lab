@@ -4,6 +4,16 @@ Notable changes to this project. The version is in `VERSION`.
 
 ## Unreleased
 
+The entries under **Breaking** are the latest and override older ones below them.
+
+### Breaking
+
+- **Containers, volumes and networks are prefixed `ailab-`,** the `postgresql` stack is now `postgres` and the shared network is `ailab-net`. **Data is not copied into the new volumes.** On an existing server run `./scripts/reset.sh --leftovers` first (it offers a backup of the old volumes and asks about each one), then install Tier 1 and load what you want to keep. The installers stop while an old deployment is there. Registry entries and `BACKUP_STACKS` naming `postgresql` still work.
+- **Removed the Caddy Proxy and Monitoring stacks,** `docs/HTTPS-SETUP.md` and the `PROXY_DOMAIN` and Grafana settings. There is no TLS proxy or monitoring for now; Monitoring is listed as planned. `reset.sh --leftovers` removes what they left.
+- **The catalog has 20 stacks,** five available and 15 planned (shown as coming soon, not selectable), with new learning phases (`1-sql`, `2-pipelines`, `3-lakehouse`, `4-streaming`, `5-ai`, `6-mlops`) and `status`, GPU, web UI, book and build fields.
+- **Default models** are now `qwen3:4b-instruct-2507-q4_K_M` (CPU), `qwen3:1.7b` (lite) and `qwen3.5:4b-q4_K_M` (GPU). A set `OLLAMA_DEFAULT_MODEL` is kept.
+- **JupyterLab runs an image built on the server** (`images/jupyter/`, locked package versions) instead of installing packages when it starts. The `jupyter-packages` volume is gone.
+
 ### Changed
 
 - **Stacks on one server now talk over a shared `ai-engineering-lab` network,** by container name, instead of through the host's published ports. Servers installed earlier keep working; run each stack's installer again to move it over (it restarts the stack): the services first, then what calls them. See `docs/CONTAINER-NETWORKING.md`.

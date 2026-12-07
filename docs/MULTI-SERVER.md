@@ -13,15 +13,14 @@ serial 7
 server alpha 10.0.0.1 ops /home/ops/ai-engineering-lab
 server beta 10.0.0.2 ops /home/ops/ai-engineering-lab
 server gamma 10.0.0.3 ops /home/ops/ai-engineering-lab
-stack postgresql beta
-stack monitoring gamma
+stack postgres beta
+stack llm gamma
 stack dashboard alpha
-stack caddy-proxy alpha
 ```
 
 Each `server` line holds a name, the address the other servers reach it on, the SSH user and the repo path on that server. A stack runs on at most one server. Which server *this* machine is (`THIS_SERVER=`) stays in `.ai-engineering-lab.conf`.
 
-There is no primary server: any server can change the registry. Before a change is saved (**Configure servers**, **Migrate a stack to another server**, **Add, remove or check servers**), every other server is asked for its copy, and the change is refused if one has a newer copy, or a different one with the same serial, so it can never overwrite a change made elsewhere. A server that can't be reached is only noted. Saving raises the `serial` and copies the registry to every other server over SSH. Each server then updates `POSTGRES_HOST` in its `.env`, refreshes its Dashboard and, when a stack's server changed, its Caddy proxy. A server takes a copy only if the serial is higher than its own, so an old copy never replaces a newer one. A different copy with the *same* serial (changed on two servers at once) is refused. To settle it, run `./scripts/sync-servers.sh --force` on the server whose list is right: it becomes the list on every server, and changes made only on the other copy are lost.
+There is no primary server: any server can change the registry. Before a change is saved (**Configure servers**, **Migrate a stack to another server**, **Add, remove or check servers**), every other server is asked for its copy, and the change is refused if one has a newer copy, or a different one with the same serial, so it can never overwrite a change made elsewhere. A server that can't be reached is only noted. Saving raises the `serial` and copies the registry to every other server over SSH. Each server then updates `POSTGRES_HOST` in its `.env` and refreshes its Dashboard. A server takes a copy only if the serial is higher than its own, so an old copy never replaces a newer one. A different copy with the *same* serial (changed on two servers at once) is refused. To settle it, run `./scripts/sync-servers.sh --force` on the server whose list is right: it becomes the list on every server, and changes made only on the other copy are lost.
 
 A server that can't be reached keeps its old copy. The menu names it under the server list; run **Sync server list** (`./scripts/sync-servers.sh`) once it's back. `./scripts/sync-servers.sh --check` compares every server's copy without changing anything.
 
@@ -72,7 +71,7 @@ Install the stacks: **Install all stacks for this server** installs only the one
 
 ## Cross-Server Communication
 
-Apps on one server reach services on another through **LAN IP and published ports**. The setup wizard sets `POSTGRES_HOST` in your `.env` automatically, and the Dashboard and Caddy Proxy are configured with the right server for each stack when you install them.
+Apps on one server reach services on another through **LAN IP and published ports**. The setup wizard sets `POSTGRES_HOST` in your `.env` automatically, and the Dashboard is configured with the right server for each stack when you install them.
 
 > **Important:** `host.containers.internal` only resolves to the **same host**. For cross-server connections, use the remote server's LAN IP or the environment variables from `.env`.
 
@@ -92,7 +91,6 @@ After saving the layout, **Configure servers** lists the ports one server needs 
 |--------|---------------------------|
 | LLM gateway | PostgreSQL 5432 |
 | JupyterLab | LiteLLM 4000, PostgreSQL 5432 |
-| Caddy Proxy | CloudBeaver 8978, Dashboard 8090, Grafana 3000, Prometheus 9090 |
 
 ```bash
 sudo ufw allow from 10.0.0.1 to any port 5432 proto tcp comment 'ai-engineering-lab: from alpha'
@@ -116,8 +114,8 @@ pg_isready -h your-server-ip -p 5432
 # or
 nc -zv your-server-ip 5432
 
-# Prometheus
-curl http://your-server-ip:9090/-/healthy
+# LiteLLM
+curl http://your-server-ip:4000/health/liveliness
 ```
 
 ### From your Mac — check any server
@@ -125,8 +123,6 @@ curl http://your-server-ip:9090/-/healthy
 ```bash
 curl http://your-server-ip:8978    # CloudBeaver
 curl http://your-server-ip:8090    # Dashboard
-curl http://your-server-ip:3000    # Grafana
-curl http://your-server-ip:9090    # Prometheus
 ```
 
 ## Service Reference
@@ -136,9 +132,9 @@ curl http://your-server-ip:9090    # Prometheus
 | PostgreSQL | 5432 | TCP |
 | CloudBeaver | 8978 | HTTP |
 | Dashboard | 8090 | HTTP |
-| Caddy Proxy | 8443 | HTTPS |
-| Grafana | 3000 | HTTP |
-| Prometheus | 9090 | HTTP |
+| Garage S3 | 3900 | HTTP |
+| LiteLLM | 4000 | HTTP |
+| JupyterLab | 8888 | HTTP |
 
 ## Related Docs
 

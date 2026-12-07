@@ -24,7 +24,7 @@ All of them are in `~/.config/containers/systemd/.env` (the menu writes them the
 |---|---|---|
 | `BACKUP_DEST` | `/mnt/backup` | Where backups go. A full path, or `~/…`. |
 | `MAX_BACKUPS` | `7` | How many backups to keep, here and off-site. |
-| `BACKUP_STACKS` | all | Comma-separated stacks a scheduled run covers (`postgresql,monitoring`). |
+| `BACKUP_STACKS` | all | Comma-separated stacks a scheduled run covers (`postgres,llm`). |
 | `BACKUP_STATE` | `yes` | Also save `state.tar.gz`. |
 | `BACKUP_PG_DUMP` | `yes` | Also save the SQL dump (only when PostgreSQL is backed up and running). |
 | `BACKUP_DAYS` | `daily` | `daily`, or days like `Mon,Wed,Fri`. |
@@ -79,10 +79,10 @@ For a new server, or a rebuilt one, after the old one is gone. You need a backup
    ./scripts/restore.sh --all --from /path/to/ai-engineering-lab/20261201-030000
    ```
 
-7. **If PostgreSQL won't start from its volume,** load the SQL dump into a fresh database instead: restore the other stacks, delete the `postgresql-data` volume's contents or reinstall the stack, then
+7. **If PostgreSQL won't start from its volume,** load the SQL dump into a fresh database instead: restore the other stacks, delete the `ailab-postgres-data` volume's contents or reinstall the stack, then
 
    ```bash
-   gunzip -c postgresql.sql.gz | podman exec -i postgresql psql -U postgres     # docker exec -i … under Docker
+   gunzip -c postgresql.sql.gz | podman exec -i ailab-postgres psql -U postgres     # docker exec -i … under Docker
    ```
 
 8. **Open the firewall** (**Firewall (UFW)**) and, in multi-server mode, run **Sync server list** once the other servers are reachable.
