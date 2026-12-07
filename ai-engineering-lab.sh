@@ -1021,14 +1021,75 @@ prepare_install_runtime() {
     echo
 }
 
+# Fill REC_* for this server, offering a scan when there is no current one.
+# Returns non-zero when there are no recommendations (the scan was declined or
+# failed): the install menus then list the stacks in catalog order.
+load_recommendations() {
+    local status present="" stack
+    status=$(server_profile_status)
+    if [ "$status" != ok ]; then
+        case "$status" in
+            missing) echo "  This server hasn't been scanned yet." ;;
+            *) echo "  The server scan is out of date (${status#stale })." ;;
+        esac
+        ui_confirm "Scan it now, to see what fits? (a few seconds, changes nothing)" Yes || return 1
+        if ! "$SCRIPT_DIR/scan-server.sh" --profile > /dev/null; then
+            ui_warning "The scan failed: showing the stacks without recommendations."
+            return 1
+        fi
+    fi
+    if [ "$STATES_KNOWN" = true ]; then
+        for stack in "${STACK_ORDER[@]}"; do
+            stack_installed "$stack" && present+="${present:+,}$stack"
+        done
+    else
+        present=-
+    fi
+    recommend_stacks "$AI_ENGINEERING_LAB_PROFILE" "$present" "$(stacks_elsewhere)"
+}
+
+# Ask before installing what the recommendations advise against.
+confirm_not_recommended() {
+    local stack
+    local -a bad=()
+    for stack in "$@"; do
+        [ "${REC_VERDICT[$stack]}" = not-recommended ] && bad+=("$stack")
+    done
+    [ ${#bad[@]} -gt 0 ] || return 0
+    echo
+    ui_warning "Not recommended on this server:"
+    for stack in "${bad[@]}"; do echo "      ${STACK_NAMES[$stack]}: ${REC_REASON[$stack]}"; done
+    ui_confirm "Install anyway?"
+}
+
 install_stack_menu() {
     prepare_install_runtime || return 0
     load_config 2>/dev/null || true
-    local -a labels=()
-    local stack
-    for stack in "${STACK_ORDER[@]}"; do labels+=("$(stack_label "$stack")"); done
+    refresh_states --no-sudo
+    local -a labels=() cands=()
+    local stack recommended=false
+    if load_recommendations; then
+        recommended=true
+        echo
+        rec_overview
+        echo
+        mapfile -t cands < <(rec_selectable)
+        for stack in "${cands[@]}"; do
+            labels+=("$(rec_label "$stack")  ${REC_GROUP_SHORT[${REC_VERDICT[$stack]}]}")
+        done
+        if [ ${#cands[@]} -eq 0 ]; then
+            ui_warning "No stack is supported on this server (see above)."
+            return 0
+        fi
+    else
+        cands=("${STACK_ORDER[@]}")
+        for stack in "${cands[@]}"; do labels+=("$(stack_label "$stack")"); done
+    fi
     pick "Install which stack?" "${labels[@]}" || return 0
-    stack="${STACK_ORDER[$PICK]}"
+    stack="${cands[$PICK]}"
+    if [ "$recommended" = true ]; then
+        confirm_not_recommended "$stack" || { echo "  Cancelled."; return 0; }
+    fi
     echo
     run_step "$SCRIPT_DIR/${STACK_SCRIPTS[$stack]}"
 }
@@ -1037,33 +1098,41 @@ install_all() {
     prepare_install_runtime || return 0
     load_config 2>/dev/null || true
     refresh_states --no-sudo
-    local stack
-    local -a cands=() labels=() preidx=()
-    local -A suggested=()
-    local present=""
-    for stack in "${STACK_ORDER[@]}"; do
-        stack_installed "$stack" && present+="${present:+,}$stack"
-    done
-    for stack in $(stacks_preselected "$present"); do suggested[$stack]=1; done
-    for stack in "${STACK_ORDER[@]}"; do
+    local stack recommended=false
+    local -a ordered=() cands=() labels=() preidx=()
+    load_recommendations && recommended=true
+    if [ "$recommended" = true ]; then
+        mapfile -t ordered < <(rec_selectable local)
+    else
+        ordered=("${STACK_ORDER[@]}")
+    fi
+    for stack in "${ordered[@]}"; do
         is_local_stack "$stack" || continue
         cands+=("$stack")
-        local tier
-        case "$(stack_tier "$stack")" in
-            minimum) tier="Tier 1" ;; recommended) tier="Tier 2" ;; *) tier="Optional" ;;
-        esac
-        labels+=("$(printf '%-34s %-9s %4s MB%s' "${STACK_NAMES[$stack]}" "$tier" "${STACK_RAM_MB[$stack]}" \
-            "$(stack_installed "$stack" && echo '  [installed]')")")
-        [ -n "${suggested[$stack]:-}" ] && preidx+=("$(( ${#cands[@]} - 1 ))")
+        local mark=""
+        if [ "$recommended" = true ]; then
+            labels+=("$(rec_label "$stack")  ${REC_GROUP_SHORT[${REC_VERDICT[$stack]}]}")
+            [ "${REC_VERDICT[$stack]}" = recommended ] && mark=x
+        else
+            labels+=("$(printf '%-34s %-8s %5s MB%s' "${STACK_NAMES[$stack]}" "$(_rec_tier_label "$stack")" \
+                "${STACK_RAM_MB[$stack]}" "$(stack_installed "$stack" && echo '  [installed]')")")
+            [ "$(stack_tier "$stack")" = minimum ] && mark=x
+        fi
+        [ -n "$mark" ] && preidx+=("$(( ${#cands[@]} - 1 ))")
     done
-    if [ ${#cands[@]} -eq 0 ]; then
-        ui_warning "No stacks are assigned to this server. Choose \"Configure servers\" to assign some."
-        return 0
-    fi
 
     local host_mb
     host_mb=$(host_ram_mb)
-    echo -e "  ${DIM}This server has about $(( host_mb / 1024 )) GB of RAM. What fits it as the next step is pre-selected.${NC}"
+    echo
+    if [ "$recommended" = true ]; then
+        rec_overview local
+        echo
+        echo -e "  ${DIM}Recommended stacks are pre-selected.$([ "$REC_LITE" = true ] && echo ' This server gets Tier 1 lite.')${NC}"
+    fi
+    if [ ${#cands[@]} -eq 0 ]; then
+        ui_warning "Nothing to install here: no supported stack is assigned to this server."
+        return 0
+    fi
     pick_many "Install which stacks?" "${preidx[*]:-}" "${labels[@]}" || return 0
     if [ ${#PICKED[@]} -eq 0 ]; then
         echo "  Nothing selected."
@@ -1098,15 +1167,22 @@ install_all() {
     for stack in "${STACK_ORDER[@]}"; do
         if [ -z "${counted[$stack]:-}" ] && stack_installed "$stack"; then counted[$stack]=1; fi
     done
-    total=$(stacks_ram_total "${!counted[@]}")
+    if [ "$recommended" = true ]; then
+        total=$(rec_ram_total "${!counted[@]}")
+    else
+        total=$(stacks_ram_total "${!counted[@]}")
+    fi
 
     echo
     echo -e "  ${BOLD}These stacks will be installed on this server, in this order:${NC}"
     for stack in "${todo[@]}"; do
-        echo "    • ${STACK_NAMES[$stack]}  ${DIM}(about ${STACK_RAM_MB[$stack]} MB)${NC}"
+        echo "    • ${STACK_NAMES[$stack]}  ${DIM}(about $([ "$recommended" = true ] && _rec_ram "$stack" || echo "${STACK_RAM_MB[$stack]}") MB)${NC}"
     done
     echo
-    if [ "$host_mb" -gt 0 ]; then
+    if [ "$recommended" = true ]; then
+        echo "  Estimated RAM with what is already installed: $total MB of the $REC_BUDGET_MB MB budget"
+        confirm_not_recommended "${todo[@]}" || { echo "  Cancelled."; return 0; }
+    elif [ "$host_mb" -gt 0 ]; then
         local pct=$(( total * 100 / host_mb ))
         echo "  Estimated RAM with what is already installed: $(( total / 1024 )) GB of $(( host_mb / 1024 )) GB (${pct}%)"
         if [ "$pct" -gt 85 ]; then
@@ -1823,8 +1899,8 @@ show_about() {
 # Entries are "key|label|help". Keys starting with "#" are group headings.
 MENU=(
     "#|Stacks|"
-    "install|Install a stack|Pick one stack and install or reinstall it."
-    "install_all|Install all stacks for this server|Pick the stacks assigned to this server (what the server scan recommends for this machine is pre-selected); what they need is added and everything installs in dependency order."
+    "install|Install a stack|Pick one stack and install or reinstall it. Stacks are grouped by what fits this server (it offers to scan first)."
+    "install_all|Install all stacks for this server|Pick the stacks assigned to this server (grouped by what fits this machine, with the recommended ones pre-selected); what they need is added and everything installs in dependency order."
     "remove|Remove a stack|Remove one stack. Choose whether to keep its data (volumes) or delete it."
     "#|Services|"
     "health|Health check|Show each service's state, health check and port in a table."

@@ -227,6 +227,13 @@ recommend_stacks() {
     for s in "${order[@]}"; do
         [ -z "${REC_VERDICT[$s]:-}" ] || continue
         why=$(_rec_unsupported "$s")
+        # What it depends on has to run here too, unless it runs elsewhere.
+        for d in $(stack_deps_resolved "$s"); do
+            if [ -z "$why" ] && [ "$d" != "$s" ] && [ "${REC_VERDICT[$d]:-}" != elsewhere ] \
+                && [ -n "$(_rec_unsupported "$d")" ]; then
+                why="needs $(catalog_name "$d"): $(_rec_unsupported "$d")"
+            fi
+        done
         if [ -n "$why" ]; then
             REC_VERDICT[$s]=unsupported REC_REASON[$s]=$why
         elif _rec_check "$s"; then
@@ -270,21 +277,6 @@ stacks_elsewhere() {
     echo "$out"
 }
 
-# The stacks to pre-select, one per line. Optional argument: the installed
-# stacks, comma-separated. Without a usable profile, Tier 1.
-stacks_preselected() {
-    local s
-    ensure_server_profile 2>/dev/null || true
-    if ! recommend_stacks "$AI_ENGINEERING_LAB_PROFILE" "${1:--}" "$(stacks_elsewhere)"; then
-        stacks_in_tier minimum
-        return 0
-    fi
-    for s in "${STACK_ORDER[@]}"; do
-        [ "${REC_VERDICT[$s]}" = recommended ] && echo "$s"
-    done
-    return 0
-}
-
 # Tier 1 as it suits this server: without the stacks lite leaves out. Doesn't
 # scan; without a current profile it is the full Tier 1.
 tier1_for_server() {
@@ -296,6 +288,78 @@ tier1_for_server() {
     for s in $(stacks_in_tier minimum); do
         [ "$REC_LITE" = true ] && _rec_in "$s" "${LITE_EXCLUDED[@]}" && continue
         echo "$s"
+    done
+    return 0
+}
+
+# ── For the install menus ─────────────────────────────────────
+
+# The order the install menus show the verdicts in.
+REC_GROUPS=(recommended fits not-recommended unsupported installed elsewhere)
+declare -A REC_GROUP_TITLES=(
+    [recommended]="Recommended for this server"
+    [fits]="Also fits"
+    [not-recommended]="Not recommended"
+    [unsupported]="Not supported here"
+    [installed]="Installed"
+    [elsewhere]="Assigned to another server"
+)
+
+# Short forms for the picker lines, which have to fit in 80 columns.
+declare -A REC_GROUP_SHORT=(
+    [recommended]="Recommended" [fits]="Also fits" [not-recommended]="Not recommended"
+    [installed]="Installed" [elsewhere]="Elsewhere"
+)
+
+_rec_tier_label() {
+    case "$(stack_tier "$1")" in
+        minimum) echo "Tier 1" ;; recommended) echo "Tier 2" ;; *) echo "Optional" ;;
+    esac
+}
+
+# One menu line for a stack: name, tier and RAM.
+rec_label() {
+    printf '%-34s %-8s %5s MB' "$(catalog_name "$1")" "$(_rec_tier_label "$1")" "$(_rec_ram "$1")"
+}
+
+# RAM, in MB, of the given stacks in the form this server would run them.
+rec_ram_total() {
+    local s total=0
+    for s in "$@"; do total=$((total + $(_rec_ram "$s"))); done
+    echo "$total"
+}
+
+# Every stack under its group, with the reason. Planned ones say "coming soon".
+# After recommend_stacks. "local" leaves out stacks assigned elsewhere.
+rec_overview() {
+    local only="${1:-}" group s note shown
+    for group in "${REC_GROUPS[@]}"; do
+        [ "$only" = local ] && [ "$group" = elsewhere ] && continue
+        shown=false
+        for s in $(catalog_stacks); do
+            [ "${REC_VERDICT[$s]}" = "$group" ] || continue
+            if [ "$shown" = false ]; then
+                echo -e "  ${BOLD}${REC_GROUP_TITLES[$group]}${NC}"
+                shown=true
+            fi
+            note=""
+            case "$group" in installed | elsewhere) ;; *) note=${REC_REASON[$s]} ;; esac
+            _rec_in "$s" "${PLANNED_STACKS[@]}" && note="coming soon; $note"
+            echo -e "    $(rec_label "$s")  ${DIM}${note}${NC}"
+        done
+    done
+}
+
+# The stacks that can be picked, in group order: installable and supported.
+# "local" leaves out stacks assigned elsewhere.
+rec_selectable() {
+    local only="${1:-}" group s
+    for group in "${REC_GROUPS[@]}"; do
+        [ "$group" = unsupported ] && continue
+        [ "$only" = local ] && [ "$group" = elsewhere ] && continue
+        for s in "${STACK_ORDER[@]}"; do
+            [ "${REC_VERDICT[$s]}" = "$group" ] && echo "$s"
+        done
     done
     return 0
 }
