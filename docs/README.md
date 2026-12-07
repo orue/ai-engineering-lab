@@ -16,7 +16,6 @@ Guides for running the lab. Start with the project [README](../README.md) for in
 |---|---|
 | [LAN-ACCESS.md](LAN-ACCESS.md) | Reaching the services from a Mac on the same network, without tunnels or a VPN |
 | [REMOTE-ACCESS.md](REMOTE-ACCESS.md) | Reaching the services from outside your network: SSH tunnels and VPN |
-| [HTTPS-SETUP.md](HTTPS-SETUP.md) | The Caddy Proxy stack: one HTTPS port with a subdomain per service, and trusting its certificate authority |
 | [CONTAINER-NETWORKING.md](CONTAINER-NETWORKING.md) | How containers reach each other within a stack, across stacks and across servers |
 | [MULTI-SERVER.md](MULTI-SERVER.md) | Spreading the stacks across several servers on your LAN |
 
@@ -25,6 +24,7 @@ Guides for running the lab. Start with the project [README](../README.md) for in
 | Guide | What it covers |
 |---|---|
 | [SERVER-SCAN.md](SERVER-SCAN.md) | What the server scan detects, the profile it saves and when it is out of date |
+| [OBJECT-STORAGE.md](OBJECT-STORAGE.md) | The lab's Garage or your own S3-compatible provider, the `S3_*` settings and using them from notebooks |
 | [BACKUP.md](BACKUP.md) | What a backup holds, every backup setting, the scheduled backup (days and times), an off-site copy over SSH, and rebuilding a lost server |
 | [LOG-MANAGEMENT.md](LOG-MANAGEMENT.md) | Viewing container logs, and cleaning up and limiting the journal's disk use |
 

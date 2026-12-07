@@ -1,6 +1,0 @@
-# Managed by ai-engineering-lab: ollama-data.volume
-[Volume]
-VolumeName=ollama-data
-
-[Install]
-WantedBy=default.target

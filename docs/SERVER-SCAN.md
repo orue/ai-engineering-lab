@@ -60,7 +60,7 @@ The scan and the catalog together decide what the install menu pre-selects. The 
 
 When the database doesn't fit, nothing is recommended.
 
-**Tier 1 lite** applies when the full Tier 1 is over the budget: the LLM gateway defaults to a 1B model and JupyterLab is left out.
+**Tier 1 lite** applies when the full Tier 1 is over the budget: the LLM gateway defaults to a small model (`qwen3:1.7b`) and JupyterLab is left out.
 
 **Several servers:** stacks the server list places elsewhere satisfy dependencies and use no RAM here.
 
@@ -73,9 +73,8 @@ When the database doesn't fit, nothing is recommended.
 | LLM gateway (lite) | 3072 (2048) | 4500 (2500) | 2 | 10 |
 | JupyterLab | 1024 | 2500 | 1 | 8 |
 | Dashboard | 32 | 50 | 1 | 1 |
-| Monitoring | 768 | 1200 | 2 | 5 |
-| Caddy Proxy | 64 | 100 | 1 | 1 |
+| Monitoring (planned) | 768 | 2000 | 2 | 5 |
 | Langfuse (planned) | 3072 | 4000 | 2 | 10 |
 | Pipelines (planned) | 2048 | 3500 | 2 | 8 |
 
-All images have amd64 and arm64 builds; planned stacks are checked when their images are chosen. No stack requires a GPU.
+All images have amd64 and arm64 builds; planned stacks are checked when their images are chosen. No available stack requires a GPU; vLLM (planned) does, with 8 GB of VRAM. The table lists the available stacks and the next tier; the rest are in `scripts/lib-recommend.sh`.

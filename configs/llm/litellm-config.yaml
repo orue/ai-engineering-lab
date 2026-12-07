@@ -5,7 +5,7 @@ model_list:
   - model_name: default
     litellm_params:
       model: os.environ/LITELLM_DEFAULT_MODEL
-      api_base: http://ollama:11434
+      api_base: http://ailab-ollama:11434
 
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY

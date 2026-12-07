@@ -6,16 +6,16 @@ Container logs are managed by journald (systemd's logging service). Over time, l
 
 ```bash
 # Follow logs in real time
-journalctl --user -u postgresql.service -f
+journalctl --user -u ailab-postgres.service -f
 
 # Last 50 lines
-journalctl --user -u postgresql.service --no-pager -n 50
+journalctl --user -u ailab-postgres.service --no-pager -n 50
 
 # Logs since last boot
-journalctl --user -u postgresql.service -b
+journalctl --user -u ailab-postgres.service -b
 
 # Logs from a time range
-journalctl --user -u postgresql.service --since "2025-01-01" --until "2025-01-02"
+journalctl --user -u ailab-postgres.service --since "2025-01-01" --until "2025-01-02"
 
 # All container logs
 journalctl --user -u 'podman-*' --no-pager -n 100
@@ -108,21 +108,21 @@ Find which service generates the most logs:
 
 ```bash
 # List log sizes per unit
-journalctl --user --output=short -u postgresql.service --disk-usage
-journalctl --user --output=short -u grafana.service --disk-usage
-journalctl --user --output=short -u prometheus.service --disk-usage
+journalctl --user --output=short -u ailab-postgres.service --disk-usage
+journalctl --user --output=short -u ailab-garage.service --disk-usage
+journalctl --user --output=short -u ailab-litellm.service --disk-usage
 ```
 
 To reduce log verbosity for a noisy container, add environment variables in the quadlet `.container` file. For example:
 
 ```ini
-# Reduce Grafana log verbosity
-Environment=GF_LOG_LEVEL=warn
+# Reduce a service's log verbosity
+Environment=RUST_LOG=warn
 ```
 
 Then reload and restart:
 
 ```bash
 systemctl --user daemon-reload
-systemctl --user restart grafana.service
+systemctl --user restart ailab-garage.service
 ```

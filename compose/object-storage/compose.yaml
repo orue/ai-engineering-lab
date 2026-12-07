@@ -5,15 +5,15 @@
 name: object-storage
 
 services:
-  garage:
+  ailab-garage:
     image: docker.io/dxflrs/garage:v2.6.0
-    container_name: garage
+    container_name: ailab-garage
     ports:
       - "3900:3900"
       - "127.0.0.1:3903:3903"
     volumes:
-      - garage-data:/var/lib/garage/data
-      - garage-meta:/var/lib/garage/meta
+      - ailab-garage-data:/var/lib/garage/data
+      - ailab-garage-meta:/var/lib/garage/meta
       - ./garage.toml:/etc/garage.toml:ro
     env_file:
       - path: .env
@@ -32,15 +32,15 @@ services:
 
 networks:
   default:
-    name: object-storage
+    name: ailab-object-storage
     driver: bridge
   # Shared by the stacks, so they reach each other by container name.
   lab:
-    name: ai-engineering-lab
+    name: ailab-net
     external: true
 
 volumes:
-  garage-data:
-    name: garage-data
-  garage-meta:
-    name: garage-meta
+  ailab-garage-data:
+    name: ailab-garage-data
+  ailab-garage-meta:
+    name: ailab-garage-meta

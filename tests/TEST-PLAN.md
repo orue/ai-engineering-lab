@@ -123,11 +123,11 @@ Seen while reading the code, not yet proven by a test:
 - `validate_env` sources `.env` (CLAUDE.md says scripts never do), so shell syntax in a value would run. No chunk covers it.
 - The full Docker reset runs `docker system prune -a -f --volumes` and says every volume goes. Since Docker 23, `--volumes` prunes only anonymous volumes, so named ones the lab didn't create (and leftover volumes, which aren't asked about at that level) would stay. Needs a real Docker to confirm.
 - `remove_leftovers` ignores a failed container or network removal and deletes the definition anyway, so `leftover_definitions` can't find it again. No chunk covers it.
-- `backup.sh` archives volumes while their services run. PostgreSQL's documentation requires the server to be stopped for a file-level copy, so `postgresql-data` archives may not be usable. Needs a real server to confirm.
+- `backup.sh` archives volumes while their services run. PostgreSQL's documentation requires the server to be stopped for a file-level copy, so `ailab-postgres-data` archives may not be usable. Needs a real server to confirm.
 - A single-stack backup counts towards `MAX_BACKUPS` like a full one, so repeated single-stack runs remove every backup that holds the other stacks.
 - An unplugged backup drive leaves its mount point behind, so `backup.sh` would write to the local disk and report success. Needs a real mount to confirm.
 - `restore.sh --from <dir>` doesn't check that the folder holds any archive: it warns per stack and still says "Restore complete". `--from` as the last argument exits with no message.
-- `upgrade.sh` still moves every image but PostgreSQL across major versions. Grafana migrates its database when that happens, so going back may not work. Needs a real server to confirm.
+- `upgrade.sh` still moves every image but PostgreSQL across major versions. An application that migrates its data when that happens, so going back may not work. Needs a real server to confirm.
 - A pin written by hand that moves PostgreSQL to another major version is applied; only a pin to `postgres:latest` is removed.
 - After a `git pull` that changes a default tag, `upgrade.sh` run before `update.sh` finds no deployed file naming the new tag, so it records the pin but restarts the old version.
 - `upgrade.sh`, `image_base` and `image_tag` split at the last `:`, so an untagged ref with a registry port, or a digest ref, is split wrongly. No stack uses either form.

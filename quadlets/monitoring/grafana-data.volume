@@ -1,6 +1,0 @@
-# Managed by ai-engineering-lab: grafana-data.volume
-[Volume]
-VolumeName=grafana-data
-
-[Install]
-WantedBy=default.target

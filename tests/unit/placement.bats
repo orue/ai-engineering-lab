@@ -39,16 +39,16 @@ proposal='propose_placement; for s in "${STACK_ORDER[@]}"; do echo "$s=${PLACE[$
     assert_success
     assert_output_contains "llm=gpu"
     assert_output_contains "jupyter=gpu"
-    assert_output_contains "postgresql=data"
+    assert_output_contains "postgres=data"
     assert_output_contains "object-storage=data"
 }
 
 @test "installed and already placed stacks stay" {
     server_profile big 16 65536
-    server_profile small 4 8192 stacks_installed=postgresql
+    server_profile small 4 8192 stacks_installed=postgres
     run with_servers "big small" "STACK_SERVER[dashboard]=small; $proposal"
     assert_success
-    assert_output_contains "postgresql=small"
+    assert_output_contains "postgres=small"
     assert_output_contains "dashboard=small"
     assert_output_contains "llm=big"
 }
@@ -72,15 +72,15 @@ proposal='propose_placement; for s in "${STACK_ORDER[@]}"; do echo "$s=${PLACE[$
 }
 
 @test "ports between servers come only from calls that cross them" {
-    run with_servers "a b" 'STACK_SERVER=([postgresql]=a [llm]=b [jupyter]=b [dashboard]=a [caddy-proxy]=a); cross_server_ports'
+    run with_servers "a b" 'STACK_SERVER=([postgres]=a [llm]=b [jupyter]=b [dashboard]=a [object-storage]=a); cross_server_ports'
     assert_success
-    assert_output "a b 5432"
+    assert_output $'a b 3900\na b 5432'
 }
 
 @test "firewall rules name the other server's address; other servers' are only printed" {
     stub ufw
     stub sudo
-    run with_servers "a b" 'THIS_SERVER=a; STACK_SERVER=([postgresql]=a [llm]=b [jupyter]=a)
+    run with_servers "a b" 'THIS_SERVER=a; STACK_SERVER=([postgres]=a [llm]=b [jupyter]=a)
         ui_confirm() { return 0; }; offer_cross_server_ports'
     assert_success
     assert_output_contains "on b:  sudo ufw allow from 10.0.0.1 to any port 4000"
@@ -91,7 +91,7 @@ proposal='propose_placement; for s in "${STACK_ORDER[@]}"; do echo "$s=${PLACE[$
 @test "declining adds no rule" {
     stub ufw
     stub sudo
-    run with_servers "a b" 'THIS_SERVER=a; STACK_SERVER=([postgresql]=a [llm]=b)
+    run with_servers "a b" 'THIS_SERVER=a; STACK_SERVER=([postgres]=a [llm]=b)
         ui_confirm() { return 1; }; offer_cross_server_ports'
     assert_success
     refute_called "sudo"

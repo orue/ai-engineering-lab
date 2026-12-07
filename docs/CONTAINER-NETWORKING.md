@@ -8,10 +8,10 @@ How containers communicate with each other — within a stack, across stacks, an
 
 Containers in the same stack share a Podman network and can reach each other by **container name** as a hostname. No published ports are needed for internal communication.
 
-For example, in the PostgreSQL stack both `postgres` and `cloudbeaver` are on the `postgresql` network:
+For example, in the PostgreSQL stack both containers are on the `ailab-postgres` network:
 
 ```
-cloudbeaver → postgresql:5432    (container name, internal port)
+ailab-cloudbeaver → ailab-postgres:5432    (container name, internal port)
 ```
 
 This is defined by the `Network=` line in each container's quadlet file. Containers on the same network get automatic DNS resolution for sibling container names.
@@ -19,34 +19,31 @@ This is defined by the `Network=` line in each container's quadlet file. Contain
 **Example quadlet excerpt:**
 
 ```ini
-# postgresql.container
+# ailab-postgres.container
 [Container]
-ContainerName=postgresql
-Network=postgresql.network
+ContainerName=ailab-postgres
+Network=ailab-postgres.network
 PublishPort=5432:5432
 
-# cloudbeaver.container
+# ailab-cloudbeaver.container
 [Container]
-ContainerName=cloudbeaver
-Network=postgresql.network
+ContainerName=ailab-cloudbeaver
+Network=ailab-postgres.network
 PublishPort=8978:8978
 ```
 
-Both containers are on `postgresql.network`, so CloudBeaver connects to Postgres at `postgresql:5432` — no host networking involved.
+Both containers are on `ailab-postgres.network`, so CloudBeaver connects to Postgres at `ailab-postgres:5432` — no host networking involved.
 
 ### Cross-Stack (the Shared Network)
 
-Every stack service that another stack calls also joins the `ai-engineering-lab` network, on both runtimes, so they reach each other by **container name** and the container's own port:
+Every stack service that another stack calls also joins the `ailab-net` network, on both runtimes, so they reach each other by **container name** and the container's own port:
 
 ```
-litellm     → postgresql:5432
-jupyter     → litellm:4000
-caddy-proxy → grafana:3000, dashboard:80, ...
+ailab-litellm → ailab-postgres:5432
+ailab-jupyter → ailab-litellm:4000
 ```
 
 The installers write these addresses (`lab_endpoint` in `scripts/lib-ai-engineering-lab.sh`). The network belongs to no stack: removing a stack keeps it, and **Uninstall / Reset** removes it.
-
-**A server installed before the shared network** keeps working through published ports. To move a stack over, run its installer again (**Install a stack**), which restarts it. Do the services first (PostgreSQL, LLM gateway, Dashboard, Monitoring), then the ones that call them (LLM gateway, JupyterLab, Caddy Proxy), so each caller picks up the new address.
 
 ### Your Own App Containers
 
@@ -56,7 +53,7 @@ Join the shared network to reach a lab service by name. Podman:
 # my-app.container
 [Container]
 ContainerName=my-app
-Network=ai-engineering-lab
+Network=ailab-net
 PublishPort=8200:8000
 ```
 
@@ -65,12 +62,12 @@ Docker Compose:
 ```yaml
 networks:
   default:
-    name: ai-engineering-lab
+    name: ailab-net
     external: true
 ```
 
 ```ini
-DATABASE_URL=postgresql://postgres:password@postgresql:5432/mydb
+DATABASE_URL=postgresql://postgres:password@ailab-postgres:5432/mydb
 ```
 
 You can also use the host's published ports through `host.containers.internal` (add `--add-host=host.containers.internal:host-gateway`). That only works while the port is published on an address the container can reach.
@@ -86,7 +83,7 @@ For the full deployment guide, see [MULTI-SERVER.md](MULTI-SERVER.md). Run `./ai
 > **Important:** `host.containers.internal` only resolves to the **same host**. For cross-server connections, you must use the remote server's LAN IP.
 
 ```
-server-a (my-app) → 10.0.0.x:5432 → server-b (postgres)
+server-a (my-app) → 10.0.0.x:5432 → server-b (ailab-postgres)
 ```
 
 **Example:** an app container connecting to PostgreSQL on a different server, using `POSTGRES_HOST` (set to the remote server's IP in `.env` by the setup wizard):
@@ -131,7 +128,7 @@ DATABASE_URL=postgresql://postgres:password@100.64.0.2:5432/mydb
 | Scenario | Method | Address format | Notes |
 |----------|--------|---------------|-------|
 | Same stack | Container name | `containername:port` | Automatic DNS on shared network |
-| Different stack, same host | Container name | `containername:port` | Over the `ai-engineering-lab` network |
+| Different stack, same host | Container name | `containername:port` | Over the `ailab-net` network |
 | Different host, same LAN | LAN IP | `10.0.0.x:published_port` | Open firewall if needed |
 | Different host, different network | Overlay IP | `100.x.y.z:published_port` | Requires Tailscale/WireGuard |
 | From Mac on LAN | Server LAN IP | `10.0.0.x:published_port` | See [LAN-ACCESS.md](LAN-ACCESS.md) |

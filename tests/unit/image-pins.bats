@@ -138,16 +138,15 @@ images() { lib 'for s in "${STACK_ORDER[@]}"; do echo "$s ${STACK_IMAGES[$s]}"; 
     run images
     assert_success
     assert_output "$(sed "s|$PG,|$PG_NEW,|; s|$CADDY|$CADDY_NEW|" <<< "$unpinned")"
-    assert_output_contains "postgresql $PG_NEW,docker.io/dbeaver/cloudbeaver:"
+    assert_output_contains "postgres $PG_NEW,docker.io/dbeaver/cloudbeaver:"
     assert_output_contains "dashboard $CADDY_NEW"
-    assert_output_contains "caddy-proxy $CADDY_NEW"
 }
 
 @test "a stale pin changes nothing, even one starting where another ends" {
     # 17 is pinned on; an older pin once chose something from that choice.
     write_pins "$PG $PG_NEW" "$PG_NEW older:1"
     run lib 'pinned_image "$1"; pinned_image "$2"; pin_default_of older:1
-        pin_stack_images; echo "${STACK_IMAGES[postgresql]%%,*}"
+        pin_stack_images; echo "${STACK_IMAGES[postgres]%%,*}"
         printf "%s\n" "$1" > "$HOME/file"; apply_image_pins "$HOME/file"; cat "$HOME/file"' \
         "$PG" "$PG_NEW"
     assert_success
@@ -186,27 +185,11 @@ $PG_NEW"
     assert_success
 }
 
-@test "pins follow a change of runtime, on shared and runtime-only images" {
-    local exporter=quay.io/navidys/prometheus-podman-exporter:v1.14.1
-    local cadvisor=gcr.io/cadvisor/cadvisor:v0.52.1
-    local grafana=docker.io/grafana/grafana:11.6.0
-    write_pins "$exporter exporter:new" "$cadvisor cadvisor:new" "$grafana grafana:new" "$PG $PG_NEW"
-    run lib 'for rt in docker podman docker; do
-            act_as_runtime "$rt"; echo "$rt ${STACK_IMAGES[monitoring]} ${STACK_IMAGES[postgresql]%%,*}"
-        done'
-    assert_success
-    local docker="docker docker.io/prom/prometheus:v3.3.0,docker.io/prom/node-exporter:v1.9.0,cadvisor:new,grafana:new $PG_NEW"
-    assert_output "$docker
-podman docker.io/prom/prometheus:v3.3.0,docker.io/prom/node-exporter:v1.9.0,exporter:new,grafana:new $PG_NEW
-$docker"
-}
-
-@test "swap_stack_image replaces a whole entry in every stack that uses it" {
+@test "swap_stack_image replaces a whole entry" {
     run lib 'swap_stack_image "$1" "$2"
-        echo "${STACK_IMAGES[dashboard]}"; echo "${STACK_IMAGES[caddy-proxy]}"
-        echo "${STACK_IMAGES[postgresql]%%,*}"' "$CADDY" "$CADDY_NEW"
+        echo "${STACK_IMAGES[dashboard]}"
+        echo "${STACK_IMAGES[postgres]%%,*}"' "$CADDY" "$CADDY_NEW"
     assert_output "$CADDY_NEW
-$CADDY_NEW
 $PG"
 }
 
@@ -338,13 +321,13 @@ EOF
 @test "staging a stack deploys it with the pinned versions" {
     use_runtime podman
     write_pins "$PG $PG_NEW"
-    run lib 'stage_stack postgresql'
+    run lib 'stage_stack postgres'
     assert_success
-    assert_file_contains "$QUADLET_DIR/postgresql.container" "Image=$PG_NEW"
+    assert_file_contains "$QUADLET_DIR/ailab-postgres.container" "Image=$PG_NEW"
     use_runtime docker
-    run lib 'stage_stack postgresql'
+    run lib 'stage_stack postgres'
     assert_success
-    assert_file_contains "$(compose_dir)/postgresql/compose.yaml" "image: $PG_NEW"
+    assert_file_contains "$(compose_dir)/postgres/compose.yaml" "image: $PG_NEW"
 }
 
 # ── upgrade.sh's helpers ──────────────────────────────────────
@@ -382,23 +365,23 @@ latest"
 
 @test "recording an upgrade pins it and updates the deployed quadlets" {
     use_runtime podman
-    local quadlet="$QUADLET_DIR/postgresql.container"
+    local quadlet="$QUADLET_DIR/ailab-postgres.container"
     deployed "$quadlet" "$PG"
-    deployed "$QUADLET_DIR/dashboard.container" "$CADDY"
-    run upgrade 'record_upgrade "$1" "$2"; echo "${STACK_IMAGES[postgresql]%%,*}"' "$PG" "$PG_NEW"
+    deployed "$QUADLET_DIR/ailab-dashboard.container" "$CADDY"
+    run upgrade 'record_upgrade "$1" "$2"; echo "${STACK_IMAGES[postgres]%%,*}"' "$PG" "$PG_NEW"
     assert_success
     assert_output_contains "Updated $quadlet"
     assert_equal "${lines[-1]}" "$PG_NEW"
     assert_equal "$(cat "$(pins)")" "$PG $PG_NEW"
     assert_file_contains "$quadlet" "Image=$PG_NEW"
-    assert_file_contains "$QUADLET_DIR/dashboard.container" "Image=$CADDY"
+    assert_file_contains "$QUADLET_DIR/ailab-dashboard.container" "Image=$CADDY"
 }
 
 @test "recording an upgrade under Docker updates the stacks' compose folders" {
     use_runtime docker
     local compose override
-    compose="$(compose_dir)/postgresql/compose.yaml"
-    override="$(compose_dir)/postgresql/extra.yaml"
+    compose="$(compose_dir)/postgres/compose.yaml"
+    override="$(compose_dir)/postgres/extra.yaml"
     deployed "$compose" "$PG"
     deployed "$override" "$PG"
     run upgrade 'record_upgrade "$1" "$2"' "$PG" "$PG_NEW"
@@ -408,23 +391,13 @@ latest"
     assert_file_contains "$override" "image: $PG_NEW"
 }
 
-@test "an image two stacks share is updated in both" {
-    use_runtime podman
-    deployed "$QUADLET_DIR/dashboard.container" "$CADDY"
-    deployed "$QUADLET_DIR/caddy-proxy.container" "$CADDY"
-    run upgrade 'record_upgrade "$1" "$2"' "$CADDY" "$CADDY_NEW"
-    assert_success
-    assert_file_contains "$QUADLET_DIR/dashboard.container" "Image=$CADDY_NEW"
-    assert_file_contains "$QUADLET_DIR/caddy-proxy.container" "Image=$CADDY_NEW"
-}
-
 @test "recording an upgrade leaves parked stacks and the other runtime alone" {
     local parked compose before
-    parked="$HOME/.config/ai-engineering-lab/parked/podman/postgresql/postgresql.container"
-    compose="$(compose_dir)/postgresql/compose.yaml"
+    parked="$HOME/.config/ai-engineering-lab/parked/podman/postgresql/ailab-postgres.container"
+    compose="$(compose_dir)/postgres/compose.yaml"
     deployed "$parked" "$PG"
     deployed "$compose" "$PG"
-    deployed "$QUADLET_DIR/postgresql.container" "$PG"
+    deployed "$QUADLET_DIR/ailab-postgres.container" "$PG"
 
     use_runtime podman
     before=$(md5sum "$parked" "$compose")
@@ -432,31 +405,31 @@ latest"
     assert_success
     assert_equal "$(md5sum "$parked" "$compose")" "$before"
 
-    deployed "$QUADLET_DIR/postgresql.container" "$PG"
+    deployed "$QUADLET_DIR/ailab-postgres.container" "$PG"
     rm "$(pins)"
-    before=$(md5sum "$parked" "$QUADLET_DIR/postgresql.container")
+    before=$(md5sum "$parked" "$QUADLET_DIR/ailab-postgres.container")
     run upgrade 'act_as_runtime docker; record_upgrade "$1" "$2"' "$PG" "$PG_NEW"
     assert_success
-    assert_equal "$(md5sum "$parked" "$QUADLET_DIR/postgresql.container")" "$before"
+    assert_equal "$(md5sum "$parked" "$QUADLET_DIR/ailab-postgres.container")" "$before"
     assert_file_contains "$compose" "image: $PG_NEW"
 }
 
 @test "a second upgrade moves the same pin on" {
-    deployed "$QUADLET_DIR/postgresql.container" "$PG_NEW"
+    deployed "$QUADLET_DIR/ailab-postgres.container" "$PG_NEW"
     write_pins "$PG $PG_NEW"
     run upgrade 'record_upgrade "$1" next:19' "$PG_NEW"
     assert_success
     assert_equal "$(cat "$(pins)")" "$PG next:19"
-    assert_file_contains "$QUADLET_DIR/postgresql.container" "Image=next:19"
+    assert_file_contains "$QUADLET_DIR/ailab-postgres.container" "Image=next:19"
 }
 
 @test "upgrading back to the repo's default drops the pin" {
-    deployed "$QUADLET_DIR/postgresql.container" "$PG_NEW"
+    deployed "$QUADLET_DIR/ailab-postgres.container" "$PG_NEW"
     write_pins "$PG $PG_NEW"
     run upgrade 'record_upgrade "$1" "$2"' "$PG_NEW" "$PG"
     assert_success
     assert_equal "$(cat "$(pins)")" ""
-    assert_file_contains "$QUADLET_DIR/postgresql.container" "Image=$PG"
+    assert_file_contains "$QUADLET_DIR/ailab-postgres.container" "Image=$PG"
 }
 
 @test "an upgrade with nothing deployed is still recorded" {
@@ -484,17 +457,17 @@ latest"
     write_pins "docker.io/library/postgres:16 $PG"
     run upgrade 'record_upgrade "$1" "$2"' "$PG" "$PG_NEW"
     assert_success
-    run lib 'pinned_image "$1"; echo "${STACK_IMAGES[postgresql]%%,*}"
-        stage_stack postgresql >/dev/null' "$PG"
+    run lib 'pinned_image "$1"; echo "${STACK_IMAGES[postgres]%%,*}"
+        stage_stack postgres >/dev/null' "$PG"
     assert_success
     assert_output "$PG_NEW
 $PG_NEW"
-    assert_file_contains "$QUADLET_DIR/postgresql.container" "Image=$PG_NEW"
+    assert_file_contains "$QUADLET_DIR/ailab-postgres.container" "Image=$PG_NEW"
 }
 
 @test "recording an upgrade leaves the user's own quadlets alone" {
     use_runtime podman
-    deployed "$QUADLET_DIR/postgresql.container" "$PG"
+    deployed "$QUADLET_DIR/ailab-postgres.container" "$PG"
     deployed "$QUADLET_DIR/my-database.container" "$PG"
     run upgrade 'record_upgrade "$1" "$2"' "$PG" "$PG_NEW"
     assert_success
@@ -557,10 +530,10 @@ CLOUDBEAVER=docker.io/dbeaver/cloudbeaver:26.3.0
 
 @test "upgrading the PostgreSQL stack still upgrades CloudBeaver" {
     podman_host
-    run upgrade 'upgrade_stack postgresql'
+    run upgrade 'upgrade_stack postgres'
     assert_success
     assert_called "podman pull docker.io/dbeaver/cloudbeaver:latest"
     refute_called "pgvector:latest"
     assert_equal "$(cat "$(pins)")" "$CLOUDBEAVER docker.io/dbeaver/cloudbeaver:latest"
-    assert_file_contains "$QUADLET_DIR/postgresql.container" "Image=$PG"
+    assert_file_contains "$QUADLET_DIR/ailab-postgres.container" "Image=$PG"
 }

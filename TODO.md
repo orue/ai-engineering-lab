@@ -4,12 +4,9 @@ Future improvements and features for the AI-LAB infrastructure.
 
 ## Observability
 
-- [ ] **Loki + Promtail** — Centralized log aggregation to view all container logs in Grafana
-- [ ] **Alerting rules** — Prometheus alerts for disk full, container down, high CPU/memory
 
 ## Security
 
-- [ ] **Let's Encrypt TLS** — Replace internal CA with real certificates using DNS challenge and wildcard certs (see `docs/HTTPS-SETUP.md`)
 
 ## Automation
 

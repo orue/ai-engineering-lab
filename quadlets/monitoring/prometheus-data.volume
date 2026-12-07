@@ -1,6 +1,0 @@
-# Managed by ai-engineering-lab: prometheus-data.volume
-[Volume]
-VolumeName=prometheus-data
-
-[Install]
-WantedBy=default.target

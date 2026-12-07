@@ -1,6 +1,0 @@
-# Managed by ai-engineering-lab: caddy-proxy-data.volume
-[Volume]
-VolumeName=caddy-proxy-data
-
-[Install]
-WantedBy=default.target

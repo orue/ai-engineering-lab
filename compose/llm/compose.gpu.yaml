@@ -1,7 +1,7 @@
 # Adds the NVIDIA GPU to Ollama. Listed in .compose-files by install-llm.sh
 # only when the NVIDIA Container Toolkit is set up for Docker.
 services:
-  ollama:
+  ailab-ollama:
     deploy:
       resources:
         reservations:

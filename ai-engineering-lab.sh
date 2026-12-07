@@ -1051,7 +1051,7 @@ load_recommendations() {
     else
         present=-
     fi
-    recommend_stacks "$AI_ENGINEERING_LAB_PROFILE" "$present" "$(stacks_elsewhere)"
+    recommend_stacks "$AI_ENGINEERING_LAB_PROFILE" "$present" "$(stacks_elsewhere)" "$(external_stacks)"
 }
 
 # Ask before installing what the recommendations advise against.
@@ -1114,6 +1114,7 @@ install_all() {
     fi
     for stack in "${ordered[@]}"; do
         is_local_stack "$stack" || continue
+        stack_external "$stack" && continue
         cands+=("$stack")
         local mark=""
         if [ "$recommended" = true ]; then
@@ -1152,7 +1153,7 @@ install_all() {
     local -a added=()
     while read -r dep; do
         [ -n "$dep" ] || continue
-        if stack_installed "$dep"; then continue; fi
+        if stack_installed "$dep" || stack_external "$dep"; then continue; fi
         if ! is_local_stack "$dep"; then
             ui_warning "${STACK_NAMES[$dep]} is needed but is assigned to another server: install it there."
             continue
@@ -1164,7 +1165,10 @@ install_all() {
         echo -e "  ${YELLOW}!${NC} Also installing what these need:"
         for dep in "${added[@]}"; do echo "      + ${STACK_NAMES[$dep]}"; done
     fi
-    mapfile -t todo < <(stack_deps_resolved "${chosen[@]}")
+    # Without what runs on another server or is provided externally.
+    for dep in $(stack_deps_resolved "${chosen[@]}"); do
+        if is_local_stack "$dep" && ! stack_external "$dep"; then todo+=("$dep"); fi
+    done
 
     # RAM: what is selected plus what already runs here, against the host.
     local -A counted=()
@@ -1300,24 +1304,7 @@ show_service_urls() {
     ui_section "Service URLs"
     echo
 
-    local has_proxy=false proxy_domain="ai-engineering-lab.local"
-    if stack_installed "caddy-proxy"; then
-        has_proxy=true
-        local pd
-        pd=$(grep '^PROXY_DOMAIN=' "$AI_ENGINEERING_LAB_ENV_FILE" 2>/dev/null | cut -d'=' -f2 || true)
-        proxy_domain="${pd:-ai-engineering-lab.local}"
-    fi
-
-    local -A subdomain=(
-        [cloudbeaver.service]="cloudbeaver" [dashboard.service]="dashboard"
-        [grafana.service]="grafana" [prometheus.service]="prometheus"
-    )
-
-    if [ "$has_proxy" = true ]; then
-        printf "  ${DIM}  %-16s  %-30s  %s${NC}\n" "SERVICE" "DIRECT" "HTTPS"
-    else
-        printf "  ${DIM}  %-16s  %s${NC}\n" "SERVICE" "URL"
-    fi
+    printf "  ${DIM}  %-16s  %s${NC}\n" "SERVICE" "URL"
 
     local found=0 stack svc
     local -a svcs
@@ -1331,13 +1318,7 @@ show_service_urls() {
             if [ -z "$port" ] || [ "$proto" = "none" ]; then continue; fi
             name=$(service_display_name "$svc")
             if [ "$proto" = "http" ]; then url="http://$(probe_host):${port}"; else url="$(probe_host):${port}"; fi
-            if [ "$has_proxy" = true ]; then
-                local https="-"
-                [ -n "${subdomain[$svc]:-}" ] && https="https://${subdomain[$svc]}.${proxy_domain}:8443"
-                printf "  %b %-16s  %-30s  %s\n" "$(state_icon "$svc")" "$name" "$url" "$https"
-            else
-                printf "  %b %-16s  %s\n" "$(state_icon "$svc")" "$name" "$url"
-            fi
+            printf "  %b %-16s  %s\n" "$(state_icon "$svc")" "$name" "$url"
             found=$((found + 1))
         done
     done

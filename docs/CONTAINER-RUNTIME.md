@@ -8,18 +8,17 @@ The lab runs on Podman (the default) or Docker. Both can be installed on the sam
 | Deployed to | `~/.config/containers/systemd/` | `~/.config/ai-engineering-lab/compose/<stack>/` |
 | Runs as | your user (rootless), under `systemd --user` | rootful system daemon, or rootless per-user daemon (chosen at install) |
 | Starts on boot | quadlet `WantedBy=default.target` + lingering | `restart: unless-stopped` |
-| Container metrics | podman-exporter | cAdvisor |
 | Image auto-update | `podman auto-update` timer | none — use `./scripts/update.sh` |
 
-Container, volume and network names are the same on both runtimes (`postgresql`, `postgresql-data`, …). That's what lets a switch copy each volume across, lets backups taken on one runtime restore on the other, and keeps `health.sh`, `backup.sh`, `restore.sh`, `migrate.sh`, `update.sh` and `upgrade.sh` the same either way. All four stacks work on both runtimes. In a multi-server setup each server has its own active runtime, and `migrate.sh` can move a stack between servers that use different ones.
+Container, volume and network names are the same on both runtimes (`ailab-postgres`, `ailab-postgres-data`, …). That's what lets a switch copy each volume across, lets backups taken on one runtime restore on the other, and keeps `health.sh`, `backup.sh`, `restore.sh`, `migrate.sh`, `update.sh` and `upgrade.sh` the same either way. All the available stacks work on both runtimes. In a multi-server setup each server has its own active runtime, and `migrate.sh` can move a stack between servers that use different ones.
 
 ## Policy: both may be installed, only one runs
 
 Having Podman and Docker installed side by side is fine. Having both **running** is not, so the lab keeps exactly one of them active and the other one stopped and disabled at boot. Why:
 
-- **Data doesn't move between them.** Each runtime keeps its own volumes: rootful Docker under `/var/lib/docker`, rootless Docker under `~/.local/share/docker`, rootless Podman under `~/.local/share/containers`. A volume named `postgresql-data` on one is a different, unrelated volume on the other. Folders mounted into containers from the host (bind mounts) don't help either: rootful Docker writes files as the container's user ID (for example 999 for PostgreSQL), while rootless Podman maps that ID to a different one on the host (a subuid), so each runtime sees the other's files with the wrong owner.
+- **Data doesn't move between them.** Each runtime keeps its own volumes: rootful Docker under `/var/lib/docker`, rootless Docker under `~/.local/share/docker`, rootless Podman under `~/.local/share/containers`. A volume named `ailab-postgres-data` on one is a different, unrelated volume on the other. Folders mounted into containers from the host (bind mounts) don't help either: rootful Docker writes files as the container's user ID (for example 999 for PostgreSQL), while rootless Podman maps that ID to a different one on the host (a subuid), so each runtime sees the other's files with the wrong owner.
 - **Their networking gets in each other's way.** Docker sets the firewall's `FORWARD` policy to `DROP` and adds its own iptables chains, which stay after Docker stops, until the next reboot. That can cut Podman's containers off the network. Ports Docker publishes also skip UFW (see [Docker and UFW](#docker-and-ufw)).
-- **Containers come back on their own.** Docker restarts containers with `restart: unless-stopped` whenever its daemon starts, and Podman's quadlet units start at boot. With both active, the same services start twice and clash on their ports (two PostgreSQL servers on 5432, two Grafana instances on 3000).
+- **Containers come back on their own.** Docker restarts containers with `restart: unless-stopped` whenever its daemon starts, and Podman's quadlet units start at boot. With both active, the same services start twice and clash on their ports (two PostgreSQL servers on 5432, two LiteLLM gateways on 4000).
 - **The `docker` command can lie.** Podman's `podman-docker` package installs a `docker` command that runs Podman, and a `DOCKER_HOST` set in your shell sends `docker` commands to whichever socket it names. Either way, `docker ps` may show you the wrong runtime.
 
 How the lab enforces it:
@@ -135,8 +134,8 @@ Each runtime has its own storage. Switching doesn't share anything between them;
 
 | | What happens on a switch |
 |---|---|
-| **Volumes** | The lab's volumes (`postgresql-data`, `cloudbeaver-data`, `garage-data`, `garage-meta`, `ollama-data`, `jupyter-work`, `jupyter-packages`, `dashboard-app`, `caddy-proxy-data`, `caddy-proxy-config`, `prometheus-data`, `grafana-data`) are copied unless you start fresh. Any other volume stays on the old runtime only |
-| **Images** | Not copied. The new runtime pulls the images it needs, with the same pinned versions |
+| **Volumes** | The lab's volumes (`ailab-postgres-data`, `ailab-cloudbeaver-data`, `ailab-garage-data`, `ailab-garage-meta`, `ailab-ollama-data`, `ailab-jupyter-work`, `ailab-dashboard-app`) are copied unless you start fresh. Any other volume stays on the old runtime only |
+| **Images** | Not copied. The new runtime pulls the images it needs, with the same pinned versions, and builds JupyterLab's |
 | **Networks** | Not copied. Each stack's network is created again by the new runtime, with the same name |
 | **Containers** | Not copied. They're created again from the definitions; the old ones stay, stopped |
 | **Definitions** | Podman uses the quadlets in `quadlets/<stack>/`, Docker the compose files in `compose/<stack>/`. The lab keeps both in sync. Containers you created yourself, with `docker run`, a compose file or a quadlet of your own, don't exist on the other runtime |
@@ -159,26 +158,19 @@ The switch prints a pointer here.
 ./scripts/restore.sh --from <dir> # on the new runtime, after the switch
 ```
 
-**PostgreSQL** (`postgresql-data`). A dump survives version and runtime changes, and doesn't depend on file ownership:
+**PostgreSQL** (`ailab-postgres-data`). A dump survives version and runtime changes, and doesn't depend on file ownership:
 
 ```bash
 # On the old runtime, before switching (Podman shown; use docker exec under Docker)
-podman exec postgresql pg_dumpall -U "$POSTGRES_USER" > ~/pg-all.sql
+podman exec ailab-postgres pg_dumpall -U "$POSTGRES_USER" > ~/pg-all.sql
 
 # After the switch, with the stack installed on the new runtime
-docker exec -i postgresql psql -U "$POSTGRES_USER" -d postgres < ~/pg-all.sql
+docker exec -i ailab-postgres psql -U "$POSTGRES_USER" -d postgres < ~/pg-all.sql
 ```
 
-`POSTGRES_USER` is in your `.env`. Restore into a fresh database: on one that already has the data you get "already exists" errors. CloudBeaver's saved servers and settings (`cloudbeaver-data`) are small; recreate them or restore the volume with `restore.sh`.
+`POSTGRES_USER` is in your `.env`. Restore into a fresh database: on one that already has the data you get "already exists" errors. CloudBeaver's saved servers and settings (`ailab-cloudbeaver-data`) are small; recreate them or restore the volume with `restore.sh`.
 
-**Monitoring** (`prometheus-data`, `grafana-data`):
-
-- **Grafana:** its dashboards and data source are provisioned from `configs/monitoring/`, so they come back by themselves. Only dashboards you made or edited in the UI live in `grafana-data`. Export them as JSON (Dashboard → Share → Export) and import them on the new runtime, or restore the volume.
-- **Prometheus:** usually it's simplest to let it collect fresh metrics. To keep the history, restore `prometheus-data` with `restore.sh`. Note that under Docker, cAdvisor replaces podman-exporter, so container metrics have different names on each runtime.
-
-**Caddy Proxy** (`caddy-proxy-data`). This volume holds the internal certificate authority your devices trust. Restore it to keep that CA. If you start fresh, Caddy makes a new CA, and you trust it again as in [HTTPS-SETUP.md](HTTPS-SETUP.md).
-
-**Dashboard** (`dashboard-app`). There's nothing to migrate: the install script fills the volume from the repository and `status.json` is rewritten by the next install, update, health check or removal.
+**Dashboard** (`ailab-dashboard-app`). There's nothing to migrate: the install script fills the volume from the repository and `status.json` is rewritten by the next install, update, health check or removal.
 
 **Your own containers.** Recreate them on the new runtime from their compose files or quadlets. For their volumes, stream them across with a helper container, which keeps ownership as the container sees it:
 
@@ -299,7 +291,7 @@ Under rootful Docker:
   ```
 
   Rules added this way don't survive a reboot unless you save them (for example with `iptables-persistent`). The lab never adds them for you.
-- **Prefer one entry point.** Reach the web services through Caddy Proxy on 8443 ([HTTPS-SETUP.md](HTTPS-SETUP.md)) or a VPN ([REMOTE-ACCESS.md](REMOTE-ACCESS.md)) rather than opening each port.
+- **Prefer one entry point.** Reach the web services through SSH tunnels or a VPN ([REMOTE-ACCESS.md](REMOTE-ACCESS.md)) rather than opening each port.
 
 ## Troubleshooting
 

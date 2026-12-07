@@ -439,9 +439,9 @@ fi
 prime_sudo_for_docker
 
 # The new runtime must be fully set up (compose plugin, daemon, lingering).
-if [ "$TO_CHECKED" = true ] && ! ( act_as_runtime "$TO"; check_install_prereqs ) >/dev/null 2>&1; then
+if [ "$TO_CHECKED" = true ] && ! ( act_as_runtime "$TO"; check_install_prereqs "" ) >/dev/null 2>&1; then
     ui_error "${TO_NAME} isn't fully set up:"
-    ( act_as_runtime "$TO"; check_install_prereqs ) 2>&1 | sed 's/^/  /' || true
+    ( act_as_runtime "$TO"; check_install_prereqs "" ) 2>&1 | sed 's/^/  /' || true
     echo "    Run ./scripts/setup-${TO}.sh to finish setting it up."
     exit 1
 fi

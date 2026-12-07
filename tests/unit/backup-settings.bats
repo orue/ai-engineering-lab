@@ -83,7 +83,7 @@ MAX_BACKUPS=5"
     local pair key val
     for pair in 'MAX_BACKUPS|30' 'BACKUP_STATE|no' 'BACKUP_PG_DUMP|yes' 'BACKUP_DAYS|daily' \
         'BACKUP_DAYS|Mon,Wed,Fri' 'BACKUP_TIMES|03:00' 'BACKUP_TIMES|00:15,12:00,23:59' \
-        'BACKUP_STACKS|postgresql,monitoring' 'BACKUP_REMOTE|backup@nas.lan:/srv/backups' \
+        'BACKUP_STACKS|postgres,llm' 'BACKUP_REMOTE|backup@nas.lan:/srv/backups' \
         'BACKUP_DEST|/mnt/backup' 'BACKUP_DEST|~/backups'; do
         key="${pair%%|*}" val="${pair#*|}"
         run lib 'backup_set "$1" "$2"' "$key" "$val"
@@ -269,8 +269,8 @@ backup_settings_menu'
 }
 
 @test "menu: stacks take a list, or all to go back to every stack" {
-    menu "3 b" "postgresql,monitoring"
-    assert_file_contains "$(env_file)" "BACKUP_STACKS=postgresql,monitoring"
+    menu "3 b" "postgres,llm"
+    assert_file_contains "$(env_file)" "BACKUP_STACKS=postgres,llm"
     menu "3 b" "all"
     [ -z "$(grep BACKUP_STACKS "$(env_file)" || true)" ]
     menu "3 b" "nonsense"

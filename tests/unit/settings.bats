@@ -320,7 +320,7 @@ K_=3
 }
 
 @test "set_state creates, appends and replaces" {
-    run lib 'set_state A "podman docker postgresql monitoring"
+    run lib 'set_state A "podman docker postgres llm"
         set_state B user:podman.socket,system:docker.service
         set_state A yes'
     assert_success

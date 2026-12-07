@@ -71,6 +71,11 @@ record_upgrade() {
 upgrade_image() {
     local old_image="$1"
 
+    if [[ "$old_image" == localhost/* ]]; then
+        echo -e "  ${DIM}$old_image is built here: Update rebuilds it.${NC}"
+        return 0
+    fi
+
     if image_held "$old_image"; then
         echo -e "  ${YELLOW}Keeping ${old_image}${NC} — a new PostgreSQL major version can't start on the existing data, so Upgrade doesn't change its version."
         echo -e "  ${DIM}Minor releases arrive through Update (./scripts/update.sh).${NC}"

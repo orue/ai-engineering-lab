@@ -1,7 +1,0 @@
-# Managed by ai-engineering-lab: dashboard.network
-[Network]
-NetworkName=dashboard
-Driver=bridge
-
-[Install]
-WantedBy=default.target

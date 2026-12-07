@@ -146,6 +146,7 @@ choose_placement() {
             for s in "${STACK_ORDER[@]}"; do
                 case "${PLACE_WHY[$s]:-}" in
                     "installed there" | "already placed there") registry_place_stack "$s" "${PLACE[$s]}" ;;
+                    "external S3 provider") registry_place_stack "$s" "" ;;
                     *) registry_place_stack "$s" "$name" ;;
                 esac
             done ;;
@@ -160,7 +161,6 @@ choose_placement() {
 
 # Save the registry here, apply it, and copy it to the other servers.
 save_and_push() {
-    local before="$1"
     echo
     echo "Checking the other servers..."
     if ! check_servers_reachable; then
@@ -174,7 +174,7 @@ save_and_push() {
     set_config_value THIS_SERVER "$THIS_SERVER"
     save_runtime_config
     echo -e "${GREEN}Saved the server registry (serial $REGISTRY_SERIAL).${NC}"
-    apply_registry_here "$before"
+    apply_registry_here
     echo
     echo "Copying it to the other servers..."
     push_registry || true
@@ -206,7 +206,7 @@ setup_single() {
 
 # First server: define every server, then place the stacks.
 setup_new() {
-    local before="$1" count i name addr user repo
+    local count i name addr user repo
     detect_host
     _registry_reset
     echo
@@ -245,12 +245,12 @@ setup_new() {
     ui_section "Summary"
     print_layout
     confirm_or_exit "Save this configuration?"
-    save_and_push "$before"
+    save_and_push
 }
 
 # A registry exists (or the older layout): place the stacks not placed yet.
 setup_edit() {
-    local before="$1" name user repo
+    local name user repo
     if ! this_server_listed; then
         ui_error "This machine (${THIS_SERVER:-not set}) isn't in the registry."
         echo "    Choose \"Join\" to take its place, or add it from a server in the registry."
@@ -277,7 +277,7 @@ setup_edit() {
     ui_section "Summary"
     print_layout
     confirm_or_exit "Save this configuration?"
-    save_and_push "$before"
+    save_and_push
 }
 
 # Another server already has the registry: copy it and say which server this is.
@@ -330,7 +330,6 @@ ui_header "AI-LAB — Server Setup"
 
 load_config 2>/dev/null || true
 show_current_config
-BEFORE=$(registry_hosts_fingerprint)
 
 # The server layout doesn't depend on the runtime, so this works before one
 # is set up ("Install a stack" asks for one first).
@@ -359,8 +358,8 @@ selected=$(ui_choose "How will you deploy?" "${options[@]}") || { echo "Cancelle
 
 case "$selected" in
     "$OPT_SINGLE") setup_single ;;
-    "$OPT_NEW") setup_new "$BEFORE" ;;
-    "$OPT_EDIT") setup_edit "$BEFORE" ;;
+    "$OPT_NEW") setup_new ;;
+    "$OPT_EDIT") setup_edit ;;
     "$OPT_JOIN") setup_join ;;
 esac
 

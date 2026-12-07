@@ -16,10 +16,10 @@ on_networks() { fake_runtime "$1" "" "case \"\$1 \$2\" in 'container inspect') e
 
 @test "every service another stack calls is on the shared network, in both definitions" {
     local pair stack svc
-    for pair in postgresql/postgresql postgresql/cloudbeaver object-storage/garage llm/litellm \
-        jupyter/jupyter dashboard/dashboard monitoring/grafana monitoring/prometheus caddy-proxy/caddy-proxy; do
-        stack=${pair%/*} svc=${pair#*/}
-        assert_file_contains "$REPO_ROOT/quadlets/$stack/$svc.container" 'Network=ai-engineering-lab.network'
+    for pair in postgres/postgres postgres/cloudbeaver object-storage/garage llm/litellm \
+        jupyter/jupyter dashboard/dashboard; do
+        stack=${pair%/*} svc=ailab-${pair#*/}
+        assert_file_contains "$REPO_ROOT/quadlets/$stack/$svc.container" 'Network=ailab-net.network'
         run awk -v s="  $svc:" '/^  [^ ]/ { on = ($0 == s) } on && /^      - lab$/ { found = 1 } END { exit !found }' \
             "$REPO_ROOT/compose/$stack/compose.yaml"
         assert_success
@@ -28,18 +28,18 @@ on_networks() { fake_runtime "$1" "" "case \"\$1 \$2\" in 'container inspect') e
 
 @test "a service here is reached by container name, installed or not" {
     podman_host
-    on_networks podman 'postgresql ai-engineering-lab'
-    run endpoint postgresql postgresql 5432 5432
-    assert_output postgresql:5432
+    on_networks podman 'ailab-postgres ailab-net'
+    run endpoint postgres ailab-postgres 5432 5432
+    assert_output ailab-postgres:5432
     fake_runtime podman "" '[ "$1 $2" != "container inspect" ]'
-    run endpoint dashboard dashboard 80 8090
-    assert_output dashboard:80
+    run endpoint dashboard ailab-dashboard 80 8090
+    assert_output ailab-dashboard:80
 }
 
 @test "a container from before the shared network is reached through the host" {
     podman_host
-    on_networks podman 'postgresql'
-    run endpoint postgresql postgresql 5432 5432
+    on_networks podman 'ailab-postgres'
+    run endpoint postgres ailab-postgres 5432 5432
     assert_output host.containers.internal:5432
 }
 
@@ -48,12 +48,12 @@ on_networks() { fake_runtime "$1" "" "case \"\$1 \$2\" in 'container inspect') e
     write_conf 'DEPLOYMENT_MODE="multi"' 'THIS_SERVER="here"'
     mkdir -p "$HOME/.config/ai-engineering-lab"
     printf '%s\n' 'serial 1' 'server here 10.0.0.1 me /repo' 'server there 10.0.0.2 me /repo' \
-        'stack postgresql there' 'stack llm here' > "$HOME/.config/ai-engineering-lab/servers"
-    run endpoint postgresql postgresql 5432 5432
+        'stack postgres there' 'stack llm here' > "$HOME/.config/ai-engineering-lab/servers"
+    run endpoint postgres ailab-postgres 5432 5432
     assert_output 10.0.0.2:5432
     fake_runtime podman "" '[ "$1 $2" != "container inspect" ]'
-    run endpoint llm litellm 4000 4000
-    assert_output litellm:4000
+    run endpoint llm ailab-litellm 4000 4000
+    assert_output ailab-litellm:4000
 }
 
 @test "docker: compose up creates the shared network first" {
@@ -61,7 +61,7 @@ on_networks() { fake_runtime "$1" "" "case \"\$1 \$2\" in 'container inspect') e
     fake_runtime docker "" '[ "$1 $2" != "network inspect" ]'
     run lib 'compose_cmd llm up -d'
     assert_success
-    assert_called 'docker network create ai-engineering-lab'
+    assert_called 'docker network create ailab-net'
     run grep -n 'network create\|compose' "$STUB_LOG"
     assert_output_contains 'network create'
 }
@@ -69,8 +69,8 @@ on_networks() { fake_runtime "$1" "" "case \"\$1 \$2\" in 'container inspect') e
 @test "removing a stack keeps the shared network and its quadlet" {
     podman_host
     run lib 'destroy_stack --no-confirm llm'
-    refute_called 'network rm ai-engineering-lab'
-    [ -f "$QUADLET_DIR/ai-engineering-lab.network" ]
+    refute_called 'network rm ailab-net'
+    [ -f "$QUADLET_DIR/ailab-net.network" ]
 }
 
 @test "the shared quadlet is not a leftover" {
@@ -84,5 +84,5 @@ on_networks() { fake_runtime "$1" "" "case \"\$1 \$2\" in 'container inspect') e
     use_runtime podman
     run lib 'stage_stack llm'
     assert_success
-    [ -f "$QUADLET_DIR/ai-engineering-lab.network" ]
+    [ -f "$QUADLET_DIR/ailab-net.network" ]
 }

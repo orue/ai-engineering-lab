@@ -67,9 +67,6 @@ By default, rootless Podman publishes ports on all interfaces — but UFW may bl
 # Allow from your local subnet only (adjust the subnet to match yours)
 sudo ufw allow from 10.0.0.0/24 to any port 8978 proto tcp   # CloudBeaver
 sudo ufw allow from 10.0.0.0/24 to any port 8090 proto tcp   # Dashboard
-sudo ufw allow from 10.0.0.0/24 to any port 8443 proto tcp   # Caddy Proxy (HTTPS)
-sudo ufw allow from 10.0.0.0/24 to any port 3000 proto tcp   # Grafana
-sudo ufw allow from 10.0.0.0/24 to any port 9090 proto tcp   # Prometheus
 ```
 
 For database ports, consider whether you really need them open on the LAN:
@@ -95,8 +92,6 @@ Replace `your-server-ip` with each server's actual IP. If using multiple servers
 |---------|-----|
 | CloudBeaver | http://your-server-ip:8978 |
 | Dashboard | http://your-server-ip:8090 |
-| Grafana | http://your-server-ip:3000 |
-| Prometheus | http://your-server-ip:9090 |
 | PostgreSQL | `psql -h your-server-ip -p 5432 -U postgres` |
 
 ## macOS Tips

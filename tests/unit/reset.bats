@@ -14,7 +14,7 @@ setup() { sandbox_setup; }
 
 # ── Fixtures ──────────────────────────────────────────────────
 
-STACKS=(postgresql object-storage llm jupyter dashboard monitoring caddy-proxy)
+STACKS=(postgres object-storage llm jupyter dashboard)
 
 # script <input> <name> [args...] — run scripts/<name> with that on stdin.
 script() { bash "$REPO_ROOT/scripts/$2" "${@:3}" <<< "$1"; }
@@ -149,24 +149,24 @@ only_installed() {
 }
 
 @test "destroy: the menu offers only installed stacks" {
-    only_installed postgresql monitoring
+    only_installed postgres llm
     run destroy q
     assert_success
     assert_output_contains "1) PostgreSQL + CloudBeaver"
-    assert_output_contains "2) Monitoring"
+    assert_output_contains "2) LLM gateway"
     assert_output_contains "3) Destroy ALL installed stacks"
     refute_output_contains "Caddy Proxy"
 }
 
 @test "destroy: quitting or an invalid choice changes nothing" {
     local choice before
-    only_installed postgresql
+    only_installed postgres
     before=$(snapshot)
     for choice in q Q; do
         run destroy "$choice"
         assert_success
     done
-    for choice in "" 0 3 postgresql; do
+    for choice in "" 0 3 postgres; do
         run destroy "$choice"
         assert_failure 1
     done
@@ -175,19 +175,18 @@ only_installed() {
 }
 
 @test "destroy: one stack is destroyed after a yes, and only that one" {
-    only_installed postgresql monitoring
+    only_installed postgres llm
     run destroy $'2\ny'
     assert_success
     assert_output_contains "Destroy complete"
-    assert_equal "$(removed podman volume)" "grafana-data
-prometheus-data"
-    [ -e "$QUADLET_DIR/postgresql.container" ]
-    [ ! -e "$QUADLET_DIR/grafana.container" ]
+    assert_equal "$(removed podman volume)" "ailab-ollama-data"
+    [ -e "$QUADLET_DIR/ailab-postgres.container" ]
+    [ ! -e "$QUADLET_DIR/ailab-litellm.container" ]
 }
 
 @test "destroy: declining one stack changes nothing and claims nothing" {
     local before
-    only_installed postgresql
+    only_installed postgres
     before=$(snapshot)
     run destroy $'1\nn'
     assert_success
@@ -199,10 +198,10 @@ prometheus-data"
 
 @test "destroy: all stacks need a yes and then YES" {
     only_installed "${STACKS[@]}"
-    run destroy $'8\ny\nYES'
+    run destroy $'6\ny\nYES'
     assert_success
     assert_output_contains "Destroy complete"
-    assert_equal "$(removed podman volume | wc -l)" 12
+    assert_equal "$(removed podman volume | wc -l)" 7
     assert_equal "$(find "$QUADLET_DIR" -name '*.container' -o -name '*.volume' -o -name '*.network')" ""
 }
 
@@ -210,7 +209,7 @@ prometheus-data"
     local input before
     only_installed "${STACKS[@]}"
     before=$(snapshot)
-    for input in $'8\nn' $'8' $'8\ny\nyes' $'8\ny\nY' $'8\ny\n' $'8\ny'; do
+    for input in $'6\nn' $'6' $'6\ny\nyes' $'6\ny\nY' $'6\ny\n' $'6\ny'; do
         run destroy "$input"
         assert_success
         assert_output_contains "Aborted."
@@ -225,13 +224,13 @@ prometheus-data"
     for rt in podman docker; do
         rm -rf "$HOME/.config" "$(world)"
         if [ "$rt" = podman ]; then
-            only_installed postgresql monitoring
+            only_installed postgres llm
         else
             rootless_docker_host
             # Removed with their data kept: no containers or compose folders.
-            rm -rf "$(compose_dir)"/{dashboard,caddy-proxy,object-storage,llm,jupyter}
+            rm -rf "$(compose_dir)"/{dashboard,object-storage,jupyter}
             fake_runtime docker "" 'case "$*" in
-    "container inspect "*" dashboard"|"container inspect "*" caddy-proxy"|"container inspect "*" garage"|"container inspect "*" ollama"|"container inspect "*" litellm"|"container inspect "*" jupyter") exit 1 ;;
+    "container inspect "*" ailab-dashboard"|"container inspect "*" ailab-garage"|"container inspect "*" ailab-jupyter") exit 1 ;;
 esac'
         fi
         : > "$STUB_LOG"
@@ -239,23 +238,22 @@ esac'
         assert_success
         assert_output_contains "Destroy complete"
         refute_output_contains "Caddy Proxy"
-        assert_equal "$rt: $(removed "$rt" volume)" "$rt: cloudbeaver-data
-grafana-data
-postgresql-data
-prometheus-data"
-        assert_equal "$(removed "$rt" network)" "monitoring
-postgresql"
-        refute_called "rm -f caddy-proxy"
-        refute_called "rm -f dashboard"
+        assert_equal "$rt: $(removed "$rt" volume | sort)" "$rt: ailab-cloudbeaver-data
+ailab-ollama-data
+ailab-postgres-data"
+        assert_equal "$(removed "$rt" network | sort)" "ailab-llm
+ailab-postgres"
+        refute_called "rm -f ailab-garage"
+        refute_called "rm -f ailab-dashboard"
         refute_called "rmi docker.io/library/caddy"
     done
 }
 
 @test "destroy: 'all' with only another server's stacks installed destroys nothing" {
-    only_installed monitoring
+    only_installed llm
     write_conf DEPLOYMENT_MODE=multi THIS_SERVER=alpha SERVER_COUNT=2 \
-        SERVER_1_NAME=alpha SERVER_1_IP=10.0.0.1 SERVER_1_STACKS=postgresql \
-        SERVER_2_NAME=beta SERVER_2_IP=10.0.0.2 SERVER_2_STACKS=monitoring
+        SERVER_1_NAME=alpha SERVER_1_IP=10.0.0.1 SERVER_1_STACKS=postgres \
+        SERVER_2_NAME=beta SERVER_2_IP=10.0.0.2 SERVER_2_STACKS=llm
     run destroy 2
     assert_success
     assert_output_contains "No stacks to destroy on this server."
@@ -264,7 +262,7 @@ postgresql"
 }
 
 @test "destroy: declining 'all' doesn't report it as complete" {
-    only_installed postgresql
+    only_installed postgres
     run destroy $'2\nn'
     assert_success
     assert_output_contains "Aborted."
@@ -275,17 +273,17 @@ postgresql"
 @test "destroy: on one of several servers, all means this server's stacks" {
     only_installed "${STACKS[@]}"
     write_conf DEPLOYMENT_MODE=multi THIS_SERVER=alpha SERVER_COUNT=2 \
-        SERVER_1_NAME=alpha SERVER_1_IP=10.0.0.1 SERVER_1_STACKS=postgresql \
-        SERVER_2_NAME=beta SERVER_2_IP=10.0.0.2 SERVER_2_STACKS=dashboard,caddy-proxy,monitoring
-    run destroy $'8\ny\nYES'
+        SERVER_1_NAME=alpha SERVER_1_IP=10.0.0.1 SERVER_1_STACKS=postgres \
+        SERVER_2_NAME=beta SERVER_2_IP=10.0.0.2 SERVER_2_STACKS=dashboard,object-storage,llm,jupyter
+    run destroy $'6\ny\nYES'
     assert_success
-    assert_equal "$(removed podman volume)" "cloudbeaver-data
-postgresql-data"
-    [ -e "$QUADLET_DIR/grafana.container" ]
+    assert_equal "$(removed podman volume | sort)" "ailab-cloudbeaver-data
+ailab-postgres-data"
+    [ -e "$QUADLET_DIR/ailab-litellm.container" ]
 }
 
 @test "destroy: cancelling the gum menu changes nothing" {
-    only_installed postgresql
+    only_installed postgres
     fake_gum
     run destroy ""
     assert_success
@@ -294,7 +292,7 @@ postgresql-data"
 }
 
 @test "destroy: cancelling the gum text field isn't reported as complete" {
-    only_installed postgresql
+    only_installed postgres
     fake_gum y
     stub gum 'case "$1" in
     style) printf "%s\n" "${@: -1}" ;;
@@ -309,7 +307,7 @@ esac'
 }
 
 @test "destroy: a recorded runtime that isn't installed is an error" {
-    only_installed postgresql
+    only_installed postgres
     unstub podman
     run destroy ""
     assert_failure 1
@@ -422,7 +420,7 @@ unreachable() {
     local args before
     server podman
     old_stack
-    write_state 'RUNTIME_SWITCH_IN_PROGRESS=podman docker postgresql'
+    write_state 'RUNTIME_SWITCH_IN_PROGRESS=podman docker postgres'
     before=$(snapshot)
     for args in "--yes" "--yes --full" "--yes --leftovers" ""; do
         run reset $args
@@ -463,7 +461,7 @@ unreachable() {
         firewall
         run reset --dry-run
         assert_success
-        assert_output_contains "postgresql-data"
+        assert_output_contains "ailab-postgres-data"
         assert_output_contains "docker.io/pgvector/pgvector:0.8.7-pg17-trixie"
         assert_output_contains "ai-engineering-lab: Grafana"
         assert_output_contains "$(env_file)"
@@ -526,7 +524,7 @@ unreachable() {
     assert_called "gum confirm Permanently delete the items above?"
     assert_called "gum confirm Also delete the 2 firewall rule(s)"
     assert_called "gum confirm Also delete .env and .ai-engineering-lab.conf?"
-    assert_called "podman volume rm postgresql-data"
+    assert_called "podman volume rm ailab-postgres-data"
     refute_called "ufw --force delete"
     [ -f "$(env_file)" ]
     [ -f "$(conf_file)" ]
@@ -543,25 +541,10 @@ unreachable() {
         run reset --yes
         assert_success
         assert_output_contains "Uninstall / reset complete"
-        assert_equal "$rt: $(removed "$rt" volume)" "$rt: caddy-proxy-config
-caddy-proxy-data
-cloudbeaver-data
-dashboard-app
-garage-data
-garage-meta
-grafana-data
-jupyter-packages
-jupyter-work
-ollama-data
-postgresql-data
-prometheus-data"
-        assert_equal "$(removed "$rt" network)" "caddy-proxy
-dashboard
-jupyter
-llm
-monitoring
-object-storage
-postgresql"
+        assert_equal "$rt: $(removed "$rt" volume | sort)" "$rt: $(printf '%s\n' ailab-cloudbeaver-data \
+            ailab-dashboard-app ailab-garage-data ailab-garage-meta ailab-jupyter-work \
+            ailab-ollama-data ailab-postgres-data)"
+        assert_equal "$(removed "$rt" network | sort)" "$(printf 'ailab-%s\n' dashboard jupyter llm object-storage postgres)"
         assert_called "$rt rmi docker.io/library/alpine:latest"
         if [ "$rt" = podman ]; then
             assert_equal "$(tree "$QUADLET_DIR")" ".ai-engineering-lab.conf
@@ -636,13 +619,13 @@ postgresql"
 @test "reset: on one of several servers, only this server's stacks go" {
     server podman
     write_conf DEPLOYMENT_MODE=multi THIS_SERVER=alpha SERVER_COUNT=2 \
-        SERVER_1_NAME=alpha SERVER_1_IP=10.0.0.1 SERVER_1_STACKS=postgresql \
-        SERVER_2_NAME=beta SERVER_2_IP=10.0.0.2 SERVER_2_STACKS=dashboard,caddy-proxy,monitoring
+        SERVER_1_NAME=alpha SERVER_1_IP=10.0.0.1 SERVER_1_STACKS=postgres \
+        SERVER_2_NAME=beta SERVER_2_IP=10.0.0.2 SERVER_2_STACKS=dashboard,object-storage,llm,jupyter
     run reset --yes
     assert_success
-    assert_equal "$(removed podman volume)" "cloudbeaver-data
-postgresql-data"
-    [ -e "$QUADLET_DIR/grafana.container" ]
+    assert_equal "$(removed podman volume | sort)" "ailab-cloudbeaver-data
+ailab-postgres-data"
+    [ -e "$QUADLET_DIR/ailab-litellm.container" ]
 }
 
 @test "reset: a clean server has nothing to remove" {
@@ -727,7 +710,7 @@ ufw --force delete 2"
     assert_success
     assert_called "podman system reset --force"
     local stacks_at reset_at
-    stacks_at=$(grep -n 'volume rm prometheus-data' "$STUB_LOG" | cut -d: -f1)
+    stacks_at=$(grep -n 'volume rm ailab-ollama-data' "$STUB_LOG" | cut -d: -f1)
     reset_at=$(grep -n 'system reset' "$STUB_LOG" | cut -d: -f1)
     [ "$stacks_at" -lt "$reset_at" ]
 }
@@ -809,7 +792,8 @@ ufw --force delete 2"
 @test "reset: --leftovers asks about each volume after the items" {
     server podman
     old_stack
-    fake_gum y y
+    # Remove the items, skip the backup, delete the volume.
+    fake_gum y n y
     run reset --leftovers
     assert_success
     assert_called "podman volume rm mongodb-data"
@@ -831,7 +815,7 @@ ufw --force delete 2"
     assert_success
     assert_output_contains "isn't installed, so only the files above can be removed"
     [ ! -e "$QUADLET_DIR/mongodb.volume" ]
-    [ -e "$QUADLET_DIR/postgresql.container" ]
+    [ -e "$QUADLET_DIR/ailab-postgres.container" ]
     refute_called "podman rm"
 }
 
@@ -840,32 +824,32 @@ ufw --force delete 2"
 # An inactive runtime that holds one volume and nothing else.
 leftover_volume_on() {
     fake_runtime "$1" "" 'case "$1 $2" in
-    "volume ls") echo grafana-data ;;
+    "volume ls") echo ailab-ollama-data ;;
     "container inspect"|"network inspect"|"volume inspect") exit 1 ;;
 esac'
 }
 
-# Docker active (rootless), with monitoring parked on Podman.
+# Docker active (rootless), with llm parked on Podman.
 parked_on_podman() {
     server docker
     leftover_volume_on podman
     # No Podman unit is active or enabled.
     stub systemctl 'case "${2:-}" in is-active|is-enabled) exit 1 ;; esac'
-    mkdir -p "$HOME/.config/ai-engineering-lab/parked/podman/monitoring"
-    cp "$REPO_ROOT/quadlets/monitoring"/* "$HOME/.config/ai-engineering-lab/parked/podman/monitoring/"
+    mkdir -p "$HOME/.config/ai-engineering-lab/parked/podman/llm"
+    cp "$REPO_ROOT/quadlets/llm"/* "$HOME/.config/ai-engineering-lab/parked/podman/llm/"
 }
 
 @test "reset: stacks parked on the inactive runtime are listed and removed" {
     parked_on_podman
     run reset --dry-run
     assert_output_contains "On Podman (inactive)"
-    assert_output_contains "Monitoring (Prometheus + Grafana) (containers"
+    assert_output_contains "LLM gateway (Ollama + LiteLLM) (containers"
     : > "$STUB_LOG"
     run reset --yes
     assert_success
-    assert_called "podman volume rm grafana-data"
-    refute_called "podman volume rm postgresql-data"
-    [ ! -e "$HOME/.config/ai-engineering-lab/parked/podman/monitoring" ]
+    assert_called "podman volume rm ailab-ollama-data"
+    refute_called "podman volume rm ailab-postgres-data"
+    [ ! -e "$HOME/.config/ai-engineering-lab/parked/podman/llm" ]
     assert_equal "$(cat "$(conf_file)" | head -n 1)" 'RUNTIME="docker"'
 }
 
@@ -875,7 +859,7 @@ parked_on_podman() {
     run reset --yes --leftovers
     assert_success
     refute_called "podman volume rm"
-    [ -d "$HOME/.config/ai-engineering-lab/parked/podman/monitoring" ]
+    [ -d "$HOME/.config/ai-engineering-lab/parked/podman/llm" ]
 }
 
 # Podman active, Docker installed but stopped, holding a volume of one stack.
@@ -900,7 +884,7 @@ esac'
     run reset --yes
     assert_success
     assert_called "systemctl --user start docker.service"
-    assert_called "docker volume rm grafana-data"
+    assert_called "docker volume rm ailab-ollama-data"
     assert_equal "$(grep '^systemctl' "$STUB_LOG" | tail -n 1)" "systemctl --user stop docker.service"
     refute_called "systemctl --user enable"
 }
@@ -942,15 +926,15 @@ assert_inactive_unchecked() {  # assert_inactive_unchecked <runtime name>
     "--user is-active --quiet docker.service") exit 3 ;;
     "--user start docker.service") exit 1 ;;
 esac'
-    mkdir -p "$(compose_dir)/monitoring"
-    cp "$REPO_ROOT/compose/monitoring/compose.yaml" "$(compose_dir)/monitoring/"
+    mkdir -p "$(compose_dir)/llm"
+    cp "$REPO_ROOT/compose/llm/compose.yaml" "$(compose_dir)/llm/"
     run reset --yes
     assert_inactive_unchecked Docker
     assert_output_contains "couldn't be started"
     # Its definitions are named and kept; the active runtime's stacks still go.
-    assert_output_contains "$(compose_dir)/monitoring"
-    [ -f "$(compose_dir)/monitoring/compose.yaml" ]
-    assert_called "podman volume rm postgresql-data"
+    assert_output_contains "$(compose_dir)/llm"
+    [ -f "$(compose_dir)/llm/compose.yaml" ]
+    assert_called "podman volume rm ailab-postgres-data"
     refute_called "docker volume rm"
     # Anything the failed start left running is stopped again.
     assert_called "systemctl --user stop docker.service"
@@ -966,9 +950,9 @@ esac'
         : > "$STUB_LOG"
         run reset --yes
         assert_inactive_unchecked Podman
-        assert_output_contains "$HOME/.config/ai-engineering-lab/parked/podman/monitoring"
-        [ -f "$HOME/.config/ai-engineering-lab/parked/podman/monitoring/grafana.container" ]
-        assert_called "docker volume rm postgresql-data"
+        assert_output_contains "$HOME/.config/ai-engineering-lab/parked/podman/llm"
+        [ -f "$HOME/.config/ai-engineering-lab/parked/podman/llm/ailab-litellm.container" ]
+        assert_called "docker volume rm ailab-postgres-data"
         refute_called "podman volume rm"
     done
 }
@@ -1001,7 +985,7 @@ esac'
     run reset --dry-run
     assert_success
     assert_output_contains "Podman (inactive) couldn't be checked"
-    assert_output_contains "$HOME/.config/ai-engineering-lab/parked/podman/monitoring"
+    assert_output_contains "$HOME/.config/ai-engineering-lab/parked/podman/llm"
     assert_output_contains "Dry run — nothing was changed."
     assert_equal "$(changes)" ""
     assert_equal "$(snapshot)" "$before"
@@ -1024,7 +1008,7 @@ stale_socket_docker() {
     local up="$BATS_TEST_TMPDIR/docker-up"
     fake_runtime docker "" "[ -e '$up' ] || exit 1"'
 case "$1 $2" in
-    "volume ls") echo grafana-data ;;
+    "volume ls") echo ailab-ollama-data ;;
     "container inspect"|"network inspect"|"volume inspect") exit 1 ;;
 esac'
     stub systemctl "up='$up'"'
@@ -1045,7 +1029,7 @@ esac'
     run reset --yes
     assert_success
     assert_called "systemctl --user start docker.service"
-    assert_called "docker volume rm grafana-data"
+    assert_called "docker volume rm ailab-ollama-data"
     assert_equal "$(grep '^systemctl' "$STUB_LOG" | tail -n 1)" "systemctl --user stop docker.service"
 }
 
@@ -1090,7 +1074,7 @@ esac'
         assert_output_contains "aren't listed below"
         assert_output_contains "mongodb"
         assert_output_contains "$(env_file)"
-        refute_output_contains "postgresql-data"
+        refute_output_contains " ailab-postgres-data"$'\n'
         assert_output_contains "Dry run — nothing was changed."
         run reset --dry-run --leftovers
         assert_success
@@ -1133,5 +1117,5 @@ esac'
     touch "$(world)/no-helper"
     run reset --yes
     assert_success
-    assert_called "podman volume rm postgresql-data"
+    assert_called "podman volume rm ailab-postgres-data"
 }

@@ -21,11 +21,10 @@ setup() {
 
 # ── Fixtures ──────────────────────────────────────────────────
 
-VOLUMES=(caddy-proxy-config caddy-proxy-data cloudbeaver-data dashboard-app garage-data
-    garage-meta grafana-data jupyter-packages jupyter-work ollama-data postgresql-data
-    prometheus-data)
-SERVICES=(postgresql cloudbeaver dashboard caddy-proxy prometheus grafana node-exporter
-    garage ollama litellm jupyter)
+VOLUMES=(ailab-cloudbeaver-data ailab-dashboard-app ailab-garage-data ailab-garage-meta
+    ailab-jupyter-work ailab-ollama-data ailab-postgres-data)
+SERVICES=(ailab-postgres ailab-cloudbeaver ailab-dashboard ailab-garage ailab-ollama
+    ailab-litellm ailab-jupyter)
 
 vol() { echo "$BATS_TEST_TMPDIR/volumes/$1"; }
 backups() { echo "$BACKUP_DEST/ai-engineering-lab"; }
@@ -141,7 +140,7 @@ old_backups() {
     local name
     for name in "$@"; do
         mkdir -p "$(backups)/$name"
-        echo old > "$(backups)/$name/postgresql-data.tar.gz"
+        echo old > "$(backups)/$name/ailab-postgres-data.tar.gz"
     done
 }
 
@@ -204,7 +203,7 @@ esac'
     write_env 'BACKUP_DEST="~/saved"'
     run backup --all
     assert_success
-    [ -f "$HOME/saved/ai-engineering-lab/$TIMESTAMP/postgresql-data.tar.gz" ]
+    [ -f "$HOME/saved/ai-engineering-lab/$TIMESTAMP/ailab-postgres-data.tar.gz" ]
 }
 
 @test "backup: BACKUP_DEST in the environment beats .env" {
@@ -271,19 +270,19 @@ esac'
     run backup --all
     assert_success
     assert_equal "$(data)" "$before"
-    assert_equal "$(grep -c '^podman run .*:/data:ro ' "$STUB_LOG")" 12
+    assert_equal "$(grep -c '^podman run .*:/data:ro ' "$STUB_LOG")" 7
     refute_called "volume rm"
     refute_called "volume create"
 }
 
 @test "backup: a missing volume is skipped with a warning" {
     server podman
-    rm -rf "$(vol grafana-data)"
+    rm -rf "$(vol ailab-garage-data)"
     run backup --all
     assert_success
-    assert_output_contains "Skipping grafana-data (volume not found)"
-    [ ! -e "$(backups)/$TIMESTAMP/grafana-data.tar.gz" ]
-    [ -f "$(backups)/$TIMESTAMP/prometheus-data.tar.gz" ]
+    assert_output_contains "Skipping ailab-garage-data (volume not found)"
+    [ ! -e "$(backups)/$TIMESTAMP/ailab-garage-data.tar.gz" ]
+    [ -f "$(backups)/$TIMESTAMP/ailab-garage-meta.tar.gz" ]
 }
 
 @test "backup: one stack picked from the menu gets only its volumes" {
@@ -291,8 +290,8 @@ esac'
     PICKS=2 fake_gum
     run backup
     assert_success
-    assert_equal "$(ls "$(backups)/$TIMESTAMP")" "cloudbeaver-data.tar.gz
-postgresql-data.tar.gz"
+    assert_equal "$(ls "$(backups)/$TIMESTAMP")" "ailab-cloudbeaver-data.tar.gz
+ailab-postgres-data.tar.gz"
 }
 
 @test "backup: cancelling the menu does nothing" {
@@ -313,15 +312,15 @@ postgresql-data.tar.gz"
     # Rootful Docker's socket can't be faked, so run a copy of the script whose
     # library takes the daemon to be up.
     mkdir "$BATS_TEST_TMPDIR/scripts"
-    cp "$REPO_ROOT"/scripts/{backup.sh,lib-ai-engineering-lab.sh,lib-server-profile.sh,lib-recommend.sh,lib-access.sh,lib-placement.sh} "$BATS_TEST_TMPDIR/scripts/"
+    cp "$REPO_ROOT"/scripts/{backup.sh,lib-ai-engineering-lab.sh,lib-server-profile.sh,lib-recommend.sh,lib-access.sh,lib-placement.sh,lib-s3.sh} "$BATS_TEST_TMPDIR/scripts/"
     echo 'runtime_status() { echo ok; }' >> "$BATS_TEST_TMPDIR/scripts/lib-ai-engineering-lab.sh"
     use_runtime docker rootful
     volume_runtime docker
-    fill postgresql-data
+    fill ailab-postgres-data
     stub chown
     run bash "$BATS_TEST_TMPDIR/scripts/backup.sh" --all
     assert_success
-    assert_called "$mine '/backup/postgresql-data.tar.gz'"
+    assert_called "$mine '/backup/ailab-postgres-data.tar.gz'"
     # Run before the folder gets its final name.
     assert_called "chown $(id -u):$(id -g) $(backups)/.partial-$TIMESTAMP."
 
@@ -344,8 +343,8 @@ postgresql-data.tar.gz"
     server podman
     old_backups 20260101-000000 20260102-000000
     export MAX_BACKUPS=1
-    rm -rf "$(vol postgresql-data)"
-    mkdir "$(vol postgresql-data)"
+    rm -rf "$(vol ailab-postgres-data)"
+    mkdir "$(vol ailab-postgres-data)"
     stub tar 'exit 2'
     run backup --all
     assert_failure
@@ -456,7 +455,7 @@ $TIMESTAMP"
     assert_success
     assert_equal "$(grep -o '^2026[0-9-]*' "$BATS_TEST_TMPDIR/offered")" "20260601-000000
 20260101-000000"
-    assert_equal "$(cat "$(vol grafana-data)/file")" "grafana-data original"
+    assert_equal "$(cat "$(vol ailab-garage-data)/file")" "ailab-garage-data original"
 }
 
 @test "restore: cancelling either menu changes nothing" {
@@ -527,14 +526,14 @@ $TIMESTAMP"
     backup --all
     damage
     local others
-    others=$(data | grep -vE 'postgresql-data|cloudbeaver-data')
+    others=$(data | grep -vE 'ailab-postgres-data|ailab-cloudbeaver-data')
     : > "$STUB_LOG"
     PICKS="1 2" fake_gum y
     run restore
     assert_success
-    assert_equal "$(cat "$(vol postgresql-data)/file")" "postgresql-data original"
-    assert_equal "$(data | grep -vE 'postgresql-data|cloudbeaver-data')" "$others"
-    refute_called "grafana"
+    assert_equal "$(cat "$(vol ailab-postgres-data)/file")" "ailab-postgres-data original"
+    assert_equal "$(data | grep -vE 'ailab-postgres-data|ailab-cloudbeaver-data')" "$others"
+    refute_called "garage"
 }
 
 # ── restore.sh: the data ──────────────────────────────────────
@@ -573,10 +572,10 @@ $TIMESTAMP"
     local original
     original=$(data)
     backup --all
-    rm -rf "$(vol grafana-data)"
+    rm -rf "$(vol ailab-garage-data)"
     run restore --from "$(backups)/$TIMESTAMP" --all --yes
     assert_success
-    assert_called "podman volume create grafana-data"
+    assert_called "podman volume create ailab-garage-data"
     assert_equal "$(data)" "$original"
 }
 
@@ -584,29 +583,29 @@ $TIMESTAMP"
     server podman
     local old="$BATS_TEST_TMPDIR/rsync-backup"
     mkdir -p "$old"
-    cp -a "$(vol postgresql-data)" "$old/"
+    cp -a "$(vol ailab-postgres-data)" "$old/"
     damage
     run restore --from "$old" --all --yes
     assert_success
-    diff -r "$old/postgresql-data" "$(vol postgresql-data)"
+    diff -r "$old/ailab-postgres-data" "$(vol ailab-postgres-data)"
     # The backup itself is only read.
-    assert_called "-v $old/postgresql-data:/backup:ro"
+    assert_called "-v $old/ailab-postgres-data:/backup:ro"
 }
 
 @test "restore: volumes the backup doesn't hold are left alone" {
     server podman
     backup --all
-    rm "$(backups)/$TIMESTAMP"/{cloudbeaver-data,grafana-data,prometheus-data}.tar.gz
+    rm "$(backups)/$TIMESTAMP"/{ailab-cloudbeaver-data,ailab-garage-data,ailab-garage-meta}.tar.gz
     damage
     local untouched
-    untouched=$(data | grep -E 'cloudbeaver-data|grafana-data|prometheus-data')
+    untouched=$(data | grep -E 'ailab-cloudbeaver-data|ailab-garage-data|ailab-garage-meta')
     : > "$STUB_LOG"
     run restore --from "$(backups)/$TIMESTAMP" --all --yes
     assert_success
-    assert_equal "$(data | grep -E 'cloudbeaver-data|grafana-data|prometheus-data')" "$untouched"
-    assert_output_contains "Skipping cloudbeaver-data (not in this backup)"
-    assert_output_contains "No volumes for Monitoring (Prometheus + Grafana) found in this backup"
-    refute_called "systemctl --user stop grafana.service"
+    assert_equal "$(data | grep -E 'ailab-cloudbeaver-data|ailab-garage-data|ailab-garage-meta')" "$untouched"
+    assert_output_contains "Skipping ailab-cloudbeaver-data (not in this backup)"
+    assert_output_contains "No volumes for Object storage (Garage) found in this backup"
+    refute_called "systemctl --user stop ailab-garage.service"
 }
 
 @test "restore: archives are only read" {
@@ -628,15 +627,15 @@ lines_of() { grep -n -- "$1" "$STUB_LOG" | cut -d: -f1; }
 @test "restore: Podman stops services, removes their containers, restores, restarts" {
     server podman
     backup --all
-    echo postgresql > "$BATS_TEST_TMPDIR/using/postgresql-data"
+    echo ailab-postgres > "$BATS_TEST_TMPDIR/using/ailab-postgres-data"
     : > "$STUB_LOG"
     run restore --from "$(backups)/$TIMESTAMP" --all --yes
     assert_success
     local stopped removed written started
-    stopped=$(lines_of 'systemctl --user stop cloudbeaver.service')
-    removed=$(lines_of 'podman rm -f postgresql')
-    written=$(lines_of '^podman run .*postgresql-data:/data')
-    started=$(lines_of 'systemctl --user start postgresql.service')
+    stopped=$(lines_of 'systemctl --user stop ailab-cloudbeaver.service')
+    removed=$(lines_of 'podman rm -f ailab-postgres')
+    written=$(lines_of '^podman run .*ailab-postgres-data:/data')
+    started=$(lines_of 'systemctl --user start ailab-postgres.service')
     [ "$stopped" -lt "$removed" ]
     [ "$removed" -lt "$written" ]
     [ "$written" -lt "$started" ]
@@ -651,9 +650,9 @@ lines_of() { grep -n -- "$1" "$STUB_LOG" | cut -d: -f1; }
     run restore --from "$(backups)/$TIMESTAMP" --all --yes
     assert_success
     local stopped written started
-    stopped=$(lines_of 'docker stop cloudbeaver')
-    written=$(lines_of '^docker run .*postgresql-data:/data')
-    started=$(lines_of 'docker start postgresql')
+    stopped=$(lines_of 'docker stop ailab-cloudbeaver')
+    written=$(lines_of '^docker run .*ailab-postgres-data:/data')
+    started=$(lines_of 'docker start ailab-postgres')
     [ "$stopped" -lt "$written" ]
     [ "$written" -lt "$started" ]
     refute_called "docker rm"
@@ -663,13 +662,13 @@ lines_of() { grep -n -- "$1" "$STUB_LOG" | cut -d: -f1; }
 @test "restore: services that aren't installed aren't started" {
     server podman
     backup --all
-    rm "$(installed grafana)" "$(running grafana)"
+    rm "$(installed ailab-garage)" "$(running ailab-garage)"
     : > "$STUB_LOG"
     run restore --from "$(backups)/$TIMESTAMP" --all --yes
     assert_success
-    refute_called "stop grafana.service"
-    refute_called "start grafana.service"
-    assert_called "start prometheus.service"
+    refute_called "stop ailab-garage.service"
+    refute_called "start ailab-garage.service"
+    assert_called "start ailab-postgres.service"
 }
 
 @test "restore: a service that won't stop leaves its data alone" {
@@ -706,9 +705,9 @@ lines_of() { grep -n -- "$1" "$STUB_LOG" | cut -d: -f1; }
 
 @test "backup: a runtime that stops answering partway saves nothing" {
     server podman
-    # Gone once grafana-data is asked for.
+    # Gone once ailab-garage-data is asked for.
     wrap podman "[ ! -e '$BATS_TEST_TMPDIR/gone' ] || exit 125
-if [ \"\${3:-}\" = grafana-data ]; then touch '$BATS_TEST_TMPDIR/gone'; exit 125; fi"
+if [ \"\${3:-}\" = ailab-garage-data ]; then touch '$BATS_TEST_TMPDIR/gone'; exit 125; fi"
     old_backups 20260101-000000
     export MAX_BACKUPS=1
     run backup --all
@@ -727,7 +726,7 @@ if [ \"\${3:-}\" = grafana-data ]; then touch '$BATS_TEST_TMPDIR/gone'; exit 125
     assert_output_contains "Nothing was backed up"
     refute_output_contains "Backup complete"
     assert_equal "$(ls -A "$(backups)")" 20260101-000000
-    [ -f "$(backups)/20260101-000000/postgresql-data.tar.gz" ]
+    [ -f "$(backups)/20260101-000000/ailab-postgres-data.tar.gz" ]
 }
 
 @test "backup: a failed run leaves nothing that looks like a backup" {
@@ -743,11 +742,11 @@ if [ \"\${3:-}\" = grafana-data ]; then touch '$BATS_TEST_TMPDIR/gone'; exit 125
     server podman
     old_backups 20260101-000000
     export MAX_BACKUPS=1
-    stub tar "case \"\$2\" in *grafana-data*) touch \"\$2\"; exit 2 ;; esac
+    stub tar "case \"\$2\" in *ailab-garage-data*) touch \"\$2\"; exit 2 ;; esac
 exec '$BATS_RUN_TMPDIR/safe-bin/tar' \"\$@\""
     run backup --all
     assert_failure
-    assert_output_contains "postgresql-data"
+    assert_output_contains "ailab-postgres-data"
     assert_equal "$(ls -A "$(backups)")" 20260101-000000
 }
 
@@ -766,7 +765,7 @@ exec '$BATS_RUN_TMPDIR/safe-bin/tar' \"\$@\""
     backup --all
     local before
     before=$(md5sum "$(backups)/$TIMESTAMP"/*)
-    fill postgresql-data later
+    fill ailab-postgres-data later
     stub tar 'touch "$2"; exit 2'
     run backup --all
     assert_failure
@@ -778,14 +777,14 @@ exec '$BATS_RUN_TMPDIR/safe-bin/tar' \"\$@\""
     server podman
     PICKS=2 fake_gum
     backup
-    PICKS=7 fake_gum
+    PICKS=3 fake_gum
     run backup
     assert_success
     assert_equal "$(ls -A "$(backups)")" "$TIMESTAMP"
-    assert_equal "$(ls -A "$(backups)/$TIMESTAMP")" "cloudbeaver-data.tar.gz
-grafana-data.tar.gz
-postgresql-data.tar.gz
-prometheus-data.tar.gz"
+    assert_equal "$(ls -A "$(backups)/$TIMESTAMP")" "ailab-cloudbeaver-data.tar.gz
+ailab-garage-data.tar.gz
+ailab-garage-meta.tar.gz
+ailab-postgres-data.tar.gz"
 }
 
 @test "backup: a TIMESTAMP that isn't a plain folder name is refused" {
@@ -821,7 +820,7 @@ $TIMESTAMP"
 
 @test "backup: an old backup of plain folders counts and can be removed" {
     server podman
-    mkdir -p "$(backups)/20250101-000000/postgresql-data"
+    mkdir -p "$(backups)/20250101-000000/ailab-postgres-data"
     export MAX_BACKUPS=1
     run backup --all
     assert_success
@@ -832,13 +831,13 @@ $TIMESTAMP"
     server podman
     old_backups 20260101-000000
     mkdir "$BACKUP_DEST/elsewhere"
-    touch "$BACKUP_DEST/elsewhere/postgresql-data.tar.gz"
+    touch "$BACKUP_DEST/elsewhere/ailab-postgres-data.tar.gz"
     ln -s "$BACKUP_DEST/elsewhere" "$(backups)/20250101-000000"
     export MAX_BACKUPS=1
     run backup --all
     assert_success
     [ -L "$(backups)/20250101-000000" ]
-    [ -f "$BACKUP_DEST/elsewhere/postgresql-data.tar.gz" ]
+    [ -f "$BACKUP_DEST/elsewhere/ailab-postgres-data.tar.gz" ]
     [ ! -e "$(backups)/20260101-000000" ]
 }
 
@@ -867,7 +866,7 @@ before-upgrade"
     export MAX_BACKUPS=0
     run backup --all
     assert_success
-    [ -f "$(backups)/$TIMESTAMP/postgresql-data.tar.gz" ]
+    [ -f "$(backups)/$TIMESTAMP/ailab-postgres-data.tar.gz" ]
 }
 
 @test "backup: a MAX_BACKUPS that isn't 1 or more removes nothing" {
@@ -918,25 +917,25 @@ before-upgrade"
 @test "restore: a damaged archive leaves the volume's data alone" {
     server podman
     backup --all
-    echo "not an archive" > "$(backups)/$TIMESTAMP/postgresql-data.tar.gz"
+    echo "not an archive" > "$(backups)/$TIMESTAMP/ailab-postgres-data.tar.gz"
     damage
     local before
-    before=$(data | grep -E 'postgresql-data|cloudbeaver-data')
+    before=$(data | grep -E 'ailab-postgres-data|ailab-cloudbeaver-data')
     : > "$STUB_LOG"
     run restore --from "$(backups)/$TIMESTAMP" --all --yes
     assert_failure 1
-    assert_output_contains "postgresql-data: can't read its backup"
+    assert_output_contains "ailab-postgres-data: can't read its backup"
     assert_output_contains "PostgreSQL + CloudBeaver left as it is"
     assert_output_contains "Restore finished with errors"
     refute_output_contains "Restore complete"
     # Its whole stack: nothing stopped or written.
-    assert_equal "$(data | grep -E 'postgresql-data|cloudbeaver-data')" "$before"
-    refute_called "stop postgresql.service"
-    refute_called "stop cloudbeaver.service"
-    refute_called "postgresql-data:/data"
-    refute_called "cloudbeaver-data:/data"
+    assert_equal "$(data | grep -E 'ailab-postgres-data|ailab-cloudbeaver-data')" "$before"
+    refute_called "stop ailab-postgres.service"
+    refute_called "stop ailab-cloudbeaver.service"
+    refute_called "ailab-postgres-data:/data"
+    refute_called "ailab-cloudbeaver-data:/data"
     # The other stacks are restored.
-    assert_equal "$(cat "$(vol grafana-data)/file")" "grafana-data original"
+    assert_equal "$(cat "$(vol ailab-garage-data)/file")" "ailab-garage-data original"
 }
 
 @test "restore: truncated and empty archives are caught on either runtime" {
@@ -946,9 +945,9 @@ before-upgrade"
             rm -f "$(conf_file)"
             server "$rt"
             # Incompressible, so half the archive ends inside a file.
-            head -c 100000 /dev/urandom > "$(vol postgresql-data)/big"
+            head -c 100000 /dev/urandom > "$(vol ailab-postgres-data)/big"
             backup --all
-            archive="$(backups)/$TIMESTAMP/postgresql-data.tar.gz"
+            archive="$(backups)/$TIMESTAMP/ailab-postgres-data.tar.gz"
             size=$(stat -c %s "$archive")
             case "$kind" in
                 half) head -c "$((size / 2))" "$archive" > "$archive.new" ;;
@@ -972,9 +971,9 @@ before-upgrade"
     failing_extraction
     run restore --from "$(backups)/$TIMESTAMP" --all --yes
     assert_failure 1
-    assert_output_contains "postgresql-data failed to restore"
-    assert_output_contains "grafana-data failed to restore"
-    refute_output_contains "postgresql-data restored"
+    assert_output_contains "ailab-postgres-data failed to restore"
+    assert_output_contains "ailab-garage-data failed to restore"
+    refute_output_contains "ailab-postgres-data restored"
     refute_output_contains "restored and restarted"
     refute_output_contains "Restore complete"
 }
@@ -985,42 +984,42 @@ before-upgrade"
     original=$(data)
     backup --all
     damage
-    failing_extraction postgresql-data
+    failing_extraction ailab-postgres-data
     run restore --from "$(backups)/$TIMESTAMP" --all --yes
     assert_failure 1
-    assert_output_contains "cloudbeaver-data restored"
+    assert_output_contains "ailab-cloudbeaver-data restored"
     assert_output_contains "PostgreSQL + CloudBeaver was not fully restored"
-    assert_output_contains "postgresql-data (may be empty or incomplete)"
-    assert_equal "$(data | grep -v postgresql-data)" "$(grep -v postgresql-data <<< "$original")"
+    assert_output_contains "ailab-postgres-data (may be empty or incomplete)"
+    assert_equal "$(data | grep -v ailab-postgres-data)" "$(grep -v ailab-postgres-data <<< "$original")"
     for name in "${SERVICES[@]}"; do [ -e "$(running "$name")" ]; done
 }
 
 @test "restore: a volume that can't be created is reported" {
     server docker
     backup --all
-    mv "$(vol grafana-data)" "$BATS_TEST_TMPDIR/gone"
+    mv "$(vol ailab-garage-data)" "$BATS_TEST_TMPDIR/gone"
     wrap docker '[ "$1 ${2:-}" != "volume create" ] || exit 1'
     : > "$STUB_LOG"
     run restore --from "$(backups)/$TIMESTAMP" --all --yes
     assert_failure 1
-    assert_output_contains "grafana-data failed to restore"
-    refute_output_contains "grafana-data restored"
-    assert_output_contains "prometheus-data restored"
-    refute_called "grafana-data:/data"
+    assert_output_contains "ailab-garage-data failed to restore"
+    refute_output_contains "ailab-garage-data restored"
+    assert_output_contains "ailab-garage-meta restored"
+    refute_called "ailab-garage-data:/data"
 }
 
 @test "restore: a service that won't start is reported, and the rest still run" {
     server podman
     backup --all
     damage
-    rm -f "$(running postgresql)"
-    wrap systemctl '[ "${2:-} ${3:-}" != "start postgresql.service" ] || exit 1'
+    rm -f "$(running ailab-postgres)"
+    wrap systemctl '[ "${2:-} ${3:-}" != "start ailab-postgres.service" ] || exit 1'
     run restore --from "$(backups)/$TIMESTAMP" --all --yes
     assert_failure 1
-    assert_output_contains "postgresql.service (didn't start)"
+    assert_output_contains "ailab-postgres.service (didn't start)"
     refute_output_contains "Restore complete"
-    [ -e "$(running cloudbeaver)" ]
-    assert_equal "$(cat "$(vol grafana-data)/file")" "grafana-data original"
+    [ -e "$(running ailab-cloudbeaver)" ]
+    assert_equal "$(cat "$(vol ailab-garage-data)/file")" "ailab-garage-data original"
 }
 
 # ── restore.sh: the older plain-folder format ─────────────────
@@ -1028,44 +1027,44 @@ before-upgrade"
 @test "restore: an unreadable file in a folder backup leaves the volume alone" {
     server podman
     local old="$BATS_TEST_TMPDIR/rsync-backup" before
-    folder_backup "$old" postgresql-data
+    folder_backup "$old" ailab-postgres-data
     damage
     before=$(data)
     # Root reads anything, so fail the read itself.
-    stub cat "case \"\$*\" in *rsync-backup/postgresql-data/*) exit 1 ;; esac
+    stub cat "case \"\$*\" in *rsync-backup/ailab-postgres-data/*) exit 1 ;; esac
 exec '$BATS_RUN_TMPDIR/safe-bin/cat' \"\$@\""
     run restore --from "$old" --all --yes
     assert_failure 1
-    assert_output_contains "postgresql-data: can't read its backup"
+    assert_output_contains "ailab-postgres-data: can't read its backup"
     assert_equal "$(data)" "$before"
 }
 
 @test "restore: an empty folder in a backup doesn't empty the volume" {
     server podman
     local old="$BATS_TEST_TMPDIR/rsync-backup" before
-    folder_backup "$old" postgresql-data
-    mkdir "$old/cloudbeaver-data" "$old/grafana-data"
+    folder_backup "$old" ailab-postgres-data
+    mkdir "$old/ailab-cloudbeaver-data" "$old/ailab-garage-data"
     damage
-    before=$(data | grep -v postgresql-data)
+    before=$(data | grep -v ailab-postgres-data)
     run restore --from "$old" --all --yes
     assert_success
-    assert_output_contains "Skipping cloudbeaver-data (its folder in this backup is empty)"
-    assert_output_contains "No volumes for Monitoring"
-    assert_equal "$(data | grep -v postgresql-data)" "$before"
-    diff -r "$old/postgresql-data" "$(vol postgresql-data)"
+    assert_output_contains "Skipping ailab-cloudbeaver-data (its folder in this backup is empty)"
+    assert_output_contains "No volumes for Object storage"
+    assert_equal "$(data | grep -v ailab-postgres-data)" "$before"
+    diff -r "$old/ailab-postgres-data" "$(vol ailab-postgres-data)"
 }
 
 @test "restore: a relative --from restores from that folder" {
     server podman
     local original
-    original=$(data | grep postgresql-data)
-    folder_backup "$BATS_TEST_TMPDIR/rsync-backup" postgresql-data
+    original=$(data | grep ailab-postgres-data)
+    folder_backup "$BATS_TEST_TMPDIR/rsync-backup" ailab-postgres-data
     damage
     cd "$BATS_TEST_TMPDIR"
     run restore --from rsync-backup --all --yes
     assert_success
-    assert_equal "$(data | grep postgresql-data)" "$original"
-    assert_called "-v $BATS_TEST_TMPDIR/rsync-backup/postgresql-data:/backup:ro"
+    assert_equal "$(data | grep ailab-postgres-data)" "$original"
+    assert_called "-v $BATS_TEST_TMPDIR/rsync-backup/ailab-postgres-data:/backup:ro"
 }
 
 # ── restore.sh: options ───────────────────────────────────────
@@ -1087,8 +1086,8 @@ exec '$BATS_RUN_TMPDIR/safe-bin/cat' \"\$@\""
     run restore --from "$(backups)/$TIMESTAMP" --yes
     assert_success
     refute_called "gum confirm"
-    assert_equal "$(cat "$(vol postgresql-data)/file")" "postgresql-data original"
-    assert_equal "$(cat "$(vol grafana-data)/file")" changed
+    assert_equal "$(cat "$(vol ailab-postgres-data)/file")" "ailab-postgres-data original"
+    assert_equal "$(cat "$(vol ailab-garage-data)/file")" changed
 }
 
 # ── Settings and state ────────────────────────────────────────
@@ -1208,10 +1207,10 @@ servers"
 @test "pg dump: a SQL dump of the running database goes in the backup" {
     server podman
     export BACKUP_PG_DUMP=yes
-    wrap podman 'if [ "$1 $2" = "exec postgresql" ]; then echo "CREATE DATABASE app;"; exit 0; fi'
+    wrap podman 'if [ "$1 $2" = "exec ailab-postgres" ]; then echo "CREATE DATABASE app;"; exit 0; fi'
     run backup --all
     assert_success
-    assert_called "podman exec postgresql pg_dumpall -U postgres"
+    assert_called "podman exec ailab-postgres pg_dumpall -U postgres"
     assert_equal "$(gzip -dc "$(backups)/$TIMESTAMP/postgresql.sql.gz")" "CREATE DATABASE app;"
 }
 
@@ -1221,7 +1220,7 @@ servers"
     write_env 'POSTGRES_USER=admin'
     run backup --all
     assert_success
-    assert_called "podman exec postgresql pg_dumpall -U admin"
+    assert_called "podman exec ailab-postgres pg_dumpall -U admin"
 }
 
 @test "pg dump: only when the PostgreSQL stack is backed up" {
@@ -1236,22 +1235,22 @@ servers"
 @test "pg dump: a database that isn't running is noted, and the volumes are still saved" {
     server podman
     export BACKUP_PG_DUMP=yes
-    rm "$(running postgresql)"
+    rm "$(running ailab-postgres)"
     run backup --all
     assert_success
     assert_output_contains "PostgreSQL isn't running"
-    [ -f "$(backups)/$TIMESTAMP/postgresql-data.tar.gz" ]
+    [ -f "$(backups)/$TIMESTAMP/ailab-postgres-data.tar.gz" ]
     [ ! -e "$(backups)/$TIMESTAMP/postgresql.sql.gz" ]
 }
 
 @test "pg dump: a failing dump is a warning, not a failed backup" {
     server podman
     export BACKUP_PG_DUMP=yes
-    wrap podman 'if [ "$1 $2" = "exec postgresql" ]; then echo "partial"; exit 1; fi'
+    wrap podman 'if [ "$1 $2" = "exec ailab-postgres" ]; then echo "partial"; exit 1; fi'
     run backup --all
     assert_success
     assert_output_contains "The PostgreSQL dump failed"
-    [ -f "$(backups)/$TIMESTAMP/postgresql-data.tar.gz" ]
+    [ -f "$(backups)/$TIMESTAMP/ailab-postgres-data.tar.gz" ]
     [ ! -e "$(backups)/$TIMESTAMP/postgresql.sql.gz" ]
     assert_equal "$(lib 'backup_status_get note')" "SQL dump failed"
 }
@@ -1267,11 +1266,11 @@ servers"
 
 @test "scheduled: only BACKUP_STACKS are backed up" {
     server podman
-    export BACKUP_STACKS=monitoring
+    export BACKUP_STACKS=object-storage
     run backup --scheduled
     assert_success
-    assert_equal "$(ls "$(backups)/$TIMESTAMP")" "grafana-data.tar.gz
-prometheus-data.tar.gz"
+    assert_equal "$(ls "$(backups)/$TIMESTAMP")" "ailab-garage-data.tar.gz
+ailab-garage-meta.tar.gz"
 }
 
 @test "scheduled: without BACKUP_STACKS every stack is backed up" {
@@ -1283,7 +1282,7 @@ prometheus-data.tar.gz"
 
 @test "scheduled: the menu's All stacks stays all, with the configured ones offered beside it" {
     server podman
-    export BACKUP_STACKS=monitoring
+    export BACKUP_STACKS=object-storage
     PICKS=1 fake_gum
     run backup
     assert_success
@@ -1291,8 +1290,8 @@ prometheus-data.tar.gz"
     PICKS=2 fake_gum
     TIMESTAMP=20261127-130000 run backup
     assert_success
-    assert_equal "$(ls "$(backups)/20261127-130000")" "grafana-data.tar.gz
-prometheus-data.tar.gz"
+    assert_equal "$(ls "$(backups)/20261127-130000")" "ailab-garage-data.tar.gz
+ailab-garage-meta.tar.gz"
 }
 
 @test "scheduled: a good run is recorded for the menu header" {
@@ -1392,7 +1391,7 @@ esac
     run backup --scheduled
     assert_failure 1
     assert_output_contains "The off-site copy failed"
-    [ -f "$(backups)/$TIMESTAMP/postgresql-data.tar.gz" ]
+    [ -f "$(backups)/$TIMESTAMP/ailab-postgres-data.tar.gz" ]
     assert_equal "$(lib 'backup_status_get remote')" "failed"
     assert_equal "$(lib 'backup_status_get result')" "failed"
     [[ "$(lib 'backup_status_get last_ok')" =~ ^[0-9]+$ ]]

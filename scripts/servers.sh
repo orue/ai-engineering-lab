@@ -60,11 +60,10 @@ require_multi() {
 
 # Save the loaded registry, apply it here and copy it to the other servers.
 save_and_push() {
-    local before="$1"
     echo
     write_registry || { ui_error "Couldn't write $AI_ENGINEERING_LAB_SERVERS"; exit 1; }
     echo -e "${GREEN}Saved the server list (serial $REGISTRY_SERIAL).${NC}"
-    apply_registry_here "$before"
+    apply_registry_here
     echo
     echo "Copying it to the other servers..."
     push_registry || true
@@ -192,8 +191,7 @@ cmd_add() {
     echo "Checking the other servers' copies of the server list..."
     check_registry_current || exit 1
 
-    local before probe k a b their_mode=single their_this=- their_serial=0 rt_status=unknown rt=-
-    before=$(registry_hosts_fingerprint)
+    local probe k a b their_mode=single their_this=- their_serial=0 rt_status=unknown rt=-
     registry_set_server "$name" "$addr" "$user" "$repo" || exit 1
 
     echo "Checking $name ($user@$addr)..."
@@ -231,7 +229,7 @@ cmd_add() {
     if [ "$yes" != true ] && ! ui_confirm "Add it?"; then
         cancelled
     fi
-    save_and_push "$before"
+    save_and_push
     echo
     echo "  Next: place stacks on $name (Configure servers), then install them there."
 }
@@ -300,10 +298,8 @@ cmd_remove() {
         cancelled
     fi
 
-    local before
-    before=$(registry_hosts_fingerprint)
     registry_remove_server "$name" "$unplace" || exit 1
-    save_and_push "$before"
+    save_and_push
     echo
     echo "  $name keeps its old copy of the list; the others refuse it, since it's older."
     echo "  If $name is still in use, choose Configure servers → Single server on it."

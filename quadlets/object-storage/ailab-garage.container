@@ -1,0 +1,32 @@
+# Managed by ai-engineering-lab: ailab-garage.container
+[Unit]
+Description=Garage S3-compatible Object Storage (single node)
+After=ailab-object-storage-network.service
+Requires=ailab-object-storage-network.service
+
+[Container]
+ContainerName=ailab-garage
+Image=docker.io/dxflrs/garage:v2.6.0
+PublishPort=3900:3900
+PublishPort=127.0.0.1:3903:3903
+Network=ailab-object-storage.network
+Network=ailab-net.network
+Volume=ailab-garage-data.volume:/var/lib/garage/data:Z
+Volume=ailab-garage-meta.volume:/var/lib/garage/meta:Z
+Volume=%h/.config/containers/systemd/garage.toml:/etc/garage.toml:ro,Z
+EnvironmentFile=%h/.config/containers/systemd/.env
+HealthCmd=/garage status
+HealthInterval=30s
+HealthTimeout=10s
+HealthRetries=5
+HealthStartPeriod=20s
+PodmanArgs=--memory=512m
+AutoUpdate=registry
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=60
+
+[Install]
+WantedBy=default.target

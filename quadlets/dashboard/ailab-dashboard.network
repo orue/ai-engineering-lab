@@ -1,0 +1,7 @@
+# Managed by ai-engineering-lab: ailab-dashboard.network
+[Network]
+NetworkName=ailab-dashboard
+Driver=bridge
+
+[Install]
+WantedBy=default.target

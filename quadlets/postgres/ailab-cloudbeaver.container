@@ -1,0 +1,29 @@
+# Managed by ai-engineering-lab: ailab-cloudbeaver.container
+[Unit]
+Description=CloudBeaver Web Database Browser
+After=ailab-postgres.service
+Requires=ailab-postgres.service
+
+[Container]
+ContainerName=ailab-cloudbeaver
+Image=docker.io/dbeaver/cloudbeaver:26.3.0
+PublishPort=8978:8978
+Network=ailab-postgres.network
+Network=ailab-net.network
+Volume=ailab-cloudbeaver-data.volume:/opt/cloudbeaver/workspace:Z
+EnvironmentFile=%h/.config/containers/systemd/.env
+HealthCmd=bash -c 'echo > /dev/tcp/127.0.0.1/8978'
+HealthInterval=30s
+HealthTimeout=10s
+HealthRetries=5
+HealthStartPeriod=60s
+PodmanArgs=--memory=1g
+AutoUpdate=registry
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=180
+
+[Install]
+WantedBy=default.target

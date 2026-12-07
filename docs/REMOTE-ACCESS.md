@@ -17,8 +17,6 @@ Forward a single service port. Replace `your-server-ip` with the actual server I
 ssh -N -L 5432:localhost:5432 user@your-server-ip    # PostgreSQL
 ssh -N -L 8978:localhost:8978 user@your-server-ip    # CloudBeaver
 ssh -N -L 8090:localhost:8090 user@your-server-ip    # Dashboard
-ssh -N -L 3000:localhost:3000 user@your-server-ip    # Grafana
-ssh -N -L 9090:localhost:9090 user@your-server-ip    # Prometheus
 ```
 
 Then open `http://localhost:<port>` in your browser (or connect with your database client on the forwarded port).
@@ -32,8 +30,6 @@ ssh -N \
   -L 5432:localhost:5432 \
   -L 8978:localhost:8978 \
   -L 8090:localhost:8090 \
-  -L 3000:localhost:3000 \
-  -L 9090:localhost:9090 \
   user@your-server-ip
 ```
 
@@ -51,8 +47,6 @@ Host ai-engineering-lab
     LocalForward 5432 localhost:5432    # PostgreSQL
     LocalForward 8978 localhost:8978    # CloudBeaver
     LocalForward 8090 localhost:8090    # Dashboard
-    LocalForward 3000 localhost:3000    # Grafana
-    LocalForward 9090 localhost:9090    # Prometheus
     # Keep connection alive
     ServerAliveInterval 60
     ServerAliveCountMax 3
@@ -110,5 +104,3 @@ Once tunnels (or VPN) are active, access services at:
 | CloudBeaver | http://localhost:8978 |
 | PostgreSQL | `psql -h localhost -p 5432 -U postgres` |
 | Dashboard | http://localhost:8090 |
-| Grafana | http://localhost:3000 |
-| Prometheus | http://localhost:9090 |

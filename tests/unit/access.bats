@@ -50,10 +50,10 @@ profile() {
     done
     run grep -rhE '^PublishPort=[0-9]+:[0-9]+$|^ +- "[0-9]+:[0-9]+"$' "$QUADLET_DIR" "$(compose_dir)"
     assert_output ""
-    assert_file_contains "$QUADLET_DIR/postgresql.container" 'PublishPort=127.0.0.1:5432:5432'
+    assert_file_contains "$QUADLET_DIR/ailab-postgres.container" 'PublishPort=127.0.0.1:5432:5432'
     assert_file_contains "$(compose_dir)/jupyter/compose.yaml" '- "127.0.0.1:8888:8888"'
     # A line that already had an address keeps it.
-    assert_file_contains "$QUADLET_DIR/garage.container" 'PublishPort=127.0.0.1:3903:3903'
+    assert_file_contains "$QUADLET_DIR/ailab-garage.container" 'PublishPort=127.0.0.1:3903:3903'
 }
 
 @test "a home server keeps publishing everywhere" {
@@ -62,7 +62,7 @@ profile() {
     assert_output 0.0.0.0
     use_runtime podman
     lib 'stage_stack llm'
-    assert_file_contains "$QUADLET_DIR/litellm.container" 'PublishPort=4000:4000'
+    assert_file_contains "$QUADLET_DIR/ailab-litellm.container" 'PublishPort=4000:4000'
 }
 
 @test "a server that already has stacks is left as it is" {
@@ -87,7 +87,7 @@ profile() {
     run lib 'stage_stack llm'
     assert_failure
     assert_output_contains "isn't an IPv4 address"
-    [ ! -e "$QUADLET_DIR/litellm.container" ]
+    [ ! -e "$QUADLET_DIR/ailab-litellm.container" ]
 }
 
 @test "network-access.sh refuses an address this server doesn't have" {
@@ -110,14 +110,14 @@ profile() {
     use_runtime podman
     write_env 'POSTGRES_PASSWORD=changeme_postgres'
     fake_runtime podman "" '[ "$1 $2" != "volume inspect" ]'
-    run lib 'ensure_real_secret POSTGRES_PASSWORD postgresql-data'
+    run lib 'ensure_real_secret POSTGRES_PASSWORD ailab-postgres-data'
     assert_success
     run grep -c changeme "$(env_file)"
     assert_output 0
 
     write_env 'GF_SECURITY_ADMIN_PASSWORD=changeme_grafana'
     fake_runtime podman
-    run lib 'ensure_real_secret GF_SECURITY_ADMIN_PASSWORD grafana-data'
+    run lib 'ensure_real_secret GF_SECURITY_ADMIN_PASSWORD ailab-cloudbeaver-data'
     assert_output_contains 'still the example password'
     assert_file_contains "$(env_file)" changeme_grafana
 }
@@ -126,6 +126,6 @@ profile() {
     use_runtime podman
     write_env 'POSTGRES_PASSWORD=changeme_postgres'
     fake_runtime podman "" '[ "$1 $2" != "volume inspect" ]'
-    run lib 'AI_ENGINEERING_LAB_IN_SWITCH=1; ensure_real_secret POSTGRES_PASSWORD postgresql-data'
+    run lib 'AI_ENGINEERING_LAB_IN_SWITCH=1; ensure_real_secret POSTGRES_PASSWORD ailab-postgres-data'
     assert_file_contains "$(env_file)" changeme_postgres
 }

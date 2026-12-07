@@ -31,35 +31,27 @@ holding() {
 
 # ── Podman ────────────────────────────────────────────────────
 
-@test "podman: monitoring is torn down in order, and nothing else is called" {
+@test "podman: postgres is torn down in order, and nothing else is called" {
     podman_host
-    run destroy monitoring
+    run destroy postgres
     assert_success
-    assert_equal "$(cat "$STUB_LOG")" "systemctl --user stop prometheus.service
-systemctl --user disable prometheus.service
-podman rm -f prometheus
-systemctl --user stop grafana.service
-systemctl --user disable grafana.service
-podman rm -f grafana
-systemctl --user stop node-exporter.service
-systemctl --user disable node-exporter.service
-podman rm -f node-exporter
-systemctl --user stop podman-exporter.service
-systemctl --user disable podman-exporter.service
-podman rm -f podman-exporter
-systemctl --user stop monitoring-network.service
-podman network inspect monitoring
-podman network rm monitoring
-systemctl --user stop prometheus-data-volume.service
-systemctl --user stop grafana-data-volume.service
+    assert_equal "$(cat "$STUB_LOG")" "systemctl --user stop ailab-postgres.service
+systemctl --user disable ailab-postgres.service
+podman rm -f ailab-postgres
+systemctl --user stop ailab-cloudbeaver.service
+systemctl --user disable ailab-cloudbeaver.service
+podman rm -f ailab-cloudbeaver
+systemctl --user stop ailab-postgres-network.service
+podman network inspect ailab-postgres
+podman network rm ailab-postgres
+systemctl --user stop ailab-postgres-data-volume.service
+systemctl --user stop ailab-cloudbeaver-data-volume.service
 systemctl --user daemon-reload
 systemctl --user reset-failed
-podman volume rm prometheus-data
-podman volume rm grafana-data
-podman rmi docker.io/prom/prometheus:v3.3.0
-podman rmi docker.io/prom/node-exporter:v1.9.0
-podman rmi quay.io/navidys/prometheus-podman-exporter:v1.14.1
-podman rmi docker.io/grafana/grafana:11.6.0"
+podman volume rm ailab-postgres-data
+podman volume rm ailab-cloudbeaver-data
+podman rmi docker.io/pgvector/pgvector:0.8.7-pg17-trixie
+podman rmi docker.io/dbeaver/cloudbeaver:26.3.0"
 }
 
 @test "podman: only the stack's quadlets and config files are deleted" {
@@ -67,23 +59,21 @@ podman rmi docker.io/grafana/grafana:11.6.0"
     add_own_files
     local before expected
     before=$(tree "$QUADLET_DIR")
-    expected=$(grep -vxF -e prometheus.container -e grafana.container \
-        -e node-exporter.container -e podman-exporter.container \
-        -e prometheus-data.volume -e grafana-data.volume -e monitoring.network \
-        -e prometheus.yml -e grafana-datasource.yml -e grafana-dashboards.yml <<< "$before")
-    run destroy monitoring
+    expected=$(grep -vxF -e ailab-postgres.container -e ailab-cloudbeaver.container \
+        -e ailab-postgres-data.volume -e ailab-cloudbeaver-data.volume -e ailab-postgres.network <<< "$before")
+    run destroy postgres
     assert_success
     assert_equal "$(tree "$QUADLET_DIR")" "$expected"
 }
 
-@test "podman: destroying a stack without config files keeps monitoring's" {
+@test "podman: destroying a stack without config files keeps the LLM's" {
     podman_host
     add_own_files
     local before expected
     before=$(tree "$QUADLET_DIR")
-    expected=$(grep -vxF -e postgresql.container -e cloudbeaver.container \
-        -e postgresql.volume -e cloudbeaver.volume -e postgresql.network <<< "$before")
-    run destroy postgresql
+    expected=$(grep -vxF -e ailab-postgres.container -e ailab-cloudbeaver.container \
+        -e ailab-postgres-data.volume -e ailab-cloudbeaver-data.volume -e ailab-postgres.network <<< "$before")
+    run destroy postgres
     assert_success
     assert_equal "$(tree "$QUADLET_DIR")" "$expected"
 }
@@ -91,9 +81,9 @@ podman rmi docker.io/grafana/grafana:11.6.0"
 @test "podman: systemd reloads after the definitions are gone" {
     podman_host
     stub systemctl "if [ \"\$2\" = daemon-reload ]; then
-    find '$QUADLET_DIR' -name '*.volume' -name 'grafana*' > '$BATS_TEST_TMPDIR/left'
+    find '$QUADLET_DIR' -name '*.volume' -name 'cloudbeaver*' > '$BATS_TEST_TMPDIR/left'
 fi"
-    run destroy monitoring
+    run destroy postgres
     assert_success
     [ -f "$BATS_TEST_TMPDIR/left" ]
     assert_equal "$(cat "$BATS_TEST_TMPDIR/left")" ""
@@ -103,16 +93,16 @@ fi"
     podman_host
     run destroy dashboard
     assert_success
-    assert_called "systemctl --user stop dashboard-volume.service"
-    assert_called "podman volume rm dashboard-app"
+    assert_called "systemctl --user stop ailab-dashboard-app-volume.service"
+    assert_called "podman volume rm ailab-dashboard-app"
 }
 
 @test "podman: QUADLET_DIR defaults to the user's systemd directory" {
     podman_host
     run lib 'unset QUADLET_DIR; destroy_stack --no-confirm dashboard'
     assert_success
-    [ ! -e "$HOME/.config/containers/systemd/dashboard.container" ]
-    [ -e "$HOME/.config/containers/systemd/postgresql.container" ]
+    [ ! -e "$HOME/.config/containers/systemd/ailab-dashboard.container" ]
+    [ -e "$HOME/.config/containers/systemd/ailab-postgres.container" ]
 }
 
 @test "podman: a network that doesn't exist isn't removed" {
@@ -129,46 +119,42 @@ fi"
     fake_runtime podman "" "$NOTHING_THERE"
     # systemctl fails for units it doesn't know; reload still works.
     stub systemctl '[ "$2" = daemon-reload ]'
-    run destroy monitoring
+    run destroy postgres
     assert_success
-    assert_output_contains "Monitoring (Prometheus + Grafana) destroyed."
+    assert_output_contains "PostgreSQL + CloudBeaver destroyed."
     refute_output_contains "Couldn't"
-    run destroy monitoring
+    run destroy postgres
     assert_success
 }
 
 @test "podman: destroying an installed stack twice succeeds" {
     podman_host
-    run destroy monitoring
+    run destroy postgres
     assert_success
     local after
     after=$(snapshot)
-    run destroy monitoring
+    run destroy postgres
     assert_success
     assert_equal "$(snapshot)" "$after"
 }
 
 # ── Docker ────────────────────────────────────────────────────
 
-@test "docker: monitoring is torn down in order, and nothing else is called" {
+@test "docker: postgres is torn down in order, and nothing else is called" {
     docker_host
     local dir
-    dir="$(compose_dir)/monitoring"
-    run destroy monitoring
+    dir="$(compose_dir)/postgres"
+    run destroy postgres
     assert_success
-    assert_equal "$(cat "$STUB_LOG")" "docker compose -p monitoring --project-directory $dir -f $dir/compose.yaml down --remove-orphans
-docker rm -f prometheus
-docker rm -f grafana
-docker rm -f node-exporter
-docker rm -f cadvisor
-docker network inspect monitoring
-docker network rm monitoring
-docker volume rm prometheus-data
-docker volume rm grafana-data
-docker rmi docker.io/prom/prometheus:v3.3.0
-docker rmi docker.io/prom/node-exporter:v1.9.0
-docker rmi gcr.io/cadvisor/cadvisor:v0.52.1
-docker rmi docker.io/grafana/grafana:11.6.0"
+    assert_equal "$(cat "$STUB_LOG")" "docker compose -p postgres --project-directory $dir -f $dir/compose.yaml down --remove-orphans
+docker rm -f ailab-postgres
+docker rm -f ailab-cloudbeaver
+docker network inspect ailab-postgres
+docker network rm ailab-postgres
+docker volume rm ailab-postgres-data
+docker volume rm ailab-cloudbeaver-data
+docker rmi docker.io/pgvector/pgvector:0.8.7-pg17-trixie
+docker rmi docker.io/dbeaver/cloudbeaver:26.3.0"
 }
 
 @test "docker: only the stack's compose folder is deleted" {
@@ -176,10 +162,10 @@ docker rmi docker.io/grafana/grafana:11.6.0"
     deploy_quadlets
     local before expected
     before=$(snapshot)
-    expected=$(grep -vF "/compose/monitoring/" <<< "$before")
-    run destroy monitoring
+    expected=$(grep -vF "/compose/postgres/" <<< "$before")
+    run destroy postgres
     assert_success
-    [ ! -e "$(compose_dir)/monitoring" ]
+    [ ! -e "$(compose_dir)/postgres" ]
     # Quadlet files and .env, the other runtime's included, are untouched.
     assert_equal "$(snapshot)" "$expected"
 }
@@ -187,9 +173,9 @@ docker rmi docker.io/grafana/grafana:11.6.0"
 @test "docker: compose stops the project while its files still exist" {
     docker_host
     local file
-    file="$(compose_dir)/monitoring/compose.yaml"
+    file="$(compose_dir)/postgres/compose.yaml"
     fake_runtime docker "" "case \"\$*\" in *' down '*) [ -f '$file' ] && touch '$BATS_TEST_TMPDIR/had-file' ;; esac"
-    run destroy monitoring
+    run destroy postgres
     assert_success
     [ -e "$BATS_TEST_TMPDIR/had-file" ]
 }
@@ -209,13 +195,13 @@ docker rmi docker.io/grafana/grafana:11.6.0"
     run destroy dashboard
     assert_success
     refute_called "compose"
-    assert_called "docker rm -f dashboard"
-    assert_called "docker volume rm dashboard-app"
+    assert_called "docker rm -f ailab-dashboard"
+    assert_called "docker volume rm ailab-dashboard-app"
 }
 
 @test "docker: systemd is left alone" {
     docker_host
-    run destroy monitoring
+    run destroy postgres
     assert_success
     refute_called "systemctl"
 }
@@ -223,30 +209,30 @@ docker rmi docker.io/grafana/grafana:11.6.0"
 @test "docker: a stack that isn't installed is destroyed without error" {
     use_runtime docker
     fake_runtime docker "" "$NOTHING_THERE"
-    run destroy monitoring
+    run destroy postgres
     assert_success
-    assert_output_contains "Monitoring (Prometheus + Grafana) destroyed."
+    assert_output_contains "PostgreSQL + CloudBeaver destroyed."
     refute_output_contains "Couldn't"
 }
 
 @test "docker: a failing runtime doesn't stop the teardown, and a rerun succeeds" {
     docker_host
     fake_runtime docker "" 'exit 1'
-    run destroy monitoring
+    run destroy postgres
     assert_failure 2
-    assert_called "docker rmi docker.io/grafana/grafana:11.6.0"
-    refute_output_contains "Monitoring (Prometheus + Grafana) destroyed."
+    assert_called "docker rmi docker.io/dbeaver/cloudbeaver:26.3.0"
+    refute_output_contains "PostgreSQL + CloudBeaver destroyed."
     local item
-    for item in "container prometheus" "container cadvisor" "network monitoring" \
-        "volume grafana-data" "image docker.io/grafana/grafana:11.6.0"; do
+    for item in "container ailab-postgres" "network ailab-postgres" \
+        "volume ailab-cloudbeaver-data" "image docker.io/dbeaver/cloudbeaver:26.3.0"; do
         assert_output_contains "Couldn't remove $item: Docker isn't answering"
     done
-    [ -f "$(compose_dir)/monitoring/compose.yaml" ]
+    [ -f "$(compose_dir)/postgres/compose.yaml" ]
 
     fake_runtime docker
-    run destroy monitoring
+    run destroy postgres
     assert_success
-    [ ! -e "$(compose_dir)/monitoring" ]
+    [ ! -e "$(compose_dir)/postgres" ]
 }
 
 # ── Both runtimes ─────────────────────────────────────────────
@@ -257,7 +243,7 @@ docker rmi docker.io/grafana/grafana:11.6.0"
     for rt in podman docker; do
         rm -rf "$HOME/.config"
         use_runtime "$rt"
-        for stack in postgresql dashboard caddy-proxy monitoring; do
+        for stack in postgres dashboard llm object-storage; do
             : > "$STUB_LOG"
             run destroy "$stack"
             assert_success
@@ -273,8 +259,7 @@ docker rmi docker.io/grafana/grafana:11.6.0"
     done
 }
 
-# dashboard and caddy-proxy share an image; without -f the runtime keeps it
-# while the other stack's container uses it.
+# Without -f the runtime keeps an image another container still uses.
 @test "images are never force-removed" {
     podman_host
     run destroy dashboard
@@ -289,7 +274,7 @@ docker rmi docker.io/grafana/grafana:11.6.0"
     mkdir -p "$HOME/.config/ai-engineering-lab"
     echo "docker.io/pgvector/pgvector:0.8.7-pg17-trixie docker.io/pgvector/pgvector:0.8.6-pg17-trixie" \
         > "$HOME/.config/ai-engineering-lab/image-pins"
-    run destroy postgresql
+    run destroy postgres
     assert_success
     assert_called "podman rmi docker.io/pgvector/pgvector:0.8.6-pg17-trixie"
     assert_equal "$(grep -cxF 'podman rmi docker.io/pgvector/pgvector:0.8.7-pg17-trixie' "$STUB_LOG")" 0
@@ -321,10 +306,10 @@ docker rmi docker.io/grafana/grafana:11.6.0"
 
 @test "the confirmation names the stack, its volumes and images" {
     podman_host
-    run lib 'destroy_stack monitoring <<< n'
-    assert_output_contains "Monitoring (Prometheus + Grafana)"
-    assert_output_contains "prometheus-data grafana-data"
-    assert_output_contains "docker.io/grafana/grafana:11.6.0"
+    run lib 'destroy_stack postgres <<< n'
+    assert_output_contains "PostgreSQL + CloudBeaver"
+    assert_output_contains "ailab-postgres-data ailab-cloudbeaver-data"
+    assert_output_contains "docker.io/dbeaver/cloudbeaver:26.3.0"
 }
 
 @test "declining the confirmation changes nothing" {
@@ -337,7 +322,7 @@ docker rmi docker.io/grafana/grafana:11.6.0"
         use_runtime "$rt"
         before=$(snapshot)
         for answer in n N no "" maybe " "; do
-            run lib 'destroy_stack monitoring <<< "$1"' "$answer"
+            run lib 'destroy_stack postgres <<< "$1"' "$answer"
             assert_failure 1
             assert_output_contains "Aborted."
             refute_output_contains "Destroying"
@@ -351,7 +336,7 @@ docker rmi docker.io/grafana/grafana:11.6.0"
     podman_host
     local before
     before=$(snapshot)
-    run lib 'destroy_stack monitoring < /dev/null'
+    run lib 'destroy_stack postgres < /dev/null'
     assert_failure 1
     assert_output_contains "Aborted."
     assert_equal "$(snapshot)" "$before"
@@ -360,16 +345,16 @@ docker rmi docker.io/grafana/grafana:11.6.0"
 
 @test "accepting the confirmation destroys the stack" {
     podman_host
-    run lib 'destroy_stack monitoring <<< y'
+    run lib 'destroy_stack postgres <<< y'
     assert_success
-    assert_called "podman volume rm grafana-data"
-    [ ! -e "$QUADLET_DIR/grafana.container" ]
+    assert_called "podman volume rm ailab-cloudbeaver-data"
+    [ ! -e "$QUADLET_DIR/ailab-cloudbeaver.container" ]
 }
 
 @test "--no-confirm asks nothing" {
     podman_host
     # Without a terminal the real prompt prints nothing, so watch the call.
-    run lib 'ui_confirm() { echo ASKED; return 1; }; destroy_stack --no-confirm monitoring'
+    run lib 'ui_confirm() { echo ASKED; return 1; }; destroy_stack --no-confirm postgres'
     assert_success
     refute_output_contains "ASKED"
     refute_output_contains "This will permanently delete"
@@ -380,13 +365,13 @@ docker rmi docker.io/grafana/grafana:11.6.0"
 @test "a volume that can't be removed isn't reported as destroyed" {
     podman_host
     # The volume exists, but another container holds it.
-    fake_runtime podman "" '[ "$1 $2 ${3:-}" != "volume rm grafana-data" ]'
-    run destroy monitoring
+    fake_runtime podman "" '[ "$1 $2 ${3:-}" != "volume rm ailab-cloudbeaver-data" ]'
+    run destroy postgres
     assert_failure 2
-    refute_output_contains "Monitoring (Prometheus + Grafana) destroyed."
-    assert_output_contains "Couldn't remove volume grafana-data (still in use?)"
-    assert_output_contains "Monitoring (Prometheus + Grafana) was not fully destroyed."
-    refute_output_contains "Couldn't remove volume prometheus-data"
+    refute_output_contains "PostgreSQL + CloudBeaver destroyed."
+    assert_output_contains "Couldn't remove volume ailab-cloudbeaver-data (still in use?)"
+    assert_output_contains "PostgreSQL + CloudBeaver was not fully destroyed."
+    refute_output_contains "Couldn't remove volume ailab-postgres-data"
 }
 
 @test "whatever is left is named, and the rest is still removed" {
@@ -395,21 +380,21 @@ docker rmi docker.io/grafana/grafana:11.6.0"
     for rt in podman docker; do
         rm -rf "$HOME/.config"
         use_runtime "$rt"
-        for item in "container prometheus" "network monitoring" "volume prometheus-data" \
-            "image docker.io/prom/prometheus:v3.3.0"; do
+        for item in "container ailab-postgres" "network ailab-postgres" "volume ailab-postgres-data" \
+            "image docker.io/pgvector/pgvector:0.8.7-pg17-trixie"; do
             : > "$STUB_LOG"
             case "$item" in
                 container*) fake_runtime "$rt" "" "$(holding "rm -f ${item#* }")" ;;
                 image*) fake_runtime "$rt" "" "$(holding "rmi ${item#* }")" ;;
                 *) fake_runtime "$rt" "" "$(holding "${item% *} rm ${item#* }")" ;;
             esac
-            run destroy monitoring
+            run destroy postgres
             assert_failure 2
             assert_output_contains "Couldn't remove $item (still in use?)"
             assert_equal "$rt $item: $(grep -c "Couldn't" <<< "$output")" "$rt $item: 1"
-            refute_output_contains "Monitoring (Prometheus + Grafana) destroyed."
-            assert_called "$rt volume rm grafana-data"
-            assert_called "$rt rmi docker.io/grafana/grafana:11.6.0"
+            refute_output_contains "PostgreSQL + CloudBeaver destroyed."
+            assert_called "$rt volume rm ailab-cloudbeaver-data"
+            assert_called "$rt rmi docker.io/dbeaver/cloudbeaver:26.3.0"
         done
     done
 }
@@ -417,64 +402,63 @@ docker rmi docker.io/grafana/grafana:11.6.0"
 @test "podman: a runtime that isn't answering is reported, not taken as gone" {
     podman_host
     fake_runtime podman "" 'exit 1'
-    run destroy postgresql
+    run destroy postgres
     assert_failure 2
-    assert_output_contains "Couldn't remove container postgresql: Podman isn't answering"
-    assert_output_contains "Couldn't remove network postgresql: Podman isn't answering"
-    assert_output_contains "Couldn't remove volume cloudbeaver-data: Podman isn't answering"
+    assert_output_contains "Couldn't remove container ailab-postgres: Podman isn't answering"
+    assert_output_contains "Couldn't remove network ailab-postgres: Podman isn't answering"
+    assert_output_contains "Couldn't remove volume ailab-cloudbeaver-data: Podman isn't answering"
     assert_output_contains "Couldn't remove image docker.io/pgvector/pgvector:0.8.7-pg17-trixie: Podman isn't answering"
     refute_output_contains "PostgreSQL + CloudBeaver destroyed."
 }
 
 @test "podman: a service that can't be stopped is reported" {
     podman_host
-    stub systemctl '[ "$2 $3" != "stop grafana.service" ]'
-    run destroy monitoring
+    stub systemctl '[ "$2 $3" != "stop ailab-cloudbeaver.service" ]'
+    run destroy postgres
     assert_failure 2
-    assert_output_contains "Couldn't stop service grafana.service"
-    refute_output_contains "Monitoring (Prometheus + Grafana) destroyed."
+    assert_output_contains "Couldn't stop service ailab-cloudbeaver.service"
+    refute_output_contains "PostgreSQL + CloudBeaver destroyed."
 }
 
 @test "podman: a failed systemd reload is reported" {
     podman_host
     stub systemctl '[ "$2" != daemon-reload ]'
-    run lib 'destroy_stack --no-confirm monitoring || exit $?'
+    run lib 'destroy_stack --no-confirm postgres || exit $?'
     assert_failure 2
     assert_output_contains "systemd didn't reload"
-    assert_called "podman volume rm grafana-data"
-    refute_output_contains "Monitoring (Prometheus + Grafana) destroyed."
+    assert_called "podman volume rm ailab-cloudbeaver-data"
+    refute_output_contains "PostgreSQL + CloudBeaver destroyed."
 }
 
 @test "podman: a definition that can't be deleted is reported" {
     podman_host
     local real
     real=$(PATH="${PATH#*:}" type -P rm)
-    stub rm "case \"\$*\" in */grafana.container) exit 1 ;; esac; exec '$real' \"\$@\""
-    run lib 'destroy_stack --no-confirm monitoring || exit $?'
+    stub rm "case \"\$*\" in */ailab-cloudbeaver.container) exit 1 ;; esac; exec '$real' \"\$@\""
+    run lib 'destroy_stack --no-confirm postgres || exit $?'
     assert_failure 2
-    assert_output_contains "Couldn't remove file $QUADLET_DIR/grafana.container"
-    [ ! -e "$QUADLET_DIR/grafana.volume" ]
-    [ ! -e "$QUADLET_DIR/prometheus.yml" ]
+    assert_output_contains "Couldn't remove file $QUADLET_DIR/ailab-cloudbeaver.container"
+    [ ! -e "$QUADLET_DIR/ailab-cloudbeaver-data.volume" ]
 }
 
 @test "docker: the compose folder stays while a container, network or volume is left" {
     docker_host
     local cmd
-    for cmd in "rm -f grafana" "network rm monitoring" "volume rm grafana-data"; do
+    for cmd in "rm -f ailab-cloudbeaver" "network rm ailab-postgres" "volume rm ailab-cloudbeaver-data"; do
         fake_runtime docker "" "$(holding "$cmd")"
-        run destroy monitoring
+        run destroy postgres
         assert_failure 2
-        assert_output_contains "Kept $(compose_dir)/monitoring"
-        [ -f "$(compose_dir)/monitoring/compose.yaml" ]
+        assert_output_contains "Kept $(compose_dir)/postgres"
+        [ -f "$(compose_dir)/postgres/compose.yaml" ]
     done
 }
 
 @test "docker: an image left behind doesn't keep the compose folder" {
     docker_host
-    fake_runtime docker "" "$(holding "rmi docker.io/grafana/grafana:11.6.0")"
-    run destroy monitoring
+    fake_runtime docker "" "$(holding "rmi docker.io/dbeaver/cloudbeaver:26.3.0")"
+    run destroy postgres
     assert_failure 2
-    [ ! -e "$(compose_dir)/monitoring" ]
+    [ ! -e "$(compose_dir)/postgres" ]
 }
 
 # ── Shared images ─────────────────────────────────────────────
@@ -497,8 +481,8 @@ esac"
         rm -rf "$HOME/.config"
         use_runtime "$rt"
         # Docker prints a / before the name, Podman doesn't.
-        name=caddy-proxy
-        [ "$rt" = docker ] && name=/caddy-proxy
+        name=my-caddy
+        [ "$rt" = docker ] && name=/my-caddy
         image_held_by "$rt" "$name"
         run destroy dashboard
         assert_success
@@ -515,8 +499,8 @@ esac"
     for rt in podman docker; do
         rm -rf "$HOME/.config"
         use_runtime "$rt"
-        name=dashboard
-        [ "$rt" = docker ] && name=/dashboard
+        name=ailab-dashboard
+        [ "$rt" = docker ] && name=/ailab-dashboard
         image_held_by "$rt" "$name"
         run destroy dashboard
         assert_failure 2
@@ -530,7 +514,7 @@ esac"
 # Docker with every stack installed, where one volume can't be removed.
 held_volume_host() {
     rootless_docker_host
-    fake_runtime docker "" "$(holding "volume rm postgresql-data")"
+    fake_runtime docker "" "$(holding "volume rm ailab-postgres-data")"
 }
 
 @test "destroy.sh: destroying all goes on past a failure and ends in error" {
@@ -540,8 +524,8 @@ held_volume_host() {
     all=$(($(lib 'echo ${#STACK_ORDER[@]}') + 1))
     run bash "$REPO_ROOT/scripts/destroy.sh" <<< "$all"$'\ny\nYES'
     assert_failure 1
-    assert_called "docker volume rm grafana-data"
-    assert_called "docker volume rm dashboard-app"
+    assert_called "docker volume rm ailab-cloudbeaver-data"
+    assert_called "docker volume rm ailab-dashboard-app"
     assert_output_contains "Not fully destroyed:"
     assert_output_contains "Destroy incomplete"
     refute_output_contains "Destroy complete"
@@ -566,8 +550,8 @@ held_volume_host() {
     held_volume_host
     run run_script reset.sh --yes --keep-settings --keep-firewall
     assert_failure 1
-    assert_called "docker volume rm grafana-data"
-    assert_called "docker volume rm dashboard-app"
+    assert_called "docker volume rm ailab-cloudbeaver-data"
+    assert_called "docker volume rm ailab-dashboard-app"
     assert_output_contains "What's left"
     assert_output_contains "Uninstall / reset incomplete"
     refute_output_contains "Uninstall / reset complete"
@@ -578,8 +562,8 @@ held_volume_host() {
     local gone="$BATS_TEST_TMPDIR/reset-done"
     fake_runtime podman "" "case \"\$*\" in
     'system reset --force') touch '$gone' ;;
-    'volume rm postgresql-data') [ -e '$gone' ] ;;
-    'volume inspect postgresql-data') [ ! -e '$gone' ] ;;
+    'volume rm ailab-postgres-data') [ -e '$gone' ] ;;
+    'volume inspect ailab-postgres-data') [ ! -e '$gone' ] ;;
 esac"
     run run_script reset.sh --yes --full --keep-settings --keep-firewall
     assert_success
@@ -591,13 +575,13 @@ esac"
     rootless_docker_host
     local parked="$HOME/.config/ai-engineering-lab/parked/podman"
     mkdir -p "$parked/postgresql" "$parked/dashboard"
-    touch "$parked/postgresql/postgresql.container" "$parked/dashboard/dashboard.container"
-    fake_runtime podman "" "$(holding "volume rm postgresql-data")"
+    touch "$parked/postgresql/ailab-postgres.container" "$parked/dashboard/ailab-dashboard.container"
+    fake_runtime podman "" "$(holding "volume rm ailab-postgres-data")"
     run run_script reset.sh --yes --keep-settings --keep-firewall
     assert_failure 1
-    [ -e "$parked/postgresql/postgresql.container" ]
+    [ -e "$parked/postgresql/ailab-postgres.container" ]
     [ ! -e "$parked/dashboard" ]
     # The active runtime's stacks are still removed.
-    assert_called "docker volume rm grafana-data"
+    assert_called "docker volume rm ailab-cloudbeaver-data"
     assert_output_contains "Stacks on Podman (inactive)"
 }

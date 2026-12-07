@@ -298,7 +298,7 @@ backup_postgres_dump() {
     [ "$(backup_setting BACKUP_PG_DUMP)" = yes ] || return 0
     local user
     echo
-    if [ "$(service_state postgresql)" != running ]; then
+    if [ "$(service_state ailab-postgres)" != running ]; then
         ui_warning "PostgreSQL isn't running — no SQL dump"
         NOTES+=("no SQL dump: PostgreSQL not running")
         return 0
@@ -306,7 +306,7 @@ backup_postgres_dump() {
     user=$(get_env_value POSTGRES_USER) || user=postgres
     mkdir -p "$STAGING_DIR"
     echo -e "  ${DIM}Dumping PostgreSQL...${NC}"
-    if engine exec postgresql pg_dumpall -U "$user" | gzip > "$STAGING_DIR/$BACKUP_PG_DUMP_FILE"; then
+    if engine exec ailab-postgres pg_dumpall -U "$user" | gzip > "$STAGING_DIR/$BACKUP_PG_DUMP_FILE"; then
         ui_success "PostgreSQL dump"
     else
         rm -f "$STAGING_DIR/$BACKUP_PG_DUMP_FILE"
@@ -415,7 +415,7 @@ if [ "$ARCHIVED" -eq 0 ]; then
 fi
 
 for stack in "${selected_stacks[@]}"; do
-    if [ "$stack" = postgresql ]; then backup_postgres_dump; fi
+    if [ "$stack" = postgres ]; then backup_postgres_dump; fi
 done
 backup_state
 save_backup

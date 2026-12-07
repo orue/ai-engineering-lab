@@ -13,8 +13,8 @@ ui_header "LLM Gateway (Ollama + LiteLLM) Installer"
 check_install_prereqs llm
 
 # LiteLLM keeps its own database in PostgreSQL, so PostgreSQL has to be here.
-if [ "$(service_state postgresql.service)" != "running" ]; then
-    if is_local_stack postgresql; then
+if [ "$(service_state ailab-postgres.service)" != "running" ]; then
+    if is_local_stack postgres; then
         ui_error "PostgreSQL isn't running. Install it first (menu: Install a stack → PostgreSQL), then run this again."
         exit 1
     fi
@@ -36,7 +36,7 @@ pg_host=$(get_env_value POSTGRES_HOST 2>/dev/null || true)
 load_config 2>/dev/null || true
 case "${DEPLOYMENT_MODE:-single}:$pg_host" in
     multi:* | *: | *:localhost | *:127.0.0.1 | *:host.containers.internal)
-        pg_addr=$(lab_endpoint postgresql postgresql 5432 5432) ;;
+        pg_addr=$(lab_endpoint postgres ailab-postgres 5432 5432) ;;
     *) pg_addr="$pg_host:5432" ;;
 esac
 dbpass=$(get_env_value LITELLM_DB_PASSWORD)
@@ -53,9 +53,9 @@ copy_stack_config_files "llm"
 
 if gpu_ready; then
     echo "NVIDIA GPU found: Ollama will use it."
-    gpu_apply llm ollama on
+    gpu_apply llm ailab-ollama on
 else
-    gpu_apply llm ollama off
+    gpu_apply llm ailab-ollama off
     if gpu_present; then
         ui_warning "An NVIDIA GPU is present but the container toolkit isn't set up: Ollama will run on the CPU."
         echo "  $(gpu_setup_hint)"
@@ -63,7 +63,7 @@ else
 fi
 
 # The litellm database and role, once. The password follows .env on every run.
-if [ "$(service_state postgresql.service)" = "running" ]; then
+if [ "$(service_state ailab-postgres.service)" = "running" ]; then
     echo "Preparing the LiteLLM database..."
     if [ "$(pg_exec postgres "SELECT 1 FROM pg_roles WHERE rolname='litellm'")" = "1" ]; then
         pg_exec postgres "ALTER ROLE litellm WITH LOGIN PASSWORD '$dbpass'" >/dev/null
@@ -81,12 +81,12 @@ start_stack "llm"
 [ "$was_installed" = false ] || apply_stack "llm"
 
 echo "Waiting for Ollama..."
-if wait_for_container ollama 120; then
-    if engine exec ollama ollama list 2>/dev/null | awk 'NR > 1 { print $1 }' | grep -qx "$model"; then
+if wait_for_container ailab-ollama 120; then
+    if engine exec ailab-ollama ollama list 2>/dev/null | awk 'NR > 1 { print $1 }' | grep -qx "$model"; then
         echo "Model $model is already there."
     else
         echo "Pulling $model (one time; this can take a few minutes)..."
-        engine exec ollama ollama pull "$model" \
+        engine exec ailab-ollama ollama pull "$model" \
             || ui_warning "Couldn't pull $model. Retry: ./scripts/install-llm.sh"
     fi
 else

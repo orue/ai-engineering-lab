@@ -62,7 +62,7 @@ podman auto-update --dry-run --format "{{.Unit}} {{.Image}} {{.Policy}} {{.Updat
 
 ## Pinned Versions
 
-This project pins images to specific versions (e.g., `postgres:17`, `grafana:11.6.0`). Auto-update will only pull a new image if the same tag points to a newer digest — it won't jump to a new major version.
+This project pins images to specific versions (e.g., `pgvector/pgvector:0.8.7-pg17-trixie`, `caddy:2.11.2-alpine`). Auto-update will only pull a new image if the same tag points to a newer digest — it won't jump to a new major version.
 
 To upgrade to a new version, update the image tag in the quadlet file and run:
 

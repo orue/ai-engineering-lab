@@ -77,7 +77,7 @@ if [ "$new" = 127.0.0.1 ] && [ "${DEPLOYMENT_MODE:-single}" = multi ]; then
     [ "$action" = set ] || ui_confirm "Continue?" || { echo "  Cancelled."; exit 0; }
 fi
 if [ "$new" = 0.0.0.0 ] && [ "$(server_exposure)" = public ]; then
-    ui_warning "Anyone who can reach this server can reach the ports; Prometheus and the dashboard have no login."
+    ui_warning "Anyone who can reach this server can reach the ports; the dashboard has no login."
     [ "$action" = set ] || ui_confirm "Publish on every interface anyway?" || { echo "  Cancelled."; exit 0; }
 fi
 
