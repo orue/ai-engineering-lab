@@ -25,6 +25,9 @@ AI_ENGINEERING_LAB_SERVERS="${AI_ENGINEERING_LAB_SERVERS:-$HOME/.config/ai-engin
 # The repo this library belongs to.
 _AI_ENGINEERING_LAB_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
+# The server scan and its saved profile.
+source "$_AI_ENGINEERING_LAB_REPO/scripts/lib-server-profile.sh"
+
 # ──────────────────────────────────────────────────────────────
 # Colors — Catppuccin Macchiato palette (256-color approximations)
 # ──────────────────────────────────────────────────────────────

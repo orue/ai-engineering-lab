@@ -686,6 +686,9 @@ elif [ ${#settings_files[@]} -gt 0 ]; then
     ui_success "Kept .env and .ai-engineering-lab.conf"
 fi
 
+# The server scan is only a cache of what the machine looked like.
+rm -f "$AI_ENGINEERING_LAB_PROFILE"
+
 # --- Verify ---
 
 echo
