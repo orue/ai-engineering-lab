@@ -225,7 +225,7 @@ clear_inactive_kept() {
 
 find_leftovers() {
     LEFTOVER_DEFS=() LEFTOVER_UNITS=() LEFTOVER_CONTAINERS=()
-    LEFTOVER_NETWORKS=() LEFTOVER_VOLUMES=() LEFTOVER_FILES=()
+    LEFTOVER_NETWORKS=() LEFTOVER_VOLUMES=() LEFTOVER_FILES=() LEFTOVER_IMAGES=()
     if [ "$RUNTIME_OK" = true ]; then
         collect_leftovers
     else
@@ -265,7 +265,12 @@ clear_leftovers() {
         elif [ "$assume_yes" = true ]; then
             remove_leftover_volumes --keep
         else
-            remove_leftover_volumes
+            if ui_confirm "Back up these volumes first?" Yes && ! backup_leftover_volumes; then
+                ui_warning "Keeping every volume because the backup failed."
+                remove_leftover_volumes --keep
+            else
+                remove_leftover_volumes
+            fi
         fi
     fi
     echo
@@ -296,6 +301,16 @@ if [ "$leftovers_only" = true ]; then
     echo
     clear_leftovers
     ui_success "Leftovers removed"
+    if [ "$assume_yes" != true ] && [ "$HAVE_RUNTIME" = true ] && [ -t 0 ] \
+        && ui_confirm "Install the Tier 1 stacks now?"; then
+        # shellcheck disable=SC2046  # stack keys, split on purpose
+        mapfile -t tier1 < <(stack_deps_resolved $(tier1_for_server))
+        for stack in "${tier1[@]}"; do
+            if is_local_stack "$stack" && ! stack_external "$stack"; then
+                "$SCRIPT_DIR/${STACK_SCRIPTS[$stack]}" || ui_warning "${STACK_NAMES[$stack]} didn't install."
+            fi
+        done
+    fi
     exit 0
 fi
 

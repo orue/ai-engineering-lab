@@ -2585,6 +2585,7 @@ check_install_prereqs() {
         echo "    Run: sudo loginctl enable-linger $USER"
         exit 1
     fi
+    [ -z "${1:-}" ] || check_retired_conflict "$1" || exit 1
     runtime_preflight "${1:-}"
     ensure_publish_address
 }
@@ -3216,7 +3217,6 @@ AI_ENGINEERING_LAB_QUADLET_MARKER="# Managed by ai-engineering-lab:"
 # Quadlets of the stacks removed before that comment existed, each with the
 # line(s) it shipped with ("|" between them): a file counts only under that
 # name and with one of those lines. Later removals need no entry here.
-# (ollama.container is the LLM stack's now, so it is not listed.)
 _OLLAMA_LINES="Description=Ollama LLM Server (CPU)|Description=Ollama LLM Server (NVIDIA GPU)"
 declare -A _AI_ENGINEERING_LAB_RETIRED_QUADLETS=(
     [jupyterhub.container]="Description=JupyterLab Notebook Server|Description=JupyterHub Multi-User Notebook Server"
@@ -3238,6 +3238,29 @@ declare -A _AI_ENGINEERING_LAB_RETIRED_QUADLETS=(
     [node.container]="Description=Node.js 24 Application Server"
     [node.volume]="VolumeName=node-app"
     [webserver.network]="NetworkName=webserver"
+    # The definitions used before every name got the ailab- prefix.
+    [postgresql.container]="Description=PostgreSQL 17 Database Server|Description=PostgreSQL 17 Database Server (pgvector, pg_stat_statements)"
+    [cloudbeaver.container]="Description=CloudBeaver Web Database Browser"
+    [postgresql.volume]="VolumeName=postgresql-data"
+    [cloudbeaver.volume]="VolumeName=cloudbeaver-data"
+    [postgresql.network]="NetworkName=postgresql"
+    [pgadmin.container]="Description=pgAdmin 4 Web Interface"
+    [pgadmin.volume]="VolumeName=pgadmin-data"
+    [dashboard.container]="Description=AI-LAB Dashboard|Description=Homelab Dashboard"
+    [dashboard.volume]="VolumeName=dashboard-app"
+    [dashboard-config.volume]="VolumeName=dashboard-config"
+    [dashboard.network]="NetworkName=dashboard"
+    [caddy-proxy.container]="Description=Caddy TLS Reverse Proxy"
+    [caddy-proxy-data.volume]="VolumeName=caddy-proxy-data"
+    [caddy-proxy-config.volume]="VolumeName=caddy-proxy-config"
+    [caddy-proxy.network]="NetworkName=caddy-proxy"
+    [prometheus.container]="Description=Prometheus Metrics Server"
+    [grafana.container]="Description=Grafana Dashboard"
+    [node-exporter.container]="Description=Prometheus Node Exporter"
+    [podman-exporter.container]="Description=Prometheus Podman Exporter"
+    [prometheus-data.volume]="VolumeName=prometheus-data"
+    [grafana-data.volume]="VolumeName=grafana-data"
+    [monitoring.network]="NetworkName=monitoring"
 )
 unset _OLLAMA_LINES
 
@@ -3254,6 +3277,39 @@ lab_quadlet() {
     return 1
 }
 
+# A folder under a current stack's key that still holds the definitions from
+# before the ailab- prefix: none of its containers has it.
+_retired_compose_dir() {
+    [ -f "$1/compose.yaml" ] && grep -q '^ *container_name:' "$1/compose.yaml" \
+        && ! grep -q '^ *container_name: *ailab-' "$1/compose.yaml"
+}
+
+# Stop an install that would write over, or fight for ports with, old
+# definitions. Usage: check_retired_conflict <stack>
+check_retired_conflict() {
+    local stack="$1" def file svc port found=""
+    local -a svcs
+    IFS=',' read -ra svcs <<< "${STACK_SERVICES[$stack]:-}"
+    while read -r def; do
+        [ -n "$def" ] || continue
+        if is_docker; then
+            file="$def/compose.yaml"
+            [ "$(basename "$def")" = "$stack" ] && found="$def"
+        else
+            file="$def"
+        fi
+        for svc in "${svcs[@]}"; do
+            port=$(service_port "$svc")
+            [ -n "$port" ] || continue
+            grep -qE "^(PublishPort=| *- \")([0-9.]+:)?$port:" "$file" 2>/dev/null && found="$def"
+        done
+    done < <(leftover_definitions)
+    [ -n "$found" ] || return 0
+    ui_error "An earlier version's definitions are still deployed: $found"
+    echo "    Remove them first: ./scripts/reset.sh --leftovers (it offers a backup of the data)."
+    return 1
+}
+
 # Deployed definitions of stacks no longer in STACK_ORDER, one path per line:
 # the lab's quadlet unit files (Podman) or compose project folders (Docker).
 # Filesystem only, so it's cheap enough for the menu header.
@@ -3263,7 +3319,7 @@ leftover_definitions() {
         for d in "$COMPOSE_DEPLOY_DIR"/*/; do
             [ -d "$d" ] || continue
             name=$(basename "$d")
-            [ -n "${STACK_NAMES[$name]:-}" ] || echo "${d%/}"
+            if [ -z "${STACK_NAMES[$name]:-}" ] || _retired_compose_dir "${d%/}"; then echo "${d%/}"; fi
         done
     else
         local qdir="${QUADLET_DIR:-$AI_ENGINEERING_LAB_SETTINGS_DIR}"
@@ -3314,7 +3370,7 @@ _quadlet_mounted_files() {
 # mounts from the quadlet dir.
 collect_leftovers() {
     LEFTOVER_DEFS=() LEFTOVER_UNITS=() LEFTOVER_CONTAINERS=()
-    LEFTOVER_NETWORKS=() LEFTOVER_VOLUMES=() LEFTOVER_FILES=()
+    LEFTOVER_NETWORKS=() LEFTOVER_VOLUMES=() LEFTOVER_FILES=() LEFTOVER_IMAGES=()
     mapfile -t LEFTOVER_DEFS < <(leftover_definitions)
     [ ${#LEFTOVER_DEFS[@]} -gt 0 ] || return 0
 
@@ -3426,6 +3482,22 @@ collect_leftovers() {
         seen["v:$x"]=1
         engine volume inspect "$x" &>/dev/null && LEFTOVER_VOLUMES+=("$x")
     done
+    # Images the old definitions name and no current stack uses.
+    local -A keep_i=()
+    for stack in "${STACK_ORDER[@]}"; do
+        IFS=',' read -ra files <<< "${STACK_IMAGES[$stack]}"
+        for f in "${files[@]}"; do keep_i["$f"]=1; done
+    done
+    for f in "${HELPER_IMAGES[@]}"; do keep_i["$f"]=1; done
+    for def in "${LEFTOVER_DEFS[@]}"; do
+        is_docker && def="$def/compose.yaml"
+        [ -f "$def" ] || continue
+        while read -r x; do
+            [ -n "$x" ] && [ -z "${keep_i[$x]:-}" ] && [ -z "${seen[i:$x]:-}" ] || continue
+            seen["i:$x"]=1
+            engine image inspect "$x" &>/dev/null && LEFTOVER_IMAGES+=("$x")
+        done < <(sed -n 's/^Image=//p; s/^ *image: *//p' "$def")
+    done
     return 0
 }
 
@@ -3437,6 +3509,7 @@ print_leftovers() {
     for x in "${LEFTOVER_CONTAINERS[@]}"; do printf "    %-15s %s\n" "Container" "$x"; done
     for x in "${LEFTOVER_NETWORKS[@]}";   do printf "    %-15s %s\n" "Network" "$x"; done
     for x in "${LEFTOVER_FILES[@]}";      do printf "    %-15s %s\n" "Config file" "$x"; done
+    for x in "${LEFTOVER_IMAGES[@]}";     do printf "    %-15s %s\n" "Image" "$x"; done
     for x in "${LEFTOVER_VOLUMES[@]}";    do printf "    %-15s %s  ${DIM}(asked separately)${NC}\n" "Volume (data)" "$x"; done
 }
 
@@ -3469,6 +3542,28 @@ remove_leftovers() {
         systemctl --user daemon-reload
         systemctl --user reset-failed 2>/dev/null || true
     fi
+    for x in "${LEFTOVER_IMAGES[@]}"; do
+        echo "  Removing image $x..."
+        # Never forced: an image another container uses stays.
+        engine rmi "$x" &>/dev/null || ui_warning "Kept image $x (still in use?)"
+    done
+}
+
+# Archive every leftover volume into <backup folder>/retired-<time>/. Fails
+# unless all of them were saved.
+backup_leftover_volumes() {
+    local dir vol
+    dir="$(backup_dest)/ai-engineering-lab/retired-$(date +%Y%m%d-%H%M%S)"
+    if ! mkdir -p "$dir" 2>/dev/null; then
+        ui_error "Can't create $dir. Set BACKUP_DEST in .env to a folder you can write to."
+        return 1
+    fi
+    for vol in "${LEFTOVER_VOLUMES[@]}"; do
+        echo "  Backing up $vol..."
+        (umask 077; engine run --rm -v "$vol:/data:ro" "$HELPER_IMAGE" tar czf - -C /data . > "$dir/$vol.tar.gz") \
+            || { ui_error "Backing up $vol failed."; return 1; }
+    done
+    ui_success "Volumes saved in $dir"
 }
 
 # Disk use of a volume, read through a helper container that is never pulled
