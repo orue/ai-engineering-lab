@@ -86,6 +86,7 @@ When something fails, the useful output is `systemctl --user status <service>` a
    - Pin every image to a tag (never `:latest`), and add a database or secret the stack needs through `ensure_env_value` / `ensure_env_secret` in its installer, so servers installed earlier get it too.
 2. **`quadlets/<stack>/`:** `.container`, `.volume` and `.network` files, with `EnvironmentFile=%h/.config/containers/systemd/.env`. Each starts with `# Managed by ai-engineering-lab: <file name>`; without it, the quadlet can't be cleaned up as a leftover if the stack is dropped.
    - A service other stacks call also gets `Network=ai-engineering-lab.network` (compose: `networks: [default, lab]` with the external `lab` network), and its callers use `lab_endpoint`.
+   - Write published ports as `PublishPort=<host>:<container>` and `- "<host>:<container>"`, so the publish address can be added when they are deployed.
 3. **`compose/<stack>/compose.yaml`:** the same containers, with matching `container_name`, volume `name:` and network names, and `.env` as an optional `env_file`.
 4. **`configs/<stack>/`** for config files beyond environment variables. A `<name>.docker.<ext>` file replaces `<name>.<ext>` under Docker.
 5. **`scripts/install-<stack>.sh`:** copy `install-postgresql.sh` (prerequisites, `stage_stack`, config files or volume seeding, `start_stack`, URLs, `print_status_hint`).

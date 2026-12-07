@@ -64,24 +64,25 @@ All the guides in `docs/` are listed in [docs/README.md](docs/README.md).
    13) Scan this server
    14) Configure servers
    15) Migrate a stack to another server
-   16) Firewall (UFW)
-   17) Update Ubuntu packages
+   16) Network access
+   17) Firewall (UFW)
+   18) Update Ubuntu packages
 
   Container runtime
-   18) Set up runtime
+   19) Set up runtime
 
   Danger zone
-   19) ! Restore volumes from backup (destructive)
-   20) ! Uninstall / Reset (destructive)
-   21) ! Upgrade Ubuntu release (destructive)
+   20) ! Restore volumes from backup (destructive)
+   21) ! Uninstall / Reset (destructive)
+   22) ! Upgrade Ubuntu release (destructive)
 
   Help
-   22) Help
-   23) About / version
+   23) Help
+   24) About / version
 
     h) Help    q) Quit
 
-  Choose [1-23, h, q]:
+  Choose [1-24, h, q]:
 ```
 
 Once a runtime is set up and stacks are installed, **Runtime**, **Checks** and **Services** fill in (see [Menu Reference](#menu-reference)).
@@ -208,6 +209,7 @@ With gum, use the arrow keys and Enter, and Esc to go back (Esc on the main menu
 | | Migrate a stack to another server | Move a stack and its data to another server over SSH (`scripts/migrate.sh`). |
 | | Add, remove or check servers | Multi-server only: list the servers, ask each for its runtime, stacks and copy of the server list, or add and remove servers (`scripts/servers.sh`). |
 | | Sync server list | Multi-server only: copy this server's server registry to the other servers, e.g. after one couldn't be reached (`scripts/sync-servers.sh`). |
+| | Network access | Choose where the stacks' ports answer: this server only, a private or Tailscale address, or every interface. Applying it installs the stacks again, which restarts them (`scripts/network-access.sh`). See [Security Notes](#security-notes). |
 | | Firewall (UFW) | Open or close the stack ports in UFW (`scripts/ufw-setup.sh`). |
 | | Update Ubuntu packages | `apt update` + `apt upgrade` for the current release (security and bug fixes). Works with nothing installed; held packages, such as a pinned Docker version, stay held. |
 | Container runtime | Runtime status | Shown once a runtime is installed. Podman and Docker side by side (installed, active, running, enabled at boot, containers, volumes, quadlet files), then checks: both running containers, the inactive one running or starting at boot, Podman's `podman-docker` shim, a `DOCKER_HOST` the lab didn't set. Changes nothing (`scripts/runtime-status.sh`). |
@@ -455,6 +457,15 @@ See [docs/LOG-MANAGEMENT.md](docs/LOG-MANAGEMENT.md) for viewing, cleaning, and 
 
 ## Security Notes
 
+**Where ports answer.** Before the first install, the lab decides from the server scan:
+
+- A server that may face the internet (a public IPv4 address, or any virtual machine, since clouds often hide the public address behind NAT) publishes ports on `127.0.0.1` only. Reach them through an SSH tunnel (`ssh -L 8888:127.0.0.1:8888 you@server`) or switch to its Tailscale or private address. With several servers it uses the private address in the server list, so they can reach each other.
+- A physical machine on a private network publishes on every interface.
+
+Servers installed earlier keep publishing everywhere until you change it under **Network access**. A provider's firewall (AWS security groups, GCP, Azure, Hetzner, DigitalOcean) is separate from UFW, and Docker's published ports bypass UFW. If you bind to a Tailscale address, Docker containers may not come back after a reboot when Tailscale starts later; restart them from the menu.
+
+**Passwords.** A new install replaces missing or `changeme_` passwords for PostgreSQL, CloudBeaver and Grafana with generated ones in `.env`. Existing data keeps its password. Prometheus and the dashboard have no login.
+
 - **Install from the repo you can read.** There is no `curl | bash` installer: you clone the repository and run the scripts from it, so you can read every script before running it.
 - **Rootless by default.** Podman runs every container as your user under systemd. Docker can run rootless too. Rootful Docker runs containers through a root daemon that only trusted users should control ([Docker docs](https://docs.docker.com/engine/security/#docker-daemon-attack-surface)), and membership in the `docker` group grants root-level privileges ([Docker docs](https://docs.docker.com/engine/install/linux-postinstall/)).
 - **What uses `sudo`:** installing packages (the runtime, gum), the firewall, enabling lingering, and Docker's setup (its apt repository, the `docker` group, rootless prerequisites). Stacks are installed and run without it.
@@ -510,6 +521,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how changes reach a server, the check
 │   ├── scan-server.sh        # Scan this machine and save its server profile (--json, --profile)
 │   ├── lib-server-profile.sh # The scan and the saved profile, sourced by the shared library
 │   ├── lib-recommend.sh      # What to install on a server, from its profile
+│   ├── lib-access.sh         # Where ports are published, and new passwords
+│   ├── network-access.sh     # Choose the address ports are published on
 │   ├── update.sh             # Update containers and configs (re-pull pinned versions)
 │   ├── upgrade.sh            # Upgrade images to the latest available version
 │   ├── backup.sh             # Volume backup tool (also --scheduled, --test-remote, --push)

@@ -33,6 +33,10 @@ A value that can't be read is `unknown` or empty. When the runtime can't be quer
 
 The header says the scan is out of date when it is 30 days old or more, or when the CPU architecture, CPU count, RAM (by more than 5%) or presence of an NVIDIA card has changed. The menu never scans on its own.
 
+## Exposure
+
+The profile also decides where ports answer before a server's first install: a public IPv4 address, any virtual machine, or no private address counts as exposed. A physical server with a private address doesn't, even with a global IPv6 address from its router. See [Security Notes](../README.md#security-notes).
+
 ## Recommendations
 
 The scan and the catalog together decide what the install menu pre-selects. The same profile always gives the same answer. The numbers are in `scripts/lib-recommend.sh`, and the per-stack requirements are estimates, not measurements.

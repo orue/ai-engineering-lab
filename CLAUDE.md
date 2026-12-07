@@ -153,6 +153,8 @@ Docker equivalents of the quadlets — **keep the two in sync** when changing a 
 
 **Shared network:** containers another stack calls also join `ai-engineering-lab` (`quadlets/shared/ai-engineering-lab.network`, no `[Install]`; an external network in the compose files, created by `compose_cmd … up`). It belongs to no stack: never add it to `STACK_QUADLETS`. Installers get another service's address from `lab_endpoint <stack> <container> <container port> <published port>`, never from a hard-coded `host.containers.internal`.
 
+**Publish address and passwords:** `scripts/lib-access.sh`. `PUBLISH_ADDRESS=` in the conf (unset = every interface, for older installs) is written into deployed definitions by `apply_publish_address` from `stage_stack`; repo files always have the plain `"<host>:<container>"` port form it rewrites. `ensure_publish_address` (from `check_install_prereqs`) chooses it before a server's first install; `network-access.sh` changes it by re-running the installers. Passwords a service stores on first start go through `ensure_real_secret <key> <volume>`. Host-side checks use `probe_host`, not `localhost`.
+
 ### Install Scripts: `scripts/install-<stack>.sh`
 
 All follow the same pattern, sharing the boilerplate via `lib-ai-engineering-lab.sh` (see above):
