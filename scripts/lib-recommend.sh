@@ -32,7 +32,7 @@ declare -A STACK_MIN_RAM_MB=(
     [monitoring-agent]=256
     [lakehouse]=12288
     [streaming]=3072
-    [vllm]=8192
+    [vllm]=8000
     [qdrant]=512
     [mlflow]=512
     [metabase]=1024
@@ -147,7 +147,7 @@ declare -A STACK_MIN_VRAM_GB=(
 # ── Tier 1 lite ───────────────────────────────────────────────
 # Used when the full Tier 1 is over the machine's budget: a 1B model, and these
 # stacks are left out.
-declare -A STACK_LITE_RAM_MB=([llm]=2500)
+declare -A STACK_LITE_RAM_MB=([postgres]=1500 [object-storage]=300 [llm]=2500 [dashboard]=50)
 declare -A STACK_LITE_MIN_RAM_MB=([llm]=2048)
 LITE_EXCLUDED=(jupyter)
 
