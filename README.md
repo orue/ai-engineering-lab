@@ -61,26 +61,27 @@ All the guides in `docs/` are listed in [docs/README.md](docs/README.md).
    12) Edit settings (.env)
 
   System
-   13) Configure servers
-   14) Migrate a stack to another server
-   15) Firewall (UFW)
-   16) Update Ubuntu packages
+   13) Scan this server
+   14) Configure servers
+   15) Migrate a stack to another server
+   16) Firewall (UFW)
+   17) Update Ubuntu packages
 
   Container runtime
-   17) Set up runtime
+   18) Set up runtime
 
   Danger zone
-   18) ! Restore volumes from backup (destructive)
-   19) ! Uninstall / Reset (destructive)
-   20) ! Upgrade Ubuntu release (destructive)
+   19) ! Restore volumes from backup (destructive)
+   20) ! Uninstall / Reset (destructive)
+   21) ! Upgrade Ubuntu release (destructive)
 
   Help
-   21) Help
-   22) About / version
+   22) Help
+   23) About / version
 
     h) Help    q) Quit
 
-  Choose [1-22, h, q]:
+  Choose [1-23, h, q]:
 ```
 
 Once a runtime is set up and stacks are installed, **Runtime**, **Checks** and **Services** fill in (see [Menu Reference](#menu-reference)).
@@ -202,7 +203,8 @@ With gum, use the arrow keys and Enter, and Esc to go back (Esc on the main menu
 | | Back up now | Save stack volumes as `.tar.gz` archives, a PostgreSQL SQL dump and your settings (`.env`, server list), and remove the oldest backups beyond the limit (`scripts/backup.sh`). |
 | | Backup settings & schedule | Set where backups go, how many to keep, which stacks and extras they include, the days and times of the automatic backup, and an off-site copy on another machine over SSH. Shows the last result (`scripts/backup-schedule.sh`, `docs/BACKUP.md`). |
 | | Edit settings (.env) | Open your `.env` in `$VISUAL`/`$EDITOR` (or nano/vim/vi). Creates it from the template if it doesn't exist. |
-| System | Configure servers | Single- or multi-server mode and which stacks run on which server (`scripts/setup-servers.sh`). |
+| System | Scan this server | Show this machine's CPU, memory, disk, GPU, OS, provider, network and installed stacks, and save them as its server profile. Needs no root. The header says when there is no scan or it is out of date (`scripts/scan-server.sh`, [docs/SERVER-SCAN.md](docs/SERVER-SCAN.md)). |
+| | Configure servers | Single- or multi-server mode and which stacks run on which server (`scripts/setup-servers.sh`). |
 | | Migrate a stack to another server | Move a stack and its data to another server over SSH (`scripts/migrate.sh`). |
 | | Add, remove or check servers | Multi-server only: list the servers, ask each for its runtime, stacks and copy of the server list, or add and remove servers (`scripts/servers.sh`). |
 | | Sync server list | Multi-server only: copy this server's server registry to the other servers, e.g. after one couldn't be reached (`scripts/sync-servers.sh`). |
@@ -505,6 +507,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how changes reach a server, the check
 │   ├── install-gum.sh        # Optional gum terminal UI installer
 │   ├── install-*.sh          # Per-stack installers
 │   ├── health.sh             # Service health checker with table output
+│   ├── scan-server.sh        # Scan this machine and save its server profile (--json, --profile)
+│   ├── lib-server-profile.sh # The scan and the saved profile, sourced by the shared library
 │   ├── update.sh             # Update containers and configs (re-pull pinned versions)
 │   ├── upgrade.sh            # Upgrade images to the latest available version
 │   ├── backup.sh             # Volume backup tool (also --scheduled, --test-remote, --push)

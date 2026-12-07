@@ -6,6 +6,7 @@ Notable changes to this project. The version is in `VERSION`.
 
 ### Added
 
+- **Server scan** (System → **Scan this server**, `scripts/scan-server.sh`, `--json` or `--profile`): reads CPU, memory, disk, GPU, OS, virtualization and provider, network, firewall, runtime and installed stacks without root, and saves them to `~/.config/ai-engineering-lab/server-profile`. The header says when there is no scan or it is out of date. Nothing is recommended from it yet. See `docs/SERVER-SCAN.md`.
 - **A stack catalog with tiers.** Every stack now says what it is for: tier (`minimum`, `recommended`, `optional`), RAM estimate, learning phase (`1-sql` … `6-mlops`), dependencies, role, skills, the cloud service it teaches, a docs link and a one-line summary, in `scripts/lib-ai-engineering-lab.sh` (`STACK_TIER`, `STACK_RAM_MB`, `STACK_PHASE`, `STACK_DEPENDS`, `STACK_ROLE`, `STACK_SKILLS`, `STACK_CLOUD_EQUIV`, `STACK_DOCS_URL`, `STACK_SUMMARY`). Helpers order a selection by its dependencies (and report cycles), total the RAM and read the host's RAM. Langfuse and Pipelines (Airflow + dbt) are in the catalog as *planned*; they have no installer yet.
 - **`scripts/catalog.sh`** prints the catalog as JSON (pure Bash, no `jq`), to stdout or to a file outside the repository.
 - **Tier 1 stacks:**
