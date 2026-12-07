@@ -479,10 +479,10 @@ default_ollama_model() {
     vram=$(server_profile_get gpu_vram_mb || true)
     if [ "$(server_profile_get gpu_toolkit || true)" = yes ] \
         && [ "$(_rec_num "$vram" 0)" -ge "$REC_GPU_MODEL_VRAM_MB" ]; then
-        echo llama3.1:8b
+        echo qwen3.5:4b-q4_K_M
     elif recommend_stacks "$AI_ENGINEERING_LAB_PROFILE" - "$(stacks_elsewhere)" "$(external_stacks)" && [ "$REC_LITE" = true ]; then
-        echo llama3.2:1b
+        echo qwen3:1.7b
     else
-        echo llama3.2:3b
+        echo qwen3:4b-instruct-2507-q4_K_M
     fi
 }
