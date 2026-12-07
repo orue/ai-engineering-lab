@@ -696,7 +696,7 @@ refresh_states() {
 # Podman stacks are quadlets run by systemd --user. Docker stacks are compose
 # projects (compose/<stack>/) named after the stack, with the same container,
 # volume and network names, so backups and the STACK_* arrays work for both.
-# A "service" (e.g. postgresql.service) is a systemd unit under Podman and the
+# A "service" (e.g. ailab-postgres.service) is a systemd unit under Podman and the
 # container of the same stem under Docker.
 # ──────────────────────────────────────────────────────────────
 
@@ -1541,7 +1541,7 @@ stack_config_dir() {
     fi
 }
 
-# Container name behind a service: postgresql.service -> postgresql
+# Container name behind a service: ailab-postgres.service -> ailab-postgres
 svc_container() { echo "${1%.service}"; }
 
 # State of one service: running | stopped | not-installed
@@ -3173,7 +3173,7 @@ stop_woken_units() {
 # Copy every quadlet file listed in STACK_QUADLETS for a stack from
 # quadlets/<stack>/ (under PROJECT_DIR) into QUADLET_DIR. Both variables
 # must already be set by the calling script.
-# Usage: copy_stack_quadlets "postgresql"
+# Usage: copy_stack_quadlets "postgres"
 copy_stack_quadlets() {
     local stack="$1"
     local files

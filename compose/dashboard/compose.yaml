@@ -1,5 +1,5 @@
 # Dashboard — Docker Compose equivalent of quadlets/dashboard/.
-# The site, catalog.json and status.json are written into dashboard-app by
+# The site, catalog.json and status.json are written into ailab-dashboard-app by
 # scripts/install-dashboard.sh and the lab's scripts. No runtime socket is mounted.
 name: dashboard
 
