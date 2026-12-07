@@ -32,3 +32,46 @@ A value that can't be read is `unknown` or empty. When the runtime can't be quer
 ## Out of date
 
 The header says the scan is out of date when it is 30 days old or more, or when the CPU architecture, CPU count, RAM (by more than 5%) or presence of an NVIDIA card has changed. The menu never scans on its own.
+
+## Recommendations
+
+The scan and the catalog together decide what the install menu pre-selects. The same profile always gives the same answer. The numbers are in `scripts/lib-recommend.sh`, and the per-stack requirements are estimates, not measurements.
+
+**RAM budget**
+
+1. OS reserve: 10% of total RAM, at least 768 MB and at most 2048 MB.
+2. Other workloads: used memory minus the lab's containers and the reserve, never below zero.
+3. Budget: 85% of what is left. Installed stacks count against it first.
+
+10 GB of disk is kept free.
+
+**Per stack**
+
+| Verdict | Meaning |
+|---|---|
+| Recommended | In the lowest tier still incomplete, and it fits with what it depends on |
+| Also fits | Fits in what is left, but isn't the next step. Optional and planned stacks never rank higher |
+| Not recommended | Over the RAM, CPU or disk left, or something it depends on is. Says which, and when swap would help |
+| Not supported here | Unsupported OS or CPU architecture, or a required GPU is missing |
+
+When the database doesn't fit, nothing is recommended.
+
+**Tier 1 lite** applies when the full Tier 1 is over the budget: the LLM gateway defaults to a 1B model and JupyterLab is left out.
+
+**Several servers:** stacks the server list places elsewhere satisfy dependencies and use no RAM here.
+
+**Requirements**
+
+| Stack | Minimum RAM MB | Typical RAM MB | Minimum CPUs | Disk GB |
+|---|---|---|---|---|
+| PostgreSQL | 512 | 1500 | 1 | 3 |
+| Object storage | 128 | 300 | 1 | 2 |
+| LLM gateway (lite) | 3072 (2048) | 4500 (2500) | 2 | 10 |
+| JupyterLab | 1024 | 2500 | 1 | 8 |
+| Dashboard | 32 | 50 | 1 | 1 |
+| Monitoring | 768 | 1200 | 2 | 5 |
+| Caddy Proxy | 64 | 100 | 1 | 1 |
+| Langfuse (planned) | 3072 | 4000 | 2 | 10 |
+| Pipelines (planned) | 2048 | 3500 | 2 | 8 |
+
+All images have amd64 and arm64 builds; planned stacks are checked when their images are chosen. No stack requires a GPU.

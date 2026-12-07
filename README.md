@@ -90,10 +90,10 @@ Once a runtime is set up and stacks are installed, **Runtime**, **Checks** and *
 
 Every stack runs on either runtime, with the same container, volume and network names. The stacks are the ones that show up in 2026 AI and data engineering job postings, installed in tiers:
 
-| Tier | Stacks | Pre-selected | Needs |
+| Tier | Stacks | Recommended | Needs |
 |---|---|---|---|
-| **1: minimum** | PostgreSQL, Object storage, LLM gateway, JupyterLab, Dashboard | Always | No GPU and no API keys; about 9 GB of RAM by the catalog's estimate (under 12 GB in practice) |
-| **2: recommended** | Langfuse, Pipelines (Airflow + dbt) — *planned, not installable yet* — and Monitoring | From 24 GB of RAM | |
+| **1: minimum** | PostgreSQL, Object storage, LLM gateway, JupyterLab, Dashboard | First | No GPU and no API keys; a server with about 12 GB of RAM by the catalog's estimates, or 8 GB for **Tier 1 lite** (a 1B model, no JupyterLab) |
+| **2: recommended** | Langfuse, Pipelines (Airflow + dbt) — *planned, not installable yet* — and Monitoring | Once Tier 1 is installed, where there is room | |
 | **Optional** | Caddy Proxy | Never | |
 
 | Stack | Containers | Ports | What it is | Cloud equivalent |
@@ -112,7 +112,7 @@ Each stack belongs to one learning phase: `1-sql`, `2-data`, `3-llm`, `4-agents`
 
 - Dashboard: `http://<server>:8090`
 - JupyterLab: `http://<server>:8888` (token: `JUPYTER_TOKEN` in `.env`), then open `work/quickstart.ipynb`
-- LiteLLM: `http://<server>:4000/v1`, model `default` (key: `LITELLM_MASTER_KEY` in `.env`); the one model pulled on first install is `OLLAMA_DEFAULT_MODEL` in `.env` (default `llama3.2:3b`, about 2 GB)
+- LiteLLM: `http://<server>:4000/v1`, model `default` (key: `LITELLM_MASTER_KEY` in `.env`); the one model pulled on first install is `OLLAMA_DEFAULT_MODEL` in `.env` (when unset, the installer picks `llama3.2:3b`, `llama3.2:1b` on a Tier 1 lite server, or `llama3.1:8b` with an NVIDIA GPU of 8 GB or more)
 - CloudBeaver: `http://<server>:8978` (login: `CB_ADMIN_NAME` / `CB_ADMIN_PASSWORD` in `.env`); the database is already registered, you enter its password once
 - Garage S3: `http://<server>:3900`, region `garage`, path-style addressing (keys: `GARAGE_S3_ACCESS_KEY` / `GARAGE_S3_SECRET_KEY` in `.env`)
 
@@ -191,7 +191,7 @@ With gum, use the arrow keys and Enter, and Esc to go back (Esc on the main menu
 | Group | Option | What it does |
 |---|---|---|
 | Stacks | Install a stack | Install or reinstall one stack. Before setup it first asks for the runtime (as **Set up runtime**); afterwards it uses the recorded one and stops if it's missing. |
-| | Install all stacks for this server | A multi-select of the stacks assigned to this server, each with its tier and RAM estimate. Tier 1 is always pre-selected, Tier 2 too from 24 GB of RAM. It adds what the selection needs, shows the total against this server's RAM (warning, not blocking, above 85%) and installs in dependency order. Starts with the same runtime step. On a server with no stacks the header suggests it. |
+| | Install all stacks for this server | A multi-select of the stacks assigned to this server, each with its tier and RAM estimate. What the [server scan](docs/SERVER-SCAN.md#recommendations) recommends as the next step is pre-selected (it scans first if needed). It adds what the selection needs, shows the total against this server's RAM (warning, not blocking, above 85%) and installs in dependency order. Starts with the same runtime step. On a server with no stacks the header suggests it. |
 | | Remove a stack | Remove one stack. Choose **Keep data** (volumes and images stay, so a reinstall picks the data back up) or **Delete everything** (also deletes its volumes and images). |
 | Services | Health check | Table of each service's state, health check and port (`scripts/health.sh`). |
 | | Service URLs | Web and network addresses of the installed services, including HTTPS URLs when Caddy Proxy is installed. |
@@ -509,6 +509,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how changes reach a server, the check
 │   ├── health.sh             # Service health checker with table output
 │   ├── scan-server.sh        # Scan this machine and save its server profile (--json, --profile)
 │   ├── lib-server-profile.sh # The scan and the saved profile, sourced by the shared library
+│   ├── lib-recommend.sh      # What to install on a server, from its profile
 │   ├── update.sh             # Update containers and configs (re-pull pinned versions)
 │   ├── upgrade.sh            # Upgrade images to the latest available version
 │   ├── backup.sh             # Volume backup tool (also --scheduled, --test-remote, --push)
