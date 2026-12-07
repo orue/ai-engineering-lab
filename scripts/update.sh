@@ -94,6 +94,14 @@ update_stack() {
     local key="$1"
     echo "Updating ${STACK_NAMES[$key]}..."
 
+    # A locally built image is rebuilt instead of pulled.
+    if [ "${STACK_BUILD[$key]:-pull}" = build ]; then
+        build_stack_image "$key" --pull
+        apply_stack "$key"
+        echo
+        return
+    fi
+
     # Docker: compose pulls every image in the project and recreates only the
     # containers whose image changed.
     if is_docker; then

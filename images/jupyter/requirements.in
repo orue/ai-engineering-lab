@@ -1,0 +1,14 @@
+# What the JupyterLab image adds to scipy-notebook. requirements.lock holds the
+# exact versions; regenerate it with images/jupyter/lock.sh after editing this.
+duckdb
+dlt
+polars
+langgraph
+pydantic-ai
+mcp
+ragas
+psycopg[binary]
+openai
+boto3
+s3fs>=2024.2
+pyiceberg[pyarrow,sql-sqlite]

@@ -152,7 +152,7 @@ declare -A STACK_QUADLETS=(
     [postgres]="ailab-postgres.container,ailab-cloudbeaver.container,ailab-postgres-data.volume,ailab-cloudbeaver-data.volume,ailab-postgres.network"
     [object-storage]="ailab-garage.container,ailab-garage-data.volume,ailab-garage-meta.volume,ailab-object-storage.network"
     [llm]="ailab-ollama.container,ailab-litellm.container,ailab-ollama-data.volume,ailab-llm.network"
-    [jupyter]="ailab-jupyter.container,ailab-jupyter-work.volume,ailab-jupyter-packages.volume,ailab-jupyter.network"
+    [jupyter]="ailab-jupyter.container,ailab-jupyter-work.volume,ailab-jupyter.network"
     [dashboard]="ailab-dashboard.container,ailab-dashboard-app.volume,ailab-dashboard.network"
 )
 
@@ -160,7 +160,7 @@ declare -A STACK_VOLUMES=(
     [postgres]="ailab-postgres-data,ailab-cloudbeaver-data"
     [object-storage]="ailab-garage-data,ailab-garage-meta"
     [llm]="ailab-ollama-data"
-    [jupyter]="ailab-jupyter-work,ailab-jupyter-packages"
+    [jupyter]="ailab-jupyter-work"
     [dashboard]="ailab-dashboard-app"
 )
 
@@ -168,7 +168,7 @@ declare -A STACK_IMAGES=(
     [postgres]="docker.io/pgvector/pgvector:0.8.7-pg17-trixie,docker.io/dbeaver/cloudbeaver:26.3.0"
     [object-storage]="docker.io/dxflrs/garage:v2.6.0"
     [llm]="docker.io/ollama/ollama:0.40.21,ghcr.io/berriai/litellm:v1.112.2"
-    [jupyter]="quay.io/jupyter/scipy-notebook:2026-12-03"
+    [jupyter]="localhost/ailab-jupyter:2026-12-03"
     [dashboard]="docker.io/library/caddy:2.11.2-alpine"
 )
 
@@ -186,7 +186,9 @@ declare -A STACK_CONFIG_FILES=(
 # volume seeding. Removed by reset.sh.
 # rclone checks an external S3 provider (lib-s3.sh).
 RCLONE_IMAGE="docker.io/rclone/rclone:1.76.0"
-HELPER_IMAGES=("docker.io/library/alpine:3.24.4" "$RCLONE_IMAGE")
+HELPER_IMAGES=("docker.io/library/alpine:3.24.4" "$RCLONE_IMAGE"
+    # What the lab's own images are built from.
+    "quay.io/jupyter/scipy-notebook:2026-12-03" "quay.io/jupyter/pytorch-notebook:cuda12-2026-12-03")
 
 # Images earlier versions of the lab pulled and no stack names any more.
 # start-fresh.sh removes them with the rest.
@@ -341,8 +343,11 @@ declare -A STACK_BOOKS=()
 
 # pull (the default) or build: an image built here from STACK_BUILD_FILES
 # (Dockerfile,lock file), relative to the repository.
-declare -A STACK_BUILD=()
-declare -A STACK_BUILD_FILES=()
+declare -A STACK_BUILD=([jupyter]=build)
+declare -A STACK_BUILD_FILES=([jupyter]="images/jupyter/Dockerfile,images/jupyter/requirements.lock")
+# The image each build starts from, and the one used with a usable NVIDIA GPU.
+declare -A STACK_BASE_IMAGE=([jupyter]="quay.io/jupyter/scipy-notebook:2026-12-03")
+declare -A STACK_BASE_IMAGE_GPU=([jupyter]="quay.io/jupyter/pytorch-notebook:cuda12-2026-12-03")
 
 # "external" was run against a second Garage standing in for a provider, not a
 # cloud service (docs/OBJECT-STORAGE.md).
@@ -1677,6 +1682,31 @@ stage_stack() {
     fi
 }
 
+# ── Locally built images ──
+
+# Build a STACK_BUILD stack's image from images/<stack>/. Layers are cached, so
+# a rebuild with nothing changed is quick. --pull also refreshes the base image.
+# Needs PROJECT_DIR. Usage: build_stack_image <stack> [--pull]
+build_stack_image() {
+    local stack="$1" base
+    [ "${STACK_BUILD[$stack]:-pull}" = build ] || return 0
+    base="${STACK_BASE_IMAGE[$stack]}"
+    if [ -n "${STACK_BASE_IMAGE_GPU[$stack]:-}" ] && gpu_ready; then
+        base="${STACK_BASE_IMAGE_GPU[$stack]}"
+    fi
+    echo "Building ${STACK_IMAGES[$stack]} (the first build takes a few minutes)..."
+    # shellcheck disable=SC2086  # $2 is empty or one flag
+    engine build ${2:-} --build-arg "BASE=$base" -t "${STACK_IMAGES[$stack]}" \
+        "$PROJECT_DIR/images/$stack"
+}
+
+# Build the image only if it isn't there, so a stack can be started on a
+# runtime that never built it.
+ensure_stack_image() {
+    [ "${STACK_BUILD[$1]:-pull}" = build ] || return 0
+    engine image inspect "${STACK_IMAGES[$1]}" &>/dev/null || build_stack_image "$1"
+}
+
 # ── Install-script helpers: .env keys, waiting, GPU, files in volumes ──
 
 # Is KEY set to a non-empty value in .env?
@@ -1778,6 +1808,7 @@ pg_exec() {
 # Start (or recreate after a change) every service in a staged stack.
 start_stack() {
     local stack="$1"
+    ensure_stack_image "$stack" || return 1
     if is_docker; then
         compose_cmd "$stack" up -d --remove-orphans
     else
@@ -1796,6 +1827,7 @@ start_stack() {
 # restarts active services; Docker recreates changed containers.
 apply_stack() {
     local stack="$1"
+    ensure_stack_image "$stack" || return 1
     if is_docker; then
         compose_cmd "$stack" up -d --remove-orphans
     else

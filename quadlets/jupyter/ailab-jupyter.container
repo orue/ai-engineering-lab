@@ -1,6 +1,6 @@
 # Managed by ai-engineering-lab: ailab-jupyter.container
 # install-jupyter.sh adds AddDevice=nvidia.com/gpu=all to the deployed copy when
-# a GPU is usable, and installs the Python libraries into ailab-jupyter-packages.
+# a GPU is usable. The image is built from images/jupyter/.
 [Unit]
 Description=JupyterLab (data and AI libraries, wired to LiteLLM)
 After=ailab-jupyter-network.service
@@ -8,14 +8,15 @@ Requires=ailab-jupyter-network.service
 
 [Container]
 ContainerName=ailab-jupyter
-Image=quay.io/jupyter/scipy-notebook:2026-12-03
+Image=localhost/ailab-jupyter:2026-12-03
 PublishPort=8888:8888
 Network=ailab-jupyter.network
 Network=ailab-net.network
 PodmanArgs=--add-host=host.containers.internal:host-gateway
 PodmanArgs=--memory=3g
+# Built here; there is no registry to pull it from.
+PodmanArgs=--pull=never
 Volume=ailab-jupyter-work.volume:/home/jovyan/work:Z
-Volume=ailab-jupyter-packages.volume:/home/jovyan/.local:Z
 Volume=%h/.config/containers/systemd/10-lab-openai.sh:/usr/local/bin/before-notebook.d/10-lab-openai.sh:ro,Z
 Volume=%h/.config/containers/systemd/ailab_storage.py:/opt/ailab/ailab_storage.py:ro,Z
 EnvironmentFile=%h/.config/containers/systemd/.env
@@ -26,7 +27,6 @@ HealthInterval=30s
 HealthTimeout=10s
 HealthRetries=5
 HealthStartPeriod=60s
-AutoUpdate=registry
 
 [Service]
 Restart=on-failure

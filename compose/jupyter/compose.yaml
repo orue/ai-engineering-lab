@@ -7,7 +7,8 @@ name: jupyter
 
 services:
   ailab-jupyter:
-    image: quay.io/jupyter/scipy-notebook:2026-12-03
+    image: localhost/ailab-jupyter:2026-12-03
+    pull_policy: never
     container_name: ailab-jupyter
     ports:
       - "8888:8888"
@@ -15,7 +16,6 @@ services:
       - "host.containers.internal:host-gateway"
     volumes:
       - ailab-jupyter-work:/home/jovyan/work
-      - ailab-jupyter-packages:/home/jovyan/.local
       - ./10-lab-openai.sh:/usr/local/bin/before-notebook.d/10-lab-openai.sh:ro
       - ./ailab_storage.py:/opt/ailab/ailab_storage.py:ro
     env_file:
@@ -48,5 +48,3 @@ networks:
 volumes:
   ailab-jupyter-work:
     name: ailab-jupyter-work
-  ailab-jupyter-packages:
-    name: ailab-jupyter-packages
