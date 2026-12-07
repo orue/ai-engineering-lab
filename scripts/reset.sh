@@ -698,6 +698,7 @@ fi
 
 # The server scan is only a cache of what the machine looked like.
 rm -f "$AI_ENGINEERING_LAB_PROFILE"
+rm -rf "${AI_ENGINEERING_LAB_SERVER_PROFILES:?}"
 
 # --- Verify ---
 

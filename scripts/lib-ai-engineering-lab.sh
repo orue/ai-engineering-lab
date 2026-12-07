@@ -35,6 +35,8 @@ source "$_AI_ENGINEERING_LAB_REPO/scripts/lib-server-profile.sh"
 source "$_AI_ENGINEERING_LAB_REPO/scripts/lib-recommend.sh"
 # Where ports are published, and new passwords.
 source "$_AI_ENGINEERING_LAB_REPO/scripts/lib-access.sh"
+# shellcheck source=lib-placement.sh
+source "$_AI_ENGINEERING_LAB_REPO/scripts/lib-placement.sh"
 
 # ──────────────────────────────────────────────────────────────
 # Colors — Catppuccin Macchiato palette (256-color approximations)
