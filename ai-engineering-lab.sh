@@ -730,6 +730,16 @@ print_checks() {
         hints+=("No stacks yet: choose \"Install all stacks for this server\" to set up Tier 1 (about $(( $(stacks_ram_total "${tier1[@]}") / 1024 )) GB of RAM)")
     fi
 
+    # The saved server scan. Only checked here: the menu never scans on its own.
+    if runtime_chosen; then
+        local scan
+        scan=$(server_profile_status)
+        case "$scan" in
+            missing) hints+=("No server scan yet: choose \"Scan this server\"") ;;
+            stale*) hints+=("Server scan is out of date (${scan#stale }): choose \"Scan this server\"") ;;
+        esac
+    fi
+
     # The last backup run, once there is one: a failed run or a stale schedule is flagged.
     local bk
     bk=$(backup_last_summary)
@@ -1825,6 +1835,7 @@ MENU=(
     "backup_settings|Backup settings & schedule|Choose where backups go, how many to keep, which stacks and what they include, the days and times of the automatic backup, and an off-site copy on another machine over SSH."
     "env|Edit settings (.env)|Open the settings file (passwords, domains). Creates it from the template if missing."
     "#|System|"
+    "scan|Scan this server|Read this machine's CPU, memory, disk, GPU, OS, provider, network and installed stacks, and save them as its server profile. Needs no root and changes nothing else."
     "servers|Configure servers|Choose single- or multi-server mode and which stacks run on which server."
     "migrate|Migrate a stack to another server|Move a stack and its data to another server over SSH."
     "manage_servers|Add, remove or check servers|Multi-server only: list the servers, ask each one for its runtime, stacks and copy of the server list, or add and remove servers (scripts/servers.sh)."
@@ -1906,6 +1917,7 @@ _handle_action() {
         backup) run_step "$SCRIPT_DIR/backup.sh" ;;
         backup_settings) backup_settings_menu ;;
         env) run_step edit_env ;;
+        scan) run_step "$SCRIPT_DIR/scan-server.sh" ;;
         servers) run_step "$SCRIPT_DIR/setup-servers.sh" ;;
         migrate) run_step "$SCRIPT_DIR/migrate.sh" ;;
         sync_servers) run_step "$SCRIPT_DIR/sync-servers.sh" ;;
