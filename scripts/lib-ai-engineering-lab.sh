@@ -102,14 +102,26 @@ fi
 STACK_ORDER=("postgres" "object-storage" "llm" "jupyter" "dashboard")
 
 # Stacks in the catalog that have no installer yet. They have catalog data
-# (below) and show up in catalog.sh and the dashboard as "planned", but no menu,
-# install or health code knows them: they are not in STACK_ORDER.
-PLANNED_STACKS=("langfuse" "pipelines" "monitoring")
+# (below) and show up as "coming soon", but no install or health code knows
+# them: they are not in STACK_ORDER.
+PLANNED_STACKS=("langfuse" "pipelines" "monitoring" "monitoring-agent" "lakehouse" "streaming" "vllm" "qdrant" "mlflow" "metabase" "forgejo" "n8n" "open-webui" "mongodb" "zenml")
 
 declare -A PLANNED_STACK_NAMES=(
     [langfuse]="Langfuse (LLM observability)"
     [pipelines]="Pipelines (Airflow + dbt)"
-    [monitoring]="Monitoring (Prometheus + Grafana)"
+    [monitoring]="Monitoring (Prometheus + Grafana + Loki)"
+    [monitoring-agent]="Monitoring agent"
+    [lakehouse]="Lakehouse (Lakekeeper, Spark, Trino)"
+    [streaming]="Streaming (Kafka + Debezium)"
+    [vllm]="vLLM"
+    [qdrant]="Qdrant"
+    [mlflow]="MLflow"
+    [metabase]="Metabase"
+    [forgejo]="Forgejo + runner"
+    [n8n]="n8n"
+    [open-webui]="Open WebUI"
+    [mongodb]="MongoDB"
+    [zenml]="ZenML"
 )
 
 declare -A STACK_NAMES=(
@@ -191,43 +203,146 @@ declare -A STACK_SCRIPTS=(
 # ──────────────────────────────────────────────────────────────
 # Catalog — what each stack is for, for the install menu, catalog.sh and the
 # dashboard. Every stack in STACK_ORDER and PLANNED_STACKS needs an entry in
-# each array.
+# each array, except where noted.
+#   STACK_STATUS     available (in STACK_ORDER) | planned (in PLANNED_STACKS)
 #   STACK_TIER       minimum (always offered first) | recommended | optional
 #   STACK_RAM_MB     estimated steady-state RAM of the whole stack
-#   STACK_PHASE      learning phase: 1-sql 2-data 3-llm 4-agents 5-observability 6-mlops
-#   STACK_DEPENDS    stacks that must be installed first (comma-separated)
+#   STACK_PHASE      1-sql 2-pipelines 3-lakehouse 4-streaming 5-ai 6-mlops
+#   STACK_DEPENDS    stacks that must be installed first (comma-separated; optional)
 #   STACK_ROLE       data | ai | platform (suggests a server in multi-server mode)
 #   STACK_SKILLS     short skill tags (comma-separated)
-#   STACK_CLOUD_EQUIV  the cloud service it teaches
+#   STACK_CLOUD_EQUIV  the cloud service it teaches ("-" for none)
 #   STACK_DOCS_URL   upstream documentation
 #   STACK_SUMMARY    one sentence
-# Only for stacks that use S3:
+# Only where they apply:
+#   STACK_WEB_UI     services whose UI or API must not face the internet without
+#                    a login (filled when a stack becomes available)
+#   STACK_BOOKS      reading suggestions (comma-separated)
 #   STACK_S3_TESTED  the S3 providers it was run against: garage | garage,external
+# Hardware requirements are in lib-recommend.sh.
 # ──────────────────────────────────────────────────────────────
 
+declare -A STACK_STATUS=(
+    [postgres]=available
+    [object-storage]=available
+    [llm]=available
+    [jupyter]=available
+    [dashboard]=available
+    [langfuse]=planned
+    [pipelines]=planned
+    [monitoring]=planned
+    [monitoring-agent]=planned
+    [lakehouse]=planned
+    [streaming]=planned
+    [vllm]=planned
+    [qdrant]=planned
+    [mlflow]=planned
+    [metabase]=planned
+    [forgejo]=planned
+    [n8n]=planned
+    [open-webui]=planned
+    [mongodb]=planned
+    [zenml]=planned
+)
+
 declare -A STACK_TIER=(
-    [postgres]="minimum" [object-storage]="minimum" [llm]="minimum"
-    [jupyter]="minimum" [dashboard]="minimum"
-    [langfuse]="recommended" [pipelines]="recommended" [monitoring]="recommended"
+    [postgres]=minimum
+    [object-storage]=minimum
+    [llm]=minimum
+    [jupyter]=minimum
+    [dashboard]=minimum
+    [langfuse]=recommended
+    [pipelines]=recommended
+    [monitoring]=recommended
+    [monitoring-agent]=recommended
+    [lakehouse]=optional
+    [streaming]=optional
+    [vllm]=optional
+    [qdrant]=optional
+    [mlflow]=optional
+    [metabase]=optional
+    [forgejo]=optional
+    [n8n]=optional
+    [open-webui]=optional
+    [mongodb]=optional
+    [zenml]=optional
 )
 
 declare -A STACK_RAM_MB=(
-    [postgres]=1500 [object-storage]=300 [llm]=4500 [jupyter]=2500 [dashboard]=50
-    [langfuse]=4000 [pipelines]=3500 [monitoring]=1200
+    [postgres]=3000
+    [object-storage]=500
+    [llm]=5000
+    [jupyter]=3000
+    [dashboard]=100
+    [langfuse]=6000
+    [pipelines]=4000
+    [monitoring]=2000
+    [monitoring-agent]=500
+    [lakehouse]=16000
+    [streaming]=4000
+    [vllm]=8000
+    [qdrant]=1500
+    [mlflow]=1000
+    [metabase]=1500
+    [forgejo]=2000
+    [n8n]=750
+    [open-webui]=1000
+    [mongodb]=1000
+    [zenml]=1000
 )
 
 declare -A STACK_PHASE=(
-    [postgres]="1-sql" [object-storage]="2-data" [pipelines]="2-data"
-    [llm]="3-llm" [jupyter]="4-agents"
-    [langfuse]="5-observability" [monitoring]="5-observability" [dashboard]="5-observability"
+    [postgres]="1-sql"
+    [object-storage]="3-lakehouse"
+    [llm]="5-ai"
+    [jupyter]="5-ai"
+    [dashboard]="1-sql"
+    [langfuse]="5-ai"
+    [pipelines]="2-pipelines"
+    [monitoring]="6-mlops"
+    [monitoring-agent]="6-mlops"
+    [lakehouse]="3-lakehouse"
+    [streaming]="4-streaming"
+    [vllm]="5-ai"
+    [qdrant]="5-ai"
+    [mlflow]="6-mlops"
+    [metabase]="1-sql"
+    [forgejo]="6-mlops"
+    [n8n]="2-pipelines"
+    [open-webui]="5-ai"
+    [mongodb]="1-sql"
+    [zenml]="6-mlops"
 )
 
 declare -A STACK_DEPENDS=(
     [llm]="postgres"
     [jupyter]="llm,postgres,object-storage"
     [langfuse]="postgres,object-storage"
-    [pipelines]="postgres,object-storage"
+    [pipelines]="postgres"
+    [monitoring-agent]="monitoring"
+    [lakehouse]="postgres,object-storage"
+    [streaming]="postgres"
+    [vllm]="llm"
+    [mlflow]="postgres,object-storage"
+    [metabase]="postgres"
+    [n8n]="postgres"
+    [open-webui]="llm"
 )
+
+declare -A STACK_WEB_UI=(
+    [postgres]="ailab-cloudbeaver.service"
+    [object-storage]="ailab-garage.service"
+    [llm]="ailab-litellm.service"
+    [jupyter]="ailab-jupyter.service"
+    [dashboard]="ailab-dashboard.service"
+)
+
+declare -A STACK_BOOKS=()
+
+# pull (the default) or build: an image built here from STACK_BUILD_FILES
+# (Dockerfile,lock file), relative to the repository.
+declare -A STACK_BUILD=()
+declare -A STACK_BUILD_FILES=()
 
 # "external" was run against a second Garage standing in for a provider, not a
 # cloud service (docs/OBJECT-STORAGE.md).
@@ -236,9 +351,26 @@ declare -A STACK_S3_TESTED=(
 )
 
 declare -A STACK_ROLE=(
-    [postgres]="data" [object-storage]="data" [pipelines]="data"
-    [llm]="ai" [jupyter]="ai" [langfuse]="ai"
-    [dashboard]="platform" [monitoring]="platform"
+    [postgres]=data
+    [object-storage]=data
+    [llm]=ai
+    [jupyter]=ai
+    [dashboard]=platform
+    [langfuse]=ai
+    [pipelines]=data
+    [monitoring]=platform
+    [monitoring-agent]=platform
+    [lakehouse]=data
+    [streaming]=data
+    [vllm]=ai
+    [qdrant]=ai
+    [mlflow]=ai
+    [metabase]=data
+    [forgejo]=platform
+    [n8n]=data
+    [open-webui]=ai
+    [mongodb]=data
+    [zenml]=ai
 )
 
 declare -A STACK_SKILLS=(
@@ -249,18 +381,42 @@ declare -A STACK_SKILLS=(
     [dashboard]="platform-engineering,observability"
     [langfuse]="llm-observability,tracing,evaluation"
     [pipelines]="orchestration,dbt,data-pipelines"
-    [monitoring]="metrics,dashboards,alerting"
+    [monitoring]="metrics,dashboards,logs,alerting"
+    [monitoring-agent]="metrics-collection,log-shipping"
+    [lakehouse]="iceberg,spark,trino,catalog"
+    [streaming]="kafka,cdc,stream-processing"
+    [vllm]="gpu-serving,inference"
+    [qdrant]="vector-database,retrieval"
+    [mlflow]="experiment-tracking,model-registry"
+    [metabase]="bi,dashboards,sql"
+    [forgejo]="git,ci-cd"
+    [n8n]="workflow-automation,integration"
+    [open-webui]="chat-ui,prompting"
+    [mongodb]="document-database,nosql"
+    [zenml]="ml-pipelines,mlops"
 )
 
 declare -A STACK_CLOUD_EQUIV=(
-    [postgres]="RDS / Cloud SQL / pgvector on Aurora"
-    [object-storage]="S3 / GCS / Azure Blob"
-    [llm]="Bedrock / Azure OpenAI / Vertex AI"
-    [jupyter]="SageMaker Studio / Vertex Workbench"
-    [dashboard]="Cloud console"
-    [langfuse]="LangSmith / Datadog LLM Observability"
-    [pipelines]="MWAA / Cloud Composer"
-    [monitoring]="CloudWatch / Managed Grafana"
+    [postgres]="RDS / Aurora"
+    [object-storage]="S3"
+    [llm]="Bedrock / Azure OpenAI"
+    [jupyter]="SageMaker Studio"
+    [dashboard]="-"
+    [langfuse]="LangSmith"
+    [pipelines]="MWAA / Composer"
+    [monitoring]="CloudWatch"
+    [monitoring-agent]="CloudWatch agent"
+    [lakehouse]="Glue + EMR + Athena"
+    [streaming]="MSK + DMS"
+    [vllm]="SageMaker endpoints"
+    [qdrant]="OpenSearch / Pinecone"
+    [mlflow]="SageMaker / Vertex AI"
+    [metabase]="QuickSight"
+    [forgejo]="GitHub + Actions"
+    [n8n]="Step Functions"
+    [open-webui]="-"
+    [mongodb]="DocumentDB"
+    [zenml]="SageMaker Pipelines"
 )
 
 declare -A STACK_DOCS_URL=(
@@ -272,6 +428,18 @@ declare -A STACK_DOCS_URL=(
     [langfuse]="https://langfuse.com/docs"
     [pipelines]="https://airflow.apache.org/docs/"
     [monitoring]="https://grafana.com/docs/"
+    [monitoring-agent]="https://grafana.com/docs/alloy/latest/"
+    [lakehouse]="https://iceberg.apache.org/docs/latest/"
+    [streaming]="https://kafka.apache.org/documentation/"
+    [vllm]="https://docs.vllm.ai/"
+    [qdrant]="https://qdrant.tech/documentation/"
+    [mlflow]="https://mlflow.org/docs/latest/"
+    [metabase]="https://www.metabase.com/docs/"
+    [forgejo]="https://forgejo.org/docs/latest/"
+    [n8n]="https://docs.n8n.io/"
+    [open-webui]="https://docs.openwebui.com/"
+    [mongodb]="https://www.mongodb.com/docs/"
+    [zenml]="https://docs.zenml.io/"
 )
 
 declare -A STACK_SUMMARY=(
@@ -281,8 +449,20 @@ declare -A STACK_SUMMARY=(
     [jupyter]="JupyterLab with DuckDB, dlt, Polars, LangGraph, Pydantic AI, MCP and Ragas, wired to the gateway."
     [dashboard]="This catalog: what is installed, what each stack teaches and what to add next."
     [langfuse]="Traces, prompts and evaluations for LLM apps (with ClickHouse and Valkey)."
-    [pipelines]="Airflow 3 and dbt Core for scheduled data pipelines."
-    [monitoring]="Prometheus and Grafana for host and container metrics."
+    [pipelines]="Airflow 3, dbt Core, dlt and Cosmos for scheduled data pipelines."
+    [monitoring]="Prometheus, Grafana and Loki for metrics and logs."
+    [monitoring-agent]="node-exporter, cAdvisor and Alloy on every server that monitoring watches."
+    [lakehouse]="An Iceberg lakehouse: Lakekeeper catalog, Spark and Trino."
+    [streaming]="Kafka 4 in KRaft mode, Kafka Connect with Debezium, and Kafka UI."
+    [vllm]="vLLM serves larger models on an NVIDIA GPU."
+    [qdrant]="Qdrant, a dedicated vector database."
+    [mlflow]="MLflow tracking server and model registry."
+    [metabase]="Metabase for charts and dashboards over your data."
+    [forgejo]="A Git server with CI runners."
+    [n8n]="n8n for visual workflow automation."
+    [open-webui]="A chat interface for the models behind the gateway."
+    [mongodb]="MongoDB, a document database."
+    [zenml]="A ZenML server for ML pipelines."
 )
 
 # Service-level data: display name, port, protocol per service

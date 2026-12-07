@@ -34,17 +34,26 @@ json_services() {
 }
 
 json_stack() {
-    local s="$1" status="installable"
-    [ -n "${STACK_NAMES[$s]:-}" ] || status="planned"
+    local s="$1"
     printf '{'
     printf '"key":%s,' "$(json_str "$s")"
     printf '"name":%s,' "$(json_str "$(catalog_name "$s")")"
-    printf '"status":%s,' "$(json_str "$status")"
+    printf '"status":%s,' "$(json_str "${STACK_STATUS[$s]}")"
     printf '"tier":%s,' "$(json_str "$(stack_tier "$s")")"
     printf '"phase":%s,' "$(json_str "${STACK_PHASE[$s]:-}")"
     printf '"role":%s,' "$(json_str "${STACK_ROLE[$s]:-}")"
     printf '"summary":%s,' "$(json_str "${STACK_SUMMARY[$s]:-}")"
     printf '"ram_mb":%s,' "${STACK_RAM_MB[$s]:-0}"
+    printf '"min_ram_mb":%s,' "${STACK_MIN_RAM_MB[$s]:-0}"
+    printf '"min_cpu":%s,' "${STACK_MIN_CPU[$s]:-1}"
+    printf '"disk_gb":%s,' "${STACK_DISK_GB[$s]:-0}"
+    printf '"arch":%s,' "$(json_str "${STACK_ARCH[$s]:-both}")"
+    printf '"gpu":%s,' "$(json_str "${STACK_GPU[$s]:-none}")"
+    printf '"min_vram_gb":%s,' "${STACK_MIN_VRAM_GB[$s]:-0}"
+    printf '"web_ui":%s,' "$(json_list "${STACK_WEB_UI[$s]:-}")"
+    printf '"build":%s,' "$(json_str "${STACK_BUILD[$s]:-pull}")"
+    printf '"build_files":%s,' "$(json_list "${STACK_BUILD_FILES[$s]:-}")"
+    printf '"books":%s,' "$(json_list "${STACK_BOOKS[$s]:-}")"
     printf '"depends":%s,' "$(json_list "${STACK_DEPENDS[$s]:-}")"
     printf '"s3_tested":%s,' "$(json_list "${STACK_S3_TESTED[$s]:-}")"
     printf '"skills":%s,' "$(json_list "${STACK_SKILLS[$s]:-}")"
@@ -65,7 +74,7 @@ emit_catalog() {
     printf '{"id":"recommended","label":"Tier 2: recommended","note":"The next step, where the server has room."},'
     printf '{"id":"optional","label":"Optional","note":"Never pre-selected."}'
     printf '],'
-    printf '"phases":["1-sql","2-data","3-llm","4-agents","5-observability","6-mlops"],'
+    printf '"phases":["1-sql","2-pipelines","3-lakehouse","4-streaming","5-ai","6-mlops"],'
     printf '"stacks":['
     while read -r s; do
         [ "$first" = true ] || printf ','

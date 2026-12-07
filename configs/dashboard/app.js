@@ -6,7 +6,7 @@
   var STATE_LABEL = {
     "running": "● running", "partial": "◐ partly running", "stopped": "○ stopped",
     "failed": "✗ failed", "not-installed": "– not installed",
-    "elsewhere": "→ on another server", "planned": "… planned",
+    "elsewhere": "→ on another server", "planned": "… coming soon",
     "external": "→ external provider" };
 
   function el(tag, cls, text) {
@@ -69,7 +69,7 @@
   function nextStack(cat, status) {
     var map = byKey(cat), rank = { minimum: 0, recommended: 1, optional: 2 };
     var cands = cat.stacks.filter(function (s) {
-      return s.status === "installable" && stateOf(status, s.key, s) === "not-installed";
+      return s.status === "available" && stateOf(status, s.key, s) === "not-installed";
     });
     cands.sort(function (a, b) { return rank[a.tier] - rank[b.tier]; });
     function firstMissing(s, seen) {

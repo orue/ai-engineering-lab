@@ -21,28 +21,127 @@ REC_GPU_MODEL_VRAM_MB=8000
 # ── Requirements per stack (estimates, not measurements) ──────
 # STACK_RAM_MB (typical use) is with the rest of the catalog.
 declare -A STACK_MIN_RAM_MB=(
-    [postgres]=512 [object-storage]=128 [llm]=3072 [jupyter]=1024 [dashboard]=32
-    [monitoring]=768 [langfuse]=3072 [pipelines]=2048
+    [postgres]=512
+    [object-storage]=128
+    [llm]=3072
+    [jupyter]=1024
+    [dashboard]=32
+    [langfuse]=3072
+    [pipelines]=2048
+    [monitoring]=768
+    [monitoring-agent]=256
+    [lakehouse]=12288
+    [streaming]=3072
+    [vllm]=8192
+    [qdrant]=512
+    [mlflow]=512
+    [metabase]=1024
+    [forgejo]=1024
+    [n8n]=512
+    [open-webui]=512
+    [mongodb]=512
+    [zenml]=512
 )
+
 declare -A STACK_MIN_CPU=(
-    [postgres]=1 [object-storage]=1 [llm]=2 [jupyter]=1 [dashboard]=1
-    [monitoring]=2 [langfuse]=2 [pipelines]=2
+    [postgres]=1
+    [object-storage]=1
+    [llm]=2
+    [jupyter]=1
+    [dashboard]=1
+    [langfuse]=2
+    [pipelines]=2
+    [monitoring]=2
+    [monitoring-agent]=1
+    [lakehouse]=4
+    [streaming]=2
+    [vllm]=4
+    [qdrant]=1
+    [mlflow]=1
+    [metabase]=1
+    [forgejo]=2
+    [n8n]=1
+    [open-webui]=1
+    [mongodb]=1
+    [zenml]=1
 )
+
 # Images and a little data.
 declare -A STACK_DISK_GB=(
-    [postgres]=3 [object-storage]=2 [llm]=10 [jupyter]=8 [dashboard]=1
-    [monitoring]=5 [langfuse]=10 [pipelines]=8
+    [postgres]=3
+    [object-storage]=2
+    [llm]=10
+    [jupyter]=8
+    [dashboard]=1
+    [langfuse]=10
+    [pipelines]=8
+    [monitoring]=5
+    [monitoring-agent]=2
+    [lakehouse]=20
+    [streaming]=10
+    [vllm]=30
+    [qdrant]=5
+    [mlflow]=5
+    [metabase]=3
+    [forgejo]=10
+    [n8n]=3
+    [open-webui]=5
+    [mongodb]=5
+    [zenml]=3
 )
+
 # both | amd64 | arm64: an architecture counts only if every image has it.
 # Planned stacks are verified when their images are chosen.
 declare -A STACK_ARCH=(
-    [postgres]=both [object-storage]=both [llm]=both [jupyter]=both [dashboard]=both
-    [monitoring]=both [langfuse]=both [pipelines]=both
+    [postgres]=both
+    [object-storage]=both
+    [llm]=both
+    [jupyter]=both
+    [dashboard]=both
+    [langfuse]=both
+    [pipelines]=both
+    [monitoring]=both
+    [monitoring-agent]=both
+    [lakehouse]=both
+    [streaming]=both
+    [vllm]=both
+    [qdrant]=both
+    [mlflow]=both
+    [metabase]=both
+    [forgejo]=both
+    [n8n]=both
+    [open-webui]=both
+    [mongodb]=both
+    [zenml]=both
 )
+
 # none | optional | required
 declare -A STACK_GPU=(
-    [postgres]=none [object-storage]=none [llm]=optional [jupyter]=optional [dashboard]=none
-    [monitoring]=none [langfuse]=none [pipelines]=none
+    [postgres]=none
+    [object-storage]=none
+    [llm]=optional
+    [jupyter]=optional
+    [dashboard]=none
+    [langfuse]=none
+    [pipelines]=none
+    [monitoring]=none
+    [monitoring-agent]=none
+    [lakehouse]=none
+    [streaming]=none
+    [vllm]=required
+    [qdrant]=none
+    [mlflow]=none
+    [metabase]=none
+    [forgejo]=none
+    [n8n]=none
+    [open-webui]=none
+    [mongodb]=none
+    [zenml]=none
+)
+
+# Only where STACK_GPU is required.
+declare -A STACK_MIN_VRAM_GB=(
+    [vllm]=8
 )
 
 # ── Tier 1 lite ───────────────────────────────────────────────
