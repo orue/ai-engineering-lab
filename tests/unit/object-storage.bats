@@ -31,7 +31,7 @@ local"
 
 @test "only object storage can be external" {
     write_env 'S3_PROVIDER=external'
-    run lib 'external_stacks; stack_external postgresql || echo no'
+    run lib 'external_stacks; stack_external postgres || echo no'
     assert_output "object-storage
 no"
 }
@@ -43,7 +43,7 @@ no"
     run lib 's3_sync_settings'
     assert_success
     assert_file_contains "$(env_file)" 'S3_PROVIDER=garage'
-    assert_file_contains "$(env_file)" 'S3_ENDPOINT=http://garage:3900'
+    assert_file_contains "$(env_file)" 'S3_ENDPOINT=http://ailab-garage:3900'
     assert_file_contains "$(env_file)" 'S3_ACCESS_KEY_ID=GKabc'
     assert_file_contains "$(env_file)" 'S3_SECRET_ACCESS_KEY=s3cr3t'
     assert_file_contains "$(env_file)" 'S3_BUCKET_LAKEHOUSE=lakehouse'

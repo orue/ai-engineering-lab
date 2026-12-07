@@ -51,26 +51,29 @@ reason() { lib 'recommend_stacks "$1"; echo "${REC_REASON[$2]}"' "$BATS_TEST_TMP
     profile 1 960
     run verdicts
     assert_output 'lite=true small=true
-fits: dashboard caddy-proxy
-not-recommended: postgresql object-storage llm jupyter monitoring langfuse pipelines'
+fits: dashboard
+not-recommended: postgres object-storage llm jupyter langfuse pipelines monitoring monitoring-agent lakehouse streaming qdrant mlflow metabase forgejo n8n open-webui mongodb zenml
+unsupported: vllm'
 }
 
 @test "2 vCPU / 4 GB: the data stacks, no model" {
     profile 2 3900
     run verdicts
     assert_output 'lite=true small=false
-recommended: postgresql object-storage dashboard
-fits: caddy-proxy
-not-recommended: llm jupyter monitoring langfuse pipelines'
+recommended: postgres object-storage dashboard
+fits: n8n
+not-recommended: llm jupyter langfuse pipelines monitoring monitoring-agent lakehouse streaming qdrant mlflow metabase forgejo open-webui mongodb zenml
+unsupported: vllm'
 }
 
 @test "4 vCPU / 8 GB: Tier 1 lite, without JupyterLab" {
     profile 4 7900
     run verdicts
     assert_output 'lite=true small=false
-recommended: postgresql object-storage llm dashboard
-fits: monitoring caddy-proxy
-not-recommended: jupyter langfuse pipelines'
+recommended: postgres object-storage llm dashboard
+fits: qdrant mlflow metabase n8n open-webui mongodb zenml
+not-recommended: jupyter langfuse pipelines monitoring monitoring-agent lakehouse streaming forgejo
+unsupported: vllm'
     run reason jupyter
     assert_output 'left out of Tier 1 lite'
 }
@@ -79,22 +82,25 @@ not-recommended: jupyter langfuse pipelines'
     profile 8 15900 arch=aarch64
     run verdicts
     assert_output 'lite=false small=false
-recommended: postgresql object-storage llm jupyter dashboard
-fits: monitoring caddy-proxy
-not-recommended: langfuse pipelines'
+recommended: postgres object-storage llm jupyter dashboard
+not-recommended: langfuse pipelines monitoring monitoring-agent lakehouse streaming qdrant mlflow metabase forgejo n8n open-webui mongodb zenml
+unsupported: vllm'
 }
 
-@test "16 vCPU / 32 GB: Tier 1 next, then monitoring once it is installed" {
+@test "16 vCPU / 32 GB: Tier 1 next, then no planned stack is recommended" {
     profile 16 31900
     run verdicts
     assert_output 'lite=false small=false
-recommended: postgresql object-storage llm jupyter dashboard
-fits: monitoring caddy-proxy langfuse pipelines'
-    run verdicts postgresql,object-storage,llm,jupyter,dashboard
+recommended: postgres object-storage llm jupyter dashboard
+fits: langfuse pipelines monitoring monitoring-agent streaming qdrant mlflow metabase forgejo n8n open-webui mongodb zenml
+not-recommended: lakehouse
+unsupported: vllm'
+    run verdicts postgres,object-storage,llm,jupyter,dashboard
     assert_output 'lite=false small=false
-installed: postgresql object-storage llm jupyter dashboard
-recommended: monitoring
-fits: caddy-proxy langfuse pipelines'
+installed: postgres object-storage llm jupyter dashboard
+fits: langfuse pipelines monitoring monitoring-agent streaming qdrant mlflow metabase forgejo n8n open-webui mongodb zenml
+not-recommended: lakehouse
+unsupported: vllm'
 }
 
 @test "other workloads shrink the budget" {
@@ -118,10 +124,10 @@ fits: caddy-proxy langfuse pipelines'
 }
 
 @test "swap is suggested only when the minimum would fit and there is none" {
-    profile 4 5400
+    profile 4 5600
     run reason llm
     assert_output_contains 'adding swap would let it run'
-    profile 4 5400 swap_mb=4096
+    profile 4 5600 swap_mb=4096
     run reason llm
     refute_output_contains 'swap'
 }
@@ -130,16 +136,16 @@ fits: caddy-proxy langfuse pipelines'
     profile 16 31900 os_supported=no
     run verdicts
     assert_output 'lite=false small=true
-unsupported: postgresql object-storage llm jupyter dashboard monitoring caddy-proxy langfuse pipelines'
+unsupported: postgres object-storage llm jupyter dashboard langfuse pipelines monitoring monitoring-agent lakehouse streaming vllm qdrant mlflow metabase forgejo n8n open-webui mongodb zenml'
     profile 16 31900 arch=riscv64
-    run reason postgresql
+    run reason postgres
     assert_output "this CPU architecture isn't supported"
 }
 
 @test "stacks on another server satisfy dependencies and use no RAM" {
-    profile 4 10000
-    run verdicts - postgresql,object-storage
-    assert_output_contains 'elsewhere: postgresql object-storage'
+    profile 4 12000
+    run verdicts - postgres,object-storage
+    assert_output_contains 'elsewhere: postgres object-storage'
     assert_output_contains 'recommended: llm jupyter dashboard'
 }
 
@@ -167,16 +173,16 @@ unsupported: postgresql object-storage llm jupyter dashboard monitoring caddy-pr
     }
     profile 4 7900
     run model
-    assert_output llama3.2:1b
+    assert_output qwen3:1.7b
     profile 8 15900
     run model
-    assert_output llama3.2:3b
+    assert_output qwen3:4b-instruct-2507-q4_K_M
     profile 8 31900 gpu=nvidia gpu_toolkit=yes gpu_vram_mb=24564
     run model
-    assert_output llama3.1:8b
+    assert_output qwen3.5:4b-q4_K_M
     profile 8 31900 gpu=nvidia gpu_toolkit=no gpu_vram_mb=24564
     run model
-    assert_output llama3.2:3b
+    assert_output qwen3:4b-instruct-2507-q4_K_M
 }
 
 overview() {
@@ -188,7 +194,7 @@ overview() {
     run overview
     assert_success
     run grep -E '^  [A-Z]' <<< "$output"
-    assert_output $'  Recommended for this server\n  Also fits\n  Not recommended'
+    assert_output $'  Recommended for this server\n  Also fits\n  Not recommended\n  Not supported here'
     run overview
     assert_output_contains 'left out of Tier 1 lite'
     assert_output_contains 'coming soon; needs'
@@ -207,15 +213,15 @@ overview() {
 @test "selectable stacks come in group order, without planned ones" {
     profile 4 7900
     run lib 'recommend_stacks "$1"; rec_selectable | tr "\n" " "' "$BATS_TEST_TMPDIR/profile"
-    assert_output "postgresql object-storage llm dashboard monitoring caddy-proxy jupyter "
+    assert_output "postgres object-storage llm dashboard jupyter "
 }
 
 @test "stacks on another server are left out of this server's list" {
     profile 16 31900
-    run overview postgresql local
+    run overview postgres local
     refute_output_contains 'Assigned to another server'
-    run lib 'recommend_stacks "$1" - postgresql; rec_selectable local' "$BATS_TEST_TMPDIR/profile"
-    refute_output_contains 'postgresql'
+    run lib 'recommend_stacks "$1" - postgres; rec_selectable local' "$BATS_TEST_TMPDIR/profile"
+    refute_output_contains 'postgres'
 }
 
 @test "a stack whose dependency can't run here is unsupported too" {
@@ -243,7 +249,7 @@ menu() {
 
 @test "installing something not recommended asks first, with the reason" {
     profile 4 7900
-    run menu 1 'recommend_stacks "$1"; confirm_not_recommended postgresql && echo quiet
+    run menu 1 'recommend_stacks "$1"; confirm_not_recommended postgres && echo quiet
         confirm_not_recommended jupyter || echo cancelled'
     assert_output_contains 'quiet'
     assert_output_contains 'JupyterLab: left out of Tier 1 lite'

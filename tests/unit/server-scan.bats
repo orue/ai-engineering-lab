@@ -103,12 +103,12 @@ OUT'
 @test "scan: only the lab's containers count towards its memory" {
     rootless_docker_host
     fake_runtime docker "" 'case "$1" in
-        ps) printf "postgresql\trunning\nother\trunning\n" ;;
-        stats) printf "postgresql 512MiB / 16GiB\nother 4GiB / 16GiB\n" ;;
+        ps) printf "ailab-postgres\trunning\nother\trunning\n" ;;
+        stats) printf "ailab-postgres 512MiB / 16GiB\nother 4GiB / 16GiB\n" ;;
     esac'
     run lib 'scan_server; echo "${SCAN[stacks_installed]}|${SCAN[ram_lab_mb]}"'
     assert_success
-    assert_output 'postgresql|512'
+    assert_output 'postgres|512'
 }
 
 @test "the script saves a profile, prints JSON and writes nothing else" {

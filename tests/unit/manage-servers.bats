@@ -34,7 +34,7 @@ two_servers() {
     printf '%s\n' 'serial 4' \
         'server alpha 10.0.0.1 ops /srv/lab' \
         'server beta 10.0.0.2 ops /srv/lab' \
-        'stack postgresql beta' > "$(registry)"
+        'stack postgres beta' > "$(registry)"
 }
 
 # remote <address> [file content of its registry] — a server that answers.
@@ -97,11 +97,11 @@ servers() { bash "$REPO_ROOT/scripts/servers.sh" "$@" < /dev/null; }
 @test "registry_remove_server: refuses a server with stacks, unless --unplace" {
     two_servers
     run lib 'load_config; registry_remove_server beta || echo refused; echo "${SERVER_NAMES[*]}"'
-    assert_output "beta still has stacks placed on it: postgresql
+    assert_output "beta still has stacks placed on it: postgres
 refused
 alpha beta"
     run lib 'load_config; registry_remove_server beta --unplace
-        echo "${SERVER_NAMES[*]} [${SERVER_ADDR[beta]:-}] [$(server_of_stack postgresql)]"'
+        echo "${SERVER_NAMES[*]} [${SERVER_ADDR[beta]:-}] [$(server_of_stack postgres)]"'
     assert_success
     assert_output "alpha [] []"
 }
@@ -196,7 +196,7 @@ alpha beta"
     local before; before=$(snapshot)
     run servers remove beta --yes
     assert_failure 1
-    assert_output_contains "beta still has stacks placed on it: postgresql"
+    assert_output_contains "beta still has stacks placed on it: postgres"
     assert_equal "$(snapshot)" "$before"
 }
 
@@ -235,24 +235,22 @@ server gamma 10.0.0.3 ops /srv/lab"
 mode multi
 this alpha
 runtime not-chosen -
-stack postgresql unknown
+stack postgres unknown
 stack object-storage unknown
 stack llm unknown
 stack jupyter unknown
-stack dashboard unknown
-stack monitoring unknown
-stack caddy-proxy unknown"
+stack dashboard unknown"
 }
 
 @test "servers.sh status: flags a stack running where it isn't placed, and an old list" {
     two_servers
     probe 10.0.0.2 'serial 3' 'mode multi' 'this beta' 'runtime ok podman' \
-        'stack postgresql running' 'stack dashboard not-installed' \
-        'stack caddy-proxy not-installed' 'stack monitoring running'
+        'stack postgres running' 'stack dashboard not-installed' \
+        'stack object-storage not-installed' 'stack llm running'
     run servers status
     assert_failure 1
     assert_output_contains "PostgreSQL + CloudBeaver: running"
-    assert_output_contains "Monitoring (Prometheus + Grafana): running here, but placed on no server"
+    assert_output_contains "LLM gateway (Ollama + LiteLLM): running here, but placed on no server"
     assert_output_contains "serial 3, older (here 4)"
 }
 
@@ -271,7 +269,7 @@ stack caddy-proxy unknown"
     run bash "$REPO_ROOT/scripts/sync-servers.sh" --force --yes < /dev/null
     assert_success
     assert_file_contains "$(registry)" "serial 7"
-    assert_file_contains "$(registry)" "stack postgresql beta"
+    assert_file_contains "$(registry)" "stack postgres beta"
     run cmp "$(registry)" "$REMOTES/10.0.0.2/received"
     assert_success
 }

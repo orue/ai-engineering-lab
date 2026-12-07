@@ -10,7 +10,7 @@ load ../helpers
 
 setup() { sandbox_setup; }
 
-PHASES="1-sql 2-data 3-llm 4-agents 5-observability 6-mlops"
+PHASES="1-sql 2-pipelines 3-lakehouse 4-streaming 5-ai 6-mlops"
 
 # ── The catalog arrays ────────────────────────────────────────
 
@@ -68,7 +68,7 @@ PHASES="1-sql 2-data 3-llm 4-agents 5-observability 6-mlops"
 @test "Tier 1 is the five stacks, in menu order" {
     run lib 'stacks_in_tier minimum'
     assert_success
-    assert_output "postgresql
+    assert_output "postgres
 object-storage
 llm
 jupyter
@@ -94,23 +94,23 @@ dashboard"
 @test "dependencies come first, then menu order" {
     run lib 'stack_deps_resolved jupyter dashboard | tr "\n" " "'
     assert_success
-    assert_output "postgresql llm object-storage jupyter dashboard "
+    assert_output "postgres llm object-storage jupyter dashboard "
 }
 
 @test "a stack named twice or with its dependency listed is resolved once" {
-    run lib 'stack_deps_resolved llm llm postgresql | tr "\n" " "'
-    assert_output "postgresql llm "
+    run lib 'stack_deps_resolved llm llm postgres | tr "\n" " "'
+    assert_output "postgres llm "
 }
 
 @test "stack_deps_missing names what a selection lacks" {
     run lib 'stack_deps_missing jupyter | tr "\n" " "'
-    assert_output "postgresql llm object-storage "
-    run lib 'stack_deps_missing postgresql object-storage llm jupyter'
+    assert_output "postgres llm object-storage "
+    run lib 'stack_deps_missing postgres object-storage llm jupyter'
     assert_output ""
 }
 
 @test "a dependency cycle is an error" {
-    run lib 'STACK_DEPENDS[postgresql]=jupyter; stack_deps_resolved jupyter'
+    run lib 'STACK_DEPENDS[postgres]=jupyter; stack_deps_resolved jupyter'
     assert_failure
     assert_output_contains "Dependency cycle"
 }
@@ -179,14 +179,14 @@ EOS
 
 @test "start fresh --dry-run changes nothing and names the plan" {
     podman_host
-    stub systemctl 'case "$*" in *"show -p"*) printf "Id=postgresql.service\nLoadState=loaded\nActiveState=active\n\n" ;; esac'
+    stub systemctl 'case "$*" in *"show -p"*) printf "Id=ailab-postgres.service\nLoadState=loaded\nActiveState=active\n\n" ;; esac'
     local before
     before=$(snapshot)
     run run_script start-fresh.sh --dry-run
     assert_success
     assert_output_contains "PostgreSQL + CloudBeaver"
     assert_output_contains "Dry run: nothing was changed"
-    assert_output_contains "install: postgresql object-storage llm jupyter dashboard"
+    assert_output_contains "install: postgres object-storage llm jupyter dashboard"
     assert_equal "$(snapshot)" "$before"
     refute_called "podman rm"
     refute_called "podman rmi"

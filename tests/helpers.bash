@@ -115,19 +115,19 @@ use_runtime() {
 
 compose_dir() { echo "$HOME/.config/ai-engineering-lab/compose"; }
 
-# Every stack's quadlets and monitoring's config files in the quadlet dir, as
+# Every stack's quadlets and the LLM stack's config file in the quadlet dir, as
 # the installers leave them, and a .env.
 deploy_quadlets() {
     mkdir -p "$QUADLET_DIR"
     cp "$REPO_ROOT"/quadlets/*/* "$QUADLET_DIR/"
-    cp "$REPO_ROOT"/configs/monitoring/{prometheus,grafana-datasource,grafana-dashboards}.yml "$QUADLET_DIR/"
+    cp "$REPO_ROOT"/configs/llm/litellm-config.yaml "$QUADLET_DIR/"
     write_env 'POSTGRES_PASSWORD=secret'
 }
 
 # Every stack's compose project folder.
 deploy_compose() {
     local stack dir
-    for stack in postgresql object-storage llm jupyter dashboard caddy-proxy monitoring; do
+    for stack in postgres object-storage llm jupyter dashboard; do
         dir="$(compose_dir)/$stack"
         mkdir -p "$dir"
         cp "$REPO_ROOT/compose/$stack/compose.yaml" "$dir/"
@@ -254,7 +254,7 @@ fns() {
 }
 
 # run_script <name> [args...] — run scripts/<name> with no input.
-#   run run_script health.sh postgresql
+#   run run_script health.sh postgres
 run_script() {
     local name="$1"; shift
     bash "$REPO_ROOT/scripts/$name" "$@" < /dev/null

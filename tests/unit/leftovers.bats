@@ -122,10 +122,10 @@ webserver.network NetworkName=webserver
 END
     run lib leftover_definitions
     assert_equal "$(sort <<< "$output")" "$(sort <<< "${expected%$'\n'}")"
-    # JupyterHub was once described differently. ollama.container is the LLM
+    # JupyterHub was once described differently. ailab-ollama.container is the LLM
     # stack's now, so an old copy of it isn't a leftover.
     rm -f "$QUADLET_DIR"/*
-    user_quadlet ollama.container 'Description=Ollama LLM Server (CPU)'
+    user_quadlet ailab-ollama.container 'Description=Ollama LLM Server (CPU)'
     user_quadlet jupyterhub.container 'Description=JupyterHub Multi-User Notebook Server'
     run lib leftover_definitions
     assert_output "$QUADLET_DIR/jupyterhub.container"
@@ -145,7 +145,7 @@ END
 
 @test "podman: a copy of a lab quadlet under another name is the user's" {
     podman_host
-    cp "$REPO_ROOT/quadlets/postgresql/postgresql.container" "$QUADLET_DIR/my-database.container"
+    cp "$REPO_ROOT/quadlets/postgres/ailab-postgres.container" "$QUADLET_DIR/my-database.container"
     user_quadlet mine.volume '# Managed by ai-engineering-lab: mongodb.volume' 'VolumeName=mongodb-data'
     run lib leftover_definitions
     assert_success
@@ -154,10 +154,10 @@ END
 
 @test "podman: a dropped stack's deployed quadlets are leftovers" {
     podman_host
-    run lib 'STACK_ORDER=(postgresql object-storage llm jupyter dashboard caddy-proxy); leftover_definitions'
+    run lib 'STACK_ORDER=(postgres object-storage llm jupyter); leftover_definitions'
     assert_success
     local f expected=""
-    for f in "$REPO_ROOT"/quadlets/monitoring/*; do expected+="$QUADLET_DIR/${f##*/}"$'\n'; done
+    for f in "$REPO_ROOT"/quadlets/dashboard/*; do expected+="$QUADLET_DIR/${f##*/}"$'\n'; done
     assert_equal "$(sort <<< "$output")" "$(sort <<< "${expected%$'\n'}")"
 }
 
@@ -397,8 +397,8 @@ VOLUMES gone-data"
 @test "podman: an old file name can't stop a current stack's unit" {
     podman_host
     fake_world podman
-    quadlet postgresql-network.container '[Container]'
-    quadlet postgresql-volume.container '[Container]'
+    quadlet ailab-postgres-network.container '[Container]'
+    quadlet ailab-postgres-data-volume.container '[Container]'
     quadlet gone.container '[Container]'
     run collect
     assert_equal "$(grep '^UNITS' <<< "$output")" "UNITS gone.service"
@@ -443,7 +443,8 @@ podman rm -f systemd-webui
 podman network rm mongodb-net
 podman network rm systemd-webui
 systemctl --user daemon-reload
-systemctl --user reset-failed"
+systemctl --user reset-failed
+podman rmi example"
 }
 
 @test "podman: removal deletes only the leftovers' files" {
@@ -623,22 +624,22 @@ ask_shown() {
     podman_host
     fake_world podman
     old_quadlets
-    exists container mongodb postgresql-data
-    exists volume postgresql-data
+    exists container mongodb ailab-postgres-data
+    exists volume ailab-postgres-data
     run collect
-    refute_output_contains "VOLUMES postgresql-data"
+    refute_output_contains "VOLUMES ailab-postgres-data"
 }
 
 @test "an installed stack's container and network aren't leftovers" {
     podman_host
     fake_world podman
-    quadlet postgres-old.container '[Container]' 'ContainerName=postgresql'
-    quadlet postgres-old.network '[Network]' 'NetworkName=postgresql'
-    exists container postgresql
-    exists network postgresql
+    quadlet postgres-old.container '[Container]' 'ContainerName=ailab-postgres'
+    quadlet postgres-old.network '[Network]' 'NetworkName=ailab-postgres'
+    exists container ailab-postgres
+    exists network ailab-postgres
     run collect
-    refute_output_contains "CONTAINERS postgresql"
-    refute_output_contains "NETWORKS postgresql"
+    refute_output_contains "CONTAINERS ailab-postgres"
+    refute_output_contains "NETWORKS ailab-postgres"
 }
 
 @test ".env and the lab's config are never leftover files" {

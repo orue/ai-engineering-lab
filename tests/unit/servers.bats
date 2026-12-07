@@ -23,8 +23,8 @@ three_servers() {
         'server alpha 10.0.0.1 ops /srv/lab' \
         'server beta 10.0.0.2 ops /srv/lab' \
         'server gamma 10.0.0.3 admin /home/admin/lab' \
-        'stack postgresql beta' \
-        'stack monitoring alpha'
+        'stack postgres beta' \
+        'stack llm alpha'
 }
 
 # An incoming registry file at $1 with serial $2 (default: alpha, beta).
@@ -43,11 +43,11 @@ incoming() {
     run lib 'parse_registry "$1"
         echo "$REGISTRY_SERIAL ${SERVER_NAMES[*]}"
         echo "${SERVER_ADDR[gamma]} ${SERVER_SSH_USER[gamma]} ${SERVER_REPO[gamma]}"
-        echo "$(server_of_stack postgresql) $(stacks_on_server alpha) [$(server_of_stack dashboard)]"' "$(registry)"
+        echo "$(server_of_stack postgres) $(stacks_on_server alpha) [$(server_of_stack dashboard)]"' "$(registry)"
     assert_success
     assert_output "4 alpha beta gamma
 10.0.0.3 admin /home/admin/lab
-beta monitoring []"
+beta llm []"
 }
 
 @test "parse_registry: ignores comments, blank lines and CRLF" {
@@ -69,8 +69,8 @@ beta monitoring []"
         "bad repo path|serial 1|server a 10.0.0.1 u /r;reboot"
         "bad address|serial 1|server a 10.0.0.1;x u /r"
         "expected 'server|serial 1|server a 10.0.0.1 u /my repo"
-        "placed twice|serial 1|server a 10.0.0.1 u /r|stack postgresql a|stack postgresql a"
-        "isn't a listed server|serial 1|server a 10.0.0.1 u /r|stack postgresql b"
+        "placed twice|serial 1|server a 10.0.0.1 u /r|stack postgres a|stack postgres a"
+        "isn't a listed server|serial 1|server a 10.0.0.1 u /r|stack postgres b"
         "unknown entry|serial 1|server a 10.0.0.1 u /r|host a"
     )
     local c msg
@@ -86,7 +86,7 @@ beta monitoring []"
 }
 
 @test "load_config: no settings means a single server, everything local" {
-    run lib 'load_config || echo none; is_local_stack postgresql && echo local; get_stack_host postgresql'
+    run lib 'load_config || echo none; is_local_stack postgres && echo local; get_stack_host postgres'
     assert_output "none
 local
 localhost"
@@ -95,22 +95,22 @@ localhost"
 @test "load_config: the registry makes it multi-server and decides what is local" {
     three_servers
     run lib 'load_config; echo "$DEPLOYMENT_MODE $THIS_SERVER $REGISTRY_SOURCE"
-        for s in postgresql monitoring dashboard; do
+        for s in postgres llm dashboard; do
             if is_local_stack "$s"; then echo "$s local"; else echo "$s $(get_stack_host "$s")"; fi
         done'
     assert_success
     assert_output "multi alpha file
-postgresql 10.0.0.2
-monitoring local
+postgres 10.0.0.2
+llm local
 dashboard localhost"
 }
 
 @test "load_config: reads the older layout from .ai-engineering-lab.conf" {
     write_conf DEPLOYMENT_MODE=multi THIS_SERVER=alpha SERVER_COUNT=2 \
-        SERVER_1_NAME=alpha SERVER_1_IP=10.0.0.1 SERVER_1_STACKS=postgresql,monitoring \
-        SERVER_2_NAME=beta SERVER_2_IP=10.0.0.2 SERVER_2_STACKS=monitoring,dashboard
+        SERVER_1_NAME=alpha SERVER_1_IP=10.0.0.1 SERVER_1_STACKS=postgres,llm \
+        SERVER_2_NAME=beta SERVER_2_IP=10.0.0.2 SERVER_2_STACKS=llm,dashboard
     run lib 'load_config; echo "$REGISTRY_SOURCE $REGISTRY_SERIAL ${SERVER_NAMES[*]}"
-        echo "$(server_of_stack monitoring) $(server_of_stack dashboard) ${SERVER_SSH_USER[beta]} ${SERVER_REPO[beta]}"'
+        echo "$(server_of_stack llm) $(server_of_stack dashboard) ${SERVER_SSH_USER[beta]} ${SERVER_REPO[beta]}"'
     assert_success
     assert_output "legacy 0 alpha beta
 alpha beta tester $REPO_ROOT"
@@ -118,8 +118,8 @@ alpha beta tester $REPO_ROOT"
 
 @test "load_config: the registry wins over older layout keys, which don't linger" {
     three_servers
-    write_conf SERVER_COUNT=1 SERVER_1_NAME=old SERVER_1_IP=1.1.1.1 SERVER_1_STACKS=postgresql
-    run lib 'load_config; load_config; echo "$REGISTRY_SOURCE $(server_of_stack postgresql)"'
+    write_conf SERVER_COUNT=1 SERVER_1_NAME=old SERVER_1_IP=1.1.1.1 SERVER_1_STACKS=postgres
+    run lib 'load_config; load_config; echo "$REGISTRY_SOURCE $(server_of_stack postgres)"'
     assert_output "file beta"
 }
 
@@ -127,7 +127,7 @@ alpha beta tester $REPO_ROOT"
     write_conf 'THIS_SERVER="alpha"'
     write_registry_file 'serial 1' 'server alpha bad;addr u /r'
     run lib 'load_config; echo "$DEPLOYMENT_MODE [$REGISTRY_SOURCE] $REGISTRY_ERROR"
-        is_local_stack postgresql || echo "not local"'
+        is_local_stack postgres || echo "not local"'
     assert_success
     assert_output_contains "multi [] "
     assert_output_contains "bad address"
@@ -138,7 +138,7 @@ alpha beta tester $REPO_ROOT"
 
 @test "write_registry: raises the serial and converts the older layout" {
     write_conf 'RUNTIME="podman"' DEPLOYMENT_MODE=multi THIS_SERVER=alpha SERVER_COUNT=2 \
-        SERVER_1_NAME=alpha SERVER_1_IP=10.0.0.1 SERVER_1_STACKS=postgresql \
+        SERVER_1_NAME=alpha SERVER_1_IP=10.0.0.1 SERVER_1_STACKS=postgres \
         SERVER_2_NAME=beta SERVER_2_IP=10.0.0.2 SERVER_2_STACKS=
     run lib 'load_config; registry_place_stack dashboard beta; write_registry; echo "$REGISTRY_SERIAL"'
     assert_success
@@ -146,7 +146,7 @@ alpha beta tester $REPO_ROOT"
     assert_equal "$(grep -v '^#' "$(registry)")" "serial 1
 server alpha 10.0.0.1 tester $REPO_ROOT
 server beta 10.0.0.2 tester $REPO_ROOT
-stack postgresql alpha
+stack postgres alpha
 stack dashboard beta"
     assert_equal "$(cat "$(conf_file)")" 'RUNTIME="podman"
 DEPLOYMENT_MODE="multi"
@@ -175,9 +175,9 @@ THIS_SERVER=alpha'
 
 @test "registry_place_stack: needs a listed server; empty takes it off" {
     run lib 'registry_set_server a 10.0.0.1 u /r
-        registry_place_stack postgresql nope || echo refused
-        registry_place_stack postgresql a; echo "[$(server_of_stack postgresql)]"
-        registry_place_stack postgresql; echo "[$(server_of_stack postgresql)]"'
+        registry_place_stack postgres nope || echo refused
+        registry_place_stack postgres a; echo "[$(server_of_stack postgres)]"
+        registry_place_stack postgres; echo "[$(server_of_stack postgres)]"'
     assert_success
     assert_output "No server named 'nope'
 refused
@@ -191,7 +191,7 @@ refused
     write_conf 'DEPLOYMENT_MODE="multi"' 'THIS_SERVER="beta"'
     write_registry_file 'serial 2' 'server alpha 10.0.0.1 ops /srv/lab' 'server beta 10.0.0.2 ops /srv/lab'
     write_env 'POSTGRES_PASSWORD=x' '# POSTGRES_HOST=10.0.0.x'
-    incoming "$BATS_TEST_TMPDIR/in" 3 'stack postgresql alpha'
+    incoming "$BATS_TEST_TMPDIR/in" 3 'stack postgres alpha'
     run lib 'receive_registry "$1" beta' "$BATS_TEST_TMPDIR/in"
     assert_success
     assert_output_contains "updated to serial 3"
@@ -248,7 +248,7 @@ get_conf_this() { grep '^THIS_SERVER=' "$(conf_file)" | tail -1 | cut -d'"' -f2;
 @test "receive_registry: refuses an invalid copy or one that doesn't list the server" {
     three_servers
     local before; before=$(snapshot)
-    printf 'serial 9\nserver alpha 10.0.0.1 ops /srv/lab\nstack postgresql nowhere\n' > "$BATS_TEST_TMPDIR/bad"
+    printf 'serial 9\nserver alpha 10.0.0.1 ops /srv/lab\nstack postgres nowhere\n' > "$BATS_TEST_TMPDIR/bad"
     run lib 'receive_registry "$1" alpha' "$BATS_TEST_TMPDIR/bad"
     assert_failure 1
     assert_output_contains "Rejected:"
@@ -309,7 +309,7 @@ get_conf_this() { grep '^THIS_SERVER=' "$(conf_file)" | tail -1 | cut -d'"' -f2;
 
 @test "push_registry: refuses without a registry file" {
     write_conf DEPLOYMENT_MODE=multi THIS_SERVER=alpha SERVER_COUNT=1 \
-        SERVER_1_NAME=alpha SERVER_1_IP=10.0.0.1 SERVER_1_STACKS=postgresql
+        SERVER_1_NAME=alpha SERVER_1_IP=10.0.0.1 SERVER_1_STACKS=postgres
     stub ssh
     run lib 'push_registry'
     assert_failure 1

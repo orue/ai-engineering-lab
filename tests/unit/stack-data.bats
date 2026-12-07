@@ -203,7 +203,7 @@ each_shared() {
     local stack
     load_stacks podman
     assert_equal "$(names_in "$REPO_ROOT/quadlets")" "$(printf '%s\n' shared "${STACK_ORDER[@]}" | sort)"
-    assert_equal "$(names_in "$REPO_ROOT/quadlets/shared")" ai-engineering-lab.network
+    assert_equal "$(names_in "$REPO_ROOT/quadlets/shared")" ailab-net.network
     for stack in "${STACK_ORDER[@]}"; do
         assert_equal "$stack: $(names_in "$REPO_ROOT/quadlets/$stack")" \
             "$stack: $(items "${STACK_QUADLETS[$stack]}" | sorted)"
@@ -283,17 +283,6 @@ each_shared() {
     done
 }
 
-@test "monitoring runs podman-exporter under Podman and cAdvisor under Docker" {
-    load_stacks podman
-    [[ "${STACK_SERVICES[monitoring]}" == *podman-exporter.service* ]]
-    [[ "${STACK_SERVICES[monitoring]}" != *cadvisor* ]]
-    [[ "${STACK_IMAGES[monitoring]}" == *prometheus-podman-exporter* ]]
-    load_stacks docker
-    [[ "${STACK_SERVICES[monitoring]}" == *cadvisor.service* ]]
-    [[ "${STACK_SERVICES[monitoring]}" != *podman-exporter* ]]
-    [[ "${STACK_IMAGES[monitoring]}" == *cadvisor* ]]
-}
-
 @test "quadlet images are the Podman STACK_IMAGES" {
     local stack
     load_stacks podman
@@ -319,6 +308,7 @@ each_shared() {
         load_stacks "$rt"
         for stack in "${STACK_ORDER[@]}"; do
             for image in $(items "${STACK_IMAGES[$stack]}"); do
+                [[ "$image" == localhost/ailab-* ]] && continue
                 [[ "$image" =~ ^[a-z0-9.-]+\.[a-z]+/[a-z0-9./_-]+:[A-Za-z0-9._-]+$ ]] \
                     || _fail "$image isn't <registry>/<name>:<tag>"
                 [[ "$image" != *:latest ]] || _fail "$image isn't pinned"
@@ -353,7 +343,7 @@ each_shared() {
         assert_equal "$stack: $(quadlet_values "$stack" container Volume \
             | cut -d: -f1 | sed -n '/\.volume$/p' | sorted | uniq)" \
             "$stack: $(listed "$stack" volume | sorted)"
-        assert_equal "$stack: $(quadlet_values "$stack" container Network | grep -vx ai-engineering-lab.network | sorted | uniq)" \
+        assert_equal "$stack: $(quadlet_values "$stack" container Network | grep -vx ailab-net.network | sorted | uniq)" \
             "$stack: $(listed "$stack" network | sorted)"
     done
 }
@@ -374,7 +364,7 @@ each_shared() {
     load_stacks podman
     for stack in "${STACK_ORDER[@]}"; do
         assert_equal "$stack: $(compose_declared "$stack" networks)" \
-            "$stack: default $(quadlet_values "$stack" network NetworkName)"$'\n'"lab ai-engineering-lab"
+            "$stack: default $(quadlet_values "$stack" network NetworkName)"$'\n'"lab ailab-net"
     done
 }
 
@@ -422,16 +412,6 @@ same_command_and_hosts() {
 @test "quadlet and compose agree on memory limits" { each_shared same_memory_limit; }
 @test "quadlet and compose agree on commands and extra hosts" { each_shared same_command_and_hosts; }
 
-# The runtime-specific exporters have no counterpart to compare with.
-@test "runtime-specific containers have a health check and a memory limit" {
-    local file
-    file=$(quadlet monitoring podman-exporter.container)
-    [ -n "$(qvals "$file" HealthCmd)" ]
-    [[ "$(qvals "$file" PodmanArgs)" == *--memory=* ]]
-    [ -n "$(compose_field monitoring cadvisor healthcheck)" ]
-    [ -n "$(compose_field monitoring cadvisor mem_limit)" ]
-}
-
 # ── Ports ─────────────────────────────────────────────────────
 
 @test "Podman publishes each service on its SERVICE_INFO port" {
@@ -471,40 +451,3 @@ same_command_and_hosts() {
 
 # ── Config files that name services and ports ─────────────────
 
-@test "Prometheus scrapes its own runtime's exporters" {
-    local rt config targets target exporter
-    for rt in podman docker; do
-        load_stacks "$rt"
-        config="$REPO_ROOT/configs/monitoring/prometheus.yml"
-        if [ "$rt" = docker ]; then config="$REPO_ROOT/configs/monitoring/prometheus.docker.yml"; fi
-        targets=$(sed -n 's/.*targets: \["\([^"]*\)"\].*/\1/p' "$config")
-        for target in $targets; do
-            [ "${target%:*}" = localhost ] \
-                || [[ ",${STACK_SERVICES[monitoring]}," == *",${target%:*}.service,"* ]] \
-                || _fail "$rt: Prometheus scrapes $target, which the stack doesn't run"
-        done
-        for exporter in $(service_stems monitoring | grep -vxE 'prometheus|grafana'); do
-            grep -q "^$exporter:" <<< "$targets" || _fail "$rt: $exporter isn't scraped"
-        done
-    done
-}
-
-@test "Grafana's data source points at the Prometheus container" {
-    load_stacks podman
-    assert_equal "$(sed -n 's/^ *url: //p' "$REPO_ROOT/configs/monitoring/grafana-datasource.yml")" \
-        "http://prometheus:$(service_port_of prometheus)"
-}
-
-@test "the Caddy installer reaches each service on the right ports" {
-    local stack svc port published count=0
-    # shellcheck disable=SC2016  # the script's own text, matched literally
-    local calls='s/^[a-z]*_upstream=\$(lab_endpoint \(.*\))$/\1/p'
-    load_stacks podman
-    while read -r stack svc port published; do
-        assert_equal "$svc: $published" "$svc: $(service_port_of "$svc")"
-        assert_equal "$svc: $(compose_list "$stack" "$svc" ports | grep -c "^$published:$port\$")" "$svc: 1"
-        assert_file_contains "$REPO_ROOT/configs/caddy-proxy/Caddyfile" "reverse_proxy __${svc^^}_UPSTREAM__"
-        count=$((count + 1))
-    done < <(sed -n "$calls" "$REPO_ROOT/scripts/install-caddy-proxy.sh")
-    assert_equal "$count" "$(grep -c reverse_proxy "$REPO_ROOT/configs/caddy-proxy/Caddyfile")"
-}
