@@ -1195,8 +1195,8 @@ install_all() {
     elif [ "$host_mb" -gt 0 ]; then
         local pct=$(( total * 100 / host_mb ))
         echo "  Estimated RAM with what is already installed: $(( total / 1024 )) GB of $(( host_mb / 1024 )) GB (${pct}%)"
-        if [ "$pct" -gt 85 ]; then
-            ui_warning "That is above 85% of this server's RAM. It can still work, but expect swapping; drop a stack to be safe."
+        if [ "$pct" -gt "$REC_BUDGET_PCT" ]; then
+            ui_warning "That is above ${REC_BUDGET_PCT}% of this server's RAM. It can still work, but expect swapping; drop a stack to be safe."
         fi
     fi
     echo

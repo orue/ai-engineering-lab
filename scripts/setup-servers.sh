@@ -71,7 +71,7 @@ print_layout() {
 }
 
 detect_host() {
-    DETECTED_HOSTNAME=$(hostname -s 2>/dev/null || echo "server1")
+    DETECTED_HOSTNAME=$(hostname -s 2>/dev/null || echo "lab")
     DETECTED_IP=$(hostname -I 2>/dev/null | awk '{print $1}')
     DETECTED_IP="${DETECTED_IP:-127.0.0.1}"
 }
