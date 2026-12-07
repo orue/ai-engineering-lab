@@ -15,12 +15,13 @@ check_install_prereqs jupyter
 ensure_env_secret JUPYTER_TOKEN 24
 ensure_env_value LITELLM_MASTER_KEY "sk-$(random_secret 24)"
 
-# Where LiteLLM answers, from this container: the host's published port 4000
-# (the LLM server's address in multi-server mode).
-llm_host=$(get_stack_host llm)
-case "$llm_host" in localhost | 127.0.0.1) llm_host="host.containers.internal" ;; esac
-_write_key_line "$AI_ENGINEERING_LAB_ENV_FILE" LAB_OPENAI_BASE_URL "LAB_OPENAI_BASE_URL=http://${llm_host}:4000/v1"
+# Where LiteLLM answers, from this container.
+_write_key_line "$AI_ENGINEERING_LAB_ENV_FILE" LAB_OPENAI_BASE_URL \
+    "LAB_OPENAI_BASE_URL=http://$(lab_endpoint llm litellm 4000 4000)/v1"
 _write_key_line "$AI_ENGINEERING_LAB_ENV_FILE" LAB_OPENAI_API_KEY "LAB_OPENAI_API_KEY=$(get_env_value LITELLM_MASTER_KEY)"
+
+was_installed=false
+is_stack_installed jupyter && was_installed=true
 
 echo "Staging stack files..."
 stage_stack "jupyter"
@@ -45,6 +46,8 @@ done
 
 echo "Starting JupyterLab..."
 start_stack "jupyter"
+# New definitions reach services that were already running.
+[ "$was_installed" = false ] || apply_stack "jupyter"
 
 echo "Waiting for JupyterLab..."
 if ! wait_for_container jupyter 120; then

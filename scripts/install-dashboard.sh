@@ -18,6 +18,9 @@ if ! is_docker && [ -f "$QUADLET_DIR/dashboard-config.volume" ]; then
     rm -f "$QUADLET_DIR/dashboard-config.volume"
 fi
 
+was_installed=false
+is_stack_installed dashboard && was_installed=true
+
 echo "Staging stack files..."
 stage_stack "dashboard"
 
@@ -27,6 +30,8 @@ seed_dashboard
 
 echo "Starting Dashboard..."
 start_stack "dashboard"
+# New definitions reach services that were already running.
+[ "$was_installed" = false ] || apply_stack "dashboard"
 engine volume rm dashboard-config >/dev/null 2>&1 || true
 
 # The dashboard shows itself too, so write the status after it is up.

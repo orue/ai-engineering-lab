@@ -21,6 +21,9 @@ services:
       timeout: 10s
       retries: 5
     mem_limit: 1g
+    networks:
+      - default
+      - lab
     restart: unless-stopped
 
   grafana:
@@ -43,6 +46,9 @@ services:
       timeout: 10s
       retries: 5
     mem_limit: 512m
+    networks:
+      - default
+      - lab
     restart: unless-stopped
 
   node-exporter:
@@ -87,6 +93,10 @@ networks:
   default:
     name: monitoring
     driver: bridge
+  # Shared by the stacks, so they reach each other by container name.
+  lab:
+    name: ai-engineering-lab
+    external: true
 
 volumes:
   prometheus-data:

@@ -11,6 +11,10 @@ AI_ENGINEERING_LAB_CONF="${AI_ENGINEERING_LAB_CONF:-$HOME/.config/containers/sys
 AI_ENGINEERING_LAB_SETTINGS_DIR="$HOME/.config/containers/systemd"
 AI_ENGINEERING_LAB_ENV_FILE="$AI_ENGINEERING_LAB_SETTINGS_DIR/.env"
 
+# The network stacks share, so one reaches another by container name. It
+# belongs to no stack: removing a stack leaves it, reset.sh removes it.
+AI_ENGINEERING_LAB_NETWORK="ai-engineering-lab"
+
 # Where Docker compose projects are deployed (one subdir per stack).
 COMPOSE_DEPLOY_DIR="${COMPOSE_DEPLOY_DIR:-$HOME/.config/ai-engineering-lab/compose}"
 
@@ -1437,9 +1441,52 @@ _compose_file_args() {
     fi
 }
 
+# Docker: compose expects the shared network to exist.
+ensure_shared_network() {
+    is_docker || return 0
+    engine network inspect "$AI_ENGINEERING_LAB_NETWORK" &>/dev/null && return 0
+    engine network create "$AI_ENGINEERING_LAB_NETWORK" >/dev/null
+}
+
+# Remove the shared network and its quadlet. Fails if the network stays.
+remove_shared_network() {
+    local qdir="${QUADLET_DIR:-$AI_ENGINEERING_LAB_SETTINGS_DIR}" left=0
+    is_docker || systemctl --user stop "$AI_ENGINEERING_LAB_NETWORK-network.service" 2>/dev/null || true
+    if engine network inspect "$AI_ENGINEERING_LAB_NETWORK" &>/dev/null; then
+        engine network rm "$AI_ENGINEERING_LAB_NETWORK" &>/dev/null || left=1
+    fi
+    is_docker || rm -f "${qdir:?}/$AI_ENGINEERING_LAB_NETWORK.network"
+    return "$left"
+}
+
+# Where a container on this server reaches another service, as host:port.
+# Usage: lab_endpoint <stack> <container> <container port> <published port>
+# Another server: its address. Here: the container's name on the shared
+# network, or the host's published port while the container predates that
+# network.
+lab_endpoint() {
+    local stack="$1" ctr="$2" port="$3" published="$4" host nets
+    load_config 2>/dev/null || true
+    if ! is_local_stack "$stack"; then
+        host=$(get_stack_host "$stack")
+        case "$host" in
+            localhost | 127.0.0.1) ;;
+            *) echo "$host:$published"; return 0 ;;
+        esac
+    fi
+    # shellcheck disable=SC2016  # a Go template, expanded by the runtime
+    if nets=$(engine container inspect "$ctr" --format '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}' 2>/dev/null) \
+        && [[ " $nets " != *" $AI_ENGINEERING_LAB_NETWORK "* ]]; then
+        echo "host.containers.internal:$published"
+    else
+        echo "$ctr:$port"
+    fi
+}
+
 # docker compose for a deployed stack: compose_cmd <stack> up -d ...
 compose_cmd() {
     local stack="$1"; shift
+    if [ "${1:-}" = up ]; then ensure_shared_network || return 1; fi
     local -a fargs
     mapfile -t fargs < <(_compose_file_args "$stack")
     engine compose -p "$stack" --project-directory "$COMPOSE_DEPLOY_DIR/$stack" "${fargs[@]}" "$@"
@@ -2949,6 +2996,7 @@ stop_woken_units() {
 copy_stack_quadlets() {
     local stack="$1"
     local files
+    cp "$PROJECT_DIR/quadlets/shared/$AI_ENGINEERING_LAB_NETWORK.network" "$QUADLET_DIR/"
     IFS=',' read -ra files <<< "${STACK_QUADLETS[$stack]}"
     for f in "${files[@]}"; do
         cp "$PROJECT_DIR/quadlets/$stack/$f" "$QUADLET_DIR/"
@@ -3250,7 +3298,7 @@ leftover_definitions() {
         done
     else
         local qdir="${QUADLET_DIR:-$AI_ENGINEERING_LAB_SETTINGS_DIR}"
-        local -A known=()
+        local -A known=(["$AI_ENGINEERING_LAB_NETWORK.network"]=1)
         local stack f
         local -a files
         for stack in "${STACK_ORDER[@]}"; do
@@ -3307,6 +3355,8 @@ collect_leftovers() {
     # What the current stacks use is never a leftover, installed or not, even
     # if an old definition names or mounts it.
     local -A keep_u=() keep_c=() keep_n=() keep_v=()
+    keep_u["$AI_ENGINEERING_LAB_NETWORK-network.service"]=1
+    keep_n["$AI_ENGINEERING_LAB_NETWORK"]=1
     local stack f
     local -a files
     for stack in "${STACK_ORDER[@]}"; do

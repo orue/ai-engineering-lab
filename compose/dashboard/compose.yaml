@@ -24,12 +24,19 @@ services:
       timeout: 10s
       retries: 5
     mem_limit: 128m
+    networks:
+      - default
+      - lab
     restart: unless-stopped
 
 networks:
   default:
     name: dashboard
     driver: bridge
+  # Shared by the stacks, so they reach each other by container name.
+  lab:
+    name: ai-engineering-lab
+    external: true
 
 volumes:
   dashboard-app:

@@ -33,6 +33,9 @@ if ! grep -q '^GF_SECURITY_ADMIN_PASSWORD=' "$ENV_FILE" 2>/dev/null; then
     fi
 fi
 
+was_installed=false
+is_stack_installed monitoring && was_installed=true
+
 echo "Staging stack files..."
 stage_stack "monitoring"
 
@@ -85,6 +88,8 @@ engine run --rm \
 
 echo "Starting monitoring stack..."
 start_stack "monitoring"
+# New definitions reach services that were already running.
+[ "$was_installed" = false ] || apply_stack "monitoring"
 
 echo
 ui_success "Monitoring stack installed"

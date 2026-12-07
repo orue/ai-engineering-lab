@@ -21,6 +21,9 @@ ensure_env_secret GARAGE_ADMIN_TOKEN 32
 env_has GARAGE_S3_ACCESS_KEY || ensure_env_value GARAGE_S3_ACCESS_KEY "GK$(random_secret 12)"
 ensure_env_secret GARAGE_S3_SECRET_KEY 32
 
+was_installed=false
+is_stack_installed object-storage && was_installed=true
+
 echo "Staging stack files..."
 stage_stack "object-storage"
 copy_stack_config_files "object-storage"
@@ -28,6 +31,8 @@ copy_stack_config_files "object-storage"
 ensure_stack_volumes "object-storage"
 echo "Starting Garage..."
 start_stack "object-storage"
+# New definitions reach services that were already running.
+[ "$was_installed" = false ] || apply_stack "object-storage"
 
 garage() { engine exec garage /garage "$@"; }
 
