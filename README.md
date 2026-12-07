@@ -205,7 +205,7 @@ With gum, use the arrow keys and Enter, and Esc to go back (Esc on the main menu
 | | Backup settings & schedule | Set where backups go, how many to keep, which stacks and extras they include, the days and times of the automatic backup, and an off-site copy on another machine over SSH. Shows the last result (`scripts/backup-schedule.sh`, `docs/BACKUP.md`). |
 | | Edit settings (.env) | Open your `.env` in `$VISUAL`/`$EDITOR` (or nano/vim/vi). Creates it from the template if it doesn't exist. |
 | System | Scan this server | Show this machine's CPU, memory, disk, GPU, OS, provider, network and installed stacks, and save them as its server profile. Needs no root. The header says when there is no scan or it is out of date (`scripts/scan-server.sh`, [docs/SERVER-SCAN.md](docs/SERVER-SCAN.md)). |
-| | Configure servers | Single- or multi-server mode and which stacks run on which server (`scripts/setup-servers.sh`). |
+| | Configure servers | Single- or multi-server mode and which stacks run on which server, with a placement proposed from a scan of each server (`scripts/setup-servers.sh`). |
 | | Migrate a stack to another server | Move a stack and its data to another server over SSH (`scripts/migrate.sh`). |
 | | Add, remove or check servers | Multi-server only: list the servers, ask each for its runtime, stacks and copy of the server list, or add and remove servers (`scripts/servers.sh`). |
 | | Sync server list | Multi-server only: copy this server's server registry to the other servers, e.g. after one couldn't be reached (`scripts/sync-servers.sh`). |
