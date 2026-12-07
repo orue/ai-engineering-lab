@@ -36,7 +36,8 @@ check_health() {
 check_port() {
     local port="$1"
     local proto="$2"
-    local host="localhost"
+    local host
+    host=$(probe_host)
 
     if [ "$proto" = "http" ]; then
         if curl -sf --max-time 3 "http://${host}:${port}/" &>/dev/null; then

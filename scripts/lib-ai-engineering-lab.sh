@@ -33,6 +33,8 @@ _AI_ENGINEERING_LAB_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$_AI_ENGINEERING_LAB_REPO/scripts/lib-server-profile.sh"
 # What to install there.
 source "$_AI_ENGINEERING_LAB_REPO/scripts/lib-recommend.sh"
+# Where ports are published, and new passwords.
+source "$_AI_ENGINEERING_LAB_REPO/scripts/lib-access.sh"
 
 # ──────────────────────────────────────────────────────────────
 # Colors — Catppuccin Macchiato palette (256-color approximations)
@@ -1499,11 +1501,13 @@ compose_cmd() {
 # Needs PROJECT_DIR (and QUADLET_DIR for Podman) set by the caller.
 stage_stack() {
     local stack="$1"
+    check_publish_address || return 1
     if is_docker; then
         local dir="$COMPOSE_DEPLOY_DIR/$stack"
         mkdir -p "$dir"
         cp "$PROJECT_DIR/compose/$stack/"*.yaml "$dir/"
         apply_image_pins "$dir/"*.yaml
+        apply_publish_address "$dir/"*.yaml || return 1
         # Compose reads .env in the project dir for ${VAR} interpolation, and
         # the compose files use it as env_file too.
         ln -sfn "$AI_ENGINEERING_LAB_ENV_FILE" "$dir/.env"
@@ -1806,6 +1810,7 @@ print_status_hint() {
     local svc
     local -a svcs
     IFS=',' read -ra svcs <<< "${STACK_SERVICES[$stack]}"
+    access_hint
     echo "Check status:"
     echo "  ./scripts/health.sh $stack"
     for svc in "${svcs[@]}"; do
@@ -2619,6 +2624,7 @@ check_install_prereqs() {
         exit 1
     fi
     runtime_preflight "${1:-}"
+    ensure_publish_address
 }
 
 # ──────────────────────────────────────────────────────────────
@@ -3001,6 +3007,7 @@ copy_stack_quadlets() {
     for f in "${files[@]}"; do
         cp "$PROJECT_DIR/quadlets/$stack/$f" "$QUADLET_DIR/"
         apply_image_pins "$QUADLET_DIR/$f"
+        apply_publish_address "$QUADLET_DIR/$f" || return 1
     done
 }
 

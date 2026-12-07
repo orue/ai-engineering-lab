@@ -12,7 +12,7 @@ ui_header "Monitoring Stack Installer (Prometheus + Grafana)"
 
 check_install_prereqs monitoring
 
-# Check .env has Grafana password
+# The Grafana password lives in .env
 ENV_FILE="$QUADLET_DIR/.env"
 if [ ! -f "$ENV_FILE" ]; then
     ui_error "No .env file found at $ENV_FILE"
@@ -21,17 +21,7 @@ if [ ! -f "$ENV_FILE" ]; then
     exit 1
 fi
 
-if ! grep -q '^GF_SECURITY_ADMIN_PASSWORD=' "$ENV_FILE" 2>/dev/null; then
-    ui_warning "GF_SECURITY_ADMIN_PASSWORD is not set in $ENV_FILE"
-    echo "  Grafana will use 'admin' as the default password."
-    echo "  To set it now, add this line to $ENV_FILE:"
-    echo "    GF_SECURITY_ADMIN_PASSWORD=your_secure_password"
-    echo
-    if ! ui_confirm "Continue without setting it?"; then
-        echo "  Aborted. Add the password and re-run."
-        exit 1
-    fi
-fi
+ensure_real_secret GF_SECURITY_ADMIN_PASSWORD grafana-data
 
 was_installed=false
 is_stack_installed monitoring && was_installed=true

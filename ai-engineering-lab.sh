@@ -740,6 +740,12 @@ print_checks() {
         esac
     fi
 
+    # An exposed server whose ports are still open on every interface.
+    if publishes_everywhere && [ "$(publish_address)" != 0.0.0.0 ] && [ "$(server_profile_status)" != missing ] \
+        && [ "$(server_exposure)" = public ] && lab_has_deployments; then
+        hints+=("Ports are open on every interface and this server may face the internet: choose \"Network access\"")
+    fi
+
     # The last backup run, once there is one: a failed run or a stale schedule is flagged.
     local bk
     bk=$(backup_last_summary)
@@ -1324,7 +1330,7 @@ show_service_urls() {
             proto=$(service_protocol "$svc")
             if [ -z "$port" ] || [ "$proto" = "none" ]; then continue; fi
             name=$(service_display_name "$svc")
-            if [ "$proto" = "http" ]; then url="http://localhost:${port}"; else url="localhost:${port}"; fi
+            if [ "$proto" = "http" ]; then url="http://$(probe_host):${port}"; else url="$(probe_host):${port}"; fi
             if [ "$has_proxy" = true ]; then
                 local https="-"
                 [ -n "${subdomain[$svc]:-}" ] && https="https://${subdomain[$svc]}.${proxy_domain}:8443"
@@ -1340,9 +1346,12 @@ show_service_urls() {
         ui_warning "No installed service has a web or network address."
     fi
     echo
-    local ip_hint="this server's IP"
-    [ -n "$_IP" ] && ip_hint="$_IP"
-    echo -e "  ${DIM}From another machine, replace 'localhost' with ${ip_hint}.${NC}"
+    if publishes_everywhere; then
+        local ip_hint="this server's IP"
+        [ -n "$_IP" ] && ip_hint="$_IP"
+        echo -e "  ${DIM}From another machine, replace 'localhost' with ${ip_hint}.${NC}"
+    fi
+    access_hint
 }
 
 show_resource_usage() {
@@ -1920,6 +1929,7 @@ MENU=(
     "migrate|Migrate a stack to another server|Move a stack and its data to another server over SSH."
     "manage_servers|Add, remove or check servers|Multi-server only: list the servers, ask each one for its runtime, stacks and copy of the server list, or add and remove servers (scripts/servers.sh)."
     "sync_servers|Sync server list|Copy this server's server list to the other servers over SSH, e.g. after one couldn't be reached. Multi-server only."
+    "access|Network access|Choose the address the stack ports are published on: this server only, a private or Tailscale address, or every interface. Applying it installs the stacks again, which restarts them."
     "firewall|Firewall (UFW)|Open or close the stack ports in the UFW firewall."
     "osupdate|Update Ubuntu packages|Install security and bug-fix updates for the current Ubuntu release (apt upgrade)."
     "#|Container runtime|"
@@ -2002,6 +2012,7 @@ _handle_action() {
         migrate) run_step "$SCRIPT_DIR/migrate.sh" ;;
         sync_servers) run_step "$SCRIPT_DIR/sync-servers.sh" ;;
         manage_servers) run_step "$SCRIPT_DIR/servers.sh" ;;
+        access) run_step "$SCRIPT_DIR/network-access.sh" ;;
         firewall) run_step "$SCRIPT_DIR/ufw-setup.sh" ;;
         rt_status) run_step "$SCRIPT_DIR/runtime-status.sh" ;;
         rt_setup) run_step rt_setup_menu ;;

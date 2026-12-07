@@ -313,7 +313,7 @@ postgresql-data.tar.gz"
     # Rootful Docker's socket can't be faked, so run a copy of the script whose
     # library takes the daemon to be up.
     mkdir "$BATS_TEST_TMPDIR/scripts"
-    cp "$REPO_ROOT"/scripts/{backup.sh,lib-ai-engineering-lab.sh,lib-server-profile.sh,lib-recommend.sh} "$BATS_TEST_TMPDIR/scripts/"
+    cp "$REPO_ROOT"/scripts/{backup.sh,lib-ai-engineering-lab.sh,lib-server-profile.sh,lib-recommend.sh,lib-access.sh} "$BATS_TEST_TMPDIR/scripts/"
     echo 'runtime_status() { echo ok; }' >> "$BATS_TEST_TMPDIR/scripts/lib-ai-engineering-lab.sh"
     use_runtime docker rootful
     volume_runtime docker
