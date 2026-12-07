@@ -282,7 +282,6 @@ update_configs() {
     echo -e "${CYAN}Step 4/4: Updating the server registry...${NC}"
 
     local before
-    before=$(registry_hosts_fingerprint)
     registry_place_stack "$SELECTED_STACK" "$DEST_SERVER_NAME"
     if ! write_registry; then
         ui_error "Couldn't write $AI_ENGINEERING_LAB_SERVERS"
@@ -290,7 +289,7 @@ update_configs() {
         return 1
     fi
     echo -e "  ${GREEN}✓${NC} Registry saved (serial $REGISTRY_SERIAL)"
-    apply_registry_here "$before"
+    apply_registry_here
 
     echo "  Copying it to the other servers..."
     push_registry || true

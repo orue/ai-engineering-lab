@@ -99,16 +99,17 @@ fi
 # All comma-separated. Use IFS=',' to split when needed.
 # ──────────────────────────────────────────────────────────────
 
-STACK_ORDER=("postgresql" "object-storage" "llm" "jupyter" "dashboard" "monitoring" "caddy-proxy")
+STACK_ORDER=("postgresql" "object-storage" "llm" "jupyter" "dashboard")
 
 # Stacks in the catalog that have no installer yet. They have catalog data
 # (below) and show up in catalog.sh and the dashboard as "planned", but no menu,
 # install or health code knows them: they are not in STACK_ORDER.
-PLANNED_STACKS=("langfuse" "pipelines")
+PLANNED_STACKS=("langfuse" "pipelines" "monitoring")
 
 declare -A PLANNED_STACK_NAMES=(
     [langfuse]="Langfuse (LLM observability)"
     [pipelines]="Pipelines (Airflow + dbt)"
+    [monitoring]="Monitoring (Prometheus + Grafana)"
 )
 
 declare -A STACK_NAMES=(
@@ -117,8 +118,6 @@ declare -A STACK_NAMES=(
     [llm]="LLM gateway (Ollama + LiteLLM)"
     [jupyter]="JupyterLab"
     [dashboard]="Dashboard"
-    [caddy-proxy]="Caddy Proxy (TLS)"
-    [monitoring]="Monitoring (Prometheus + Grafana)"
 )
 
 declare -A STACK_DESCRIPTIONS=(
@@ -127,8 +126,6 @@ declare -A STACK_DESCRIPTIONS=(
     [llm]="Local models behind one API"
     [jupyter]="Notebooks with the AI/data libraries"
     [dashboard]="Catalog and status page"
-    [caddy-proxy]="TLS reverse proxy"
-    [monitoring]="Metrics + dashboards"
 )
 
 declare -A STACK_SERVICES=(
@@ -137,8 +134,6 @@ declare -A STACK_SERVICES=(
     [llm]="ollama.service,litellm.service"
     [jupyter]="jupyter.service"
     [dashboard]="dashboard.service"
-    [caddy-proxy]="caddy-proxy.service"
-    [monitoring]="prometheus.service,grafana.service,node-exporter.service,podman-exporter.service"
 )
 
 declare -A STACK_QUADLETS=(
@@ -147,8 +142,6 @@ declare -A STACK_QUADLETS=(
     [llm]="ollama.container,litellm.container,ollama-data.volume,llm.network"
     [jupyter]="jupyter.container,jupyter-work.volume,jupyter-packages.volume,jupyter.network"
     [dashboard]="dashboard.container,dashboard.volume,dashboard.network"
-    [caddy-proxy]="caddy-proxy.container,caddy-proxy-data.volume,caddy-proxy-config.volume,caddy-proxy.network"
-    [monitoring]="prometheus.container,node-exporter.container,podman-exporter.container,grafana.container,prometheus-data.volume,grafana-data.volume,monitoring.network"
 )
 
 declare -A STACK_VOLUMES=(
@@ -157,8 +150,6 @@ declare -A STACK_VOLUMES=(
     [llm]="ollama-data"
     [jupyter]="jupyter-work,jupyter-packages"
     [dashboard]="dashboard-app"
-    [caddy-proxy]="caddy-proxy-data,caddy-proxy-config"
-    [monitoring]="prometheus-data,grafana-data"
 )
 
 declare -A STACK_IMAGES=(
@@ -167,16 +158,13 @@ declare -A STACK_IMAGES=(
     [llm]="docker.io/ollama/ollama:0.40.21,ghcr.io/berriai/litellm:v1.112.2"
     [jupyter]="quay.io/jupyter/scipy-notebook:2026-12-03"
     [dashboard]="docker.io/library/caddy:2.11.2-alpine"
-    [caddy-proxy]="docker.io/library/caddy:2.11.2-alpine"
-    [monitoring]="docker.io/prom/prometheus:v3.3.0,docker.io/prom/node-exporter:v1.9.0,quay.io/navidys/prometheus-podman-exporter:v1.14.1,docker.io/grafana/grafana:11.6.0"
 )
 
 # Config files an install script copies into ~/.config/containers/systemd/
 # (beyond the quadlets themselves). Removed by destroy_stack. Stacks that seed
-# their config into a volume instead (dashboard, caddy-proxy) have no entry
+# their config into a volume instead (dashboard) have no entry
 # here.
 declare -A STACK_CONFIG_FILES=(
-    [monitoring]="prometheus.yml,grafana-datasource.yml,grafana-dashboards.yml"
     [object-storage]="garage.toml"
     [llm]="litellm-config.yaml"
     [jupyter]="10-lab-openai.sh,ailab_storage.py"
@@ -198,8 +186,6 @@ declare -A STACK_SCRIPTS=(
     [llm]="install-llm.sh"
     [jupyter]="install-jupyter.sh"
     [dashboard]="install-dashboard.sh"
-    [caddy-proxy]="install-caddy-proxy.sh"
-    [monitoring]="install-monitoring.sh"
 )
 
 # ──────────────────────────────────────────────────────────────
@@ -223,19 +209,17 @@ declare -A STACK_TIER=(
     [postgresql]="minimum" [object-storage]="minimum" [llm]="minimum"
     [jupyter]="minimum" [dashboard]="minimum"
     [langfuse]="recommended" [pipelines]="recommended" [monitoring]="recommended"
-    [caddy-proxy]="optional"
 )
 
 declare -A STACK_RAM_MB=(
     [postgresql]=1500 [object-storage]=300 [llm]=4500 [jupyter]=2500 [dashboard]=50
-    [langfuse]=4000 [pipelines]=3500 [monitoring]=1200 [caddy-proxy]=100
+    [langfuse]=4000 [pipelines]=3500 [monitoring]=1200
 )
 
 declare -A STACK_PHASE=(
     [postgresql]="1-sql" [object-storage]="2-data" [pipelines]="2-data"
     [llm]="3-llm" [jupyter]="4-agents"
     [langfuse]="5-observability" [monitoring]="5-observability" [dashboard]="5-observability"
-    [caddy-proxy]="6-mlops"
 )
 
 declare -A STACK_DEPENDS=(
@@ -254,7 +238,7 @@ declare -A STACK_S3_TESTED=(
 declare -A STACK_ROLE=(
     [postgresql]="data" [object-storage]="data" [pipelines]="data"
     [llm]="ai" [jupyter]="ai" [langfuse]="ai"
-    [dashboard]="platform" [monitoring]="platform" [caddy-proxy]="platform"
+    [dashboard]="platform" [monitoring]="platform"
 )
 
 declare -A STACK_SKILLS=(
@@ -266,7 +250,6 @@ declare -A STACK_SKILLS=(
     [langfuse]="llm-observability,tracing,evaluation"
     [pipelines]="orchestration,dbt,data-pipelines"
     [monitoring]="metrics,dashboards,alerting"
-    [caddy-proxy]="tls,reverse-proxy,networking"
 )
 
 declare -A STACK_CLOUD_EQUIV=(
@@ -278,7 +261,6 @@ declare -A STACK_CLOUD_EQUIV=(
     [langfuse]="LangSmith / Datadog LLM Observability"
     [pipelines]="MWAA / Cloud Composer"
     [monitoring]="CloudWatch / Managed Grafana"
-    [caddy-proxy]="Application Load Balancer"
 )
 
 declare -A STACK_DOCS_URL=(
@@ -290,7 +272,6 @@ declare -A STACK_DOCS_URL=(
     [langfuse]="https://langfuse.com/docs"
     [pipelines]="https://airflow.apache.org/docs/"
     [monitoring]="https://grafana.com/docs/"
-    [caddy-proxy]="https://caddyserver.com/docs/"
 )
 
 declare -A STACK_SUMMARY=(
@@ -302,7 +283,6 @@ declare -A STACK_SUMMARY=(
     [langfuse]="Traces, prompts and evaluations for LLM apps (with ClickHouse and Valkey)."
     [pipelines]="Airflow 3 and dbt Core for scheduled data pipelines."
     [monitoring]="Prometheus and Grafana for host and container metrics."
-    [caddy-proxy]="Caddy as a TLS reverse proxy in front of the web UIs."
 )
 
 # Service-level data: display name, port, protocol per service
@@ -315,12 +295,6 @@ declare -A SERVICE_INFO=(
     [litellm.service]="LiteLLM:4000:http"
     [jupyter.service]="JupyterLab:8888:http"
     [dashboard.service]="Dashboard:8090:http"
-    [caddy-proxy.service]="Caddy Proxy:8443:tcp"
-    [prometheus.service]="Prometheus:9090:http"
-    [grafana.service]="Grafana:3000:http"
-    [node-exporter.service]="Node Exporter::none"
-    [podman-exporter.service]="Podman Exporter::none"
-    [cadvisor.service]="cAdvisor::none"
 )
 
 # UFW port rules per service
@@ -331,9 +305,6 @@ declare -A SERVICE_UFW_PORTS=(
     [litellm.service]="4000/tcp"
     [jupyter.service]="8888/tcp"
     [dashboard.service]="8090/tcp"
-    [caddy-proxy.service]="8443/tcp"
-    [grafana.service]="3000/tcp"
-    [prometheus.service]="9090/tcp"
 )
 
 # ── Catalog helpers ───────────────────────────────────────────
@@ -909,17 +880,10 @@ recorded_docker_mode() {
     if [ -n "$_RECORDED_DOCKER_MODE" ]; then echo "$_RECORDED_DOCKER_MODE"; else detect_docker_mode; fi
 }
 
-# Podman's monitoring definitions, kept so apply_runtime_settings can
-# restore them, and Docker's, which it swaps in: podman-exporter talks to the
-# Podman socket, so Docker uses cAdvisor for container metrics instead.
-_PODMAN_MONITORING_SERVICES="${STACK_SERVICES[monitoring]}"
-_PODMAN_MONITORING_IMAGES="${STACK_IMAGES[monitoring]}"
-_DOCKER_MONITORING_SERVICES="prometheus.service,grafana.service,node-exporter.service,cadvisor.service"
-_DOCKER_MONITORING_IMAGES="docker.io/prom/prometheus:v3.3.0,docker.io/prom/node-exporter:v1.9.0,gcr.io/cadvisor/cadvisor:v0.52.1,docker.io/grafana/grafana:11.6.0"
-# Every default image ref the repo uses on either runtime, noted before pins
+# Every default image ref the repo uses, noted before pins
 # are applied to STACK_IMAGES: only these can be pinned.
 declare -A _AI_ENGINEERING_LAB_DEFAULT_IMAGES=()
-for _csv in "${STACK_IMAGES[@]}" "$_DOCKER_MONITORING_IMAGES"; do
+for _csv in "${STACK_IMAGES[@]}"; do
     IFS=',' read -ra _refs <<< "$_csv"
     for _ref in "${_refs[@]}"; do _AI_ENGINEERING_LAB_DEFAULT_IMAGES[$_ref]=1; done
 done
@@ -939,7 +903,7 @@ apply_runtime_settings() {
     _ENGINE_SUDO=""
 
     # Rootless Docker listens on a per-user socket and keeps its data under
-    # the user's home; point the CLI (and cAdvisor in compose/monitoring) at
+    # the user's home; point the CLI at
     # them. Rootful Docker must not see these: compose falls back to the
     # system socket and data dir when they're unset.
     if is_docker && [ "$DOCKER_MODE" = "rootless" ]; then
@@ -955,14 +919,6 @@ apply_runtime_settings() {
             unset DOCKER_HOST
             _AI_ENGINEERING_LAB_DOCKER_HOST=""
         fi
-    fi
-
-    if is_docker; then
-        STACK_SERVICES[monitoring]="$_DOCKER_MONITORING_SERVICES"
-        STACK_IMAGES[monitoring]="$_DOCKER_MONITORING_IMAGES"
-    else
-        STACK_SERVICES[monitoring]="$_PODMAN_MONITORING_SERVICES"
-        STACK_IMAGES[monitoring]="$_PODMAN_MONITORING_IMAGES"
     fi
 
     pin_stack_images
@@ -1383,7 +1339,7 @@ engine() {
     fi
 }
 
-# Directory a stack's config files (prometheus.yml, ...) go in.
+# Directory a stack's config files (garage.toml, ...) go in.
 stack_config_dir() {
     if is_docker; then
         echo "$COMPOSE_DEPLOY_DIR/$1"
@@ -1704,8 +1660,7 @@ stack_image_services() {
 
 # Copy a stack's STACK_CONFIG_FILES from configs/<stack>/ into its config dir
 # (stack_config_dir). Under Docker a "<name>.docker.<ext>" file, when there is
-# one, is copied as "<name>.<ext>" instead (monitoring's Prometheus scrapes
-# cAdvisor there). Needs PROJECT_DIR set by the caller.
+# one, is copied as "<name>.<ext>" instead. Needs PROJECT_DIR set by the caller.
 copy_stack_config_files() {
     local stack="$1" f src docker_src dir
     local -a files
@@ -2380,25 +2335,15 @@ update_env_hosts() {
     echo -e "  ${GREEN}✓${NC} POSTGRES_HOST=$host in .env"
 }
 
-# Every stack's host, one line: compared before and after a registry change
-# to tell whether the proxies' upstreams moved.
-registry_hosts_fingerprint() {
-    local s
-    for s in "${STACK_ORDER[@]}"; do printf '%s=%s ' "$s" "$(get_stack_host "$s")"; done
-}
-
-# After the registry changed on this server: update .env, re-seed the
-# dashboard (its status.json names each stack's host) and, when stack hosts moved,
-# restart it and re-run the Caddy proxy's installer so their upstreams follow.
+# After the registry changed on this server: update .env and re-seed the
+# dashboard (its status.json names each stack's host).
 # Only what is installed here; nothing when the runtime can't be queried.
-# Needs PROJECT_DIR. Usage: apply_registry_here <fingerprint from before>
+# Needs PROJECT_DIR. Usage: apply_registry_here
 apply_registry_here() {
-    local before="${1:-}" moved=false
     load_config 2>/dev/null || return 0
     update_env_hosts || ui_warning "Couldn't update POSTGRES_HOST in .env"
-    [ "$(registry_hosts_fingerprint)" = "$before" ] || moved=true
     if [ "$(runtime_status)" != ok ]; then
-        echo -e "  ${DIM}Runtime not reachable here: the dashboard and proxy weren't refreshed.${NC}"
+        echo -e "  ${DIM}Runtime not reachable here: the dashboard wasn't refreshed.${NC}"
         return 0
     fi
     if is_local_stack dashboard && is_stack_installed dashboard; then
@@ -2407,13 +2352,6 @@ apply_registry_here() {
             echo -e "  ${GREEN}✓${NC} Dashboard refreshed"
         else
             ui_warning "Couldn't refresh the dashboard: run ./scripts/update.sh → Dashboard"
-        fi
-    fi
-    if [ "$moved" = true ] && is_local_stack caddy-proxy && is_stack_installed caddy-proxy; then
-        if "$PROJECT_DIR/scripts/install-caddy-proxy.sh" >/dev/null; then
-            echo -e "  ${GREEN}✓${NC} Caddy proxy upstreams updated"
-        else
-            ui_warning "Couldn't update the Caddy proxy: run ./scripts/install-caddy-proxy.sh"
         fi
     fi
 }
@@ -2513,11 +2451,10 @@ receive_registry() {
     elif [ -n "$REGISTRY_ERROR" ]; then
         echo "Replacing an unreadable registry: $REGISTRY_ERROR" >&2
     fi
-    before=$(registry_hosts_fingerprint)
     install_registry "$file" || { echo "Couldn't write $AI_ENGINEERING_LAB_SERVERS"; return 1; }
     set_config_value THIS_SERVER "$name"
     unset_state REGISTRY_UNSYNCED
-    apply_registry_here "$before" >&2
+    apply_registry_here >&2
     echo "updated to serial $in_serial"
 }
 
@@ -2727,7 +2664,7 @@ runtime_boot_enabled() {
 }
 
 # Is the runtime running? Docker: its daemon. Podman (no daemon): its user
-# API socket, which podman-exporter uses.
+# API socket.
 runtime_running() {
     case "$1" in
         docker)
@@ -3573,7 +3510,7 @@ validate_env() {
     local warnings=0
 
     # Check required vars are set and non-empty
-    local required_vars="POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB CB_ADMIN_NAME CB_ADMIN_PASSWORD PROXY_DOMAIN GF_SECURITY_ADMIN_PASSWORD"
+    local required_vars="POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB CB_ADMIN_NAME CB_ADMIN_PASSWORD"
     for var in $required_vars; do
         if [ -z "${!var:-}" ]; then
             echo -e "  ${YELLOW}!${NC} $var is not set in .env"
@@ -3582,7 +3519,7 @@ validate_env() {
     done
 
     # Warn if passwords still use default changeme_ values
-    local password_vars="POSTGRES_PASSWORD CB_ADMIN_PASSWORD GF_SECURITY_ADMIN_PASSWORD"
+    local password_vars="POSTGRES_PASSWORD CB_ADMIN_PASSWORD"
     for var in $password_vars; do
         if [[ "${!var:-}" == changeme_* ]]; then
             echo -e "  ${YELLOW}!${NC} $var still uses the default placeholder — change it before production use"
@@ -3693,7 +3630,7 @@ ui_confirm() {
 }
 
 # Show a spinner while running a command.
-# Usage: ui_spin "Pulling images..." podman pull grafana/grafana:11.6.0
+# Usage: ui_spin "Pulling images..." podman pull library/caddy:2.11.2-alpine
 ui_spin() {
     local title="$1"
     shift

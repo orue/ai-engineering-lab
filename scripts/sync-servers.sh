@@ -114,10 +114,9 @@ if [ "$mode" = --force ]; then
         echo "  Cancelled."
         exit 0
     fi
-    before=$(registry_hosts_fingerprint)
     REGISTRY_SERIAL="$REGISTRY_HIGHEST_SERIAL"
     write_registry || { ui_error "Couldn't write $AI_ENGINEERING_LAB_SERVERS"; exit 1; }
-    apply_registry_here "$before"
+    apply_registry_here
     echo
     push_registry
     exit $?

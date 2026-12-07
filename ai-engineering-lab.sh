@@ -1304,24 +1304,7 @@ show_service_urls() {
     ui_section "Service URLs"
     echo
 
-    local has_proxy=false proxy_domain="ai-engineering-lab.local"
-    if stack_installed "caddy-proxy"; then
-        has_proxy=true
-        local pd
-        pd=$(grep '^PROXY_DOMAIN=' "$AI_ENGINEERING_LAB_ENV_FILE" 2>/dev/null | cut -d'=' -f2 || true)
-        proxy_domain="${pd:-ai-engineering-lab.local}"
-    fi
-
-    local -A subdomain=(
-        [cloudbeaver.service]="cloudbeaver" [dashboard.service]="dashboard"
-        [grafana.service]="grafana" [prometheus.service]="prometheus"
-    )
-
-    if [ "$has_proxy" = true ]; then
-        printf "  ${DIM}  %-16s  %-30s  %s${NC}\n" "SERVICE" "DIRECT" "HTTPS"
-    else
-        printf "  ${DIM}  %-16s  %s${NC}\n" "SERVICE" "URL"
-    fi
+    printf "  ${DIM}  %-16s  %s${NC}\n" "SERVICE" "URL"
 
     local found=0 stack svc
     local -a svcs
@@ -1335,13 +1318,7 @@ show_service_urls() {
             if [ -z "$port" ] || [ "$proto" = "none" ]; then continue; fi
             name=$(service_display_name "$svc")
             if [ "$proto" = "http" ]; then url="http://$(probe_host):${port}"; else url="$(probe_host):${port}"; fi
-            if [ "$has_proxy" = true ]; then
-                local https="-"
-                [ -n "${subdomain[$svc]:-}" ] && https="https://${subdomain[$svc]}.${proxy_domain}:8443"
-                printf "  %b %-16s  %-30s  %s\n" "$(state_icon "$svc")" "$name" "$url" "$https"
-            else
-                printf "  %b %-16s  %s\n" "$(state_icon "$svc")" "$name" "$url"
-            fi
+            printf "  %b %-16s  %s\n" "$(state_icon "$svc")" "$name" "$url"
             found=$((found + 1))
         done
     done

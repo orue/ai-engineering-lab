@@ -22,27 +22,27 @@ REC_GPU_MODEL_VRAM_MB=8000
 # STACK_RAM_MB (typical use) is with the rest of the catalog.
 declare -A STACK_MIN_RAM_MB=(
     [postgresql]=512 [object-storage]=128 [llm]=3072 [jupyter]=1024 [dashboard]=32
-    [monitoring]=768 [caddy-proxy]=64 [langfuse]=3072 [pipelines]=2048
+    [monitoring]=768 [langfuse]=3072 [pipelines]=2048
 )
 declare -A STACK_MIN_CPU=(
     [postgresql]=1 [object-storage]=1 [llm]=2 [jupyter]=1 [dashboard]=1
-    [monitoring]=2 [caddy-proxy]=1 [langfuse]=2 [pipelines]=2
+    [monitoring]=2 [langfuse]=2 [pipelines]=2
 )
 # Images and a little data.
 declare -A STACK_DISK_GB=(
     [postgresql]=3 [object-storage]=2 [llm]=10 [jupyter]=8 [dashboard]=1
-    [monitoring]=5 [caddy-proxy]=1 [langfuse]=10 [pipelines]=8
+    [monitoring]=5 [langfuse]=10 [pipelines]=8
 )
 # both | amd64 | arm64: an architecture counts only if every image has it.
 # Planned stacks are verified when their images are chosen.
 declare -A STACK_ARCH=(
     [postgresql]=both [object-storage]=both [llm]=both [jupyter]=both [dashboard]=both
-    [monitoring]=both [caddy-proxy]=both [langfuse]=both [pipelines]=both
+    [monitoring]=both [langfuse]=both [pipelines]=both
 )
 # none | optional | required
 declare -A STACK_GPU=(
     [postgresql]=none [object-storage]=none [llm]=optional [jupyter]=optional [dashboard]=none
-    [monitoring]=none [caddy-proxy]=none [langfuse]=none [pipelines]=none
+    [monitoring]=none [langfuse]=none [pipelines]=none
 )
 
 # ── Tier 1 lite ───────────────────────────────────────────────

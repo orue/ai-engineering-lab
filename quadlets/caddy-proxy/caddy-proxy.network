@@ -1,6 +1,0 @@
-# Managed by ai-engineering-lab: caddy-proxy.network
-[Network]
-NetworkName=caddy-proxy
-
-[Install]
-WantedBy=default.target

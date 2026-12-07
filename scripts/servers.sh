@@ -64,7 +64,7 @@ save_and_push() {
     echo
     write_registry || { ui_error "Couldn't write $AI_ENGINEERING_LAB_SERVERS"; exit 1; }
     echo -e "${GREEN}Saved the server list (serial $REGISTRY_SERIAL).${NC}"
-    apply_registry_here "$before"
+    apply_registry_here
     echo
     echo "Copying it to the other servers..."
     push_registry || true
@@ -193,7 +193,6 @@ cmd_add() {
     check_registry_current || exit 1
 
     local before probe k a b their_mode=single their_this=- their_serial=0 rt_status=unknown rt=-
-    before=$(registry_hosts_fingerprint)
     registry_set_server "$name" "$addr" "$user" "$repo" || exit 1
 
     echo "Checking $name ($user@$addr)..."
@@ -301,7 +300,6 @@ cmd_remove() {
     fi
 
     local before
-    before=$(registry_hosts_fingerprint)
     registry_remove_server "$name" "$unplace" || exit 1
     save_and_push "$before"
     echo

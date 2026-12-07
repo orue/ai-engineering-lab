@@ -175,7 +175,7 @@ save_and_push() {
     set_config_value THIS_SERVER "$THIS_SERVER"
     save_runtime_config
     echo -e "${GREEN}Saved the server registry (serial $REGISTRY_SERIAL).${NC}"
-    apply_registry_here "$before"
+    apply_registry_here
     echo
     echo "Copying it to the other servers..."
     push_registry || true
@@ -331,7 +331,6 @@ ui_header "AI-LAB — Server Setup"
 
 load_config 2>/dev/null || true
 show_current_config
-BEFORE=$(registry_hosts_fingerprint)
 
 # The server layout doesn't depend on the runtime, so this works before one
 # is set up ("Install a stack" asks for one first).

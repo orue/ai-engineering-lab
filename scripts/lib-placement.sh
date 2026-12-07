@@ -14,10 +14,6 @@ CROSS_CALLS=(
     "jupyter llm 4000"
     "jupyter postgresql 5432"
     "jupyter object-storage 3900"
-    "caddy-proxy postgresql 8978"
-    "caddy-proxy dashboard 8090"
-    "caddy-proxy monitoring 3000"
-    "caddy-proxy monitoring 9090"
 )
 
 declare -A PLACE=()      # stack -> server, empty when nothing can take it
