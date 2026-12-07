@@ -1554,6 +1554,8 @@ gpu_apply() {
 # --if-missing an existing file is left alone (the input is discarded).
 volume_write_file() {
     local vol="$1" path="$2" mode="${3:-}"
+    # The script is for the container's sh, so $1/$2 must stay unexpanded here.
+    # shellcheck disable=SC2016
     engine run --rm -i -v "$vol:/v:Z" "$HELPER_IMAGE" sh -c '
         f="/v/$1"
         mkdir -p "$(dirname "$f")"
