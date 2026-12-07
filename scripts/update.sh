@@ -129,12 +129,12 @@ update_dashboard() {
     seed_dashboard
     refresh_dashboard_status
 
-    echo "  Restarting dashboard.service..."
+    echo "  Restarting the dashboard..."
     if is_docker; then
         apply_stack dashboard   # recreate if the pulled image changed
     fi
-    service_ctl restart dashboard.service
-    echo -e "  ${GREEN}dashboard.service restarted${NC}"
+    service_ctl restart ailab-dashboard.service
+    echo -e "  ${GREEN}Dashboard restarted${NC}"
     echo
 }
 

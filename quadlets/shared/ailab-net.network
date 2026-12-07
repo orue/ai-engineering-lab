@@ -1,6 +1,6 @@
-# Managed by ai-engineering-lab: ai-engineering-lab.network
+# Managed by ai-engineering-lab: ailab-net.network
 # The network stacks use to reach each other by container name. No [Install]:
 # it starts only with a container that joins it.
 [Network]
-NetworkName=ai-engineering-lab
+NetworkName=ailab-net
 Driver=bridge

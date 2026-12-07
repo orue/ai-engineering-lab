@@ -1,0 +1,6 @@
+# Managed by ai-engineering-lab: ailab-cloudbeaver-data.volume
+[Volume]
+VolumeName=ailab-cloudbeaver-data
+
+[Install]
+WantedBy=default.target

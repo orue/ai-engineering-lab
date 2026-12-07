@@ -1,0 +1,6 @@
+# Managed by ai-engineering-lab: ailab-postgres-data.volume
+[Volume]
+VolumeName=ailab-postgres-data
+
+[Install]
+WantedBy=default.target

@@ -21,27 +21,27 @@ REC_GPU_MODEL_VRAM_MB=8000
 # ── Requirements per stack (estimates, not measurements) ──────
 # STACK_RAM_MB (typical use) is with the rest of the catalog.
 declare -A STACK_MIN_RAM_MB=(
-    [postgresql]=512 [object-storage]=128 [llm]=3072 [jupyter]=1024 [dashboard]=32
+    [postgres]=512 [object-storage]=128 [llm]=3072 [jupyter]=1024 [dashboard]=32
     [monitoring]=768 [langfuse]=3072 [pipelines]=2048
 )
 declare -A STACK_MIN_CPU=(
-    [postgresql]=1 [object-storage]=1 [llm]=2 [jupyter]=1 [dashboard]=1
+    [postgres]=1 [object-storage]=1 [llm]=2 [jupyter]=1 [dashboard]=1
     [monitoring]=2 [langfuse]=2 [pipelines]=2
 )
 # Images and a little data.
 declare -A STACK_DISK_GB=(
-    [postgresql]=3 [object-storage]=2 [llm]=10 [jupyter]=8 [dashboard]=1
+    [postgres]=3 [object-storage]=2 [llm]=10 [jupyter]=8 [dashboard]=1
     [monitoring]=5 [langfuse]=10 [pipelines]=8
 )
 # both | amd64 | arm64: an architecture counts only if every image has it.
 # Planned stacks are verified when their images are chosen.
 declare -A STACK_ARCH=(
-    [postgresql]=both [object-storage]=both [llm]=both [jupyter]=both [dashboard]=both
+    [postgres]=both [object-storage]=both [llm]=both [jupyter]=both [dashboard]=both
     [monitoring]=both [langfuse]=both [pipelines]=both
 )
 # none | optional | required
 declare -A STACK_GPU=(
-    [postgresql]=none [object-storage]=none [llm]=optional [jupyter]=optional [dashboard]=none
+    [postgres]=none [object-storage]=none [llm]=optional [jupyter]=optional [dashboard]=none
     [monitoring]=none [langfuse]=none [pipelines]=none
 )
 
@@ -213,7 +213,7 @@ recommend_stacks() {
         done
     done
     # A server with no room for the database has no next step.
-    if [ -z "${taken[postgresql]:-}" ] && ! _rec_check postgresql; then next_tier=""; fi
+    if [ -z "${taken[postgres]:-}" ] && ! _rec_check postgres; then next_tier=""; fi
 
     for s in "${order[@]}"; do
         [ -n "$next_tier" ] && [ -z "${taken[$s]:-}" ] || continue
@@ -249,7 +249,7 @@ recommend_stacks() {
         fi
     done
 
-    case "${REC_VERDICT[postgresql]}" in not-recommended | unsupported) REC_TOO_SMALL=true ;; esac
+    case "${REC_VERDICT[postgres]}" in not-recommended | unsupported) REC_TOO_SMALL=true ;; esac
     unset -f _rec_get
     return 0
 }

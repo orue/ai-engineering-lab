@@ -1,16 +1,16 @@
-# Managed by ai-engineering-lab: litellm.container
+# Managed by ai-engineering-lab: ailab-litellm.container
 [Unit]
 Description=LiteLLM OpenAI-compatible Gateway
-After=ollama.service
-Requires=ollama.service
+After=ailab-ollama.service
+Requires=ailab-ollama.service
 
 [Container]
-ContainerName=litellm
+ContainerName=ailab-litellm
 Image=ghcr.io/berriai/litellm:v1.112.2
 Exec=--config /app/config.yaml --port 4000
 PublishPort=4000:4000
-Network=llm.network
-Network=ai-engineering-lab.network
+Network=ailab-llm.network
+Network=ailab-net.network
 PodmanArgs=--add-host=host.containers.internal:host-gateway
 PodmanArgs=--memory=1536m
 Volume=%h/.config/containers/systemd/litellm-config.yaml:/app/config.yaml:ro,Z

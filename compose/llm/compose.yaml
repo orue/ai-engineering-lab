@@ -6,11 +6,11 @@
 name: llm
 
 services:
-  ollama:
+  ailab-ollama:
     image: docker.io/ollama/ollama:0.40.21
-    container_name: ollama
+    container_name: ailab-ollama
     volumes:
-      - ollama-data:/root/.ollama
+      - ailab-ollama-data:/root/.ollama
     environment:
       OLLAMA_KEEP_ALIVE: 10m
     healthcheck:
@@ -22,9 +22,9 @@ services:
     mem_limit: 6g
     restart: unless-stopped
 
-  litellm:
+  ailab-litellm:
     image: ghcr.io/berriai/litellm:v1.112.2
-    container_name: litellm
+    container_name: ailab-litellm
     command:
       - --config
       - /app/config.yaml
@@ -47,7 +47,7 @@ services:
       start_period: 90s
     mem_limit: 1536m
     depends_on:
-      ollama:
+      ailab-ollama:
         condition: service_healthy
     networks:
       - default
@@ -56,13 +56,13 @@ services:
 
 networks:
   default:
-    name: llm
+    name: ailab-llm
     driver: bridge
   # Shared by the stacks, so they reach each other by container name.
   lab:
-    name: ai-engineering-lab
+    name: ailab-net
     external: true
 
 volumes:
-  ollama-data:
-    name: ollama-data
+  ailab-ollama-data:
+    name: ailab-ollama-data

@@ -1,6 +1,0 @@
-# Managed by ai-engineering-lab: garage-data.volume
-[Volume]
-VolumeName=garage-data
-
-[Install]
-WantedBy=default.target

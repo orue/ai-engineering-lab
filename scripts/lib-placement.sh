@@ -10,9 +10,9 @@ AI_ENGINEERING_LAB_SERVER_PROFILES="${AI_ENGINEERING_LAB_SERVER_PROFILES:-$HOME/
 
 # Which stack calls which across servers: <caller> <called> <published port>.
 CROSS_CALLS=(
-    "llm postgresql 5432"
+    "llm postgres 5432"
     "jupyter llm 4000"
-    "jupyter postgresql 5432"
+    "jupyter postgres 5432"
     "jupyter object-storage 3900"
 )
 

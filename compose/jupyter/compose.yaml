@@ -6,16 +6,16 @@
 name: jupyter
 
 services:
-  jupyter:
+  ailab-jupyter:
     image: quay.io/jupyter/scipy-notebook:2026-12-03
-    container_name: jupyter
+    container_name: ailab-jupyter
     ports:
       - "8888:8888"
     extra_hosts:
       - "host.containers.internal:host-gateway"
     volumes:
-      - jupyter-work:/home/jovyan/work
-      - jupyter-packages:/home/jovyan/.local
+      - ailab-jupyter-work:/home/jovyan/work
+      - ailab-jupyter-packages:/home/jovyan/.local
       - ./10-lab-openai.sh:/usr/local/bin/before-notebook.d/10-lab-openai.sh:ro
       - ./ailab_storage.py:/opt/ailab/ailab_storage.py:ro
     env_file:
@@ -38,15 +38,15 @@ services:
 
 networks:
   default:
-    name: jupyter
+    name: ailab-jupyter
     driver: bridge
   # Shared by the stacks, so they reach each other by container name.
   lab:
-    name: ai-engineering-lab
+    name: ailab-net
     external: true
 
 volumes:
-  jupyter-work:
-    name: jupyter-work
-  jupyter-packages:
-    name: jupyter-packages
+  ailab-jupyter-work:
+    name: ailab-jupyter-work
+  ailab-jupyter-packages:
+    name: ailab-jupyter-packages

@@ -61,7 +61,7 @@ s3_sync_settings() {
         return
     fi
 
-    _s3_write S3_ENDPOINT "http://$(lab_endpoint object-storage garage 3900 3900)" || return 1
+    _s3_write S3_ENDPOINT "http://$(lab_endpoint object-storage ailab-garage 3900 3900)" || return 1
     _s3_write S3_REGION garage || return 1
     _s3_write S3_URL_STYLE path || return 1
     # Garage's key is generated where Garage runs. On another server it has to

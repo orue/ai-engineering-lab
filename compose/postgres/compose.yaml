@@ -1,18 +1,18 @@
-# PostgreSQL + CloudBeaver — Docker Compose equivalent of quadlets/postgresql/.
-# Deployed by scripts/install-postgresql.sh as project "postgresql"; .env is a
+# PostgreSQL + CloudBeaver — Docker Compose equivalent of quadlets/postgres/.
+# Deployed by scripts/install-postgres.sh as project "postgres"; .env is a
 # symlink to ~/.config/containers/systemd/.env. Keep names and image tags in
 # sync with the quadlets (scripts/upgrade.sh patches both).
-name: postgresql
+name: postgres
 
 services:
-  postgresql:
+  ailab-postgres:
     image: docker.io/pgvector/pgvector:0.8.7-pg17-trixie
     command: postgres -c shared_preload_libraries=pg_stat_statements -c pg_stat_statements.track=all
-    container_name: postgresql
+    container_name: ailab-postgres
     ports:
       - "5432:5432"
     volumes:
-      - postgresql-data:/var/lib/postgresql/data
+      - ailab-postgres-data:/var/lib/postgresql/data
     env_file:
       - path: .env
         required: false
@@ -27,13 +27,13 @@ services:
       - lab
     restart: unless-stopped
 
-  cloudbeaver:
+  ailab-cloudbeaver:
     image: docker.io/dbeaver/cloudbeaver:26.3.0
-    container_name: cloudbeaver
+    container_name: ailab-cloudbeaver
     ports:
       - "8978:8978"
     volumes:
-      - cloudbeaver-data:/opt/cloudbeaver/workspace
+      - ailab-cloudbeaver-data:/opt/cloudbeaver/workspace
     env_file:
       - path: .env
         required: false
@@ -45,7 +45,7 @@ services:
       start_period: 60s
     mem_limit: 1g
     depends_on:
-      postgresql:
+      ailab-postgres:
         condition: service_healthy
     networks:
       - default
@@ -54,15 +54,15 @@ services:
 
 networks:
   default:
-    name: postgresql
+    name: ailab-postgres
     driver: bridge
   # Shared by the stacks, so they reach each other by container name.
   lab:
-    name: ai-engineering-lab
+    name: ailab-net
     external: true
 
 volumes:
-  postgresql-data:
-    name: postgresql-data
-  cloudbeaver-data:
-    name: cloudbeaver-data
+  ailab-postgres-data:
+    name: ailab-postgres-data
+  ailab-cloudbeaver-data:
+    name: ailab-cloudbeaver-data

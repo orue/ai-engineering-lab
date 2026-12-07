@@ -1,0 +1,7 @@
+# Managed by ai-engineering-lab: ailab-jupyter.network
+[Network]
+NetworkName=ailab-jupyter
+Driver=bridge
+
+[Install]
+WantedBy=default.target

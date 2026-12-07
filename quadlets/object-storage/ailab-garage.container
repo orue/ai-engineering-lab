@@ -1,18 +1,18 @@
-# Managed by ai-engineering-lab: garage.container
+# Managed by ai-engineering-lab: ailab-garage.container
 [Unit]
 Description=Garage S3-compatible Object Storage (single node)
-After=object-storage-network.service
-Requires=object-storage-network.service
+After=ailab-object-storage-network.service
+Requires=ailab-object-storage-network.service
 
 [Container]
-ContainerName=garage
+ContainerName=ailab-garage
 Image=docker.io/dxflrs/garage:v2.6.0
 PublishPort=3900:3900
 PublishPort=127.0.0.1:3903:3903
-Network=object-storage.network
-Network=ai-engineering-lab.network
-Volume=garage-data.volume:/var/lib/garage/data:Z
-Volume=garage-meta.volume:/var/lib/garage/meta:Z
+Network=ailab-object-storage.network
+Network=ailab-net.network
+Volume=ailab-garage-data.volume:/var/lib/garage/data:Z
+Volume=ailab-garage-meta.volume:/var/lib/garage/meta:Z
 Volume=%h/.config/containers/systemd/garage.toml:/etc/garage.toml:ro,Z
 EnvironmentFile=%h/.config/containers/systemd/.env
 HealthCmd=/garage status

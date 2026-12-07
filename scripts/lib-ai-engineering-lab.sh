@@ -13,7 +13,7 @@ AI_ENGINEERING_LAB_ENV_FILE="$AI_ENGINEERING_LAB_SETTINGS_DIR/.env"
 
 # The network stacks share, so one reaches another by container name. It
 # belongs to no stack: removing a stack leaves it, reset.sh removes it.
-AI_ENGINEERING_LAB_NETWORK="ai-engineering-lab"
+AI_ENGINEERING_LAB_NETWORK="ailab-net"
 
 # Where Docker compose projects are deployed (one subdir per stack).
 COMPOSE_DEPLOY_DIR="${COMPOSE_DEPLOY_DIR:-$HOME/.config/ai-engineering-lab/compose}"
@@ -99,7 +99,7 @@ fi
 # All comma-separated. Use IFS=',' to split when needed.
 # ──────────────────────────────────────────────────────────────
 
-STACK_ORDER=("postgresql" "object-storage" "llm" "jupyter" "dashboard")
+STACK_ORDER=("postgres" "object-storage" "llm" "jupyter" "dashboard")
 
 # Stacks in the catalog that have no installer yet. They have catalog data
 # (below) and show up in catalog.sh and the dashboard as "planned", but no menu,
@@ -113,7 +113,7 @@ declare -A PLANNED_STACK_NAMES=(
 )
 
 declare -A STACK_NAMES=(
-    [postgresql]="PostgreSQL + CloudBeaver"
+    [postgres]="PostgreSQL + CloudBeaver"
     [object-storage]="Object storage (Garage)"
     [llm]="LLM gateway (Ollama + LiteLLM)"
     [jupyter]="JupyterLab"
@@ -121,7 +121,7 @@ declare -A STACK_NAMES=(
 )
 
 declare -A STACK_DESCRIPTIONS=(
-    [postgresql]="Database (pgvector) + admin UI"
+    [postgres]="Database (pgvector) + admin UI"
     [object-storage]="S3-compatible storage"
     [llm]="Local models behind one API"
     [jupyter]="Notebooks with the AI/data libraries"
@@ -129,31 +129,31 @@ declare -A STACK_DESCRIPTIONS=(
 )
 
 declare -A STACK_SERVICES=(
-    [postgresql]="postgresql.service,cloudbeaver.service"
-    [object-storage]="garage.service"
-    [llm]="ollama.service,litellm.service"
-    [jupyter]="jupyter.service"
-    [dashboard]="dashboard.service"
+    [postgres]="ailab-postgres.service,ailab-cloudbeaver.service"
+    [object-storage]="ailab-garage.service"
+    [llm]="ailab-ollama.service,ailab-litellm.service"
+    [jupyter]="ailab-jupyter.service"
+    [dashboard]="ailab-dashboard.service"
 )
 
 declare -A STACK_QUADLETS=(
-    [postgresql]="postgresql.container,cloudbeaver.container,postgresql.volume,cloudbeaver.volume,postgresql.network"
-    [object-storage]="garage.container,garage-data.volume,garage-meta.volume,object-storage.network"
-    [llm]="ollama.container,litellm.container,ollama-data.volume,llm.network"
-    [jupyter]="jupyter.container,jupyter-work.volume,jupyter-packages.volume,jupyter.network"
-    [dashboard]="dashboard.container,dashboard.volume,dashboard.network"
+    [postgres]="ailab-postgres.container,ailab-cloudbeaver.container,ailab-postgres-data.volume,ailab-cloudbeaver-data.volume,ailab-postgres.network"
+    [object-storage]="ailab-garage.container,ailab-garage-data.volume,ailab-garage-meta.volume,ailab-object-storage.network"
+    [llm]="ailab-ollama.container,ailab-litellm.container,ailab-ollama-data.volume,ailab-llm.network"
+    [jupyter]="ailab-jupyter.container,ailab-jupyter-work.volume,ailab-jupyter-packages.volume,ailab-jupyter.network"
+    [dashboard]="ailab-dashboard.container,ailab-dashboard-app.volume,ailab-dashboard.network"
 )
 
 declare -A STACK_VOLUMES=(
-    [postgresql]="postgresql-data,cloudbeaver-data"
-    [object-storage]="garage-data,garage-meta"
-    [llm]="ollama-data"
-    [jupyter]="jupyter-work,jupyter-packages"
-    [dashboard]="dashboard-app"
+    [postgres]="ailab-postgres-data,ailab-cloudbeaver-data"
+    [object-storage]="ailab-garage-data,ailab-garage-meta"
+    [llm]="ailab-ollama-data"
+    [jupyter]="ailab-jupyter-work,ailab-jupyter-packages"
+    [dashboard]="ailab-dashboard-app"
 )
 
 declare -A STACK_IMAGES=(
-    [postgresql]="docker.io/pgvector/pgvector:0.8.7-pg17-trixie,docker.io/dbeaver/cloudbeaver:26.3.0"
+    [postgres]="docker.io/pgvector/pgvector:0.8.7-pg17-trixie,docker.io/dbeaver/cloudbeaver:26.3.0"
     [object-storage]="docker.io/dxflrs/garage:v2.6.0"
     [llm]="docker.io/ollama/ollama:0.40.21,ghcr.io/berriai/litellm:v1.112.2"
     [jupyter]="quay.io/jupyter/scipy-notebook:2026-12-03"
@@ -181,7 +181,7 @@ HELPER_IMAGES=("docker.io/library/alpine:3.24.4" "$RCLONE_IMAGE")
 LEGACY_IMAGES=("docker.io/library/postgres:17" "docker.io/dpage/pgadmin4:9.12" "docker.io/library/alpine:latest")
 
 declare -A STACK_SCRIPTS=(
-    [postgresql]="install-postgresql.sh"
+    [postgres]="install-postgres.sh"
     [object-storage]="install-object-storage.sh"
     [llm]="install-llm.sh"
     [jupyter]="install-jupyter.sh"
@@ -206,27 +206,27 @@ declare -A STACK_SCRIPTS=(
 # ──────────────────────────────────────────────────────────────
 
 declare -A STACK_TIER=(
-    [postgresql]="minimum" [object-storage]="minimum" [llm]="minimum"
+    [postgres]="minimum" [object-storage]="minimum" [llm]="minimum"
     [jupyter]="minimum" [dashboard]="minimum"
     [langfuse]="recommended" [pipelines]="recommended" [monitoring]="recommended"
 )
 
 declare -A STACK_RAM_MB=(
-    [postgresql]=1500 [object-storage]=300 [llm]=4500 [jupyter]=2500 [dashboard]=50
+    [postgres]=1500 [object-storage]=300 [llm]=4500 [jupyter]=2500 [dashboard]=50
     [langfuse]=4000 [pipelines]=3500 [monitoring]=1200
 )
 
 declare -A STACK_PHASE=(
-    [postgresql]="1-sql" [object-storage]="2-data" [pipelines]="2-data"
+    [postgres]="1-sql" [object-storage]="2-data" [pipelines]="2-data"
     [llm]="3-llm" [jupyter]="4-agents"
     [langfuse]="5-observability" [monitoring]="5-observability" [dashboard]="5-observability"
 )
 
 declare -A STACK_DEPENDS=(
-    [llm]="postgresql"
-    [jupyter]="llm,postgresql,object-storage"
-    [langfuse]="postgresql,object-storage"
-    [pipelines]="postgresql,object-storage"
+    [llm]="postgres"
+    [jupyter]="llm,postgres,object-storage"
+    [langfuse]="postgres,object-storage"
+    [pipelines]="postgres,object-storage"
 )
 
 # "external" was run against a second Garage standing in for a provider, not a
@@ -236,13 +236,13 @@ declare -A STACK_S3_TESTED=(
 )
 
 declare -A STACK_ROLE=(
-    [postgresql]="data" [object-storage]="data" [pipelines]="data"
+    [postgres]="data" [object-storage]="data" [pipelines]="data"
     [llm]="ai" [jupyter]="ai" [langfuse]="ai"
     [dashboard]="platform" [monitoring]="platform"
 )
 
 declare -A STACK_SKILLS=(
-    [postgresql]="sql,data-modeling,vector-search,query-tuning"
+    [postgres]="sql,data-modeling,vector-search,query-tuning"
     [object-storage]="object-storage,s3-api,data-lake"
     [llm]="llm-serving,api-gateway,model-routing"
     [jupyter]="python,data-analysis,agents,rag-evaluation"
@@ -253,7 +253,7 @@ declare -A STACK_SKILLS=(
 )
 
 declare -A STACK_CLOUD_EQUIV=(
-    [postgresql]="RDS / Cloud SQL / pgvector on Aurora"
+    [postgres]="RDS / Cloud SQL / pgvector on Aurora"
     [object-storage]="S3 / GCS / Azure Blob"
     [llm]="Bedrock / Azure OpenAI / Vertex AI"
     [jupyter]="SageMaker Studio / Vertex Workbench"
@@ -264,7 +264,7 @@ declare -A STACK_CLOUD_EQUIV=(
 )
 
 declare -A STACK_DOCS_URL=(
-    [postgresql]="https://www.postgresql.org/docs/17/"
+    [postgres]="https://www.postgresql.org/docs/17/"
     [object-storage]="https://garagehq.deuxfleurs.fr/documentation/"
     [llm]="https://docs.litellm.ai/"
     [jupyter]="https://jupyterlab.readthedocs.io/"
@@ -275,7 +275,7 @@ declare -A STACK_DOCS_URL=(
 )
 
 declare -A STACK_SUMMARY=(
-    [postgresql]="PostgreSQL 17 with pgvector and pg_stat_statements, plus CloudBeaver to browse it."
+    [postgres]="PostgreSQL 17 with pgvector and pg_stat_statements, plus CloudBeaver to browse it."
     [object-storage]="Garage, a single-node S3-compatible store with ready-made buckets."
     [llm]="Ollama runs local models; LiteLLM puts one OpenAI-compatible API in front of them."
     [jupyter]="JupyterLab with DuckDB, dlt, Polars, LangGraph, Pydantic AI, MCP and Ragas, wired to the gateway."
@@ -288,24 +288,29 @@ declare -A STACK_SUMMARY=(
 # Service-level data: display name, port, protocol per service
 # Format: "DisplayName:port:protocol" (port empty = internal only)
 declare -A SERVICE_INFO=(
-    [postgresql.service]="PostgreSQL:5432:tcp"
-    [cloudbeaver.service]="CloudBeaver:8978:http"
-    [garage.service]="Garage S3:3900:tcp"
-    [ollama.service]="Ollama::none"
-    [litellm.service]="LiteLLM:4000:http"
-    [jupyter.service]="JupyterLab:8888:http"
-    [dashboard.service]="Dashboard:8090:http"
+    [ailab-postgres.service]="PostgreSQL:5432:tcp"
+    [ailab-cloudbeaver.service]="CloudBeaver:8978:http"
+    [ailab-garage.service]="Garage S3:3900:tcp"
+    [ailab-ollama.service]="Ollama::none"
+    [ailab-litellm.service]="LiteLLM:4000:http"
+    [ailab-jupyter.service]="JupyterLab:8888:http"
+    [ailab-dashboard.service]="Dashboard:8090:http"
 )
 
 # UFW port rules per service
 declare -A SERVICE_UFW_PORTS=(
-    [postgresql.service]="5432/tcp"
-    [cloudbeaver.service]="8978/tcp"
-    [garage.service]="3900/tcp"
-    [litellm.service]="4000/tcp"
-    [jupyter.service]="8888/tcp"
-    [dashboard.service]="8090/tcp"
+    [ailab-postgres.service]="5432/tcp"
+    [ailab-cloudbeaver.service]="8978/tcp"
+    [ailab-garage.service]="3900/tcp"
+    [ailab-litellm.service]="4000/tcp"
+    [ailab-jupyter.service]="8888/tcp"
+    [ailab-dashboard.service]="8090/tcp"
 )
+
+# A stack key written by an earlier version (server list, BACKUP_STACKS).
+current_stack_key() {
+    case "$1" in postgresql) echo postgres ;; *) echo "$1" ;; esac
+}
 
 # ── Catalog helpers ───────────────────────────────────────────
 
@@ -588,6 +593,9 @@ backup_setting() {
     local key="$1" val="${!1:-}"
     [ -n "$val" ] || val=$(get_env_value "$key") || true
     [ -n "$val" ] || val=$(backup_default "$key")
+    if [ "$key" = BACKUP_STACKS ]; then
+        val=$(sed -E 's/(^|[ ,])postgresql($|[ ,])/\1postgres\2/g' <<< "$val")
+    fi
     echo "$val"
 }
 
@@ -1580,11 +1588,11 @@ volume_write_file() {
     ' sh "$path" "$mode"
 }
 
-# Run SQL as the superuser in the postgresql container: pg_exec <db> <sql>.
+# Run SQL as the superuser in the PostgreSQL container: pg_exec <db> <sql>.
 pg_exec() {
     local db="$1" sql="$2" user
     user=$(get_env_value POSTGRES_USER 2>/dev/null || true)
-    engine exec -i postgresql psql -v ON_ERROR_STOP=1 -U "${user:-postgres}" -d "$db" -tAq -c "$sql"
+    engine exec -i ailab-postgres psql -v ON_ERROR_STOP=1 -U "${user:-postgres}" -d "$db" -tAq -c "$sql"
 }
 
 # Start (or recreate after a change) every service in a staged stack.
@@ -1677,7 +1685,7 @@ copy_stack_config_files() {
 }
 
 # Fill the dashboard's volumes, which must already exist: its Caddyfile, with
-# ── Dashboard: catalog.json, status.json and the site, in the dashboard-app volume ──
+# ── Dashboard: catalog.json, status.json and the site, in the ailab-dashboard-app volume ──
 # Nothing is written to the repo: generated files go into the volume through a
 # helper container.
 
@@ -1708,7 +1716,7 @@ json_list() {
     printf '[%s]' "$out"
 }
 
-# The site (configs/dashboard) and a fresh catalog.json into dashboard-app. Also
+# The site (configs/dashboard) and a fresh catalog.json into ailab-dashboard-app. Also
 # clears what the previous dashboard left there. Shared by install-dashboard.sh
 # and update.sh. Runs in a subshell so its temp dir is always removed. Needs
 # PROJECT_DIR set by the caller.
@@ -1719,7 +1727,7 @@ seed_dashboard() (
     "$PROJECT_DIR/scripts/catalog.sh" > "$tmp/catalog.json" || exit 1
     cp "$PROJECT_DIR/configs/dashboard/index.html" "$PROJECT_DIR/configs/dashboard/style.css" \
         "$PROJECT_DIR/configs/dashboard/app.js" "$tmp/"
-    engine run --rm -v dashboard-app:/data:Z -v "$tmp:/src:ro" "$HELPER_IMAGE" sh -c '
+    engine run --rm -v ailab-dashboard-app:/data:Z -v "$tmp:/src:ro" "$HELPER_IMAGE" sh -c '
         cp /src/index.html /src/style.css /src/app.js /src/catalog.json /data/
         rm -rf /data/marked.min.js /data/purify.min.js /data/config.json /data/docs
     '
@@ -1729,7 +1737,7 @@ seed_dashboard() (
 # batched state query (refresh_states). Needs the dashboard volume; does
 # nothing when the dashboard isn't installed or the runtime can't be queried.
 write_dashboard_status() {
-    engine volume inspect dashboard-app &>/dev/null || return 0
+    engine volume inspect ailab-dashboard-app &>/dev/null || return 0
     refresh_states --no-sudo
     [ "$STATES_KNOWN" = true ] && [ "$RT_STATUS" = ok ] || return 0
     load_config 2>/dev/null || true
@@ -1769,7 +1777,7 @@ write_dashboard_status() {
         stacks_json+="$(json_str "$stack"):{\"state\":$(json_str "$state"),\"host\":$(json_str "$(get_stack_host "$stack")"),\"services\":{$svcs_json}}"
     done
     json+="\"installed_ram_mb\":$used,\"stacks\":{$stacks_json}}"
-    printf '%s\n' "$json" | volume_write_file dashboard-app status.json
+    printf '%s\n' "$json" | volume_write_file ailab-dashboard-app status.json
 }
 
 # Best effort: a failed refresh never fails the step that called it.
@@ -2045,6 +2053,7 @@ parse_registry() {
             stack)
                 if [ -z "$b" ] || [ -n "$c" ]; then err="line $n: expected 'stack <stack> <server>'"; break; fi
                 if ! registry_field_ok stack "$a"; then err="line $n: bad stack name '$a'"; break; fi
+                a=$(current_stack_key "$a")
                 if [ -n "${STACK_SERVER[$a]:-}" ]; then err="line $n: stack '$a' is placed twice"; break; fi
                 STACK_SERVER[$a]="$b" ;;
             *)
@@ -2328,7 +2337,7 @@ update_env_hosts() {
     [ -f "$AI_ENGINEERING_LAB_ENV_FILE" ] || return 0
     [ "${DEPLOYMENT_MODE:-single}" = "multi" ] || return 0
     local host current
-    host=$(get_stack_host postgresql)
+    host=$(get_stack_host postgres)
     current=$(get_env_value POSTGRES_HOST 2>/dev/null || true)
     [ "$current" = "$host" ] && return 0
     _write_key_line "$AI_ENGINEERING_LAB_ENV_FILE" POSTGRES_HOST "POSTGRES_HOST=$host" || return 1

@@ -4,9 +4,9 @@
 name: dashboard
 
 services:
-  dashboard:
+  ailab-dashboard:
     image: docker.io/library/caddy:2.11.2-alpine
-    container_name: dashboard
+    container_name: ailab-dashboard
     command:
       - caddy
       - file-server
@@ -17,7 +17,7 @@ services:
     ports:
       - "8090:80"
     volumes:
-      - dashboard-app:/srv:ro
+      - ailab-dashboard-app:/srv:ro
     healthcheck:
       test: ["CMD-SHELL", "wget -qO /dev/null http://localhost:80/ || exit 1"]
       interval: 30s
@@ -31,13 +31,13 @@ services:
 
 networks:
   default:
-    name: dashboard
+    name: ailab-dashboard
     driver: bridge
   # Shared by the stacks, so they reach each other by container name.
   lab:
-    name: ai-engineering-lab
+    name: ailab-net
     external: true
 
 volumes:
-  dashboard-app:
-    name: dashboard-app
+  ailab-dashboard-app:
+    name: ailab-dashboard-app

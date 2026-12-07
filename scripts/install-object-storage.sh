@@ -50,11 +50,11 @@ start_stack "object-storage"
 # New definitions reach services that were already running.
 [ "$was_installed" = false ] || apply_stack "object-storage"
 
-garage() { engine exec garage /garage "$@"; }
+garage() { engine exec ailab-garage /garage "$@"; }
 
 echo "Waiting for Garage..."
-if ! wait_for_container garage 90; then
-    ui_error "Garage isn't healthy. Check: ${AI_ENGINEERING_LAB_RUNTIME} logs / journalctl --user -xeu garage"
+if ! wait_for_container ailab-garage 90; then
+    ui_error "Garage isn't healthy. Check: ${AI_ENGINEERING_LAB_RUNTIME} logs / journalctl --user -xeu ailab-garage"
     exit 1
 fi
 
