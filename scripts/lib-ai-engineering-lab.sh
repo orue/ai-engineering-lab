@@ -11,6 +11,10 @@ AI_ENGINEERING_LAB_CONF="${AI_ENGINEERING_LAB_CONF:-$HOME/.config/containers/sys
 AI_ENGINEERING_LAB_SETTINGS_DIR="$HOME/.config/containers/systemd"
 AI_ENGINEERING_LAB_ENV_FILE="$AI_ENGINEERING_LAB_SETTINGS_DIR/.env"
 
+# The network stacks share, so one reaches another by container name. It
+# belongs to no stack: removing a stack leaves it, reset.sh removes it.
+AI_ENGINEERING_LAB_NETWORK="ai-engineering-lab"
+
 # Where Docker compose projects are deployed (one subdir per stack).
 COMPOSE_DEPLOY_DIR="${COMPOSE_DEPLOY_DIR:-$HOME/.config/ai-engineering-lab/compose}"
 
@@ -24,6 +28,15 @@ AI_ENGINEERING_LAB_SERVERS="${AI_ENGINEERING_LAB_SERVERS:-$HOME/.config/ai-engin
 
 # The repo this library belongs to.
 _AI_ENGINEERING_LAB_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+# The server scan and its saved profile.
+source "$_AI_ENGINEERING_LAB_REPO/scripts/lib-server-profile.sh"
+# What to install there.
+source "$_AI_ENGINEERING_LAB_REPO/scripts/lib-recommend.sh"
+# Where ports are published, and new passwords.
+source "$_AI_ENGINEERING_LAB_REPO/scripts/lib-access.sh"
+# shellcheck source=lib-placement.sh
+source "$_AI_ENGINEERING_LAB_REPO/scripts/lib-placement.sh"
 
 # ──────────────────────────────────────────────────────────────
 # Colors — Catppuccin Macchiato palette (256-color approximations)
@@ -393,16 +406,6 @@ host_ram_mb() {
         return 0
     fi
     awk '/^MemTotal:/ { print int($2 / 1024); found = 1 } END { if (!found) print 0 }' /proc/meminfo 2>/dev/null || echo 0
-}
-
-# Stacks offered pre-selected: the minimum tier always, the recommended tier
-# when the host has at least 24 GB (installable stacks only).
-stacks_preselected() {
-    local ram
-    ram=$(host_ram_mb)
-    stacks_in_tier minimum
-    [ "$ram" -ge 24000 ] && stacks_in_tier recommended
-    return 0
 }
 
 # ── Service states — one batched query, not one call per service ──
@@ -1442,9 +1445,52 @@ _compose_file_args() {
     fi
 }
 
+# Docker: compose expects the shared network to exist.
+ensure_shared_network() {
+    is_docker || return 0
+    engine network inspect "$AI_ENGINEERING_LAB_NETWORK" &>/dev/null && return 0
+    engine network create "$AI_ENGINEERING_LAB_NETWORK" >/dev/null
+}
+
+# Remove the shared network and its quadlet. Fails if the network stays.
+remove_shared_network() {
+    local qdir="${QUADLET_DIR:-$AI_ENGINEERING_LAB_SETTINGS_DIR}" left=0
+    is_docker || systemctl --user stop "$AI_ENGINEERING_LAB_NETWORK-network.service" 2>/dev/null || true
+    if engine network inspect "$AI_ENGINEERING_LAB_NETWORK" &>/dev/null; then
+        engine network rm "$AI_ENGINEERING_LAB_NETWORK" &>/dev/null || left=1
+    fi
+    is_docker || rm -f "${qdir:?}/$AI_ENGINEERING_LAB_NETWORK.network"
+    return "$left"
+}
+
+# Where a container on this server reaches another service, as host:port.
+# Usage: lab_endpoint <stack> <container> <container port> <published port>
+# Another server: its address. Here: the container's name on the shared
+# network, or the host's published port while the container predates that
+# network.
+lab_endpoint() {
+    local stack="$1" ctr="$2" port="$3" published="$4" host nets
+    load_config 2>/dev/null || true
+    if ! is_local_stack "$stack"; then
+        host=$(get_stack_host "$stack")
+        case "$host" in
+            localhost | 127.0.0.1) ;;
+            *) echo "$host:$published"; return 0 ;;
+        esac
+    fi
+    # shellcheck disable=SC2016  # a Go template, expanded by the runtime
+    if nets=$(engine container inspect "$ctr" --format '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}' 2>/dev/null) \
+        && [[ " $nets " != *" $AI_ENGINEERING_LAB_NETWORK "* ]]; then
+        echo "host.containers.internal:$published"
+    else
+        echo "$ctr:$port"
+    fi
+}
+
 # docker compose for a deployed stack: compose_cmd <stack> up -d ...
 compose_cmd() {
     local stack="$1"; shift
+    if [ "${1:-}" = up ]; then ensure_shared_network || return 1; fi
     local -a fargs
     mapfile -t fargs < <(_compose_file_args "$stack")
     engine compose -p "$stack" --project-directory "$COMPOSE_DEPLOY_DIR/$stack" "${fargs[@]}" "$@"
@@ -1457,11 +1503,13 @@ compose_cmd() {
 # Needs PROJECT_DIR (and QUADLET_DIR for Podman) set by the caller.
 stage_stack() {
     local stack="$1"
+    check_publish_address || return 1
     if is_docker; then
         local dir="$COMPOSE_DEPLOY_DIR/$stack"
         mkdir -p "$dir"
         cp "$PROJECT_DIR/compose/$stack/"*.yaml "$dir/"
         apply_image_pins "$dir/"*.yaml
+        apply_publish_address "$dir/"*.yaml || return 1
         # Compose reads .env in the project dir for ${VAR} interpolation, and
         # the compose files use it as env_file too.
         ln -sfn "$AI_ENGINEERING_LAB_ENV_FILE" "$dir/.env"
@@ -1764,6 +1812,7 @@ print_status_hint() {
     local svc
     local -a svcs
     IFS=',' read -ra svcs <<< "${STACK_SERVICES[$stack]}"
+    access_hint
     echo "Check status:"
     echo "  ./scripts/health.sh $stack"
     for svc in "${svcs[@]}"; do
@@ -2577,6 +2626,7 @@ check_install_prereqs() {
         exit 1
     fi
     runtime_preflight "${1:-}"
+    ensure_publish_address
 }
 
 # ──────────────────────────────────────────────────────────────
@@ -2954,10 +3004,12 @@ stop_woken_units() {
 copy_stack_quadlets() {
     local stack="$1"
     local files
+    cp "$PROJECT_DIR/quadlets/shared/$AI_ENGINEERING_LAB_NETWORK.network" "$QUADLET_DIR/"
     IFS=',' read -ra files <<< "${STACK_QUADLETS[$stack]}"
     for f in "${files[@]}"; do
         cp "$PROJECT_DIR/quadlets/$stack/$f" "$QUADLET_DIR/"
         apply_image_pins "$QUADLET_DIR/$f"
+        apply_publish_address "$QUADLET_DIR/$f" || return 1
     done
 }
 
@@ -3255,7 +3307,7 @@ leftover_definitions() {
         done
     else
         local qdir="${QUADLET_DIR:-$AI_ENGINEERING_LAB_SETTINGS_DIR}"
-        local -A known=()
+        local -A known=(["$AI_ENGINEERING_LAB_NETWORK.network"]=1)
         local stack f
         local -a files
         for stack in "${STACK_ORDER[@]}"; do
@@ -3312,6 +3364,8 @@ collect_leftovers() {
     # What the current stacks use is never a leftover, installed or not, even
     # if an old definition names or mounts it.
     local -A keep_u=() keep_c=() keep_n=() keep_v=()
+    keep_u["$AI_ENGINEERING_LAB_NETWORK-network.service"]=1
+    keep_n["$AI_ENGINEERING_LAB_NETWORK"]=1
     local stack f
     local -a files
     for stack in "${STACK_ORDER[@]}"; do

@@ -15,6 +15,9 @@ if ! command -v ufw &>/dev/null; then
     exit 1
 fi
 
+echo "  UFW is one of the layers: a cloud provider's firewall is separate, and Docker's"
+echo "  published ports bypass UFW. To limit where ports answer: ./scripts/network-access.sh"
+
 # Build ordered list of services that have UFW ports
 UFW_SERVICES=()
 UFW_LABELS=()

@@ -202,7 +202,8 @@ each_shared() {
 @test "quadlets/ holds only listed files" {
     local stack
     load_stacks podman
-    assert_equal "$(names_in "$REPO_ROOT/quadlets")" "$(printf '%s\n' "${STACK_ORDER[@]}" | sort)"
+    assert_equal "$(names_in "$REPO_ROOT/quadlets")" "$(printf '%s\n' shared "${STACK_ORDER[@]}" | sort)"
+    assert_equal "$(names_in "$REPO_ROOT/quadlets/shared")" ai-engineering-lab.network
     for stack in "${STACK_ORDER[@]}"; do
         assert_equal "$stack: $(names_in "$REPO_ROOT/quadlets/$stack")" \
             "$stack: $(items "${STACK_QUADLETS[$stack]}" | sorted)"
@@ -352,7 +353,7 @@ each_shared() {
         assert_equal "$stack: $(quadlet_values "$stack" container Volume \
             | cut -d: -f1 | sed -n '/\.volume$/p' | sorted | uniq)" \
             "$stack: $(listed "$stack" volume | sorted)"
-        assert_equal "$stack: $(quadlet_values "$stack" container Network | sorted | uniq)" \
+        assert_equal "$stack: $(quadlet_values "$stack" container Network | grep -vx ai-engineering-lab.network | sorted | uniq)" \
             "$stack: $(listed "$stack" network | sorted)"
     done
 }
@@ -373,7 +374,7 @@ each_shared() {
     load_stacks podman
     for stack in "${STACK_ORDER[@]}"; do
         assert_equal "$stack: $(compose_declared "$stack" networks)" \
-            "$stack: default $(quadlet_values "$stack" network NetworkName)"
+            "$stack: default $(quadlet_values "$stack" network NetworkName)"$'\n'"lab ai-engineering-lab"
     done
 }
 
@@ -494,14 +495,16 @@ same_command_and_hosts() {
         "http://prometheus:$(service_port_of prometheus)"
 }
 
-@test "the Caddyfiles proxy to each service's port" {
-    local host port svc count=0
+@test "the Caddy installer reaches each service on the right ports" {
+    local stack svc port published count=0
+    # shellcheck disable=SC2016  # the script's own text, matched literally
+    local calls='s/^[a-z]*_upstream=\$(lab_endpoint \(.*\))$/\1/p'
     load_stacks podman
-    while read -r host port; do
-        svc="${host,,}"
-        assert_equal "$svc: $port" "$svc: $(service_port_of "$svc")"
+    while read -r stack svc port published; do
+        assert_equal "$svc: $published" "$svc: $(service_port_of "$svc")"
+        assert_equal "$svc: $(compose_list "$stack" "$svc" ports | grep -c "^$published:$port\$")" "$svc: 1"
+        assert_file_contains "$REPO_ROOT/configs/caddy-proxy/Caddyfile" "reverse_proxy __${svc^^}_UPSTREAM__"
         count=$((count + 1))
-    done < <(sed -n 's/.*reverse_proxy __\([A-Z]*\)_HOST__:\([0-9]*\).*/\1 \2/p' \
-        "$REPO_ROOT/configs/caddy-proxy/Caddyfile")
-    [ "$count" -gt 0 ]
+    done < <(sed -n "$calls" "$REPO_ROOT/scripts/install-caddy-proxy.sh")
+    assert_equal "$count" "$(grep -c reverse_proxy "$REPO_ROOT/configs/caddy-proxy/Caddyfile")"
 }

@@ -115,6 +115,49 @@ place_stacks() {
     echo
 }
 
+# Scan the servers and propose where each stack goes; the answer is accepted,
+# changed stack by stack, or replaced by "one server". Without a scan, or when
+# it's declined, ask stack by stack.
+choose_placement() {
+    local choice s name
+    local -a labels=()
+    if ! ui_confirm "Scan the servers and propose where each stack goes?" Yes; then
+        place_stacks
+        return
+    fi
+    echo
+    if ! fetch_server_profiles; then
+        echo
+        ui_warning "No server could be scanned: choose for each stack."
+        place_stacks
+        return
+    fi
+    propose_placement
+    ui_section "Proposed placement"
+    placement_overview
+    echo
+    choice=$(ui_choose "Use this placement?" "Accept the proposal" "Change it stack by stack" \
+        "Put the stacks not yet placed on one server") || cancelled
+    case "$choice" in
+        "Put the stacks"*)
+            for name in "${SERVER_NAMES[@]}"; do labels+=("$name (${SERVER_ADDR[$name]})"); done
+            name=$(ui_choose "Which server?" "${labels[@]}") || cancelled
+            name="${name%% (*}"
+            for s in "${STACK_ORDER[@]}"; do
+                case "${PLACE_WHY[$s]:-}" in
+                    "installed there" | "already placed there") registry_place_stack "$s" "${PLACE[$s]}" ;;
+                    *) registry_place_stack "$s" "$name" ;;
+                esac
+            done ;;
+        *)
+            for s in "${STACK_ORDER[@]}"; do registry_place_stack "$s" "${PLACE[$s]:-}"; done
+            if [ "$choice" = "Change it stack by stack" ]; then
+                echo
+                place_stacks
+            fi ;;
+    esac
+}
+
 # Save the registry here, apply it, and copy it to the other servers.
 save_and_push() {
     local before="$1"
@@ -135,6 +178,8 @@ save_and_push() {
     echo
     echo "Copying it to the other servers..."
     push_registry || true
+    echo
+    offer_cross_server_ports
 }
 
 # --- Setup flows ---
@@ -146,6 +191,7 @@ setup_single() {
         echo "    Stacks placed on other servers will be treated as installable here."
         confirm_or_exit "Switch this server to single-server mode?"
         rm -f "$AI_ENGINEERING_LAB_SERVERS"
+        rm -rf "${AI_ENGINEERING_LAB_SERVER_PROFILES:?}"
     fi
     if [ -f "$AI_ENGINEERING_LAB_CONF" ]; then
         sed -i -E '/^(SERVER_COUNT|SERVER_[0-9]+_(NAME|IP|STACKS))=/d' "$AI_ENGINEERING_LAB_CONF"
@@ -164,13 +210,13 @@ setup_new() {
     detect_host
     _registry_reset
     echo
-    echo "This machine is server 1. The others reach it over SSH, so give the"
-    echo "address, user and repo path they should use."
+    echo "First this machine. The other servers reach it over SSH, so give the"
+    echo "address, user and repo path they should use. A private or VPN address is best."
     echo
-    name=$(ask_registry_field name "Server 1 name" "$DETECTED_HOSTNAME") || cancelled
-    addr=$(ask_registry_field addr "Server 1 address" "$DETECTED_IP") || cancelled
-    user=$(ask_registry_field user "Server 1 SSH user" "${USER:-}") || cancelled
-    repo=$(ask_registry_field path "Server 1 repo path" "$PROJECT_DIR") || cancelled
+    name=$(ask_registry_field name "This machine's name" "$DETECTED_HOSTNAME") || cancelled
+    addr=$(ask_registry_field addr "Its address" "$DETECTED_IP") || cancelled
+    user=$(ask_registry_field user "SSH user here" "${USER:-}") || cancelled
+    repo=$(ask_registry_field path "Repo path here" "$PROJECT_DIR") || cancelled
     registry_set_server "$name" "$addr" "$user" "$repo"
     THIS_SERVER="$name"
 
@@ -181,11 +227,12 @@ setup_new() {
     done
     for (( i=2; i<=count; i++ )); do
         echo
+        echo "Another server ($i of $count):"
         while true; do
-            name=$(ask_registry_field name "Server $i name") || cancelled
-            addr=$(ask_registry_field addr "Server $i address") || cancelled
-            user=$(ask_registry_field user "Server $i SSH user" "${USER:-}") || cancelled
-            repo=$(ask_registry_field path "Server $i repo path" "$PROJECT_DIR") || cancelled
+            name=$(ask_registry_field name "Name") || cancelled
+            addr=$(ask_registry_field addr "Address") || cancelled
+            user=$(ask_registry_field user "SSH user" "${USER:-}") || cancelled
+            repo=$(ask_registry_field path "Repo path" "$PROJECT_DIR") || cancelled
             if [ -n "${SERVER_ADDR[$name]:-}" ]; then
                 echo "  There's already a server named $name."
                 continue
@@ -194,7 +241,7 @@ setup_new() {
         done
     done
     echo
-    place_stacks
+    choose_placement
     ui_section "Summary"
     print_layout
     confirm_or_exit "Save this configuration?"
@@ -226,7 +273,7 @@ setup_edit() {
     fi
     echo -e "${DIM}To add or remove a server: ./scripts/servers.sh (menu: Add, remove or check servers).${NC}"
     echo
-    place_stacks
+    choose_placement
     ui_section "Summary"
     print_layout
     confirm_or_exit "Save this configuration?"

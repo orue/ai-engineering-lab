@@ -7,6 +7,8 @@
     ".git/**"
   ],
   "words": [
+    "ahostsv",
+    "unscanned",
     "apparmor",
     "appdir",
     "apputils",
@@ -217,6 +219,16 @@
     "scipy",
     "trixie",
     "valkey",
-    "valuenow"
+    "valuenow",
+    "cpus",
+    "virt",
+    "nounits",
+    "Hostinger",
+    "hostinger",
+    "veth",
+    "virbr",
+    "tolower",
+    "pwned",
+    "riscv"
   ]
 }

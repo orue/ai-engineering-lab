@@ -12,6 +12,9 @@ ui_header "Caddy TLS Reverse Proxy Installer"
 
 check_install_prereqs caddy-proxy
 
+was_installed=false
+is_stack_installed caddy-proxy && was_installed=true
+
 echo "Staging stack files..."
 stage_stack "caddy-proxy"
 
@@ -24,17 +27,11 @@ if [ -f "$QUADLET_DIR/.env" ]; then
 fi
 proxy_domain="${proxy_domain:-ai-engineering-lab.local}"
 
-cloudbeaver_host=$(get_stack_host "postgresql")
-dashboard_host=$(get_stack_host "dashboard")
-grafana_host=$(get_stack_host "monitoring")
-prometheus_host=$(get_stack_host "monitoring")
-
-# Replace localhost with host.containers.internal (reachable from inside the container)
-for var in cloudbeaver_host dashboard_host grafana_host prometheus_host; do
-    if [ "${!var}" = "localhost" ] || [ "${!var}" = "127.0.0.1" ]; then
-        declare "$var=host.containers.internal"
-    fi
-done
+# Where Caddy reaches each service (name and container port when it runs here).
+cloudbeaver_upstream=$(lab_endpoint postgresql cloudbeaver 8978 8978)
+dashboard_upstream=$(lab_endpoint dashboard dashboard 80 8090)
+grafana_upstream=$(lab_endpoint monitoring grafana 3000 3000)
+prometheus_upstream=$(lab_endpoint monitoring prometheus 9090 9090)
 
 # --- Prepare Caddyfile with resolved hosts ---
 echo "Setting up Caddy configuration..."
@@ -42,10 +39,10 @@ CADDYFILE=$(mktemp) || { echo "Error: failed to create temp file"; exit 1; }
 trap 'rm -f "$CADDYFILE"' EXIT
 cp "$PROJECT_DIR/configs/caddy-proxy/Caddyfile" "$CADDYFILE"
 sed -i.bak "s|__DOMAIN__|${proxy_domain}|g" "$CADDYFILE"
-sed -i.bak "s|__CLOUDBEAVER_HOST__|${cloudbeaver_host}|g" "$CADDYFILE"
-sed -i.bak "s|__DASHBOARD_HOST__|${dashboard_host}|g" "$CADDYFILE"
-sed -i.bak "s|__GRAFANA_HOST__|${grafana_host}|g" "$CADDYFILE"
-sed -i.bak "s|__PROMETHEUS_HOST__|${prometheus_host}|g" "$CADDYFILE"
+sed -i.bak "s|__CLOUDBEAVER_UPSTREAM__|${cloudbeaver_upstream}|g" "$CADDYFILE"
+sed -i.bak "s|__DASHBOARD_UPSTREAM__|${dashboard_upstream}|g" "$CADDYFILE"
+sed -i.bak "s|__GRAFANA_UPSTREAM__|${grafana_upstream}|g" "$CADDYFILE"
+sed -i.bak "s|__PROMETHEUS_UPSTREAM__|${prometheus_upstream}|g" "$CADDYFILE"
 rm -f "${CADDYFILE}.bak"
 
 # --- Seed volumes ---
@@ -65,6 +62,8 @@ engine run --rm \
 
 echo "Starting Caddy TLS Reverse Proxy..."
 start_stack "caddy-proxy"
+# New definitions reach services that were already running.
+[ "$was_installed" = false ] || apply_stack "caddy-proxy"
 
 echo
 ui_success "Caddy TLS Reverse Proxy installed"

@@ -466,6 +466,12 @@ inventory() {
             listed_img["$img"]=1
         fi
     done
+    if [ -n "${HAVE_NETWORK[$AI_ENGINEERING_LAB_NETWORK]:-}" ]; then
+        FOUND+=("Network|$AI_ENGINEERING_LAB_NETWORK|shared")
+    fi
+    if ! is_docker && [ -f "$QUADLET_DIR/$AI_ENGINEERING_LAB_NETWORK.network" ]; then
+        FOUND+=("Quadlet file|$QUADLET_DIR/$AI_ENGINEERING_LAB_NETWORK.network|shared")
+    fi
     local r
     for r in "${UFW_RULES[@]}"; do FOUND+=("Firewall rule|${r#*|}|firewall"); done
     [ -f "$ENV_FILE" ] && FOUND+=("Settings|$ENV_FILE|settings")
@@ -484,6 +490,7 @@ print_inventory() {
         IFS='|' read -r kind item stack <<< "$entry"
         if [ "$stack" != "$last_stack" ]; then
             case "$stack" in
+                shared) label="Shared by the stacks" ;;
                 helper) label="Other images (shared, helper or build base)" ;;
                 firewall) label="Firewall (UFW) rules added by ufw-setup.sh" ;;
                 settings) label="Settings (backed up before deletion; you're asked first)" ;;
@@ -591,6 +598,9 @@ if [ "$HAVE_RUNTIME" = true ]; then
         destroy_stack --no-confirm "$stack" || incomplete+=("$stack")
     done
 
+    # Only now that no stack container uses it.
+    remove_shared_network || ui_warning "Couldn't remove network $AI_ENGINEERING_LAB_NETWORK"
+
     echo "Cleaning up remaining images..."
     for img in "${SHARED_IMAGES[@]}"; do
         # Fails (and is kept) if something else still uses it.
@@ -685,6 +695,10 @@ if [ "$wipe_settings" = true ]; then
 elif [ ${#settings_files[@]} -gt 0 ]; then
     ui_success "Kept .env and .ai-engineering-lab.conf"
 fi
+
+# The server scan is only a cache of what the machine looked like.
+rm -f "$AI_ENGINEERING_LAB_PROFILE"
+rm -rf "${AI_ENGINEERING_LAB_SERVER_PROFILES:?}"
 
 # --- Verify ---
 

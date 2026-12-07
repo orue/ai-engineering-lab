@@ -60,8 +60,8 @@ emit_catalog() {
     printf '{"version":%s,"generated":%s,' "$(json_str "$(cat "$PROJECT_DIR/VERSION" 2>/dev/null || echo unknown)")" \
         "$(json_str "$(date -u +%Y-%m-%dT%H:%M:%SZ)")"
     printf '"tiers":['
-    printf '{"id":"minimum","label":"Tier 1: minimum","note":"Pre-selected on any machine; no GPU or API keys needed."},'
-    printf '{"id":"recommended","label":"Tier 2: recommended","note":"Pre-selected with 24 GB of RAM or more."},'
+    printf '{"id":"minimum","label":"Tier 1: minimum","note":"The first step; no GPU or API keys needed."},'
+    printf '{"id":"recommended","label":"Tier 2: recommended","note":"The next step, where the server has room."},'
     printf '{"id":"optional","label":"Optional","note":"Never pre-selected."}'
     printf '],'
     printf '"phases":["1-sql","2-data","3-llm","4-agents","5-observability","6-mlops"],'

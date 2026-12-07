@@ -22,20 +22,27 @@ if [ "$(service_state postgresql.service)" != "running" ]; then
     echo "  then set LITELLM_DATABASE_URL in .env."
 fi
 
-ensure_env_value OLLAMA_DEFAULT_MODEL llama3.2:3b
+# The default model suits the machine (see docs/SERVER-SCAN.md); a value in .env wins.
+get_env_value OLLAMA_DEFAULT_MODEL >/dev/null 2>&1 \
+    || ensure_env_value OLLAMA_DEFAULT_MODEL "$(default_ollama_model)"
 ensure_env_value LITELLM_MASTER_KEY "sk-$(random_secret 24)"
 ensure_env_secret LITELLM_DB_PASSWORD 24
 model=$(get_env_value OLLAMA_DEFAULT_MODEL)
 
 # Derived settings are rewritten on every run so they follow OLLAMA_DEFAULT_MODEL
-# and POSTGRES_HOST. host.containers.internal reaches published ports of
-# the host (and, in multi-server mode, POSTGRES_HOST the other machine).
+# and where PostgreSQL is. In single-server mode a POSTGRES_HOST you set to
+# another machine wins; the server list decides in multi-server mode.
 pg_host=$(get_env_value POSTGRES_HOST 2>/dev/null || true)
-pg_host="${pg_host:-host.containers.internal}"
+load_config 2>/dev/null || true
+case "${DEPLOYMENT_MODE:-single}:$pg_host" in
+    multi:* | *: | *:localhost | *:127.0.0.1 | *:host.containers.internal)
+        pg_addr=$(lab_endpoint postgresql postgresql 5432 5432) ;;
+    *) pg_addr="$pg_host:5432" ;;
+esac
 dbpass=$(get_env_value LITELLM_DB_PASSWORD)
 _write_key_line "$AI_ENGINEERING_LAB_ENV_FILE" LITELLM_DEFAULT_MODEL "LITELLM_DEFAULT_MODEL=ollama_chat/$model"
 _write_key_line "$AI_ENGINEERING_LAB_ENV_FILE" LITELLM_DATABASE_URL \
-    "LITELLM_DATABASE_URL=postgresql://litellm:${dbpass}@${pg_host}:5432/litellm"
+    "LITELLM_DATABASE_URL=postgresql://litellm:${dbpass}@${pg_addr}/litellm"
 
 was_installed=false
 is_stack_installed llm && was_installed=true

@@ -11,6 +11,7 @@ ContainerName=jupyter
 Image=quay.io/jupyter/scipy-notebook:2026-12-03
 PublishPort=8888:8888
 Network=jupyter.network
+Network=ai-engineering-lab.network
 PodmanArgs=--add-host=host.containers.internal:host-gateway
 PodmanArgs=--memory=3g
 Volume=jupyter-work.volume:/home/jovyan/work:Z

@@ -9,6 +9,7 @@ ContainerName=cloudbeaver
 Image=docker.io/dbeaver/cloudbeaver:26.3.0
 PublishPort=8978:8978
 Network=postgresql.network
+Network=ai-engineering-lab.network
 Volume=cloudbeaver.volume:/opt/cloudbeaver/workspace:Z
 EnvironmentFile=%h/.config/containers/systemd/.env
 HealthCmd=bash -c 'echo > /dev/tcp/127.0.0.1/8978'

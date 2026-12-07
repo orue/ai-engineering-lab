@@ -12,17 +12,17 @@
 }
 
 cloudbeaver.__DOMAIN__ {
-	reverse_proxy __CLOUDBEAVER_HOST__:8978
+	reverse_proxy __CLOUDBEAVER_UPSTREAM__
 }
 
 dashboard.__DOMAIN__ {
-	reverse_proxy __DASHBOARD_HOST__:8090
+	reverse_proxy __DASHBOARD_UPSTREAM__
 }
 
 grafana.__DOMAIN__ {
-	reverse_proxy __GRAFANA_HOST__:3000
+	reverse_proxy __GRAFANA_UPSTREAM__
 }
 
 prometheus.__DOMAIN__ {
-	reverse_proxy __PROMETHEUS_HOST__:9090
+	reverse_proxy __PROMETHEUS_UPSTREAM__
 }

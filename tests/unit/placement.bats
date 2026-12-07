@@ -1,0 +1,111 @@
+#!/usr/bin/env bats
+# Placing stacks across servers from their profiles, and the ports needed
+# between them. Single-quoted code runs later, in lib's shell.
+# shellcheck disable=SC2016
+
+load ../helpers
+
+setup() {
+    sandbox_setup
+    export PROFILES="$HOME/.config/ai-engineering-lab/server-profiles"
+    mkdir -p "$PROFILES"
+}
+
+# server_profile <name> <cpus> <total MB> [key=value]... — an idle machine.
+server_profile() {
+    local file="$PROFILES/$1" cpus="$2" ram="$3" kv
+    printf '%s\n' format=1 "cpus=$cpus" "ram_total_mb=$ram" "ram_available_mb=$ram" ram_lab_mb=0 \
+        swap_mb=0 disk_free_storage_gb=500 arch=x86_64 os_supported=yes gpu=none stacks_installed= > "$file"
+    shift 3
+    for kv in "$@"; do
+        sed -i "/^${kv%%=*}=/d" "$file"
+        echo "$kv" >> "$file"
+    done
+}
+
+# two or three servers in the registry arrays, then the given code.
+with_servers() { # with_servers "<names>" <snippet>
+    lib "SERVER_NAMES=($1); STACK_SERVER=()
+        i=0; for n in $1; do i=\$((i + 1)); SERVER_ADDR[\$n]=10.0.0.\$i; SERVER_SSH_USER[\$n]=ops; SERVER_REPO[\$n]=/srv/lab; done
+        $2"
+}
+
+proposal='propose_placement; for s in "${STACK_ORDER[@]}"; do echo "$s=${PLACE[$s]}"; done'
+
+@test "a GPU server gets the stacks that use a GPU, roles stay together" {
+    server_profile data 8 32768
+    server_profile gpu 8 32768 gpu=nvidia
+    run with_servers "data gpu" "$proposal"
+    assert_success
+    assert_output_contains "llm=gpu"
+    assert_output_contains "jupyter=gpu"
+    assert_output_contains "postgresql=data"
+    assert_output_contains "object-storage=data"
+}
+
+@test "installed and already placed stacks stay" {
+    server_profile big 16 65536
+    server_profile small 4 8192 stacks_installed=postgresql
+    run with_servers "big small" "STACK_SERVER[dashboard]=small; $proposal"
+    assert_success
+    assert_output_contains "postgresql=small"
+    assert_output_contains "dashboard=small"
+    assert_output_contains "llm=big"
+}
+
+@test "three servers of mixed architecture: only usable ones are chosen" {
+    server_profile arm 4 8192 arch=aarch64
+    server_profile x86 4 16384
+    server_profile old 16 65536 os_supported=no
+    run with_servers "arm x86 old" "$proposal"
+    assert_success
+    refute_output_contains "=old"
+    assert_output_contains "llm=x86"
+}
+
+@test "a server without a profile gets nothing new, and what fits nowhere is not placed" {
+    server_profile tiny 1 2048
+    run with_servers "tiny unscanned" "$proposal"
+    assert_success
+    refute_output_contains "=unscanned"
+    assert_output_contains $'llm=\n'
+}
+
+@test "ports between servers come only from calls that cross them" {
+    run with_servers "a b" 'STACK_SERVER=([postgresql]=a [llm]=b [jupyter]=b [dashboard]=a [caddy-proxy]=a); cross_server_ports'
+    assert_success
+    assert_output "a b 5432"
+}
+
+@test "firewall rules name the other server's address; other servers' are only printed" {
+    stub ufw
+    stub sudo
+    run with_servers "a b" 'THIS_SERVER=a; STACK_SERVER=([postgresql]=a [llm]=b [jupyter]=a)
+        ui_confirm() { return 0; }; offer_cross_server_ports'
+    assert_success
+    assert_output_contains "on b:  sudo ufw allow from 10.0.0.1 to any port 4000"
+    assert_called "sudo ufw allow from 10.0.0.2 to any port 5432 proto tcp comment ai-engineering-lab: from b"
+    refute_called "10.0.0.1 to any port 4000"
+}
+
+@test "declining adds no rule" {
+    stub ufw
+    stub sudo
+    run with_servers "a b" 'THIS_SERVER=a; STACK_SERVER=([postgresql]=a [llm]=b)
+        ui_confirm() { return 1; }; offer_cross_server_ports'
+    assert_success
+    refute_called "sudo"
+}
+
+@test "a server's scan is fetched over SSH, and a bad answer drops the old one" {
+    stub ssh 'printf "%s\n" format=1 ram_total_mb=8192 cpus=4'
+    run with_servers "a b" 'THIS_SERVER=a; fetch_server_profile b'
+    assert_success
+    assert_called "cd /srv/lab && ./scripts/scan-server.sh --profile"
+    assert_file_contains "$PROFILES/b" ram_total_mb=8192
+
+    stub ssh 'echo "bash: no such file"'
+    run with_servers "a b" 'THIS_SERVER=a; fetch_server_profile b'
+    assert_failure
+    [ ! -e "$PROFILES/b" ]
+}

@@ -25,7 +25,8 @@ fi
 
 # CloudBeaver replaced pgAdmin: servers installed earlier lack its settings.
 ensure_env_value CB_ADMIN_NAME cbadmin
-ensure_env_secret CB_ADMIN_PASSWORD
+ensure_real_secret CB_ADMIN_PASSWORD cloudbeaver-data
+ensure_real_secret POSTGRES_PASSWORD postgresql-data
 
 was_installed=false
 is_stack_installed postgresql && was_installed=true

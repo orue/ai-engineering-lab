@@ -61,26 +61,28 @@ All the guides in `docs/` are listed in [docs/README.md](docs/README.md).
    12) Edit settings (.env)
 
   System
-   13) Configure servers
-   14) Migrate a stack to another server
-   15) Firewall (UFW)
-   16) Update Ubuntu packages
+   13) Scan this server
+   14) Configure servers
+   15) Migrate a stack to another server
+   16) Network access
+   17) Firewall (UFW)
+   18) Update Ubuntu packages
 
   Container runtime
-   17) Set up runtime
+   19) Set up runtime
 
   Danger zone
-   18) ! Restore volumes from backup (destructive)
-   19) ! Uninstall / Reset (destructive)
-   20) ! Upgrade Ubuntu release (destructive)
+   20) ! Restore volumes from backup (destructive)
+   21) ! Uninstall / Reset (destructive)
+   22) ! Upgrade Ubuntu release (destructive)
 
   Help
-   21) Help
-   22) About / version
+   23) Help
+   24) About / version
 
     h) Help    q) Quit
 
-  Choose [1-22, h, q]:
+  Choose [1-24, h, q]:
 ```
 
 Once a runtime is set up and stacks are installed, **Runtime**, **Checks** and **Services** fill in (see [Menu Reference](#menu-reference)).
@@ -89,10 +91,10 @@ Once a runtime is set up and stacks are installed, **Runtime**, **Checks** and *
 
 Every stack runs on either runtime, with the same container, volume and network names. The stacks are the ones that show up in 2026 AI and data engineering job postings, installed in tiers:
 
-| Tier | Stacks | Pre-selected | Needs |
+| Tier | Stacks | Recommended | Needs |
 |---|---|---|---|
-| **1: minimum** | PostgreSQL, Object storage, LLM gateway, JupyterLab, Dashboard | Always | No GPU and no API keys; about 9 GB of RAM by the catalog's estimate (under 12 GB in practice) |
-| **2: recommended** | Langfuse, Pipelines (Airflow + dbt) — *planned, not installable yet* — and Monitoring | From 24 GB of RAM | |
+| **1: minimum** | PostgreSQL, Object storage, LLM gateway, JupyterLab, Dashboard | First | No GPU and no API keys; a server with about 12 GB of RAM by the catalog's estimates, or 8 GB for **Tier 1 lite** (a 1B model, no JupyterLab) |
+| **2: recommended** | Langfuse, Pipelines (Airflow + dbt) — *planned, not installable yet* — and Monitoring | Once Tier 1 is installed, where there is room | |
 | **Optional** | Caddy Proxy | Never | |
 
 | Stack | Containers | Ports | What it is | Cloud equivalent |
@@ -111,7 +113,7 @@ Each stack belongs to one learning phase: `1-sql`, `2-data`, `3-llm`, `4-agents`
 
 - Dashboard: `http://<server>:8090`
 - JupyterLab: `http://<server>:8888` (token: `JUPYTER_TOKEN` in `.env`), then open `work/quickstart.ipynb`
-- LiteLLM: `http://<server>:4000/v1`, model `default` (key: `LITELLM_MASTER_KEY` in `.env`); the one model pulled on first install is `OLLAMA_DEFAULT_MODEL` in `.env` (default `llama3.2:3b`, about 2 GB)
+- LiteLLM: `http://<server>:4000/v1`, model `default` (key: `LITELLM_MASTER_KEY` in `.env`); the one model pulled on first install is `OLLAMA_DEFAULT_MODEL` in `.env` (when unset, the installer picks `llama3.2:3b`, `llama3.2:1b` on a Tier 1 lite server, or `llama3.1:8b` with an NVIDIA GPU of 8 GB or more)
 - CloudBeaver: `http://<server>:8978` (login: `CB_ADMIN_NAME` / `CB_ADMIN_PASSWORD` in `.env`); the database is already registered, you enter its password once
 - Garage S3: `http://<server>:3900`, region `garage`, path-style addressing (keys: `GARAGE_S3_ACCESS_KEY` / `GARAGE_S3_SECRET_KEY` in `.env`)
 
@@ -189,8 +191,8 @@ With gum, use the arrow keys and Enter, and Esc to go back (Esc on the main menu
 
 | Group | Option | What it does |
 |---|---|---|
-| Stacks | Install a stack | Install or reinstall one stack. Before setup it first asks for the runtime (as **Set up runtime**); afterwards it uses the recorded one and stops if it's missing. |
-| | Install all stacks for this server | A multi-select of the stacks assigned to this server, each with its tier and RAM estimate. Tier 1 is always pre-selected, Tier 2 too from 24 GB of RAM. It adds what the selection needs, shows the total against this server's RAM (warning, not blocking, above 85%) and installs in dependency order. Starts with the same runtime step. On a server with no stacks the header suggests it. |
+| Stacks | Install a stack | Install or reinstall one stack. Stacks are listed as **Recommended for this server**, **Also fits**, **Not recommended** (asks before installing, and says why) and **Not supported here** (can't be picked), from the [server scan](docs/SERVER-SCAN.md); it offers to scan first, and lists them plainly if you decline. Before setup it first asks for the runtime (as **Set up runtime**); afterwards it uses the recorded one and stops if it's missing. |
+| | Install all stacks for this server | A multi-select of the stacks assigned to this server, grouped as in **Install a stack**, with the [recommended](docs/SERVER-SCAN.md#recommendations) ones pre-selected. It adds what the selection needs, shows the total against this server's RAM budget, asks before installing anything not recommended and installs in dependency order. Without a scan, Tier 1 is pre-selected. Starts with the same runtime step. On a server with no stacks the header suggests it. |
 | | Remove a stack | Remove one stack. Choose **Keep data** (volumes and images stay, so a reinstall picks the data back up) or **Delete everything** (also deletes its volumes and images). |
 | Services | Health check | Table of each service's state, health check and port (`scripts/health.sh`). |
 | | Service URLs | Web and network addresses of the installed services, including HTTPS URLs when Caddy Proxy is installed. |
@@ -202,10 +204,12 @@ With gum, use the arrow keys and Enter, and Esc to go back (Esc on the main menu
 | | Back up now | Save stack volumes as `.tar.gz` archives, a PostgreSQL SQL dump and your settings (`.env`, server list), and remove the oldest backups beyond the limit (`scripts/backup.sh`). |
 | | Backup settings & schedule | Set where backups go, how many to keep, which stacks and extras they include, the days and times of the automatic backup, and an off-site copy on another machine over SSH. Shows the last result (`scripts/backup-schedule.sh`, `docs/BACKUP.md`). |
 | | Edit settings (.env) | Open your `.env` in `$VISUAL`/`$EDITOR` (or nano/vim/vi). Creates it from the template if it doesn't exist. |
-| System | Configure servers | Single- or multi-server mode and which stacks run on which server (`scripts/setup-servers.sh`). |
+| System | Scan this server | Show this machine's CPU, memory, disk, GPU, OS, provider, network and installed stacks, and save them as its server profile. Needs no root. The header says when there is no scan or it is out of date (`scripts/scan-server.sh`, [docs/SERVER-SCAN.md](docs/SERVER-SCAN.md)). |
+| | Configure servers | Single- or multi-server mode and which stacks run on which server, with a placement proposed from a scan of each server (`scripts/setup-servers.sh`). |
 | | Migrate a stack to another server | Move a stack and its data to another server over SSH (`scripts/migrate.sh`). |
 | | Add, remove or check servers | Multi-server only: list the servers, ask each for its runtime, stacks and copy of the server list, or add and remove servers (`scripts/servers.sh`). |
 | | Sync server list | Multi-server only: copy this server's server registry to the other servers, e.g. after one couldn't be reached (`scripts/sync-servers.sh`). |
+| | Network access | Choose where the stacks' ports answer: this server only, a private or Tailscale address, or every interface. Applying it installs the stacks again, which restarts them (`scripts/network-access.sh`). See [Security Notes](#security-notes). |
 | | Firewall (UFW) | Open or close the stack ports in UFW (`scripts/ufw-setup.sh`). |
 | | Update Ubuntu packages | `apt update` + `apt upgrade` for the current release (security and bug fixes). Works with nothing installed; held packages, such as a pinned Docker version, stay held. |
 | Container runtime | Runtime status | Shown once a runtime is installed. Podman and Docker side by side (installed, active, running, enabled at boot, containers, volumes, quadlet files), then checks: both running containers, the inactive one running or starting at boot, Podman's `podman-docker` shim, a `DOCKER_HOST` the lab didn't set. Changes nothing (`scripts/runtime-status.sh`). |
@@ -453,6 +457,15 @@ See [docs/LOG-MANAGEMENT.md](docs/LOG-MANAGEMENT.md) for viewing, cleaning, and 
 
 ## Security Notes
 
+**Where ports answer.** Before the first install, the lab decides from the server scan:
+
+- A server that may face the internet (a public IPv4 address, or any virtual machine, since clouds often hide the public address behind NAT) publishes ports on `127.0.0.1` only. Reach them through an SSH tunnel (`ssh -L 8888:127.0.0.1:8888 you@server`) or switch to its Tailscale or private address. With several servers it uses the private address in the server list, so they can reach each other.
+- A physical machine on a private network publishes on every interface.
+
+Servers installed earlier keep publishing everywhere until you change it under **Network access**. A provider's firewall (AWS security groups, GCP, Azure, Hetzner, DigitalOcean) is separate from UFW, and Docker's published ports bypass UFW. If you bind to a Tailscale address, Docker containers may not come back after a reboot when Tailscale starts later; restart them from the menu.
+
+**Passwords.** A new install replaces missing or `changeme_` passwords for PostgreSQL, CloudBeaver and Grafana with generated ones in `.env`. Existing data keeps its password. Prometheus and the dashboard have no login.
+
 - **Install from the repo you can read.** There is no `curl | bash` installer: you clone the repository and run the scripts from it, so you can read every script before running it.
 - **Rootless by default.** Podman runs every container as your user under systemd. Docker can run rootless too. Rootful Docker runs containers through a root daemon that only trusted users should control ([Docker docs](https://docs.docker.com/engine/security/#docker-daemon-attack-surface)), and membership in the `docker` group grants root-level privileges ([Docker docs](https://docs.docker.com/engine/install/linux-postinstall/)).
 - **What uses `sudo`:** installing packages (the runtime, gum), the firewall, enabling lingering, and Docker's setup (its apt repository, the `docker` group, rootless prerequisites). Stacks are installed and run without it.
@@ -505,6 +518,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how changes reach a server, the check
 │   ├── install-gum.sh        # Optional gum terminal UI installer
 │   ├── install-*.sh          # Per-stack installers
 │   ├── health.sh             # Service health checker with table output
+│   ├── scan-server.sh        # Scan this machine and save its server profile (--json, --profile)
+│   ├── lib-server-profile.sh # The scan and the saved profile, sourced by the shared library
+│   ├── lib-recommend.sh      # What to install on a server, from its profile
+│   ├── lib-access.sh         # Where ports are published, and new passwords
+│   ├── network-access.sh     # Choose the address ports are published on
 │   ├── update.sh             # Update containers and configs (re-pull pinned versions)
 │   ├── upgrade.sh            # Upgrade images to the latest available version
 │   ├── backup.sh             # Volume backup tool (also --scheduled, --test-remote, --push)

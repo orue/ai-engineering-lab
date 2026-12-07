@@ -10,6 +10,7 @@ Image=docker.io/pgvector/pgvector:0.8.7-pg17-trixie
 Exec=postgres -c shared_preload_libraries=pg_stat_statements -c pg_stat_statements.track=all
 PublishPort=5432:5432
 Network=postgresql.network
+Network=ai-engineering-lab.network
 Volume=postgresql.volume:/var/lib/postgresql/data:Z
 EnvironmentFile=%h/.config/containers/systemd/.env
 HealthCmd=pg_isready -U ${POSTGRES_USER:-postgres}

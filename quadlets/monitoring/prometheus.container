@@ -9,6 +9,7 @@ ContainerName=prometheus
 Image=docker.io/prom/prometheus:v3.3.0
 PublishPort=9090:9090
 Network=monitoring.network
+Network=ai-engineering-lab.network
 PodmanArgs=--memory=1g
 Volume=prometheus-data.volume:/prometheus:Z
 Volume=%h/.config/containers/systemd/prometheus.yml:/etc/prometheus/prometheus.yml:ro,Z

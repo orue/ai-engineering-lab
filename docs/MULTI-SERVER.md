@@ -36,7 +36,7 @@ Older versions kept the layout in `.ai-engineering-lab.conf` (`SERVER_COUNT`, `S
 1. Install a runtime, clone the repo and copy `.env.example` to `~/.config/containers/systemd/.env` (fill in the passwords).
 2. Run `./ai-engineering-lab.sh --setup` and choose **Multi-server — define the servers**.
 3. Enter this machine's name, address, SSH user and repo path, then the same for every other server (any number, 2 to 64).
-4. Choose the server for each stack, or **Not used**.
+4. Accept the proposed placement, change it, or choose the server for each stack yourself.
 
 The registry is saved and copied to the servers that are already reachable. The others get it when they join.
 
@@ -45,6 +45,16 @@ The registry is saved and copied to the servers that are already reachable. The 
 1. Install a runtime, clone the repo and set up `.env` as above.
 2. Run `./ai-engineering-lab.sh --setup` and choose **Multi-server — join servers already set up**.
 3. Give the address, SSH user and repo path of a server that has the registry, then pick which listed server this machine is.
+
+### Proposed placement
+
+**Configure servers** offers to scan every server over SSH (`scripts/scan-server.sh --profile` there; the answers are kept in `~/.config/ai-engineering-lab/server-profiles/`) and to propose where each stack goes:
+
+1. A stack installed on a server, or already placed in the registry, stays there.
+2. The others are placed largest first, only on a server that supports them and has the CPUs, RAM and disk left (the same budget as the install menus, see [SERVER-SCAN.md](SERVER-SCAN.md)).
+3. Among those: a server with an NVIDIA GPU for the stacks that use one, then one already holding stacks of the same role (data, AI, platform), then the one with the most RAM left.
+
+You then accept it, change it stack by stack, or put the stacks not yet placed on one server. A much larger server can end up with everything; change it if you want them spread out. A server that can't be scanned (not reachable, or its repo is older) gets nothing new. If a scan can't tell which stacks a server has installed, it says so: check those placements. The RAM figures are estimates.
 
 ### Then, on each server
 
@@ -76,21 +86,23 @@ postgresql://postgres:password@${POSTGRES_HOST}:5432/mydb
 
 ## Firewall Rules
 
-Open the required ports on each server for LAN access. Only open ports for the stacks that server hosts:
+After saving the layout, **Configure servers** lists the ports one server needs on another, offers to add this server's UFW rules and prints the commands for the others. Each rule allows only the calling server's address:
+
+| Caller | Needs on the other server |
+|--------|---------------------------|
+| LLM gateway | PostgreSQL 5432 |
+| JupyterLab | LiteLLM 4000, PostgreSQL 5432 |
+| Caddy Proxy | CloudBeaver 8978, Dashboard 8090, Grafana 3000, Prometheus 9090 |
 
 ```bash
-# Database stack
-sudo ufw allow from 10.0.0.0/24 to any port 5432 proto tcp   # PostgreSQL
-sudo ufw allow from 10.0.0.0/24 to any port 8978 proto tcp   # CloudBeaver
-
-# Web and monitoring stacks
-sudo ufw allow from 10.0.0.0/24 to any port 8090 proto tcp   # Dashboard
-sudo ufw allow from 10.0.0.0/24 to any port 8443 proto tcp   # Caddy Proxy (HTTPS)
-sudo ufw allow from 10.0.0.0/24 to any port 3000 proto tcp   # Grafana
-sudo ufw allow from 10.0.0.0/24 to any port 9090 proto tcp   # Prometheus
+sudo ufw allow from 10.0.0.1 to any port 5432 proto tcp comment 'ai-engineering-lab: from alpha'
 ```
 
-Adjust the subnet (`10.0.0.0/24`) to match your network.
+- The services must listen on an address the other server can reach: see **Network access** (`./scripts/network-access.sh`). One that publishes on `127.0.0.1` can't be reached from elsewhere.
+- UFW doesn't filter Docker's published ports, and a cloud provider's firewall is configured separately.
+- Between cloud servers, use their private network or a VPN such as Tailscale. Don't open these ports to the internet.
+
+To reach the web pages from your own computer, see [LAN-ACCESS.md](LAN-ACCESS.md) and [REMOTE-ACCESS.md](REMOTE-ACCESS.md).
 
 ## Verification
 
