@@ -27,6 +27,8 @@ _AI_ENGINEERING_LAB_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # The server scan and its saved profile.
 source "$_AI_ENGINEERING_LAB_REPO/scripts/lib-server-profile.sh"
+# What to install there.
+source "$_AI_ENGINEERING_LAB_REPO/scripts/lib-recommend.sh"
 
 # ──────────────────────────────────────────────────────────────
 # Colors — Catppuccin Macchiato palette (256-color approximations)
@@ -396,16 +398,6 @@ host_ram_mb() {
         return 0
     fi
     awk '/^MemTotal:/ { print int($2 / 1024); found = 1 } END { if (!found) print 0 }' /proc/meminfo 2>/dev/null || echo 0
-}
-
-# Stacks offered pre-selected: the minimum tier always, the recommended tier
-# when the host has at least 24 GB (installable stacks only).
-stacks_preselected() {
-    local ram
-    ram=$(host_ram_mb)
-    stacks_in_tier minimum
-    [ "$ram" -ge 24000 ] && stacks_in_tier recommended
-    return 0
 }
 
 # ── Service states — one batched query, not one call per service ──

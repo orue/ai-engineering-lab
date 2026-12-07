@@ -75,19 +75,6 @@ jupyter
 dashboard"
 }
 
-@test "caddy-proxy is optional and nothing optional is pre-selected" {
-    run lib 'stack_tier caddy-proxy; AI_ENGINEERING_LAB_HOST_RAM_MB=64000 stacks_preselected | grep -c caddy-proxy || true'
-    assert_output "optional
-0"
-}
-
-@test "pre-selection: Tier 1 always, Tier 2 from 24 GB" {
-    run lib 'AI_ENGINEERING_LAB_HOST_RAM_MB=16000 stacks_preselected | tr "\n" " "'
-    assert_output "postgresql object-storage llm jupyter dashboard "
-    run lib 'AI_ENGINEERING_LAB_HOST_RAM_MB=24000 stacks_preselected | tr "\n" " "'
-    assert_output "postgresql object-storage llm jupyter dashboard monitoring "
-}
-
 @test "Tier 1 fits in 12 GB by the catalog's own estimate" {
     run lib 'stacks_ram_total $(stacks_in_tier minimum)'
     assert_success

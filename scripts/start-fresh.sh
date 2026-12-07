@@ -65,9 +65,11 @@ for stack in "${STACK_ORDER[@]}"; do
     done
 done
 
-# Tier 1 for this server, with what it needs, in install order.
+# Tier 1 for this server, with what it needs, in install order. A dry run
+# doesn't scan, so without a current profile it shows the full Tier 1.
+[[ " $* " == *" --dry-run "* ]] || ensure_server_profile || true
 tier1=()
-for stack in $(stacks_in_tier minimum); do
+for stack in $(tier1_for_server); do
     is_local_stack "$stack" && tier1+=("$stack")
 done
 mapfile -t tier1 < <(stack_deps_resolved "${tier1[@]}")

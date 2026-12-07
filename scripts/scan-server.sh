@@ -30,6 +30,24 @@ server_profile_save || saved=false
 row() { printf '  %-12s %s\n' "$1" "$2"; }
 gb() { [[ "$1" =~ ^[0-9]+$ ]] && awk -v m="$1" 'BEGIN { printf "%.1f GB", m / 1024 }' || echo unknown; }
 
+# What Tier 1 means on this machine.
+advice() {
+    local full lite
+    local -a tier1
+    [ "$saved" = true ] && recommend_stacks "$AI_ENGINEERING_LAB_PROFILE" - "$(stacks_elsewhere)" || return 0
+    mapfile -t tier1 < <(stacks_in_tier minimum)
+    full=$(rec_ram_needed_mb "$(stacks_ram_total "${tier1[@]}")")
+    lite=$(rec_ram_needed_mb "$((STACK_RAM_MB[postgresql] + STACK_RAM_MB[object-storage] + STACK_LITE_RAM_MB[llm] + STACK_RAM_MB[dashboard]))")
+    if [ "$REC_TOO_SMALL" = true ]; then
+        ui_warning "Too small for Tier 1: ${REC_REASON[postgresql]}. Tier 1 lite needs about $(gb "$lite"), the full Tier 1 $(gb "$full")."
+    elif [ "$REC_LITE" = true ]; then
+        echo "  Room for Tier 1 lite (smaller model, no JupyterLab). The full Tier 1 needs about $(gb "$full")."
+    else
+        echo "  Room for the full Tier 1."
+    fi
+    echo
+}
+
 summary() {
     local gpu os
     ui_header "Server scan"
@@ -57,6 +75,7 @@ summary() {
     row Runtime "${SCAN[runtime]} ${SCAN[runtime_version]}"
     row Stacks "${SCAN[stacks_installed]:-none installed}"
     echo
+    advice
     case "${SCAN[provider]}" in
         bare-metal) ;;
         *) echo -e "  ${DIM}A cloud server can be reachable from the internet without a public IP here (NAT).${NC}" ;;

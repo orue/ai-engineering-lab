@@ -726,7 +726,7 @@ print_checks() {
     # First run on a machine with a runtime and no stacks: suggest Tier 1.
     if runtime_in_use && [ "$STATES_KNOWN" = true ] && [ "$RT_STATUS" = ok ] && ! any_stack_installed; then
         local -a tier1
-        mapfile -t tier1 < <(stacks_in_tier minimum)
+        mapfile -t tier1 < <(tier1_for_server)
         hints+=("No stacks yet: choose \"Install all stacks for this server\" to set up Tier 1 (about $(( $(stacks_ram_total "${tier1[@]}") / 1024 )) GB of RAM)")
     fi
 
@@ -1040,7 +1040,11 @@ install_all() {
     local stack
     local -a cands=() labels=() preidx=()
     local -A suggested=()
-    for stack in $(stacks_preselected); do suggested[$stack]=1; done
+    local present=""
+    for stack in "${STACK_ORDER[@]}"; do
+        stack_installed "$stack" && present+="${present:+,}$stack"
+    done
+    for stack in $(stacks_preselected "$present"); do suggested[$stack]=1; done
     for stack in "${STACK_ORDER[@]}"; do
         is_local_stack "$stack" || continue
         cands+=("$stack")
@@ -1059,7 +1063,7 @@ install_all() {
 
     local host_mb
     host_mb=$(host_ram_mb)
-    echo -e "  ${DIM}This server has about $(( host_mb / 1024 )) GB of RAM. Tier 1 is pre-selected; Tier 2 too from 24 GB.${NC}"
+    echo -e "  ${DIM}This server has about $(( host_mb / 1024 )) GB of RAM. What fits it as the next step is pre-selected.${NC}"
     pick_many "Install which stacks?" "${preidx[*]:-}" "${labels[@]}" || return 0
     if [ ${#PICKED[@]} -eq 0 ]; then
         echo "  Nothing selected."
@@ -1820,7 +1824,7 @@ show_about() {
 MENU=(
     "#|Stacks|"
     "install|Install a stack|Pick one stack and install or reinstall it."
-    "install_all|Install all stacks for this server|Pick the stacks assigned to this server (Tier 1 is pre-selected, Tier 2 too from 24 GB of RAM); what they need is added and everything installs in dependency order."
+    "install_all|Install all stacks for this server|Pick the stacks assigned to this server (what the server scan recommends for this machine is pre-selected); what they need is added and everything installs in dependency order."
     "remove|Remove a stack|Remove one stack. Choose whether to keep its data (volumes) or delete it."
     "#|Services|"
     "health|Health check|Show each service's state, health check and port in a table."

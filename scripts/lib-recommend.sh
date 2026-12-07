@@ -1,0 +1,316 @@
+#!/usr/bin/env bash
+# lib-recommend.sh — What to install on a server, from its profile and the
+# catalog. Sourced by lib-ai-engineering-lab.sh. recommend_stacks reads only the
+# profile file and the catalog arrays, so the same input gives the same answer.
+# The rules are described in docs/SERVER-SCAN.md.
+# Its data and results are read by the scripts that source it, not here.
+# shellcheck disable=SC2034
+
+# ── Budget ────────────────────────────────────────────────────
+# RAM kept for the OS: a share of the total, within these bounds.
+REC_OS_RESERVE_PCT=10
+REC_OS_RESERVE_MIN_MB=768     # an idle Ubuntu server and the runtime
+REC_OS_RESERVE_MAX_MB=2048    # a large machine's OS needs no more
+# The share of the remaining RAM stacks may fill; the rest absorbs peaks.
+REC_BUDGET_PCT=85
+# Disk kept free for logs, image updates and the OS.
+REC_DISK_RESERVE_GB=10
+# VRAM from which the larger model is the default (8 GB cards report ~8188).
+REC_GPU_MODEL_VRAM_MB=8000
+
+# ── Requirements per stack (estimates, not measurements) ──────
+# STACK_RAM_MB (typical use) is with the rest of the catalog.
+declare -A STACK_MIN_RAM_MB=(
+    [postgresql]=512 [object-storage]=128 [llm]=3072 [jupyter]=1024 [dashboard]=32
+    [monitoring]=768 [caddy-proxy]=64 [langfuse]=3072 [pipelines]=2048
+)
+declare -A STACK_MIN_CPU=(
+    [postgresql]=1 [object-storage]=1 [llm]=2 [jupyter]=1 [dashboard]=1
+    [monitoring]=2 [caddy-proxy]=1 [langfuse]=2 [pipelines]=2
+)
+# Images and a little data.
+declare -A STACK_DISK_GB=(
+    [postgresql]=3 [object-storage]=2 [llm]=10 [jupyter]=8 [dashboard]=1
+    [monitoring]=5 [caddy-proxy]=1 [langfuse]=10 [pipelines]=8
+)
+# both | amd64 | arm64: an architecture counts only if every image has it.
+# Planned stacks are verified when their images are chosen.
+declare -A STACK_ARCH=(
+    [postgresql]=both [object-storage]=both [llm]=both [jupyter]=both [dashboard]=both
+    [monitoring]=both [caddy-proxy]=both [langfuse]=both [pipelines]=both
+)
+# none | optional | required
+declare -A STACK_GPU=(
+    [postgresql]=none [object-storage]=none [llm]=optional [jupyter]=optional [dashboard]=none
+    [monitoring]=none [caddy-proxy]=none [langfuse]=none [pipelines]=none
+)
+
+# ── Tier 1 lite ───────────────────────────────────────────────
+# Used when the full Tier 1 is over the machine's budget: a 1B model, and these
+# stacks are left out.
+declare -A STACK_LITE_RAM_MB=([llm]=2500)
+declare -A STACK_LITE_MIN_RAM_MB=([llm]=2048)
+LITE_EXCLUDED=(jupyter)
+
+# ── Results of recommend_stacks ───────────────────────────────
+declare -A REC_VERDICT=()  # installed | elsewhere | recommended | fits | not-recommended | unsupported
+declare -A REC_REASON=()
+REC_BUDGET_MB=0
+REC_LITE=false
+REC_TOO_SMALL=false
+
+_rec_in() { # _rec_in <word> <word>...
+    local w="$1" x
+    shift
+    for x in "$@"; do [ "$x" = "$w" ] && return 0; done
+    return 1
+}
+
+_rec_num() { # the value if it is a number, else the fallback
+    [[ "$1" =~ ^[0-9]+$ ]] && echo "$1" || echo "$2"
+}
+
+_rec_ram() { # RAM_MB of a stack, in the current (lite or full) form
+    if [ "$REC_LITE" = true ] && [ -n "${STACK_LITE_RAM_MB[$1]:-}" ]; then echo "${STACK_LITE_RAM_MB[$1]}"
+    else echo "${STACK_RAM_MB[$1]:-0}"; fi
+}
+
+_rec_min_ram() {
+    if [ "$REC_LITE" = true ] && [ -n "${STACK_LITE_MIN_RAM_MB[$1]:-}" ]; then echo "${STACK_LITE_MIN_RAM_MB[$1]}"
+    else echo "${STACK_MIN_RAM_MB[$1]:-0}"; fi
+}
+
+# Why a stack can't run here at all, or nothing. Uses the caller's os_ok, arch, gpu.
+_rec_unsupported() {
+    local s="$1"
+    if [ "$os_ok" = no ]; then echo "this OS isn't supported (Ubuntu 24.04 or newer)"
+    elif [ "$arch" != amd64 ] && [ "$arch" != arm64 ]; then echo "this CPU architecture isn't supported"
+    elif [ "${STACK_ARCH[$s]:-both}" != both ] && [ "${STACK_ARCH[$s]}" != "$arch" ]; then
+        echo "no $arch image"
+    elif [ "${STACK_GPU[$s]:-none}" = required ] && [ "$gpu" != nvidia ]; then echo "needs an NVIDIA GPU"
+    fi
+}
+
+# Whether a stack and everything it still needs fit in what is left. Sets
+# `bundle`, `need_mb`, `need_gb` and, when it doesn't fit, `why`. Uses the
+# caller's state.
+_rec_check() {
+    local s="$1" d min_mb=0
+    bundle=() need_mb=0 need_gb=0 why=""
+    while read -r d; do
+        [ -n "${taken[$d]:-}" ] && continue
+        bundle+=("$d")
+    done < <(stack_deps_resolved "$s")
+
+    for d in "${bundle[@]}"; do
+        local dep_of=""
+        [ "$d" = "$s" ] || dep_of="needs $(catalog_name "$d"): "
+        why=$(_rec_unsupported "$d")
+        if [ -z "$why" ] && [ "$REC_LITE" = true ] && _rec_in "$d" "${LITE_EXCLUDED[@]}"; then
+            why="left out of Tier 1 lite"
+        fi
+        if [ -z "$why" ] && [ "$cpus" -lt "${STACK_MIN_CPU[$d]:-1}" ]; then
+            why="needs ${STACK_MIN_CPU[$d]} CPUs, this server has $cpus"
+        fi
+        if [ -n "$why" ]; then why="$dep_of$why"; return 1; fi
+        need_mb=$((need_mb + $(_rec_ram "$d")))
+        min_mb=$((min_mb + $(_rec_min_ram "$d")))
+        need_gb=$((need_gb + ${STACK_DISK_GB[$d]:-0}))
+    done
+
+    local left=$((REC_BUDGET_MB - used_mb))
+    [ "$left" -ge 0 ] || left=0
+    if [ "$need_mb" -gt "$left" ]; then
+        why="needs about $need_mb MB of RAM with what it requires, $left MB left"
+        if [ "$swap" = 0 ] && [ "$min_mb" -le "$left" ]; then why+=" (adding swap would let it run)"; fi
+        return 1
+    fi
+    if [ "$need_gb" -gt "$disk_left" ]; then
+        why="needs about $need_gb GB of disk, $disk_left GB free above the reserve"
+        return 1
+    fi
+    return 0
+}
+
+# recommend_stacks [profile file] [installed, comma-separated | -] [elsewhere, comma-separated]
+# "-" (the default) takes the installed stacks from the profile. Stacks
+# "elsewhere" run on another server: they satisfy dependencies and use no RAM
+# here. Fills REC_VERDICT and REC_REASON for every catalog stack, REC_BUDGET_MB,
+# REC_LITE and REC_TOO_SMALL. Fails when the profile can't tell the RAM.
+recommend_stacks() {
+    local file="${1:-$AI_ENGINEERING_LAB_PROFILE}" installed="${2:--}" elsewhere="${3:-}"
+    REC_VERDICT=() REC_REASON=() REC_BUDGET_MB=0 REC_LITE=false REC_TOO_SMALL=false
+
+    _rec_get() { server_profile_get "$1" "$file" || true; }
+
+    local total available lab reserve other=0 usable cpus swap disk_left os_ok arch gpu
+    total=$(_rec_get ram_total_mb)
+    [[ "$total" =~ ^[0-9]+$ ]] || return 1
+    available=$(_rec_num "$(_rec_get ram_available_mb)" "$total")
+    lab=$(_rec_get ram_lab_mb)
+    reserve=$((total * REC_OS_RESERVE_PCT / 100))
+    [ "$reserve" -ge "$REC_OS_RESERVE_MIN_MB" ] || reserve=$REC_OS_RESERVE_MIN_MB
+    [ "$reserve" -le "$REC_OS_RESERVE_MAX_MB" ] || reserve=$REC_OS_RESERVE_MAX_MB
+    # Memory taken by things that aren't the lab. Unknown lab use would count
+    # the lab's own containers against it, so nothing is subtracted then.
+    if [[ "$lab" =~ ^[0-9]+$ ]]; then other=$((total - available - lab - reserve)); fi
+    [ "$other" -ge 0 ] || other=0
+    usable=$((total - reserve - other))
+    [ "$usable" -ge 0 ] || usable=0
+    REC_BUDGET_MB=$((usable * REC_BUDGET_PCT / 100))
+
+    cpus=$(_rec_num "$(_rec_get cpus)" 1)
+    swap=$(_rec_num "$(_rec_get swap_mb)" unknown)
+    disk_left=$(_rec_num "$(_rec_get disk_free_storage_gb)" 1000000)
+    disk_left=$((disk_left - REC_DISK_RESERVE_GB))
+    [ "$disk_left" -ge 0 ] || disk_left=0
+    os_ok=$(_rec_get os_supported)
+    case "$(_rec_get arch)" in
+        x86_64 | amd64) arch=amd64 ;;
+        aarch64 | arm64) arch=arm64 ;;
+        *) arch=other ;;
+    esac
+    gpu=$(_rec_get gpu)
+    [ "$installed" != - ] || installed=$(_rec_get stacks_installed)
+
+    local s
+    local -a tier1=()
+    for s in $(stacks_in_tier minimum); do
+        [[ ",$elsewhere," == *",$s,"* ]] || tier1+=("$s")
+    done
+    [ "$(stacks_ram_total "${tier1[@]}")" -le "$REC_BUDGET_MB" ] || REC_LITE=true
+
+    local used_mb=0 need_mb need_gb why next_tier="" tier d
+    local -a bundle order
+    local -A taken=()
+    mapfile -t order < <(catalog_stacks)
+    mapfile -t order < <(stack_deps_resolved "${order[@]}")
+
+    for s in "${order[@]}"; do
+        if [[ ",$elsewhere," == *",$s,"* ]]; then
+            taken[$s]=1
+            REC_VERDICT[$s]=elsewhere REC_REASON[$s]="runs on another server"
+            continue
+        fi
+        [[ ",$installed," == *",$s,"* ]] || continue
+        taken[$s]=1
+        used_mb=$((used_mb + $(_rec_ram "$s")))
+        REC_VERDICT[$s]=installed REC_REASON[$s]="installed"
+    done
+
+    # The next step: the lowest tier that still misses a stack this server can have.
+    for tier in minimum recommended; do
+        for s in $(stacks_in_tier "$tier"); do
+            [ -z "${taken[$s]:-}" ] && [ -z "$(_rec_unsupported "$s")" ] || continue
+            [ "$REC_LITE" = true ] && _rec_in "$s" "${LITE_EXCLUDED[@]}" && continue
+            next_tier=$tier
+            break 2
+        done
+    done
+    # A server with no room for the database has no next step.
+    if [ -z "${taken[postgresql]:-}" ] && ! _rec_check postgresql; then next_tier=""; fi
+
+    for s in "${order[@]}"; do
+        [ -n "$next_tier" ] && [ -z "${taken[$s]:-}" ] || continue
+        _rec_in "$s" "${STACK_ORDER[@]}" && [ "$(stack_tier "$s")" = "$next_tier" ] || continue
+        _rec_check "$s" || continue
+        for d in "${bundle[@]}"; do
+            taken[$d]=1
+            REC_VERDICT[$d]=recommended
+            REC_REASON[$d]="next step: Tier $([ "$next_tier" = minimum ] && echo 1 || echo 2)"
+            [ "$REC_LITE" = true ] && REC_REASON[$d]+=" (lite)"
+        done
+        used_mb=$((used_mb + need_mb))
+        disk_left=$((disk_left - need_gb))
+    done
+
+    for s in "${order[@]}"; do
+        [ -z "${REC_VERDICT[$s]:-}" ] || continue
+        why=$(_rec_unsupported "$s")
+        if [ -n "$why" ]; then
+            REC_VERDICT[$s]=unsupported REC_REASON[$s]=$why
+        elif _rec_check "$s"; then
+            REC_VERDICT[$s]=fits REC_REASON[$s]="fits in the RAM left"
+        else
+            REC_VERDICT[$s]=not-recommended REC_REASON[$s]=$why
+        fi
+    done
+
+    case "${REC_VERDICT[postgresql]}" in not-recommended | unsupported) REC_TOO_SMALL=true ;; esac
+    unset -f _rec_get
+    return 0
+}
+
+# The smallest total RAM, in MB, whose budget holds the given stacks' RAM sum.
+rec_ram_needed_mb() {
+    local sum="$1" usable total reserve
+    usable=$(((sum * 100 + REC_BUDGET_PCT - 1) / REC_BUDGET_PCT))
+    total=$((usable + REC_OS_RESERVE_MIN_MB))
+    reserve=$((total * REC_OS_RESERVE_PCT / 100))
+    if [ "$reserve" -gt "$REC_OS_RESERVE_MIN_MB" ]; then
+        total=$(((usable * 100 + 99 - REC_OS_RESERVE_PCT) / (100 - REC_OS_RESERVE_PCT)))
+        [ $((total - usable)) -le "$REC_OS_RESERVE_MAX_MB" ] || total=$((usable + REC_OS_RESERVE_MAX_MB))
+    fi
+    echo "$total"
+}
+
+# Scan and save when there is no current profile. In a subshell, so the
+# caller's service states stay as they are.
+ensure_server_profile() {
+    [ "$(server_profile_status)" = ok ] && return 0
+    (scan_server && server_profile_save)
+}
+
+# The stacks the server registry places on other servers, comma-separated.
+stacks_elsewhere() {
+    local s out=""
+    for s in "${STACK_ORDER[@]}"; do
+        is_local_stack "$s" || out+="${out:+,}$s"
+    done
+    echo "$out"
+}
+
+# The stacks to pre-select, one per line. Optional argument: the installed
+# stacks, comma-separated. Without a usable profile, Tier 1.
+stacks_preselected() {
+    local s
+    ensure_server_profile 2>/dev/null || true
+    if ! recommend_stacks "$AI_ENGINEERING_LAB_PROFILE" "${1:--}" "$(stacks_elsewhere)"; then
+        stacks_in_tier minimum
+        return 0
+    fi
+    for s in "${STACK_ORDER[@]}"; do
+        [ "${REC_VERDICT[$s]}" = recommended ] && echo "$s"
+    done
+    return 0
+}
+
+# Tier 1 as it suits this server: without the stacks lite leaves out. Doesn't
+# scan; without a current profile it is the full Tier 1.
+tier1_for_server() {
+    local s
+    REC_LITE=false
+    if [ "$(server_profile_status)" = ok ]; then
+        recommend_stacks "$AI_ENGINEERING_LAB_PROFILE" - "$(stacks_elsewhere)" || REC_LITE=false
+    fi
+    for s in $(stacks_in_tier minimum); do
+        [ "$REC_LITE" = true ] && _rec_in "$s" "${LITE_EXCLUDED[@]}" && continue
+        echo "$s"
+    done
+    return 0
+}
+
+# The model install-llm.sh pulls when .env names none.
+default_ollama_model() {
+    local vram
+    ensure_server_profile 2>/dev/null || true
+    vram=$(server_profile_get gpu_vram_mb || true)
+    if [ "$(server_profile_get gpu_toolkit || true)" = yes ] \
+        && [ "$(_rec_num "$vram" 0)" -ge "$REC_GPU_MODEL_VRAM_MB" ]; then
+        echo llama3.1:8b
+    elif recommend_stacks "$AI_ENGINEERING_LAB_PROFILE" - "$(stacks_elsewhere)" && [ "$REC_LITE" = true ]; then
+        echo llama3.2:1b
+    else
+        echo llama3.2:3b
+    fi
+}

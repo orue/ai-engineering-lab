@@ -226,6 +226,7 @@
     "veth",
     "virbr",
     "tolower",
-    "pwned"
+    "pwned",
+    "riscv"
   ]
 }
