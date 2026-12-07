@@ -109,3 +109,14 @@ proposal='propose_placement; for s in "${STACK_ORDER[@]}"; do echo "$s=${PLACE[$
     assert_failure
     [ ! -e "$PROFILES/b" ]
 }
+
+@test "two servers of mixed architecture: everything placed, dependencies satisfied" {
+    server_profile x86 4 16000
+    server_profile arm 4 16000 arch=aarch64
+    run with_servers "x86 arm" "$proposal"
+    assert_success
+    local s
+    for s in postgres object-storage llm jupyter dashboard; do
+        [[ "$output" =~ "$s="(x86|arm) ]] || { echo "$s not placed: $output"; return 1; }
+    done
+}

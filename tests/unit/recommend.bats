@@ -267,3 +267,27 @@ menu() {
     assert_success
     assert_output ""
 }
+
+@test "32 GB with a 24 GB NVIDIA GPU: Tier 1, the GPU model, and vLLM fits" {
+    profile 16 31900 gpu=nvidia gpu_vram_mb=24000 gpu_toolkit=yes
+    run verdicts
+    assert_output_contains 'lite=false small=false'
+    assert_output_contains 'recommended: postgres object-storage llm jupyter dashboard'
+    [[ "$output" != *'unsupported:'* ]]
+    run reason vllm
+    assert_output 'fits in the RAM left'
+}
+
+# The figures in the README come from the catalog and the engine.
+@test "the README's minimum RAM per Tier 1 form matches the engine" {
+    run lib 'gb() { awk -v m="$1" "BEGIN { printf \"%.0f\", m / 1024 + 0.499 }"; }
+        mapfile -t t1 < <(stacks_in_tier minimum)
+        echo "| Full Tier 1 | $(gb "$(rec_ram_needed_mb "$(stacks_ram_total "${t1[@]}")")") GB |"
+        echo "| Tier 1 lite | $(gb "$(rec_ram_needed_mb "$(REC_LITE=true; rec_ram_total postgres object-storage llm dashboard)")") GB |"
+        echo "| Data stacks and dashboard | $(gb "$(rec_ram_needed_mb "$(REC_LITE=true; rec_ram_total postgres object-storage dashboard)")") GB |"'
+    assert_success
+    local line
+    while IFS= read -r line; do
+        grep -qF "$line" "$BATS_TEST_DIRNAME/../../README.md" || { echo "README lacks: $line"; return 1; }
+    done <<< "$output"
+}

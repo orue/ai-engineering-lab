@@ -52,6 +52,13 @@ profile() {
     assert_output ""
     assert_file_contains "$QUADLET_DIR/ailab-postgres.container" 'PublishPort=127.0.0.1:5432:5432'
     assert_file_contains "$(compose_dir)/jupyter/compose.yaml" '- "127.0.0.1:8888:8888"'
+    # Every web UI and API in the catalog, by name.
+    local ui
+    for ui in $(lib 'for s in "${STACK_ORDER[@]}"; do tr "," " " <<< "${STACK_WEB_UI[$s]:-}"; done'); do
+        grep -q '^PublishPort=127\.0\.0\.1:' "$QUADLET_DIR/${ui%.service}.container" \
+            || { echo "$ui isn't on loopback"; return 1; }
+        ! grep -qE '^PublishPort=(0\.0\.0\.0:|[0-9]+:[0-9]+$)' "$QUADLET_DIR/${ui%.service}.container"
+    done
     # A line that already had an address keeps it.
     assert_file_contains "$QUADLET_DIR/ailab-garage.container" 'PublishPort=127.0.0.1:3903:3903'
 }
