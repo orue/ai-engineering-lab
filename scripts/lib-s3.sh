@@ -109,7 +109,7 @@ _s3_rclone() {
 # holding the key is always removed.
 s3_verify() (
     local envfile endpoint host err bucket object
-    local -a net=(--add-host=host.containers.internal:host-gateway) buckets=() missing=() failed=()
+    local -a net=(--add-host=host.containers.internal:host-gateway) buckets=() missing=() unwritable=()
     s3_check_settings || exit 1
     endpoint=$(get_env_value S3_ENDPOINT)
 
@@ -165,18 +165,18 @@ s3_verify() (
             && _s3_rclone deletefile --s3-no-check-bucket "$object" </dev/null >/dev/null 2>"$err"; then
             ui_success "Bucket $bucket: wrote and deleted a test object"
         else
-            failed+=("$bucket")
+            unwritable+=("$bucket")
         fi
     done
 
-    [ ${#missing[@]} -gt 0 ] || [ ${#failed[@]} -gt 0 ] || exit 0
+    [ ${#missing[@]} -gt 0 ] || [ ${#unwritable[@]} -gt 0 ] || exit 0
     echo
     if [ ${#missing[@]} -gt 0 ]; then
         ui_error "Create these buckets at your provider, give the key read and write access, and run this again:"
         printf '      %s\n' "${missing[@]}"
         echo "    A name may be taken by someone else: change it with S3_BUCKET_<NAME> in .env."
     fi
-    [ ${#failed[@]} -eq 0 ] || ui_error "The key can't write and delete objects in: ${failed[*]}"
+    [ ${#unwritable[@]} -eq 0 ] || ui_error "The key can't write and delete objects in: ${unwritable[*]}"
     echo "    Last error: $(tail -1 "$err")"
     echo "    If every bucket fails, check S3_ENDPOINT, S3_REGION, S3_URL_STYLE and the key."
     exit 1
