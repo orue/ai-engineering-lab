@@ -15,7 +15,7 @@ Forward a single service port. Replace `your-server-ip` with the actual server I
 
 ```bash
 ssh -N -L 5432:localhost:5432 user@your-server-ip    # PostgreSQL
-ssh -N -L 5050:localhost:5050 user@your-server-ip    # pgAdmin
+ssh -N -L 8978:localhost:8978 user@your-server-ip    # CloudBeaver
 ssh -N -L 8090:localhost:8090 user@your-server-ip    # Dashboard
 ssh -N -L 3000:localhost:3000 user@your-server-ip    # Grafana
 ssh -N -L 9090:localhost:9090 user@your-server-ip    # Prometheus
@@ -30,7 +30,7 @@ Forward all ports for a server in one command:
 ```bash
 ssh -N \
   -L 5432:localhost:5432 \
-  -L 5050:localhost:5050 \
+  -L 8978:localhost:8978 \
   -L 8090:localhost:8090 \
   -L 3000:localhost:3000 \
   -L 9090:localhost:9090 \
@@ -49,7 +49,7 @@ Host ai-engineering-lab
     User your-username
     # Add LocalForward lines for each service on this server:
     LocalForward 5432 localhost:5432    # PostgreSQL
-    LocalForward 5050 localhost:5050    # pgAdmin
+    LocalForward 8978 localhost:8978    # CloudBeaver
     LocalForward 8090 localhost:8090    # Dashboard
     LocalForward 3000 localhost:3000    # Grafana
     LocalForward 9090 localhost:9090    # Prometheus
@@ -107,7 +107,7 @@ Once tunnels (or VPN) are active, access services at:
 
 | Service | URL |
 |---------|-----|
-| pgAdmin | http://localhost:5050 |
+| CloudBeaver | http://localhost:8978 |
 | PostgreSQL | `psql -h localhost -p 5432 -U postgres` |
 | Dashboard | http://localhost:8090 |
 | Grafana | http://localhost:3000 |

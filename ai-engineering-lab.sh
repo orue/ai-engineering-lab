@@ -159,6 +159,67 @@ pick() {
     done
 }
 
+# Pick any number of entries. Sets PICKED to the chosen 0-based indices.
+# $1 header, $2 the indices pre-selected (space-separated), then the options.
+# Options must be unique and hold no commas. Returns 1 when the user goes back.
+# Usage: pick_many "Header" "0 1 2" "Option 1" "Option 2" ...
+PICKED=()
+pick_many() {
+    local header="$1" pre=" $2 "; shift 2
+    local -a opts=("$@")
+    local n=${#opts[@]} i
+    PICKED=()
+
+    if [ "$HAS_GUM" = true ]; then
+        local selected="" sel line h=$((n + 3)) max
+        max=$(ui_max_height)
+        [ "$h" -gt "$max" ] && h=$max
+        for (( i=0; i<n; i++ )); do
+            [[ "$pre" == *" $i "* ]] && selected+="${selected:+,}${opts[$i]}"
+        done
+        sel=$(printf '%s\n' "${opts[@]}" | gum choose --no-limit --selected="$selected" \
+            --header="$header  (Space toggles, Enter confirms, Esc goes back)" --height="$h") \
+            || { WENT_BACK=true; return 1; }
+        while IFS= read -r line; do
+            [ -n "$line" ] || continue
+            for (( i=0; i<n; i++ )); do
+                [ "${opts[$i]}" = "$line" ] && PICKED+=("$i")
+            done
+        done <<< "$sel"
+        return 0
+    fi
+
+    local -A on=()
+    for (( i=0; i<n; i++ )); do [[ "$pre" == *" $i "* ]] && on[$i]=1; done
+    local choice num
+    while true; do
+        echo
+        echo -e "  ${BOLD}${header}${NC}"
+        echo
+        for (( i=0; i<n; i++ )); do
+            printf "   ${CYAN}%2d${NC}) [%s] %b\n" "$((i + 1))" "$([ -n "${on[$i]:-}" ] && echo x || echo ' ')" "${opts[$i]}"
+        done
+        echo
+        echo -e "    Type numbers to toggle them, ${CYAN}Enter${NC} to continue, ${CYAN}b${NC} back, ${CYAN}q${NC} quit"
+        echo
+        read_line "  Toggle: " choice
+        case "$choice" in
+            "") break ;;
+            b|B) WENT_BACK=true; return 1 ;;
+            q|Q) quit ;;
+        esac
+        for num in $choice; do
+            if [[ "$num" =~ ^[0-9]+$ ]] && [ "$num" -ge 1 ] && [ "$num" -le "$n" ]; then
+                if [ -n "${on[$((num - 1))]:-}" ]; then unset "on[$((num - 1))]"; else on[$((num - 1))]=1; fi
+            else
+                echo -e "  ${YELLOW}!${NC} \"$num\" is not an option."
+            fi
+        done
+    done
+    for (( i=0; i<n; i++ )); do [ -n "${on[$i]:-}" ] && PICKED+=("$i"); done
+    return 0
+}
+
 # Plain mode doesn't strip ANSI codes from option labels; gum does not render
 # them in a list. Keep labels plain and mark destructive ones in text.
 DESTRUCTIVE_TAG="(destructive)"
@@ -168,98 +229,6 @@ DESTRUCTIVE_TAG="(destructive)"
 # call per service, so redrawing the menu stays fast.
 # ──────────────────────────────────────────────────────────────
 
-declare -A SVC_STATE=()   # unit -> running | stopped | failed (absent = not installed)
-STATES_KNOWN=true         # false when the runtime can't be queried right now
-STATES_REASON=""          # why, when STATES_KNOWN=false
-RT_STATUS=""              # runtime_status of the active runtime
-
-all_service_units() {
-    local stack svc
-    local -a svcs
-    for stack in "${STACK_ORDER[@]}"; do
-        IFS=',' read -ra svcs <<< "${STACK_SERVICES[$stack]}"
-        for svc in "${svcs[@]}"; do echo "$svc"; done
-    done
-}
-
-# States come from the runtime itself (systemctl for Podman's quadlet
-# units, `docker ps` for Docker), never from stored config. When the query
-# can't run, states are marked unknown instead of "nothing installed".
-# Usage: refresh_states [--no-sudo]
-# --no-sudo leaves states unknown rather than prompting for a password.
-refresh_states() {
-    SVC_STATE=()
-    STATES_KNOWN=true
-    STATES_REASON=""
-    RT_STATUS=$(runtime_status)
-    case "$RT_STATUS" in
-        not-chosen)
-            # No runtime set up yet, so nothing can be installed.
-            return 0 ;;
-        missing)
-            STATES_KNOWN=false
-            STATES_REASON="$(runtime_name "$AI_ENGINEERING_LAB_RUNTIME") (the active runtime) isn't installed"
-            return 0 ;;
-        needs-sudo)
-            if [ "${1:-}" = "--no-sudo" ]; then
-                STATES_KNOWN=false
-                STATES_REASON="Docker needs sudo until your docker group membership applies"
-                return 0
-            fi ;;
-        daemon-down)
-            STATES_KNOWN=false
-            STATES_REASON="the Docker daemon isn't running"
-            return 0 ;;
-        no-user-systemd)
-            STATES_KNOWN=false
-            STATES_REASON="no systemd user session (log in as ${USER:-$(id -un)} directly, not via su or sudo)"
-            return 0 ;;
-    esac
-
-    local out
-    if is_docker; then
-        if ! out=$(engine ps -a --format '{{.Names}}	{{.State}}' 2>/dev/null); then
-            STATES_KNOWN=false
-            STATES_REASON="\`docker ps\` failed"
-            return 0
-        fi
-        local name state
-        while IFS=$'\t' read -r name state; do
-            [ -n "$name" ] || continue
-            case "$state" in
-                running) SVC_STATE["$name.service"]=running ;;
-                restarting|dead) SVC_STATE["$name.service"]=failed ;;
-                *) SVC_STATE["$name.service"]=stopped ;;
-            esac
-        done <<< "$out"
-    else
-        local -a units
-        mapfile -t units < <(all_service_units)
-        if ! out=$(systemctl --user show -p Id,LoadState,ActiveState "${units[@]}" 2>/dev/null); then
-            STATES_KNOWN=false
-            STATES_REASON="\`systemctl --user\` failed"
-            return 0
-        fi
-        local key val id="" load="" active=""
-        while IFS='=' read -r key val; do
-            case "$key" in
-                Id) id="$val" ;;
-                LoadState) load="$val" ;;
-                ActiveState) active="$val" ;;
-                "")
-                    if [ -n "$id" ] && [ "$load" = "loaded" ]; then
-                        case "$active" in
-                            active|reloading|activating) SVC_STATE["$id"]=running ;;
-                            failed) SVC_STATE["$id"]=failed ;;
-                            *) SVC_STATE["$id"]=stopped ;;
-                        esac
-                    fi
-                    id="" load="" active=""
-                    ;;
-            esac
-        done <<< "$out"$'\n'
-    fi
-}
 
 # Is any stack installed? (Uses the states from refresh_states.)
 any_stack_installed() {
@@ -754,6 +723,13 @@ print_checks() {
         hints+=("${n_left// /} deployed file(s) no stack uses any more: choose Uninstall / Reset → \"Remove leftovers\"")
     fi
 
+    # First run on a machine with a runtime and no stacks: suggest Tier 1.
+    if runtime_in_use && [ "$STATES_KNOWN" = true ] && [ "$RT_STATUS" = ok ] && ! any_stack_installed; then
+        local -a tier1
+        mapfile -t tier1 < <(stacks_in_tier minimum)
+        hints+=("No stacks yet: choose \"Install all stacks for this server\" to set up Tier 1 (about $(( $(stacks_ram_total "${tier1[@]}") / 1024 )) GB of RAM)")
+    fi
+
     # The last backup run, once there is one: a failed run or a stale schedule is flagged.
     local bk
     bk=$(backup_last_summary)
@@ -1050,18 +1026,79 @@ install_stack_menu() {
 install_all() {
     prepare_install_runtime || return 0
     load_config 2>/dev/null || true
-    local -a todo=()
+    refresh_states --no-sudo
     local stack
+    local -a cands=() labels=() preidx=()
+    local -A suggested=()
+    for stack in $(stacks_preselected); do suggested[$stack]=1; done
     for stack in "${STACK_ORDER[@]}"; do
-        is_local_stack "$stack" && todo+=("$stack")
+        is_local_stack "$stack" || continue
+        cands+=("$stack")
+        local tier
+        case "$(stack_tier "$stack")" in
+            minimum) tier="Tier 1" ;; recommended) tier="Tier 2" ;; *) tier="Optional" ;;
+        esac
+        labels+=("$(printf '%-34s %-9s %4s MB%s' "${STACK_NAMES[$stack]}" "$tier" "${STACK_RAM_MB[$stack]}" \
+            "$(stack_installed "$stack" && echo '  [installed]')")")
+        [ -n "${suggested[$stack]:-}" ] && preidx+=("$(( ${#cands[@]} - 1 ))")
     done
-    if [ ${#todo[@]} -eq 0 ]; then
+    if [ ${#cands[@]} -eq 0 ]; then
         ui_warning "No stacks are assigned to this server. Choose \"Configure servers\" to assign some."
         return 0
     fi
 
-    echo -e "  ${BOLD}These stacks will be installed on this server:${NC}"
-    for stack in "${todo[@]}"; do echo "    • ${STACK_NAMES[$stack]}"; done
+    local host_mb
+    host_mb=$(host_ram_mb)
+    echo -e "  ${DIM}This server has about $(( host_mb / 1024 )) GB of RAM. Tier 1 is pre-selected; Tier 2 too from 24 GB.${NC}"
+    pick_many "Install which stacks?" "${preidx[*]:-}" "${labels[@]}" || return 0
+    if [ ${#PICKED[@]} -eq 0 ]; then
+        echo "  Nothing selected."
+        return 0
+    fi
+    local -a chosen=() todo=()
+    local i dep
+    for i in "${PICKED[@]}"; do chosen+=("${cands[$i]}"); done
+
+    # What the selection needs and isn't installed yet joins it, in order.
+    local -a added=()
+    while read -r dep; do
+        [ -n "$dep" ] || continue
+        if stack_installed "$dep"; then continue; fi
+        if ! is_local_stack "$dep"; then
+            ui_warning "${STACK_NAMES[$dep]} is needed but is assigned to another server: install it there."
+            continue
+        fi
+        added+=("$dep")
+    done < <(stack_deps_missing "${chosen[@]}")
+    chosen+=("${added[@]}")
+    if [ ${#added[@]} -gt 0 ]; then
+        echo -e "  ${YELLOW}!${NC} Also installing what these need:"
+        for dep in "${added[@]}"; do echo "      + ${STACK_NAMES[$dep]}"; done
+    fi
+    mapfile -t todo < <(stack_deps_resolved "${chosen[@]}")
+
+    # RAM: what is selected plus what already runs here, against the host.
+    local -A counted=()
+    local total=0
+    for stack in "${todo[@]}"; do counted[$stack]=1; done
+    for stack in "${STACK_ORDER[@]}"; do
+        if [ -z "${counted[$stack]:-}" ] && stack_installed "$stack"; then counted[$stack]=1; fi
+    done
+    total=$(stacks_ram_total "${!counted[@]}")
+
+    echo
+    echo -e "  ${BOLD}These stacks will be installed on this server, in this order:${NC}"
+    for stack in "${todo[@]}"; do
+        echo "    • ${STACK_NAMES[$stack]}  ${DIM}(about ${STACK_RAM_MB[$stack]} MB)${NC}"
+    done
+    echo
+    if [ "$host_mb" -gt 0 ]; then
+        local pct=$(( total * 100 / host_mb ))
+        echo "  Estimated RAM with what is already installed: $(( total / 1024 )) GB of $(( host_mb / 1024 )) GB (${pct}%)"
+        if [ "$pct" -gt 85 ]; then
+            ui_warning "That is above 85% of this server's RAM. It can still work, but expect swapping; drop a stack to be safe."
+        fi
+    fi
     echo
     ui_confirm "Install ${#todo[@]} stacks?" || { echo "  Cancelled."; return 0; }
 
@@ -1080,7 +1117,7 @@ install_all() {
 
     echo
     if [ ${#failed[@]} -eq 0 ]; then
-        ui_success "All ${#todo[@]} stacks installed."
+        ui_success "${#todo[@]} stacks installed."
     else
         ui_error "Some stacks did not install: ${failed[*]}"
         echo -e "    ${DIM}Scroll up for the errors, fix them, then install those stacks again.${NC}"
@@ -1093,34 +1130,6 @@ states_or_explain() {
     [ "$STATES_KNOWN" = true ] && return 0
     ui_warning "Can't read service states: ${STATES_REASON}."
     return 1
-}
-
-# Stop a stack and remove its definitions; volumes and images stay.
-remove_stack_keep_data() {
-    local key="$1"
-    local -a services quadlet_files config_files
-    IFS=',' read -ra services <<< "${STACK_SERVICES[$key]}"
-    IFS=',' read -ra quadlet_files <<< "${STACK_QUADLETS[$key]}"
-    IFS=',' read -ra config_files <<< "${STACK_CONFIG_FILES[$key]:-}"
-
-    echo "Removing ${STACK_NAMES[$key]}..."
-    if is_docker; then
-        if [ -d "$COMPOSE_DEPLOY_DIR/$key" ]; then
-            compose_cmd "$key" down --remove-orphans 2>/dev/null || true
-            rm -rf "${COMPOSE_DEPLOY_DIR:?}/$key"
-        fi
-    else
-        local svc f
-        for svc in "${services[@]}"; do
-            echo "  Stopping $svc..."
-            systemctl --user stop "$svc" 2>/dev/null || true
-        done
-        for f in "${quadlet_files[@]}" "${config_files[@]}"; do
-            [ -n "$f" ] && rm -f "${QUADLET_DIR:?}/$f"
-        done
-        systemctl --user daemon-reload
-    fi
-    ui_success "${STACK_NAMES[$key]} removed. Its volumes and images are kept — install it again to pick up the data."
 }
 
 remove_stack_menu() {
@@ -1204,7 +1213,7 @@ show_service_urls() {
     fi
 
     local -A subdomain=(
-        [pgadmin.service]="pgadmin" [dashboard.service]="dashboard"
+        [cloudbeaver.service]="cloudbeaver" [dashboard.service]="dashboard"
         [grafana.service]="grafana" [prometheus.service]="prometheus"
     )
 
@@ -1532,7 +1541,9 @@ uninstall_menu() {
     local -a opts=(
         "Preview — list everything that would be removed (dry run, changes nothing)"
         "Uninstall / Reset — remove it all $DESTRUCTIVE_TAG"
-    ) keys=(preview reset)
+        "Start fresh with Tier 1 — preview (dry run, changes nothing)"
+        "Start fresh with Tier 1 — remove the stacks and images, then install Tier 1 $DESTRUCTIVE_TAG"
+    ) keys=(preview reset fresh_preview fresh)
     # Stacks dropped from the project leave their deployed files behind.
     if [ -n "$(leftover_definitions)" ]; then
         opts+=("Remove leftovers — of stacks this project no longer has (asks before each volume)")
@@ -1547,6 +1558,8 @@ uninstall_menu() {
     case "${keys[$PICK]}" in
         preview) run_step "$SCRIPT_DIR/reset.sh" --dry-run ;;
         reset) confirm_then "This removes everything the lab created on this server. Continue?" "$SCRIPT_DIR/reset.sh" ;;
+        fresh_preview) run_step "$SCRIPT_DIR/start-fresh.sh" --dry-run ;;
+        fresh) run_step "$SCRIPT_DIR/start-fresh.sh" ;;
         leftovers) run_step "$SCRIPT_DIR/reset.sh" --leftovers ;;
         runtime) rt_remove_menu ;;
     esac
@@ -1797,7 +1810,7 @@ show_about() {
 MENU=(
     "#|Stacks|"
     "install|Install a stack|Pick one stack and install or reinstall it."
-    "install_all|Install all stacks for this server|Install every stack assigned to this server (all of them on a single server)."
+    "install_all|Install all stacks for this server|Pick the stacks assigned to this server (Tier 1 is pre-selected, Tier 2 too from 24 GB of RAM); what they need is added and everything installs in dependency order."
     "remove|Remove a stack|Remove one stack. Choose whether to keep its data (volumes) or delete it."
     "#|Services|"
     "health|Health check|Show each service's state, health check and port in a table."
@@ -1831,7 +1844,7 @@ MENU=(
     "rt_remove|Remove runtime $DESTRUCTIVE_TAG|Completely uninstall Podman or Docker (shows what goes, then asks you to type its name). Deletes ALL of its containers, images and volumes, including ones made outside this project. The active runtime is blocked while stacks are installed on it; afterwards the menu offers to make the other runtime active. Safe to run again to finish."
     "#|Danger zone|"
     "restore|Restore volumes from backup $DESTRUCTIVE_TAG|Replace a stack's current data with a backup archive."
-    "reset|Uninstall / Reset $DESTRUCTIVE_TAG|Preview (dry run) or remove everything this project created here — stacks, data, images, configs, optionally firewall rules and settings — to start from scratch. Keeps the runtime, gum and lingering."
+    "reset|Uninstall / Reset $DESTRUCTIVE_TAG|Preview (dry run) or remove everything this project created here — stacks, data, images, configs, optionally firewall rules and settings — to start from scratch, or start fresh with Tier 1 (back up, remove the stacks and images, install Tier 1 again). Keeps the runtime, gum and lingering."
     "os|Upgrade Ubuntu release $DESTRUCTIVE_TAG|Upgrade to the next Ubuntu release. Stops all stacks and reboots."
     "#|Help|"
     "help|Help|Show what each option does (this list)."
@@ -1878,7 +1891,7 @@ show_help() {
     echo -e "  ${DIM}Every option is also a script in scripts/ you can run directly. Docs: ${REPO_URL}${NC}"
 }
 
-handle_action() {
+_handle_action() {
     case "$1" in
         install) install_stack_menu ;;
         install_all) install_all ;;
@@ -1915,6 +1928,16 @@ handle_action() {
         help) show_help ;;
         about) show_about ;;
         quit) quit ;;
+    esac
+}
+
+# Runs the action, then refreshes the dashboard's status.json after the ones
+# that can change what is installed or running (best effort, silent).
+handle_action() {
+    _handle_action "$1"
+    case "$1" in
+        install|install_all|remove|health|restart|update|upgrade|restore|reset|start_fresh|migrate)
+            refresh_dashboard_status ;;
     esac
 }
 

@@ -10,8 +10,7 @@ set -euo pipefail
 #               definitions it changes only the lab's stacks, on the active
 #               runtime; your own quadlets and compose projects are left alone.
 #               PostgreSQL's version is never changed (minor releases arrive
-#               through update.sh), and a saved pin to postgres:latest from an
-#               earlier version of this script is removed.
+#               through update.sh).
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
@@ -206,7 +205,6 @@ else
     esac
 fi
 
-repair_postgres_pin
 
 case "$selected" in
     "Upgrade All")

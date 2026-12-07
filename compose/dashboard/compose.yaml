@@ -1,25 +1,29 @@
 # Dashboard — Docker Compose equivalent of quadlets/dashboard/.
-# Both volumes are seeded by scripts/install-dashboard.sh. The Caddyfile proxies
-# to host.containers.internal, mapped to the host here as Podman does.
+# The site, catalog.json and status.json are written into dashboard-app by
+# scripts/install-dashboard.sh and the lab's scripts. No runtime socket is mounted.
 name: dashboard
 
 services:
   dashboard:
     image: docker.io/library/caddy:2.11.2-alpine
     container_name: dashboard
+    command:
+      - caddy
+      - file-server
+      - --root
+      - /srv
+      - --listen
+      - ":80"
     ports:
       - "8090:80"
-    extra_hosts:
-      - "host.containers.internal:host-gateway"
     volumes:
       - dashboard-app:/srv:ro
-      - dashboard-config:/etc/caddy:ro
     healthcheck:
       test: ["CMD-SHELL", "wget -qO /dev/null http://localhost:80/ || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 5
-    mem_limit: 256m
+    mem_limit: 128m
     restart: unless-stopped
 
 networks:
@@ -30,5 +34,3 @@ networks:
 volumes:
   dashboard-app:
     name: dashboard-app
-  dashboard-config:
-    name: dashboard-config

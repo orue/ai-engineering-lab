@@ -1,288 +1,163 @@
-/* AI-LAB Dashboard — app.js */
-
+// Reads catalog.json (the stack catalog) and status.json (what runs on this
+// server, written by the lab's scripts). No framework, no network beyond those
+// two files; all text goes in through textContent.
 (function () {
-    "use strict";
+  "use strict";
+  var STATE_LABEL = {
+    "running": "● running", "partial": "◐ partly running", "stopped": "○ stopped",
+    "failed": "✗ failed", "not-installed": "– not installed",
+    "elsewhere": "→ on another server", "planned": "… planned"
+  };
 
-    // --- SVG icons (recognizable product logos, 20x20) ---
-    var ICONS = {
-        // PostgreSQL — elephant head (Slonik)
-        postgresql: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none"><path d="M17.5 14.2c.2-1 .7-1.3 1.3-1.3.5 0 .9.2 1.1.5.3.5.1 1.2-.3 1.6-.4.4-1 .5-1.5.4l-.3-.1c-.2.8-.5 1.8-.8 2.5-.4.8-.9 1.3-1.6 1.5-.5.2-1 .1-1.3-.1" stroke="currentColor" stroke-width="1.3"/><path d="M6.2 18.5c.4.5 1.2.7 2 .5.8-.2 1.4-.8 1.7-1.6.2-.6.3-1.5.3-2.5" stroke="currentColor" stroke-width="1.3"/><path d="M15.8 3.5C14.5 2.5 13 2 11.5 2 9 2 7 3 5.8 4.8 4.8 6.3 4.5 8.2 5 10c.4 1.5.9 2.7 1.6 3.5.5.6 1 .8 1.5.6.4-.2.7-.6.9-1" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M9 13c0 .8.1 1.8.3 2.5.3.8.8 1.2 1.5 1.2.6 0 1.1-.3 1.4-.8.3-.5.5-1.2.5-2" stroke="currentColor" stroke-width="1.3"/><path d="M15.8 3.5c1 .6 1.7 1.5 2 2.8.3 1.2.2 2.8-.1 4.5-.2 1-.4 1.8-.5 2.4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><circle cx="9.5" cy="7.5" r="0.8" fill="currentColor"/></svg>',
-        // pgAdmin — database with gear
-        pgadmin: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.3"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v5c0 1.66 3.13 3 7 3"/><path d="M19 6v2"/><circle cx="17" cy="15" r="4"/><circle cx="17" cy="15" r="1.5" fill="currentColor" stroke="none"/><path d="M17 10v1.5M17 18.5V20M21 15h-1.5M13 15h-1.5M19.8 12.2l-1 1M14.2 17.8l-1 1M19.8 17.8l-1-1M14.2 12.2l-1-1" stroke-width="1.1"/></svg>',
-    };
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+  function row(dl, label, node) {
+    dl.appendChild(el("dt", null, label));
+    var dd = el("dd");
+    if (typeof node === "string") dd.textContent = node; else dd.appendChild(node);
+    dl.appendChild(dd);
+  }
+  function gb(mb) { return (mb / 1024).toFixed(1) + " GB"; }
+  function get(url) {
+    return fetch(url, { cache: "no-store" }).then(function (r) {
+      if (!r.ok) throw new Error(url + ": " + r.status);
+      return r.json();
+    });
+  }
 
-    // --- Service definitions ---
-    var HTTP_SERVICES = [
-        { id: "pgadmin",    name: "pgAdmin",        port: 5050,  healthEndpoint: "/api/health/pgadmin" }
-    ];
+  function stateOf(status, key, stack) {
+    if (stack.status === "planned") return "planned";
+    var s = status.stacks && status.stacks[key];
+    return s ? s.state : "not-installed";
+  }
+  function isInstalled(state) { return state !== "not-installed" && state !== "planned" && state !== "elsewhere"; }
 
-    var TCP_SERVICES = [
-        { id: "postgresql", name: "PostgreSQL", port: 5432 }
-    ];
+  function hostFor(status, key) {
+    var s = status.stacks && status.stacks[key];
+    var h = s && s.host;
+    return (!h || h === "localhost" || h === "127.0.0.1") ? location.hostname : h;
+  }
 
-    // --- Documentation files ---
-    var DOCS = [
-        { file: "README.md",               label: "README" },
-        { file: "LAN-ACCESS.md",           label: "LAN Access" },
-        { file: "MULTI-SERVER.md",         label: "Multi-Server" },
-        { file: "REMOTE-ACCESS.md",        label: "Remote Access" },
-        { file: "CONTAINER-NETWORKING.md", label: "Networking" },
-        { file: "INSTALL-PODMAN.md",       label: "Install Podman" }
-    ];
+  function renderRam(cat, status) {
+    var box = document.getElementById("ram");
+    var used = 0;
+    cat.stacks.forEach(function (st) {
+      if (isInstalled(stateOf(status, st.key, st))) used += st.ram_mb;
+    });
+    var host = status.host_ram_mb || 0;
+    var pct = host ? Math.min(100, Math.round(used * 100 / host)) : 0;
+    var bar = el("div", "bar" + (pct > 85 ? " bad" : pct > 70 ? " warn" : ""));
+    bar.setAttribute("role", "meter");
+    bar.setAttribute("aria-valuemin", "0");
+    bar.setAttribute("aria-valuemax", String(host));
+    bar.setAttribute("aria-valuenow", String(used));
+    bar.setAttribute("aria-label", "Estimated RAM of installed stacks");
+    var fill = el("span"); fill.style.width = pct + "%"; bar.appendChild(fill);
+    box.replaceChildren(bar, el("p", "muted", host
+      ? "About " + gb(used) + " of " + gb(host) + " (" + pct + "%) for the stacks installed here. Estimates, not measurements."
+      : "About " + gb(used) + " for the stacks installed here (host RAM unknown)."));
+  }
 
-    var config = {};
-    var refreshTimer = null;
-    var healthCounts = { up: 0, down: 0 };
+  function byKey(cat) { var m = {}; cat.stacks.forEach(function (s) { m[s.key] = s; }); return m; }
 
-    // --- Helpers ---
-
-    function el(id) { return document.getElementById(id); }
-
-    function getServiceHost(serviceId) {
-        if (config.hosts && config.hosts[serviceId]) {
-            var h = config.hosts[serviceId];
-            if (h !== "localhost" && h !== "127.0.0.1") return h;
+  // The first stack not installed, by tier then catalog order; if it needs
+  // something that isn't installed, that comes first.
+  function nextStack(cat, status) {
+    var map = byKey(cat), rank = { minimum: 0, recommended: 1, optional: 2 };
+    var cands = cat.stacks.filter(function (s) {
+      return s.status === "installable" && stateOf(status, s.key, s) === "not-installed";
+    });
+    cands.sort(function (a, b) { return rank[a.tier] - rank[b.tier]; });
+    function firstMissing(s, seen) {
+      for (var i = 0; i < s.depends.length; i++) {
+        var d = map[s.depends[i]];
+        if (d && !seen[d.key] && stateOf(status, d.key, d) === "not-installed") {
+          seen[d.key] = true;
+          return firstMissing(d, seen);
         }
-        return window.location.hostname;
+      }
+      return s;
     }
+    return cands.length ? firstMissing(cands[0], {}) : null;
+  }
 
-    function escapeHtml(str) {
-        var div = document.createElement("div");
-        div.appendChild(document.createTextNode(str));
-        return div.innerHTML;
-    }
+  function renderNext(cat, status) {
+    var box = document.getElementById("next"), n = nextStack(cat, status);
+    if (!n) { box.replaceChildren(el("p", null, "Everything installable here is installed.")); return; }
+    var p = el("p");
+    p.appendChild(el("strong", null, n.name));
+    p.appendChild(document.createTextNode(" — " + n.summary + " (about " + gb(n.ram_mb) + ")"));
+    box.replaceChildren(p, el("p", "muted", "Install it from the menu: ./ai-engineering-lab.sh → Install a stack."));
+  }
 
-    // --- Server panel ---
+  function card(st, status) {
+    var state = stateOf(status, st.key, st);
+    var c = el("article", "card");
+    var h = el("h4"); h.appendChild(el("span", null, st.name));
+    h.appendChild(el("span", "badge " + state, STATE_LABEL[state] || state)); c.appendChild(h);
+    c.appendChild(el("p", null, st.summary));
+    var dl = el("dl");
+    var ports = el("span");
+    st.services.forEach(function (sv, i) {
+      if (!sv.port) return;
+      if (ports.childNodes.length) ports.appendChild(document.createTextNode(", "));
+      var url = "http://" + hostFor(status, st.key) + ":" + sv.port;
+      if (sv.protocol === "http" && isInstalled(state)) {
+        var a = el("a", null, sv.name + " :" + sv.port); a.href = url; ports.appendChild(a);
+      } else {
+        ports.appendChild(document.createTextNode(sv.name + " :" + sv.port));
+      }
+    });
+    if (ports.childNodes.length) row(dl, "Ports", ports);
+    row(dl, "RAM", "≈ " + gb(st.ram_mb));
+    row(dl, "Needs", st.depends.length ? st.depends.join(", ") : "nothing");
+    var tags = el("span", "tags");
+    st.skills.forEach(function (s) { tags.appendChild(el("span", "tag", s)); });
+    row(dl, "Skills", tags);
+    row(dl, "Cloud", st.cloud_equivalent);
+    var doc = el("a", null, "Documentation"); doc.href = st.docs_url; doc.rel = "noopener noreferrer";
+    row(dl, "Docs", doc);
+    c.appendChild(dl);
+    return c;
+  }
 
-    function renderServerInfo(data) {
-        var container = el("server-content");
-        var mode = data.deployment_mode || "single";
-        var serverName = data.this_server || "localhost";
-        var hostname = window.location.hostname;
+  function renderCatalog(cat, status) {
+    var root = document.getElementById("catalog");
+    root.replaceChildren();
+    cat.tiers.forEach(function (tier) {
+      var inTier = cat.stacks.filter(function (s) { return s.tier === tier.id; });
+      if (!inTier.length) return;
+      var sec = el("section", null);
+      sec.appendChild(el("h2", null, tier.label));
+      sec.appendChild(el("p", "muted tier-note", tier.note));
+      cat.phases.forEach(function (ph) {
+        var inPhase = inTier.filter(function (s) { return s.phase === ph; });
+        if (!inPhase.length) return;
+        sec.appendChild(el("h3", null, "Phase " + ph));
+        var g = el("div", "grid");
+        inPhase.forEach(function (s) { g.appendChild(card(s, status)); });
+        sec.appendChild(g);
+      });
+      root.appendChild(sec);
+    });
+  }
 
-        var html = '<div class="server-grid">';
-
-        html += '<div class="server-card">' +
-            '<span class="server-label">Hostname</span>' +
-            '<span class="server-value accent">' + escapeHtml(serverName) + '</span>' +
-            '</div>';
-
-        html += '<div class="server-card">' +
-            '<span class="server-label">Dashboard</span>' +
-            '<span class="server-value">' + escapeHtml(hostname) + '</span>' +
-            '<span class="server-detail">Port 8090</span>' +
-            '</div>';
-
-        var modeClass = mode === "multi" ? "multi" : "single";
-        var modeLabel = mode === "multi" ? "Multi-Server" : "Single Server";
-        html += '<div class="server-card">' +
-            '<span class="server-label">Architecture</span>' +
-            '<span class="mode-badge ' + modeClass + '">' +
-            '<span class="status-dot up"></span>' +
-            escapeHtml(modeLabel) +
-            '</span>' +
-            '</div>';
-
-        var totalServices = HTTP_SERVICES.length + TCP_SERVICES.length;
-        html += '<div class="server-card">' +
-            '<span class="server-label">Services</span>' +
-            '<span class="server-value">' + totalServices + ' configured</span>' +
-            '</div>';
-
-        html += '</div>';
-
-        if (mode === "multi" && data.servers && data.servers.length > 0) {
-            html += '<div class="server-nodes">';
-            data.servers.forEach(function (s) {
-                var isCurrent = s.name === serverName;
-                html += '<div class="server-node' + (isCurrent ? ' current' : '') + '">';
-                html += '<div class="server-node-header">';
-                html += '<span class="server-node-name">' + escapeHtml(s.name) + '</span>';
-                if (isCurrent) {
-                    html += '<span class="server-node-badge">this machine</span>';
-                }
-                html += '</div>';
-                html += '<div class="server-node-ip">' + escapeHtml(s.ip) + '</div>';
-                if (s.stacks) {
-                    html += '<div class="server-node-stacks">';
-                    s.stacks.split(",").forEach(function (stack) {
-                        html += '<span class="stack-chip">' + escapeHtml(stack.trim()) + '</span>';
-                    });
-                    html += '</div>';
-                }
-                html += '</div>';
-            });
-            html += '</div>';
-        }
-
-        container.innerHTML = html;
-    }
-
-    // --- Service cards ---
-
-    function renderServiceCards() {
-        var grid = el("services-grid");
-        grid.innerHTML = HTTP_SERVICES.map(function (svc) {
-            var host = getServiceHost(svc.id);
-            var url = "http://" + host + ":" + svc.port;
-
-            return '<div class="service-card" data-service="' + svc.id + '">' +
-                '<div class="card-header">' +
-                    '<div class="card-title">' +
-                        '<span class="card-icon">' + ICONS[svc.id] + '</span>' +
-                        '<h3>' + escapeHtml(svc.name) + '</h3>' +
-                    '</div>' +
-                    '<span class="status-badge checking">' +
-                        '<span class="status-dot checking"></span>' +
-                        'Checking...' +
-                    '</span>' +
-                '</div>' +
-                '<a class="card-link" href="' + escapeHtml(url) + '" target="_blank">' + escapeHtml(host + ":" + svc.port) + '</a>' +
-                '</div>';
-        }).join("");
-
-        var dbGrid = el("databases-grid");
-        dbGrid.innerHTML = TCP_SERVICES.map(function (svc) {
-            var host = getServiceHost(svc.id);
-
-            return '<div class="service-card tcp" data-service="' + svc.id + '">' +
-                '<div class="card-header">' +
-                    '<div class="card-title">' +
-                        '<span class="card-icon">' + ICONS[svc.id] + '</span>' +
-                        '<h3>' + escapeHtml(svc.name) + '</h3>' +
-                    '</div>' +
-                    '<span class="status-badge tcp">' +
-                        '<span class="status-dot tcp"></span>' +
-                        'TCP' +
-                    '</span>' +
-                '</div>' +
-                '<span class="card-detail">' + escapeHtml(host) + ':' + svc.port + '</span>' +
-                '</div>';
-        }).join("");
-    }
-
-    // --- Health checks ---
-
-    function updateSummary() {
-        var summary = el("service-summary");
-        if (!summary) return;
-        var parts = [];
-        if (healthCounts.up > 0)
-            parts.push('<span class="summary-item"><span class="summary-dot up"></span>' + healthCounts.up + ' healthy</span>');
-        if (healthCounts.down > 0)
-            parts.push('<span class="summary-item"><span class="summary-dot down"></span>' + healthCounts.down + ' down</span>');
-        summary.innerHTML = parts.join("");
-    }
-
-    function checkHealth() {
-        var indicator = el("refresh-indicator");
-        indicator.classList.add("fetching");
-
-        healthCounts = { up: 0, down: 0 };
-        var pending = 0;
-
-        HTTP_SERVICES.forEach(function (svc) {
-            pending++;
-
-            var controller = new AbortController();
-            var timeout = setTimeout(function () { controller.abort(); }, 5000);
-
-            fetch(svc.healthEndpoint, { signal: controller.signal })
-                .then(function (res) {
-                    clearTimeout(timeout);
-                    var status = res.ok ? "up" : "down";
-                    setServiceStatus(svc.id, status);
-                    healthCounts[status]++;
-                })
-                .catch(function () {
-                    clearTimeout(timeout);
-                    setServiceStatus(svc.id, "down");
-                    healthCounts.down++;
-                })
-                .finally(function () {
-                    pending--;
-                    if (pending === 0) {
-                        indicator.classList.remove("fetching");
-                        updateSummary();
-                    }
-                });
-        });
-
-        if (pending === 0) {
-            indicator.classList.remove("fetching");
-            updateSummary();
-        }
-    }
-
-    function setServiceStatus(serviceId, status) {
-        var card = document.querySelector('.service-card[data-service="' + serviceId + '"]');
-        if (!card) return;
-        var badge = card.querySelector(".status-badge");
-        var dot = badge.querySelector(".status-dot");
-        badge.className = "status-badge " + status;
-        dot.className = "status-dot " + status;
-        badge.childNodes[1].textContent = status === "up" ? "Healthy" : "Unreachable";
-    }
-
-    // --- Docs viewer ---
-
-    function renderDocsTabs() {
-        var tabBar = el("docs-tabs");
-        tabBar.innerHTML = DOCS.map(function (doc) {
-            return '<button data-doc="' + doc.file + '">' + escapeHtml(doc.label) + '</button>';
-        }).join("");
-
-        tabBar.addEventListener("click", function (e) {
-            if (e.target.tagName !== "BUTTON") return;
-            tabBar.querySelectorAll("button").forEach(function (b) { b.classList.remove("active"); });
-            e.target.classList.add("active");
-            loadDoc(e.target.getAttribute("data-doc"));
-        });
-    }
-
-    function loadDoc(filename) {
-        var viewer = el("docs-content");
-        viewer.innerHTML = '<p class="muted">Loading...</p>';
-
-        fetch("/docs/" + filename)
-            .then(function (res) {
-                if (!res.ok) throw new Error("Not found");
-                return res.text();
-            })
-            .then(function (md) {
-                if (typeof marked !== "undefined" && marked.parse) {
-                    var html = marked.parse(md);
-                    viewer.innerHTML = typeof DOMPurify !== "undefined" ? DOMPurify.sanitize(html) : html;
-                } else {
-                    viewer.innerHTML = "<pre>" + escapeHtml(md) + "</pre>";
-                }
-            })
-            .catch(function () {
-                viewer.innerHTML = '<p class="muted">Could not load document.</p>';
-            });
-    }
-
-    // --- Init ---
-
-    function init() {
-        renderServiceCards();
-        renderDocsTabs();
-
-        fetch("/config.json")
-            .then(function (res) { return res.json(); })
-            .then(function (data) {
-                config = data;
-                renderServerInfo(data);
-                renderServiceCards();
-                checkHealth();
-            })
-            .catch(function () {
-                renderServerInfo({});
-                checkHealth();
-            });
-
-        refreshTimer = setInterval(checkHealth, 30000);
-    }
-
-    document.addEventListener("DOMContentLoaded", init);
+  Promise.all([get("catalog.json"), get("status.json").catch(function () { return null; })])
+    .then(function (r) {
+      var cat = r[0], status = r[1] || { stacks: {}, host_ram_mb: 0 };
+      var meta = document.getElementById("meta");
+      meta.textContent = r[1]
+        ? "Runtime: " + status.runtime + " · status updated " + status.updated
+        : "No status.json yet: states show as not installed.";
+      renderRam(cat, status);
+      renderNext(cat, status);
+      renderCatalog(cat, status);
+    })
+    .catch(function (e) {
+      document.getElementById("meta").textContent = "Couldn't load the catalog: " + e.message;
+    });
 })();

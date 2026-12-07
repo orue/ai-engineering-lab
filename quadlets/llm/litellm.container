@@ -1,0 +1,30 @@
+# Managed by ai-engineering-lab: litellm.container
+[Unit]
+Description=LiteLLM OpenAI-compatible Gateway
+After=ollama.service
+Requires=ollama.service
+
+[Container]
+ContainerName=litellm
+Image=ghcr.io/berriai/litellm:v1.112.2
+Exec=--config /app/config.yaml --port 4000
+PublishPort=4000:4000
+Network=llm.network
+PodmanArgs=--add-host=host.containers.internal:host-gateway
+PodmanArgs=--memory=1536m
+Volume=%h/.config/containers/systemd/litellm-config.yaml:/app/config.yaml:ro,Z
+EnvironmentFile=%h/.config/containers/systemd/.env
+HealthCmd=python3 -c 'import sys,urllib.request as u; u.urlopen(sys.argv[1])' http://localhost:4000/health/liveliness
+HealthInterval=30s
+HealthTimeout=10s
+HealthRetries=5
+HealthStartPeriod=90s
+AutoUpdate=registry
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=180
+
+[Install]
+WantedBy=default.target

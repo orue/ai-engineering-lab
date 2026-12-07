@@ -11,8 +11,8 @@ setup() { sandbox_setup; }
 
 # ── Fixtures ──────────────────────────────────────────────────
 
-PG=docker.io/library/postgres:17
-PG_NEW=docker.io/library/postgres:18.1
+PG=docker.io/pgvector/pgvector:0.8.7-pg17-trixie
+PG_NEW=docker.io/pgvector/pgvector:0.8.8-pg17-trixie
 CADDY=docker.io/library/caddy:2.11.2-alpine
 CADDY_NEW=docker.io/library/caddy:2.12.0-alpine
 
@@ -138,7 +138,7 @@ images() { lib 'for s in "${STACK_ORDER[@]}"; do echo "$s ${STACK_IMAGES[$s]}"; 
     run images
     assert_success
     assert_output "$(sed "s|$PG,|$PG_NEW,|; s|$CADDY|$CADDY_NEW|" <<< "$unpinned")"
-    assert_output_contains "postgresql $PG_NEW,docker.io/dpage/pgadmin4:"
+    assert_output_contains "postgresql $PG_NEW,docker.io/dbeaver/cloudbeaver:"
     assert_output_contains "dashboard $CADDY_NEW"
     assert_output_contains "caddy-proxy $CADDY_NEW"
 }
@@ -540,8 +540,7 @@ $PG_NEW"
 
 # ── PostgreSQL's version ──────────────────────────────────────
 
-PGADMIN=docker.io/dpage/pgadmin4:9.12
-PG_LATEST=docker.io/library/postgres:latest
+CLOUDBEAVER=docker.io/dbeaver/cloudbeaver:26.3.0
 
 @test "upgrade doesn't change PostgreSQL's version" {
     use_runtime podman
@@ -556,121 +555,12 @@ PG_LATEST=docker.io/library/postgres:latest
     [ ! -e "$(pins)" ]
 }
 
-@test "upgrading the PostgreSQL stack still upgrades pgAdmin" {
+@test "upgrading the PostgreSQL stack still upgrades CloudBeaver" {
     podman_host
     run upgrade 'upgrade_stack postgresql'
     assert_success
-    assert_called "podman pull docker.io/dpage/pgadmin4:latest"
-    refute_called "postgres:latest"
-    assert_equal "$(cat "$(pins)")" "$PGADMIN docker.io/dpage/pgadmin4:latest"
+    assert_called "podman pull docker.io/dbeaver/cloudbeaver:latest"
+    refute_called "pgvector:latest"
+    assert_equal "$(cat "$(pins)")" "$CLOUDBEAVER docker.io/dbeaver/cloudbeaver:latest"
     assert_file_contains "$QUADLET_DIR/postgresql.container" "Image=$PG"
-}
-
-# latest_pinned podman|docker — a host that upgraded PostgreSQL to :latest.
-latest_pinned() {
-    "$1"
-    write_pins "$PG $PG_LATEST" "$CADDY $CADDY_NEW"
-    local f
-    for f in "$QUADLET_DIR/postgresql.container" "$(compose_dir)/postgresql/compose.yaml"; do
-        if [ -f "$f" ]; then sed -i "s|$PG\$|$PG_LATEST|" "$f"; fi
-    done
-}
-
-@test "a pin to postgres:latest is removed and the stack put back" {
-    latest_pinned podman_host
-    assert_file_contains "$QUADLET_DIR/postgresql.container" "Image=$PG_LATEST"
-    deployed "$QUADLET_DIR/my-database.container" "$PG_LATEST"
-    run lib 'drop_postgres_latest_pin
-        echo "$POSTGRES_PIN_DROPPED ${STACK_IMAGES[postgresql]%%,*}"'
-    assert_success
-    assert_output_contains "Removed the saved pin that moved $PG to $PG_LATEST"
-    assert_output_contains "PostgreSQL is back on $PG."
-    assert_equal "${lines[-1]}" "true $PG"
-    assert_equal "$(cat "$(pins)")" "$CADDY $CADDY_NEW"
-    assert_file_contains "$QUADLET_DIR/postgresql.container" "Image=$PG"
-    assert_file_contains "$QUADLET_DIR/my-database.container" "Image=$PG_LATEST"
-    assert_called "systemctl --user daemon-reload"
-}
-
-@test "under Docker the compose file is put back, without systemd" {
-    latest_pinned docker_host
-    assert_file_contains "$(compose_dir)/postgresql/compose.yaml" "image: $PG_LATEST"
-    run lib 'drop_postgres_latest_pin'
-    assert_success
-    assert_file_contains "$(compose_dir)/postgresql/compose.yaml" "image: $PG"
-    refute_called "systemctl"
-}
-
-@test "other PostgreSQL pins, stale ones included, are left alone" {
-    podman_host
-    local pin before
-    for pin in "$PG $PG.6" "docker.io/library/postgres:16 $PG_LATEST" "$CADDY $CADDY_NEW"; do
-        rm -f "$(pins)"
-        write_pins "$pin"
-        before=$(snapshot)
-        run lib 'drop_postgres_latest_pin; echo "$POSTGRES_PIN_DROPPED"'
-        assert_success
-        assert_output false
-        assert_equal "$(snapshot)" "$before"
-    done
-    refute_called "daemon-reload"
-}
-
-@test "installing PostgreSQL deploys the repo's version over a :latest pin" {
-    local rt
-    for rt in podman docker; do
-        use_runtime "$rt"
-        stub systemctl
-        write_pins "$PG $PG_LATEST"
-        run lib 'stage_stack postgresql'
-        assert_success
-        assert_output_contains "Removed the saved pin"
-    done
-    assert_file_contains "$QUADLET_DIR/postgresql.container" "Image=$PG"
-    assert_file_contains "$(compose_dir)/postgresql/compose.yaml" "image: $PG"
-}
-
-@test "repairing the pin restarts PostgreSQL on Podman" {
-    latest_pinned podman_host
-    run lib 'repair_postgres_pin'
-    assert_success
-    assert_output_contains "Restarting PostgreSQL"
-    assert_called "systemctl --user restart postgresql.service"
-    assert_called "systemctl --user restart pgadmin.service"
-}
-
-@test "repairing the pin recreates PostgreSQL's containers on Docker" {
-    latest_pinned docker_host
-    fake_runtime docker "" 'case "$*" in "container inspect"*) echo running ;; esac'
-    run lib 'repair_postgres_pin'
-    assert_success
-    assert_called "compose -p postgresql"
-    assert_called "up -d"
-}
-
-@test "without a :latest pin nothing is restarted" {
-    podman_host
-    run lib 'repair_postgres_pin; echo done'
-    assert_success
-    assert_output "done"
-    refute_called "restart"
-}
-
-@test "removing the pin where PostgreSQL isn't installed restarts nothing" {
-    use_runtime podman
-    stub systemctl 'case "$*" in *LoadState*) echo not-found ;; *is-*) exit 1 ;; esac'
-    write_pins "$PG $PG_LATEST"
-    run lib 'repair_postgres_pin; echo done'
-    assert_success
-    assert_output_contains "Removed the saved pin"
-    refute_called "restart"
-}
-
-@test "a PostgreSQL that won't restart is reported, and the script goes on" {
-    latest_pinned podman_host
-    stub systemctl 'case "$*" in *restart*) exit 1 ;; esac'
-    run lib 'repair_postgres_pin; echo done'
-    assert_success
-    assert_output_contains "PostgreSQL didn't restart"
-    assert_equal "${lines[-1]}" "done"
 }

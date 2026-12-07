@@ -81,8 +81,8 @@ podman rmi docker.io/grafana/grafana:11.6.0"
     add_own_files
     local before expected
     before=$(tree "$QUADLET_DIR")
-    expected=$(grep -vxF -e postgresql.container -e pgadmin.container \
-        -e postgresql.volume -e pgadmin.volume -e postgresql.network <<< "$before")
+    expected=$(grep -vxF -e postgresql.container -e cloudbeaver.container \
+        -e postgresql.volume -e cloudbeaver.volume -e postgresql.network <<< "$before")
     run destroy postgresql
     assert_success
     assert_equal "$(tree "$QUADLET_DIR")" "$expected"
@@ -287,12 +287,12 @@ docker rmi docker.io/grafana/grafana:11.6.0"
 @test "the image removed is the version pinned on this server" {
     podman_host
     mkdir -p "$HOME/.config/ai-engineering-lab"
-    echo "docker.io/library/postgres:17 docker.io/library/postgres:17.6" \
+    echo "docker.io/pgvector/pgvector:0.8.7-pg17-trixie docker.io/pgvector/pgvector:0.8.6-pg17-trixie" \
         > "$HOME/.config/ai-engineering-lab/image-pins"
     run destroy postgresql
     assert_success
-    assert_called "podman rmi docker.io/library/postgres:17.6"
-    assert_equal "$(grep -cxF 'podman rmi docker.io/library/postgres:17' "$STUB_LOG")" 0
+    assert_called "podman rmi docker.io/pgvector/pgvector:0.8.6-pg17-trixie"
+    assert_equal "$(grep -cxF 'podman rmi docker.io/pgvector/pgvector:0.8.7-pg17-trixie' "$STUB_LOG")" 0
 }
 
 @test "an empty, unknown or missing stack name fails and touches nothing" {
@@ -421,9 +421,9 @@ docker rmi docker.io/grafana/grafana:11.6.0"
     assert_failure 2
     assert_output_contains "Couldn't remove container postgresql: Podman isn't answering"
     assert_output_contains "Couldn't remove network postgresql: Podman isn't answering"
-    assert_output_contains "Couldn't remove volume pgadmin-data: Podman isn't answering"
-    assert_output_contains "Couldn't remove image docker.io/library/postgres:17: Podman isn't answering"
-    refute_output_contains "PostgreSQL + pgAdmin destroyed."
+    assert_output_contains "Couldn't remove volume cloudbeaver-data: Podman isn't answering"
+    assert_output_contains "Couldn't remove image docker.io/pgvector/pgvector:0.8.7-pg17-trixie: Podman isn't answering"
+    refute_output_contains "PostgreSQL + CloudBeaver destroyed."
 }
 
 @test "podman: a service that can't be stopped is reported" {

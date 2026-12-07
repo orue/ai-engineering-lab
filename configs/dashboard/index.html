@@ -1,105 +1,32 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AI-LAB Dashboard</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/style.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Engineering Lab</title>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <header>
-        <div class="header-left">
-            <svg class="logo" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="2" y="2" width="20" height="7" rx="2"/>
-                <rect x="2" y="13" width="20" height="7" rx="2"/>
-                <circle cx="6" cy="5.5" r="1" fill="currentColor" stroke="none"/>
-                <circle cx="6" cy="16.5" r="1" fill="currentColor" stroke="none"/>
-                <line x1="10" y1="5.5" x2="18" y2="5.5"/>
-                <line x1="10" y1="16.5" x2="18" y2="16.5"/>
-            </svg>
-            <div>
-                <h1>AI-LAB</h1>
-                <span class="header-subtitle">Dashboard</span>
-            </div>
-        </div>
-        <div class="header-right">
-            <span class="refresh-label">Auto-refresh</span>
-            <span id="refresh-indicator" title="Auto-refreshes every 30s"></span>
-        </div>
-    </header>
-
-    <main>
-        <!-- Server Info -->
-        <section id="server-panel" class="panel">
-            <div class="panel-header">
-                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="2" y="2" width="20" height="7" rx="2"/>
-                    <rect x="2" y="13" width="20" height="7" rx="2"/>
-                    <circle cx="6" cy="5.5" r="1" fill="currentColor" stroke="none"/>
-                    <circle cx="6" cy="16.5" r="1" fill="currentColor" stroke="none"/>
-                </svg>
-                <h2>Server</h2>
-            </div>
-            <div id="server-content">
-                <p class="muted">Loading...</p>
-            </div>
-        </section>
-
-        <!-- Services (HTTP) -->
-        <section id="services-panel" class="panel">
-            <div class="panel-header">
-                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M12 2L2 7l10 5 10-5-10-5z"/>
-                    <path d="M2 17l10 5 10-5"/>
-                    <path d="M2 12l10 5 10-5"/>
-                </svg>
-                <h2>Services</h2>
-                <div class="service-summary" id="service-summary"></div>
-            </div>
-            <div id="services-grid" class="card-grid"></div>
-        </section>
-
-        <!-- Databases (TCP) -->
-        <section id="databases-panel" class="panel">
-            <div class="panel-header">
-                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                    <ellipse cx="12" cy="5" rx="9" ry="3"/>
-                    <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/>
-                    <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/>
-                </svg>
-                <h2>Databases</h2>
-            </div>
-            <div id="databases-grid" class="card-grid"></div>
-        </section>
-
-        <!-- Documentation -->
-        <section id="docs-panel" class="panel">
-            <div class="panel-header">
-                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M4 19.5A2.5 2.5 0 016.5 17H20"/>
-                    <path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/>
-                    <line x1="8" y1="7" x2="16" y2="7"/>
-                    <line x1="8" y1="11" x2="14" y2="11"/>
-                </svg>
-                <h2>Documentation</h2>
-            </div>
-            <nav id="docs-tabs" class="tab-bar"></nav>
-            <div id="docs-content" class="docs-viewer">
-                <p class="muted">Select a document to view.</p>
-            </div>
-        </section>
-    </main>
-
-    <footer>
-        <span>AI-LAB</span>
-        <a href="https://github.com/orue/ai-engineering-lab" target="_blank">GitHub</a>
-    </footer>
-
-    <script src="/marked.min.js"></script>
-    <script src="/purify.min.js"></script>
-    <script src="/app.js"></script>
+<a class="skip" href="#catalog">Skip to the catalog</a>
+<header>
+  <h1>AI Engineering Lab</h1>
+  <p id="meta" class="muted" aria-live="polite">Loading…</p>
+</header>
+<main>
+  <section aria-labelledby="ram-h" class="panel">
+    <h2 id="ram-h">RAM budget</h2>
+    <div id="ram"></div>
+  </section>
+  <section aria-labelledby="next-h" class="panel">
+    <h2 id="next-h">Next recommended stack</h2>
+    <div id="next"></div>
+  </section>
+  <div id="catalog"></div>
+  <noscript>
+    <p class="panel">This page reads <a href="catalog.json">catalog.json</a> and
+    <a href="status.json">status.json</a> with a little JavaScript. Without it, open those two files directly.</p>
+  </noscript>
+</main>
+<script src="app.js"></script>
 </body>
 </html>

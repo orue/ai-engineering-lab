@@ -6,6 +6,18 @@ Notable changes to this project. The version is in `VERSION`.
 
 ### Added
 
+- **A stack catalog with tiers.** Every stack now says what it is for: tier (`minimum`, `recommended`, `optional`), RAM estimate, learning phase (`1-sql` … `6-mlops`), dependencies, role, skills, the cloud service it teaches, a docs link and a one-line summary, in `scripts/lib-ai-engineering-lab.sh` (`STACK_TIER`, `STACK_RAM_MB`, `STACK_PHASE`, `STACK_DEPENDS`, `STACK_ROLE`, `STACK_SKILLS`, `STACK_CLOUD_EQUIV`, `STACK_DOCS_URL`, `STACK_SUMMARY`). Helpers order a selection by its dependencies (and report cycles), total the RAM and read the host's RAM. Langfuse and Pipelines (Airflow + dbt) are in the catalog as *planned*; they have no installer yet.
+- **`scripts/catalog.sh`** prints the catalog as JSON (pure Bash, no `jq`), to stdout or to a file outside the repository.
+- **Tier 1 stacks:**
+  - **Object storage:** single-node Garage (S3 API on 3900, admin API on `127.0.0.1:3903`). Its secrets and an S3 key are generated into `.env` on first install, and the buckets `lakehouse`, `mlflow` and `langfuse` are created.
+  - **LLM gateway:** Ollama (CPU; the NVIDIA GPU is used when the container toolkit is set up: CDI under Podman, the nvidia runtime under Docker) and LiteLLM on port 4000 with its own `litellm` database in PostgreSQL. One model, `OLLAMA_DEFAULT_MODEL` in `.env` (default `llama3.2:3b`), is pulled on first install and registered in LiteLLM as `default`. Ollama isn't published: apps call LiteLLM.
+  - **JupyterLab** (port 8888) on the pinned scipy-notebook image, with DuckDB, dlt, Polars, LangGraph, Pydantic AI, the MCP SDK, Ragas, psycopg and an OpenAI client preconfigured for LiteLLM, plus a quickstart notebook. PyTorch (CUDA) is installed only when a GPU is usable.
+  - **PostgreSQL** now has pgvector and `pg_stat_statements` (see Changed).
+- **A new dashboard** (port 8090): the catalog grouped by tier and phase with status, ports and links, RAM, dependencies, skills, cloud equivalent and docs link, a RAM budget bar against the host's RAM and the next recommended stack. It is a static site (no framework, no CDN, light and dark) that reads `catalog.json` and a `status.json` snapshot, both written into its volume. Installs, removals, restarts, health checks and updates refresh `status.json`. No container mounts the runtime socket.
+- **Install all stacks for this server is now a multi-select.** Each stack shows its tier and RAM; Tier 1 is always pre-selected and Tier 2 too from 24 GB of RAM. Missing dependencies are added (and said so), the total is shown against the host's RAM with a warning above 85%, and stacks install in dependency order. On a server with a runtime and no stacks, the header suggests installing Tier 1.
+- **Start fresh with Tier 1** (Uninstall / Reset, `scripts/start-fresh.sh`, `--dry-run` to preview): shows the installed stacks with their volumes and images, offers a backup of every volume, asks whether to keep the data volumes (the default) or delete them, removes every installed stack and every image the lab pulled (current and earlier versions'), installs Tier 1 and refreshes the dashboard. The runtime stays installed and active.
+- `ensure_env_value`, `ensure_env_secret`, `wait_for_container`, `gpu_apply` and `volume_write_file` in the library, for installers that add settings, wait for health or write files into volumes.
+
 - **One active container runtime.** Podman and Docker can still both be installed, but only the active one (`RUNTIME=`) runs; the other is kept stopped and disabled at boot. Running both caused port clashes, Docker's firewall rules cutting Podman's containers off the network, and containers coming back on their own after a reboot.
   - **Runtime status** (`./scripts/runtime-status.sh`, new under Container runtime): both runtimes side by side (installed, active, running, enabled at boot, containers, volumes, quadlet files) and checks for conflicts, including Podman's `podman-docker` shim and a `DOCKER_HOST` the lab didn't set. Exits 1 when both run containers.
   - **A check before every stack install:** it stops when the other runtime runs containers or a port the stack needs is taken, warns when the other runtime is running or starts at boot, and offers to start the active runtime when it's stopped (`AI_ENGINEERING_LAB_ASSUME_YES=1` says yes without a terminal).
@@ -34,6 +46,14 @@ Notable changes to this project. The version is in `VERSION`.
 - **Stale changes are refused.** Configure servers, Migrate a stack and Add/remove a server first ask every other server for its copy and stop if one is newer, or differs at the same serial, so a change made on another server is never overwritten. Servers that can't be reached are only noted. `migrate.sh` checks before it stops anything, and records the move in the registry.
 
 ### Changed
+
+- **PostgreSQL runs on `pgvector/pgvector:0.8.7-pg17-trixie`** (still PostgreSQL 17, so existing `postgresql-data` volumes start unchanged) with `pg_stat_statements` preloaded. The installer creates the `vector` and `pg_stat_statements` extensions in `template1` (so new databases have them), `postgres` and `POSTGRES_DB`, which also covers a data volume that already exists. The new image is Debian trixie; a volume created on an older Debian may log a collation-version warning, which `ALTER DATABASE … REFRESH COLLATION VERSION` clears.
+- **CloudBeaver replaces pgAdmin** (port 8978 instead of 5050, volume `cloudbeaver-data`). It starts with the database registered; you enter its password once. `.env` gets `CB_ADMIN_NAME` and `CB_ADMIN_PASSWORD` (generated for servers that lack them). Re-running the PostgreSQL installer retires the pgAdmin container and keeps its `pgadmin-data` volume. The Caddy proxy's `pgadmin.` host is now `cloudbeaver.`.
+- Service states (`refresh_states`, `all_service_units`) and `remove_stack_keep_data` moved from the menu into the library, so scripts share them.
+- The helper image is pinned (`alpine:3.24.4`, was `latest`).
+- `upgrade.sh` still never changes PostgreSQL's version; the code that repaired a `postgres:latest` pin written by earlier versions is gone, because such a pin no longer matches the image the repo ships and is ignored.
+- Uninstall / Reset also removes the images earlier versions pulled (`postgres:17`, `pgadmin4:9.12`, `alpine:latest`).
+
 
 - **Back up volumes is now Back up now,** and the restore picker has a **Settings only** entry (`restore.sh --state`). `backup.sh` now refuses an unknown option instead of ignoring it.
 - **`BACKUP_DEST` can be set in `.env`.** `backup.sh`, `restore.sh` (and the menu's backup entries) and Uninstall / Reset read `BACKUP_DEST=` from `~/.config/containers/systemd/.env` when it isn't set in the environment, so it no longer has to be exported in every shell. The default is still `/mnt/backup`.
@@ -85,6 +105,8 @@ Notable changes to this project. The version is in `VERSION`.
 
 ### Removed
 
+- **The old dashboard:** its Caddy reverse proxy to the other services, the README and docs tabs (and `marked`, `purify`), `config.json`, the `dashboard-config` volume and `seed_dashboard_volumes`. The new dashboard replaces them; installing it clears what the old one left in `dashboard-app` and removes `dashboard-config`.
+- pgAdmin (see Changed).
 - `IMPLEMENTATION-PLAN.md`, the finished plan for the menu overhaul. Every step was done; it stays in the git history.
 
 ## 0.3.0 — 2026-11-23

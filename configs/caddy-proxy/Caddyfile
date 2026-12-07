@@ -11,8 +11,8 @@
 	respond /health "ok" 200
 }
 
-pgadmin.__DOMAIN__ {
-	reverse_proxy __PGADMIN_HOST__:5050
+cloudbeaver.__DOMAIN__ {
+	reverse_proxy __CLOUDBEAVER_HOST__:8978
 }
 
 dashboard.__DOMAIN__ {

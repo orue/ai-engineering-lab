@@ -1,0 +1,11 @@
+# Installed once into the jupyter-packages volume by install-jupyter.sh
+# (pip install --user), on top of the scipy-notebook image.
+duckdb
+dlt
+polars
+langgraph
+pydantic-ai
+mcp
+ragas
+psycopg[binary]
+openai

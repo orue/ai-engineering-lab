@@ -1,0 +1,43 @@
+# JupyterLab — Docker Compose equivalent of quadlets/jupyter/.
+# Deployed by scripts/install-jupyter.sh as project "jupyter"; .env is a symlink
+# to ~/.config/containers/systemd/.env and 10-lab-openai.sh is copied next to
+# this file. With an NVIDIA GPU the installer also lists compose.gpu.yaml in
+# .compose-files. Keep names and image tags in sync with the quadlets.
+name: jupyter
+
+services:
+  jupyter:
+    image: quay.io/jupyter/scipy-notebook:2026-12-03
+    container_name: jupyter
+    ports:
+      - "8888:8888"
+    extra_hosts:
+      - "host.containers.internal:host-gateway"
+    volumes:
+      - jupyter-work:/home/jovyan/work
+      - jupyter-packages:/home/jovyan/.local
+      - ./10-lab-openai.sh:/usr/local/bin/before-notebook.d/10-lab-openai.sh:ro
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      JUPYTER_ENABLE_LAB: "yes"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://localhost:8888/api || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    mem_limit: 3g
+    restart: unless-stopped
+
+networks:
+  default:
+    name: jupyter
+    driver: bridge
+
+volumes:
+  jupyter-work:
+    name: jupyter-work
+  jupyter-packages:
+    name: jupyter-packages

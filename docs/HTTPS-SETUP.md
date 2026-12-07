@@ -9,8 +9,8 @@ Caddy acts as a central reverse proxy that terminates TLS and forwards requests 
 ```text
 Browser                    Caddy Proxy (:8443)              Backend Services
   |                              |                                |
-  |  https://pgadmin.ai-engineering-lab.local:8443                           |
-  |----------------------------->|  reverse_proxy localhost:5050   |
+  |  https://cloudbeaver.ai-engineering-lab.local:8443                           |
+  |----------------------------->|  reverse_proxy localhost:8978   |
   |                              |------------------------------->|
   |                              |                                |
   |  https://grafana.ai-engineering-lab.local:8443                           |
@@ -46,7 +46,7 @@ Add entries to `/etc/hosts` on each client machine (Mac, Linux, Windows):
 
 ```bash
 # Replace 10.0.0.10 with your server's actual IP
-10.0.0.10  pgadmin.ai-engineering-lab.local
+10.0.0.10  cloudbeaver.ai-engineering-lab.local
 10.0.0.10  dashboard.ai-engineering-lab.local
 10.0.0.10  grafana.ai-engineering-lab.local
 10.0.0.10  prometheus.ai-engineering-lab.local
@@ -124,7 +124,7 @@ Once DNS and CA trust are configured:
 
 | Service | URL |
 |---------|-----|
-| pgAdmin | https://pgadmin.ai-engineering-lab.local:8443 |
+| CloudBeaver | https://cloudbeaver.ai-engineering-lab.local:8443 |
 | Dashboard | https://dashboard.ai-engineering-lab.local:8443 |
 | Grafana | https://grafana.ai-engineering-lab.local:8443 |
 | Prometheus | https://prometheus.ai-engineering-lab.local:8443 |
@@ -197,8 +197,8 @@ The current setup uses Caddy's internal CA, which is perfect for LAN-only access
        email you@example.com
    }
 
-   pgadmin.ai-engineering-lab.example.com {
-       reverse_proxy host.containers.internal:5050
+   cloudbeaver.ai-engineering-lab.example.com {
+       reverse_proxy host.containers.internal:8978
    }
    ```
 
@@ -209,11 +209,11 @@ The current setup uses Caddy's internal CA, which is perfect for LAN-only access
        email you@example.com
    }
 
-   pgadmin.ai-engineering-lab.example.com {
+   cloudbeaver.ai-engineering-lab.example.com {
        tls {
            dns cloudflare {env.CF_API_TOKEN}
        }
-       reverse_proxy host.containers.internal:5050
+       reverse_proxy host.containers.internal:8978
    }
    ```
 
@@ -227,9 +227,9 @@ The current setup uses Caddy's internal CA, which is perfect for LAN-only access
            dns cloudflare {env.CF_API_TOKEN}
        }
 
-       @pgadmin host pgadmin.ai-engineering-lab.example.com
-       handle @pgadmin {
-           reverse_proxy host.containers.internal:5050
+       @cloudbeaver host cloudbeaver.ai-engineering-lab.example.com
+       handle @cloudbeaver {
+           reverse_proxy host.containers.internal:8978
        }
 
        @grafana host grafana.ai-engineering-lab.example.com

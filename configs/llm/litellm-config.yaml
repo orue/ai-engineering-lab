@@ -1,0 +1,15 @@
+# LiteLLM — the one API apps call. "default" is the model chosen in .env
+# (OLLAMA_DEFAULT_MODEL); install-llm.sh derives LITELLM_DEFAULT_MODEL from it.
+# Add more models here (and pull them with: ollama pull <name>).
+model_list:
+  - model_name: default
+    litellm_params:
+      model: os.environ/LITELLM_DEFAULT_MODEL
+      api_base: http://ollama:11434
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  database_url: os.environ/LITELLM_DATABASE_URL
+
+litellm_settings:
+  drop_params: true

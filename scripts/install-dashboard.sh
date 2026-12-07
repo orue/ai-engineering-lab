@@ -12,16 +12,25 @@ ui_header "Dashboard Installer"
 
 check_install_prereqs dashboard
 
+# The previous dashboard had a second volume (dashboard-config) for its Caddyfile.
+if ! is_docker && [ -f "$QUADLET_DIR/dashboard-config.volume" ]; then
+    systemctl --user stop dashboard.service 2>/dev/null || true
+    rm -f "$QUADLET_DIR/dashboard-config.volume"
+fi
+
 echo "Staging stack files..."
 stage_stack "dashboard"
 
-# Caddyfile with this server's pgAdmin host, the web app, config.json and docs
-echo "Populating dashboard volumes..."
+echo "Filling the dashboard volume (site, catalog.json, status.json)..."
 ensure_stack_volumes "dashboard"
-seed_dashboard_volumes
+seed_dashboard
 
 echo "Starting Dashboard..."
 start_stack "dashboard"
+engine volume rm dashboard-config >/dev/null 2>&1 || true
+
+# The dashboard shows itself too, so write the status after it is up.
+write_dashboard_status || ui_warning "Couldn't write status.json; the dashboard shows nothing as installed until a step refreshes it."
 
 echo
 ui_success "Dashboard installed"

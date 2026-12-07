@@ -81,7 +81,7 @@ Open the required ports on each server for LAN access. Only open ports for the s
 ```bash
 # Database stack
 sudo ufw allow from 10.0.0.0/24 to any port 5432 proto tcp   # PostgreSQL
-sudo ufw allow from 10.0.0.0/24 to any port 5050 proto tcp   # pgAdmin
+sudo ufw allow from 10.0.0.0/24 to any port 8978 proto tcp   # CloudBeaver
 
 # Web and monitoring stacks
 sudo ufw allow from 10.0.0.0/24 to any port 8090 proto tcp   # Dashboard
@@ -111,7 +111,7 @@ curl http://your-server-ip:9090/-/healthy
 ### From your Mac — check any server
 
 ```bash
-curl http://your-server-ip:5050    # pgAdmin
+curl http://your-server-ip:8978    # CloudBeaver
 curl http://your-server-ip:8090    # Dashboard
 curl http://your-server-ip:3000    # Grafana
 curl http://your-server-ip:9090    # Prometheus
@@ -122,7 +122,7 @@ curl http://your-server-ip:9090    # Prometheus
 | Service | Port | Protocol |
 |---------|------|----------|
 | PostgreSQL | 5432 | TCP |
-| pgAdmin | 5050 | HTTP |
+| CloudBeaver | 8978 | HTTP |
 | Dashboard | 8090 | HTTP |
 | Caddy Proxy | 8443 | HTTPS |
 | Grafana | 3000 | HTTP |

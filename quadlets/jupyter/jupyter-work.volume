@@ -1,0 +1,6 @@
+# Managed by ai-engineering-lab: jupyter-work.volume
+[Volume]
+VolumeName=jupyter-work
+
+[Install]
+WantedBy=default.target

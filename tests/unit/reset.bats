@@ -14,7 +14,7 @@ setup() { sandbox_setup; }
 
 # ── Fixtures ──────────────────────────────────────────────────
 
-STACKS=(postgresql dashboard caddy-proxy monitoring)
+STACKS=(postgresql object-storage llm jupyter dashboard monitoring caddy-proxy)
 
 # script <input> <name> [args...] — run scripts/<name> with that on stdin.
 script() { bash "$REPO_ROOT/scripts/$2" "${@:3}" <<< "$1"; }
@@ -67,17 +67,17 @@ server() {
 old_stack() {
     if [ "${1:-podman}" = podman ]; then
         mkdir -p "$QUADLET_DIR"
-        printf '[Volume]\nVolumeName=ollama-data\n' > "$QUADLET_DIR/ollama.volume"
-        printf '[Unit]\nDescription=Ollama LLM Server (CPU)\n[Container]\nContainerName=ollama\n' \
-            > "$QUADLET_DIR/ollama.container"
+        printf '[Volume]\nVolumeName=mongodb-data\n' > "$QUADLET_DIR/mongodb.volume"
+        printf '[Unit]\nDescription=MongoDB 8.0 Document Database\n[Container]\nContainerName=mongodb\n' \
+            > "$QUADLET_DIR/mongodb.container"
     else
-        mkdir -p "$(compose_dir)/ollama"
-        touch "$(compose_dir)/ollama/compose.yaml"
-        in_project ollama containers ollama
-        in_project ollama volumes ollama-data
+        mkdir -p "$(compose_dir)/mongodb"
+        touch "$(compose_dir)/mongodb/compose.yaml"
+        in_project mongodb containers mongodb
+        in_project mongodb volumes mongodb-data
     fi
-    exists container ollama
-    exists volume ollama-data
+    exists container mongodb
+    exists volume mongodb-data
 }
 
 # podman-style: systemd knows a service when its quadlet is deployed.
@@ -152,7 +152,7 @@ only_installed() {
     only_installed postgresql monitoring
     run destroy q
     assert_success
-    assert_output_contains "1) PostgreSQL + pgAdmin"
+    assert_output_contains "1) PostgreSQL + CloudBeaver"
     assert_output_contains "2) Monitoring"
     assert_output_contains "3) Destroy ALL installed stacks"
     refute_output_contains "Caddy Proxy"
@@ -199,10 +199,10 @@ prometheus-data"
 
 @test "destroy: all stacks need a yes and then YES" {
     only_installed "${STACKS[@]}"
-    run destroy $'5\ny\nYES'
+    run destroy $'8\ny\nYES'
     assert_success
     assert_output_contains "Destroy complete"
-    assert_equal "$(removed podman volume | wc -l)" 8
+    assert_equal "$(removed podman volume | wc -l)" 12
     assert_equal "$(find "$QUADLET_DIR" -name '*.container' -o -name '*.volume' -o -name '*.network')" ""
 }
 
@@ -210,7 +210,7 @@ prometheus-data"
     local input before
     only_installed "${STACKS[@]}"
     before=$(snapshot)
-    for input in $'5\nn' $'5' $'5\ny\nyes' $'5\ny\nY' $'5\ny\n' $'5\ny'; do
+    for input in $'8\nn' $'8' $'8\ny\nyes' $'8\ny\nY' $'8\ny\n' $'8\ny'; do
         run destroy "$input"
         assert_success
         assert_output_contains "Aborted."
@@ -229,9 +229,9 @@ prometheus-data"
         else
             rootless_docker_host
             # Removed with their data kept: no containers or compose folders.
-            rm -rf "$(compose_dir)/dashboard" "$(compose_dir)/caddy-proxy"
+            rm -rf "$(compose_dir)"/{dashboard,caddy-proxy,object-storage,llm,jupyter}
             fake_runtime docker "" 'case "$*" in
-    "container inspect "*" dashboard"|"container inspect "*" caddy-proxy") exit 1 ;;
+    "container inspect "*" dashboard"|"container inspect "*" caddy-proxy"|"container inspect "*" garage"|"container inspect "*" ollama"|"container inspect "*" litellm"|"container inspect "*" jupyter") exit 1 ;;
 esac'
         fi
         : > "$STUB_LOG"
@@ -239,8 +239,8 @@ esac'
         assert_success
         assert_output_contains "Destroy complete"
         refute_output_contains "Caddy Proxy"
-        assert_equal "$rt: $(removed "$rt" volume)" "$rt: grafana-data
-pgadmin-data
+        assert_equal "$rt: $(removed "$rt" volume)" "$rt: cloudbeaver-data
+grafana-data
 postgresql-data
 prometheus-data"
         assert_equal "$(removed "$rt" network)" "monitoring
@@ -277,9 +277,9 @@ postgresql"
     write_conf DEPLOYMENT_MODE=multi THIS_SERVER=alpha SERVER_COUNT=2 \
         SERVER_1_NAME=alpha SERVER_1_IP=10.0.0.1 SERVER_1_STACKS=postgresql \
         SERVER_2_NAME=beta SERVER_2_IP=10.0.0.2 SERVER_2_STACKS=dashboard,caddy-proxy,monitoring
-    run destroy $'5\ny\nYES'
+    run destroy $'8\ny\nYES'
     assert_success
-    assert_equal "$(removed podman volume)" "pgadmin-data
+    assert_equal "$(removed podman volume)" "cloudbeaver-data
 postgresql-data"
     [ -e "$QUADLET_DIR/grafana.container" ]
 }
@@ -464,10 +464,10 @@ unreachable() {
         run reset --dry-run
         assert_success
         assert_output_contains "postgresql-data"
-        assert_output_contains "docker.io/library/postgres:17"
+        assert_output_contains "docker.io/pgvector/pgvector:0.8.7-pg17-trixie"
         assert_output_contains "ai-engineering-lab: Grafana"
         assert_output_contains "$(env_file)"
-        assert_output_contains "ollama-data"
+        assert_output_contains "mongodb-data"
         refute_output_contains "my-"
         refute_output_contains "example.org/mine"
         refute_output_contains "8000/tcp"
@@ -545,15 +545,22 @@ unreachable() {
         assert_output_contains "Uninstall / reset complete"
         assert_equal "$rt: $(removed "$rt" volume)" "$rt: caddy-proxy-config
 caddy-proxy-data
+cloudbeaver-data
 dashboard-app
-dashboard-config
+garage-data
+garage-meta
 grafana-data
-pgadmin-data
+jupyter-packages
+jupyter-work
+ollama-data
 postgresql-data
 prometheus-data"
         assert_equal "$(removed "$rt" network)" "caddy-proxy
 dashboard
+jupyter
+llm
 monitoring
+object-storage
 postgresql"
         assert_called "$rt rmi docker.io/library/alpine:latest"
         if [ "$rt" = podman ]; then
@@ -610,9 +617,9 @@ postgresql"
     refute_called "gum input"
     assert_equal "$(md5sum "$(env_file)" "$(conf_file)")" "$before"
     refute_called "ufw --force delete"
-    refute_called "volume rm ollama-data"
-    assert_output_contains "To remove it later: podman volume rm ollama-data"
-    [ ! -e "$QUADLET_DIR/ollama.volume" ]
+    refute_called "volume rm mongodb-data"
+    assert_output_contains "To remove it later: podman volume rm mongodb-data"
+    [ ! -e "$QUADLET_DIR/mongodb.volume" ]
 }
 
 @test "reset: leftovers go before the stacks, and their volume is asked about" {
@@ -621,9 +628,9 @@ postgresql"
     fake_gum y n n
     GUM_CHOICE="$LAB_ONLY" GUM_TYPED=RESET run reset
     assert_success
-    assert_called "gum confirm Delete volume ollama-data"
-    refute_called "volume rm ollama-data"
-    assert_equal "$(grep -E '^podman rm -f' "$STUB_LOG" | head -n 1)" "podman rm -f ollama"
+    assert_called "gum confirm Delete volume mongodb-data"
+    refute_called "volume rm mongodb-data"
+    assert_equal "$(grep -E '^podman rm -f' "$STUB_LOG" | head -n 1)" "podman rm -f mongodb"
 }
 
 @test "reset: on one of several servers, only this server's stacks go" {
@@ -633,7 +640,7 @@ postgresql"
         SERVER_2_NAME=beta SERVER_2_IP=10.0.0.2 SERVER_2_STACKS=dashboard,caddy-proxy,monitoring
     run reset --yes
     assert_success
-    assert_equal "$(removed podman volume)" "pgadmin-data
+    assert_equal "$(removed podman volume)" "cloudbeaver-data
 postgresql-data"
     [ -e "$QUADLET_DIR/grafana.container" ]
 }
@@ -777,8 +784,8 @@ ufw --force delete 2"
         assert_success
         assert_output_contains "Leftovers removed"
         assert_equal "$(snapshot)" "$before"
-        assert_called "$rt rm -f ollama"
-        assert_equal "$(grep -E ' rm ' "$STUB_LOG" | grep -v ollama)" ""
+        assert_called "$rt rm -f mongodb"
+        assert_equal "$(grep -E ' rm ' "$STUB_LOG" | grep -v mongodb)" ""
         refute_called "rmi"
         refute_called "prune"
         refute_called "system reset"
@@ -805,7 +812,7 @@ ufw --force delete 2"
     fake_gum y y
     run reset --leftovers
     assert_success
-    assert_called "podman volume rm ollama-data"
+    assert_called "podman volume rm mongodb-data"
 }
 
 @test "reset: --leftovers with none says so" {
@@ -823,7 +830,7 @@ ufw --force delete 2"
     run reset --yes --leftovers
     assert_success
     assert_output_contains "isn't installed, so only the files above can be removed"
-    [ ! -e "$QUADLET_DIR/ollama.volume" ]
+    [ ! -e "$QUADLET_DIR/mongodb.volume" ]
     [ -e "$QUADLET_DIR/postgresql.container" ]
     refute_called "podman rm"
 }
@@ -1081,13 +1088,13 @@ esac'
         assert_success
         assert_output_contains "$reason"
         assert_output_contains "aren't listed below"
-        assert_output_contains "ollama"
+        assert_output_contains "mongodb"
         assert_output_contains "$(env_file)"
         refute_output_contains "postgresql-data"
         assert_output_contains "Dry run — nothing was changed."
         run reset --dry-run --leftovers
         assert_success
-        assert_output_contains "ollama"
+        assert_output_contains "mongodb"
         assert_equal "$c: $(changes)" "$c: "
         assert_equal "$(snapshot)" "$before"
     done
@@ -1115,7 +1122,7 @@ esac'
         [ -f "$QUADLET_DIR/my-app.container" ]
         refute_output_contains "my-app"
     done
-    [ ! -e "$QUADLET_DIR/ollama.container" ]
+    [ ! -e "$QUADLET_DIR/mongodb.container" ]
     refute_called "stop my-app.service"
     refute_called "rm -f my-app"
 }

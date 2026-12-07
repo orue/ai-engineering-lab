@@ -135,7 +135,7 @@ Each runtime has its own storage. Switching doesn't share anything between them;
 
 | | What happens on a switch |
 |---|---|
-| **Volumes** | The lab's volumes (`postgresql-data`, `pgadmin-data`, `dashboard-app`, `dashboard-config`, `caddy-proxy-data`, `caddy-proxy-config`, `prometheus-data`, `grafana-data`) are copied unless you start fresh. Any other volume stays on the old runtime only |
+| **Volumes** | The lab's volumes (`postgresql-data`, `cloudbeaver-data`, `garage-data`, `garage-meta`, `ollama-data`, `jupyter-work`, `jupyter-packages`, `dashboard-app`, `caddy-proxy-data`, `caddy-proxy-config`, `prometheus-data`, `grafana-data`) are copied unless you start fresh. Any other volume stays on the old runtime only |
 | **Images** | Not copied. The new runtime pulls the images it needs, with the same pinned versions |
 | **Networks** | Not copied. Each stack's network is created again by the new runtime, with the same name |
 | **Containers** | Not copied. They're created again from the definitions; the old ones stay, stopped |
@@ -169,7 +169,7 @@ podman exec postgresql pg_dumpall -U "$POSTGRES_USER" > ~/pg-all.sql
 docker exec -i postgresql psql -U "$POSTGRES_USER" -d postgres < ~/pg-all.sql
 ```
 
-`POSTGRES_USER` is in your `.env`. Restore into a fresh database: on one that already has the data you get "already exists" errors. pgAdmin's saved servers and settings (`pgadmin-data`) are small; recreate them or restore the volume with `restore.sh`.
+`POSTGRES_USER` is in your `.env`. Restore into a fresh database: on one that already has the data you get "already exists" errors. CloudBeaver's saved servers and settings (`cloudbeaver-data`) are small; recreate them or restore the volume with `restore.sh`.
 
 **Monitoring** (`prometheus-data`, `grafana-data`):
 
@@ -178,7 +178,7 @@ docker exec -i postgresql psql -U "$POSTGRES_USER" -d postgres < ~/pg-all.sql
 
 **Caddy Proxy** (`caddy-proxy-data`). This volume holds the internal certificate authority your devices trust. Restore it to keep that CA. If you start fresh, Caddy makes a new CA, and you trust it again as in [HTTPS-SETUP.md](HTTPS-SETUP.md).
 
-**Dashboard** (`dashboard-app`, `dashboard-config`). There's nothing to migrate: the install script fills both volumes from the repository.
+**Dashboard** (`dashboard-app`). There's nothing to migrate: the install script fills the volume from the repository and `status.json` is rewritten by the next install, update, health check or removal.
 
 **Your own containers.** Recreate them on the new runtime from their compose files or quadlets. For their volumes, stream them across with a helper container, which keeps ownership as the container sees it:
 

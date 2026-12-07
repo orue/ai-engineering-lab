@@ -28,7 +28,7 @@ In scope: problems in this project's scripts and definitions, for example
 
 Out of scope:
 
-- vulnerabilities in the container images (PostgreSQL, pgAdmin, Caddy, Prometheus, Grafana and the rest), Podman, Docker or Ubuntu; report those upstream, then update with **Upgrade images to the latest versions** or the runtime and Ubuntu update options,
+- vulnerabilities in the container images (PostgreSQL, CloudBeaver, Caddy, Prometheus, Grafana and the rest), Podman, Docker or Ubuntu; report those upstream, then update with **Upgrade images to the latest versions** or the runtime and Ubuntu update options,
 - problems caused by keeping the `changeme_*` default passwords or opening ports to the internet against the advice in the README.
 
 ## How the lab is meant to be secured

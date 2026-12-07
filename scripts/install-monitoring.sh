@@ -105,3 +105,4 @@ echo "    - ${ctr_dash_name} (container metrics)"
 echo "  More dashboards at: https://grafana.com/grafana/dashboards/"
 echo
 print_status_hint "monitoring"
+refresh_dashboard_status

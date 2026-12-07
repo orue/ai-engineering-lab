@@ -80,12 +80,15 @@ When something fails, the useful output is `systemctl --user status <service>` a
 ## Adding a stack
 
 1. **`scripts/lib-ai-engineering-lab.sh`:** add the stack to `STACK_ORDER`, `STACK_NAMES`, `STACK_DESCRIPTIONS`, `STACK_SERVICES`, `STACK_QUADLETS`, `STACK_VOLUMES`, `STACK_IMAGES` and `STACK_SCRIPTS`; to `STACK_CONFIG_FILES` if it copies config files; and each service to `SERVICE_INFO` (name, port, protocol) and, if it has a port, `SERVICE_UFW_PORTS`. If it only works on one runtime, set `STACK_RUNTIMES[<stack>]`.
+   - **The catalog arrays are required for every stack** (the install menu, `catalog.sh` and the dashboard read them; a test fails when one is missing): `STACK_TIER` (`minimum` | `recommended` | `optional`), `STACK_RAM_MB` (steady-state estimate), `STACK_PHASE` (`1-sql` … `6-mlops`), `STACK_DEPENDS` (stacks that must be installed first; the install flow adds them and orders by them), `STACK_ROLE` (`data` | `ai` | `platform`), `STACK_SKILLS`, `STACK_CLOUD_EQUIV`, `STACK_DOCS_URL` and `STACK_SUMMARY` (one sentence). Check the ports against every `SERVICE_INFO` entry.
+   - A stack with no installer yet can be listed in `PLANNED_STACKS` (with a name in `PLANNED_STACK_NAMES` and the catalog arrays) instead of `STACK_ORDER`: it then shows as planned in the catalog and dashboard, and nothing else knows it.
+   - Pin every image to a tag (never `:latest`), and add a database or secret the stack needs through `ensure_env_value` / `ensure_env_secret` in its installer, so servers installed earlier get it too.
 2. **`quadlets/<stack>/`:** `.container`, `.volume` and `.network` files, with `EnvironmentFile=%h/.config/containers/systemd/.env`. Each starts with `# Managed by ai-engineering-lab: <file name>`; without it, the quadlet can't be cleaned up as a leftover if the stack is dropped.
 3. **`compose/<stack>/compose.yaml`:** the same containers, with matching `container_name`, volume `name:` and network names, and `.env` as an optional `env_file`.
 4. **`configs/<stack>/`** for config files beyond environment variables. A `<name>.docker.<ext>` file replaces `<name>.<ext>` under Docker.
 5. **`scripts/install-<stack>.sh`:** copy `install-postgresql.sh` (prerequisites, `stage_stack`, config files or volume seeding, `start_stack`, URLs, `print_status_hint`).
 6. **`scripts/update.sh`:** nothing, unless the stack needs more than pulling its images and restarting (then add an `update_<stack>` function, like `update_dashboard`).
-7. **Where it's shown:** the subdomain map in `show_service_urls` (`ai-engineering-lab.sh`), `configs/caddy-proxy/Caddyfile` for an HTTPS URL, `configs/dashboard/app.js` for the dashboard, and new settings in `.env.example`.
+7. **Where it's shown:** the subdomain map in `show_service_urls` (`ai-engineering-lab.sh`), `configs/caddy-proxy/Caddyfile` for an HTTPS URL, and new settings in `.env.example`. The dashboard reads the catalog arrays, so it needs no change.
 8. **Docs:** the stack table in README.md, a CHANGELOG entry, and new words in `cspell.json`.
 
 ## Changing an image version
@@ -100,7 +103,6 @@ Menu entries, their help text and destructive markers are in the `MENU` array in
 
 - **README.md** is for people running the lab: install, use, update, uninstall, troubleshoot. Longer guides go in `docs/`; list each one in [docs/README.md](docs/README.md).
 - **CHANGELOG.md** follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/): add each user-visible change under **Unreleased**, in **Added**, **Changed**, **Fixed** or **Removed**, written for someone running the lab rather than for the code.
-- The dashboard shows README.md and the guides listed in `DOCS` in `configs/dashboard/app.js`, so keep them readable on their own.
 
 ## Commits
 

@@ -24,13 +24,13 @@ if [ -f "$QUADLET_DIR/.env" ]; then
 fi
 proxy_domain="${proxy_domain:-ai-engineering-lab.local}"
 
-pgadmin_host=$(get_stack_host "postgresql")
+cloudbeaver_host=$(get_stack_host "postgresql")
 dashboard_host=$(get_stack_host "dashboard")
 grafana_host=$(get_stack_host "monitoring")
 prometheus_host=$(get_stack_host "monitoring")
 
 # Replace localhost with host.containers.internal (reachable from inside the container)
-for var in pgadmin_host dashboard_host grafana_host prometheus_host; do
+for var in cloudbeaver_host dashboard_host grafana_host prometheus_host; do
     if [ "${!var}" = "localhost" ] || [ "${!var}" = "127.0.0.1" ]; then
         declare "$var=host.containers.internal"
     fi
@@ -42,7 +42,7 @@ CADDYFILE=$(mktemp) || { echo "Error: failed to create temp file"; exit 1; }
 trap 'rm -f "$CADDYFILE"' EXIT
 cp "$PROJECT_DIR/configs/caddy-proxy/Caddyfile" "$CADDYFILE"
 sed -i.bak "s|__DOMAIN__|${proxy_domain}|g" "$CADDYFILE"
-sed -i.bak "s|__PGADMIN_HOST__|${pgadmin_host}|g" "$CADDYFILE"
+sed -i.bak "s|__CLOUDBEAVER_HOST__|${cloudbeaver_host}|g" "$CADDYFILE"
 sed -i.bak "s|__DASHBOARD_HOST__|${dashboard_host}|g" "$CADDYFILE"
 sed -i.bak "s|__GRAFANA_HOST__|${grafana_host}|g" "$CADDYFILE"
 sed -i.bak "s|__PROMETHEUS_HOST__|${prometheus_host}|g" "$CADDYFILE"
@@ -71,7 +71,7 @@ ui_success "Caddy TLS Reverse Proxy installed"
 echo "  HTTPS endpoint: https://<subdomain>.${proxy_domain}:8443"
 echo
 echo "  Subdomains:"
-echo "    pgadmin.${proxy_domain}:8443"
+echo "    cloudbeaver.${proxy_domain}:8443"
 echo "    dashboard.${proxy_domain}:8443"
 echo "    grafana.${proxy_domain}:8443"
 echo "    prometheus.${proxy_domain}:8443"
@@ -81,3 +81,4 @@ echo "    1. Add DNS entries (see docs/HTTPS-SETUP.md)"
 echo "    2. Trust the CA certificate (see docs/HTTPS-SETUP.md)"
 echo
 print_status_hint "caddy-proxy"
+refresh_dashboard_status

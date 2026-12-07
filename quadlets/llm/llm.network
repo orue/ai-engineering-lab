@@ -1,0 +1,7 @@
+# Managed by ai-engineering-lab: llm.network
+[Network]
+NetworkName=llm
+Driver=bridge
+
+[Install]
+WantedBy=default.target

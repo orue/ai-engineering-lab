@@ -264,3 +264,4 @@ fi
 echo
 echo -e "  ${DIM}${GREEN}●${NC}${DIM}=running ${YELLOW}●${NC}${DIM}=stopped  ${GREEN}✓${NC}${DIM}=pass ${RED}✗${NC}${DIM}=fail  Memory: ${GREEN}<256M${NC} ${YELLOW}<512M${NC} ${RED}>512M${NC}"
 echo
+refresh_dashboard_status

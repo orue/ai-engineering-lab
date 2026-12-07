@@ -83,45 +83,73 @@ fi
 # All comma-separated. Use IFS=',' to split when needed.
 # ──────────────────────────────────────────────────────────────
 
-STACK_ORDER=("postgresql" "dashboard" "caddy-proxy" "monitoring")
+STACK_ORDER=("postgresql" "object-storage" "llm" "jupyter" "dashboard" "monitoring" "caddy-proxy")
+
+# Stacks in the catalog that have no installer yet. They have catalog data
+# (below) and show up in catalog.sh and the dashboard as "planned", but no menu,
+# install or health code knows them: they are not in STACK_ORDER.
+PLANNED_STACKS=("langfuse" "pipelines")
+
+declare -A PLANNED_STACK_NAMES=(
+    [langfuse]="Langfuse (LLM observability)"
+    [pipelines]="Pipelines (Airflow + dbt)"
+)
 
 declare -A STACK_NAMES=(
-    [postgresql]="PostgreSQL + pgAdmin"
+    [postgresql]="PostgreSQL + CloudBeaver"
+    [object-storage]="Object storage (Garage)"
+    [llm]="LLM gateway (Ollama + LiteLLM)"
+    [jupyter]="JupyterLab"
     [dashboard]="Dashboard"
     [caddy-proxy]="Caddy Proxy (TLS)"
     [monitoring]="Monitoring (Prometheus + Grafana)"
 )
 
 declare -A STACK_DESCRIPTIONS=(
-    [postgresql]="Database + admin UI"
-    [dashboard]="Service overview page"
+    [postgresql]="Database (pgvector) + admin UI"
+    [object-storage]="S3-compatible storage"
+    [llm]="Local models behind one API"
+    [jupyter]="Notebooks with the AI/data libraries"
+    [dashboard]="Catalog and status page"
     [caddy-proxy]="TLS reverse proxy"
     [monitoring]="Metrics + dashboards"
 )
 
 declare -A STACK_SERVICES=(
-    [postgresql]="postgresql.service,pgadmin.service"
+    [postgresql]="postgresql.service,cloudbeaver.service"
+    [object-storage]="garage.service"
+    [llm]="ollama.service,litellm.service"
+    [jupyter]="jupyter.service"
     [dashboard]="dashboard.service"
     [caddy-proxy]="caddy-proxy.service"
     [monitoring]="prometheus.service,grafana.service,node-exporter.service,podman-exporter.service"
 )
 
 declare -A STACK_QUADLETS=(
-    [postgresql]="postgresql.container,pgadmin.container,postgresql.volume,pgadmin.volume,postgresql.network"
-    [dashboard]="dashboard.container,dashboard.volume,dashboard-config.volume,dashboard.network"
+    [postgresql]="postgresql.container,cloudbeaver.container,postgresql.volume,cloudbeaver.volume,postgresql.network"
+    [object-storage]="garage.container,garage-data.volume,garage-meta.volume,object-storage.network"
+    [llm]="ollama.container,litellm.container,ollama-data.volume,llm.network"
+    [jupyter]="jupyter.container,jupyter-work.volume,jupyter-packages.volume,jupyter.network"
+    [dashboard]="dashboard.container,dashboard.volume,dashboard.network"
     [caddy-proxy]="caddy-proxy.container,caddy-proxy-data.volume,caddy-proxy-config.volume,caddy-proxy.network"
     [monitoring]="prometheus.container,node-exporter.container,podman-exporter.container,grafana.container,prometheus-data.volume,grafana-data.volume,monitoring.network"
 )
 
 declare -A STACK_VOLUMES=(
-    [postgresql]="postgresql-data,pgadmin-data"
-    [dashboard]="dashboard-app,dashboard-config"
+    [postgresql]="postgresql-data,cloudbeaver-data"
+    [object-storage]="garage-data,garage-meta"
+    [llm]="ollama-data"
+    [jupyter]="jupyter-work,jupyter-packages"
+    [dashboard]="dashboard-app"
     [caddy-proxy]="caddy-proxy-data,caddy-proxy-config"
     [monitoring]="prometheus-data,grafana-data"
 )
 
 declare -A STACK_IMAGES=(
-    [postgresql]="docker.io/library/postgres:17,docker.io/dpage/pgadmin4:9.12"
+    [postgresql]="docker.io/pgvector/pgvector:0.8.7-pg17-trixie,docker.io/dbeaver/cloudbeaver:26.3.0"
+    [object-storage]="docker.io/dxflrs/garage:v2.6.0"
+    [llm]="docker.io/ollama/ollama:0.40.21,ghcr.io/berriai/litellm:v1.112.2"
+    [jupyter]="quay.io/jupyter/scipy-notebook:2026-12-03"
     [dashboard]="docker.io/library/caddy:2.11.2-alpine"
     [caddy-proxy]="docker.io/library/caddy:2.11.2-alpine"
     [monitoring]="docker.io/prom/prometheus:v3.3.0,docker.io/prom/node-exporter:v1.9.0,quay.io/navidys/prometheus-podman-exporter:v1.14.1,docker.io/grafana/grafana:11.6.0"
@@ -133,24 +161,133 @@ declare -A STACK_IMAGES=(
 # here.
 declare -A STACK_CONFIG_FILES=(
     [monitoring]="prometheus.yml,grafana-datasource.yml,grafana-dashboards.yml"
+    [object-storage]="garage.toml"
+    [llm]="litellm-config.yaml"
+    [jupyter]="10-lab-openai.sh"
 )
 
 # Helper images pulled by install scripts (not by any quadlet) for one-shot
 # volume seeding. Removed by reset.sh.
-HELPER_IMAGES=("docker.io/library/alpine:latest")
+HELPER_IMAGES=("docker.io/library/alpine:3.24.4")
+
+# Images earlier versions of the lab pulled and no stack names any more.
+# start-fresh.sh removes them with the rest.
+LEGACY_IMAGES=("docker.io/library/postgres:17" "docker.io/dpage/pgadmin4:9.12" "docker.io/library/alpine:latest")
 
 declare -A STACK_SCRIPTS=(
     [postgresql]="install-postgresql.sh"
+    [object-storage]="install-object-storage.sh"
+    [llm]="install-llm.sh"
+    [jupyter]="install-jupyter.sh"
     [dashboard]="install-dashboard.sh"
     [caddy-proxy]="install-caddy-proxy.sh"
     [monitoring]="install-monitoring.sh"
+)
+
+# ──────────────────────────────────────────────────────────────
+# Catalog — what each stack is for, for the install menu, catalog.sh and the
+# dashboard. Every stack in STACK_ORDER and PLANNED_STACKS needs an entry in
+# each array.
+#   STACK_TIER       minimum (always offered first) | recommended | optional
+#   STACK_RAM_MB     estimated steady-state RAM of the whole stack
+#   STACK_PHASE      learning phase: 1-sql 2-data 3-llm 4-agents 5-observability 6-mlops
+#   STACK_DEPENDS    stacks that must be installed first (comma-separated)
+#   STACK_ROLE       data | ai | platform (suggests a server in multi-server mode)
+#   STACK_SKILLS     short skill tags (comma-separated)
+#   STACK_CLOUD_EQUIV  the cloud service it teaches
+#   STACK_DOCS_URL   upstream documentation
+#   STACK_SUMMARY    one sentence
+# ──────────────────────────────────────────────────────────────
+
+declare -A STACK_TIER=(
+    [postgresql]="minimum" [object-storage]="minimum" [llm]="minimum"
+    [jupyter]="minimum" [dashboard]="minimum"
+    [langfuse]="recommended" [pipelines]="recommended" [monitoring]="recommended"
+    [caddy-proxy]="optional"
+)
+
+declare -A STACK_RAM_MB=(
+    [postgresql]=1500 [object-storage]=300 [llm]=4500 [jupyter]=2500 [dashboard]=50
+    [langfuse]=4000 [pipelines]=3500 [monitoring]=1200 [caddy-proxy]=100
+)
+
+declare -A STACK_PHASE=(
+    [postgresql]="1-sql" [object-storage]="2-data" [pipelines]="2-data"
+    [llm]="3-llm" [jupyter]="4-agents"
+    [langfuse]="5-observability" [monitoring]="5-observability" [dashboard]="5-observability"
+    [caddy-proxy]="6-mlops"
+)
+
+declare -A STACK_DEPENDS=(
+    [llm]="postgresql"
+    [jupyter]="llm,postgresql"
+    [langfuse]="postgresql,object-storage"
+    [pipelines]="postgresql,object-storage"
+)
+
+declare -A STACK_ROLE=(
+    [postgresql]="data" [object-storage]="data" [pipelines]="data"
+    [llm]="ai" [jupyter]="ai" [langfuse]="ai"
+    [dashboard]="platform" [monitoring]="platform" [caddy-proxy]="platform"
+)
+
+declare -A STACK_SKILLS=(
+    [postgresql]="sql,data-modeling,vector-search,query-tuning"
+    [object-storage]="object-storage,s3-api,data-lake"
+    [llm]="llm-serving,api-gateway,model-routing"
+    [jupyter]="python,data-analysis,agents,rag-evaluation"
+    [dashboard]="platform-engineering,observability"
+    [langfuse]="llm-observability,tracing,evaluation"
+    [pipelines]="orchestration,dbt,data-pipelines"
+    [monitoring]="metrics,dashboards,alerting"
+    [caddy-proxy]="tls,reverse-proxy,networking"
+)
+
+declare -A STACK_CLOUD_EQUIV=(
+    [postgresql]="RDS / Cloud SQL / pgvector on Aurora"
+    [object-storage]="S3 / GCS / Azure Blob"
+    [llm]="Bedrock / Azure OpenAI / Vertex AI"
+    [jupyter]="SageMaker Studio / Vertex Workbench"
+    [dashboard]="Cloud console"
+    [langfuse]="LangSmith / Datadog LLM Observability"
+    [pipelines]="MWAA / Cloud Composer"
+    [monitoring]="CloudWatch / Managed Grafana"
+    [caddy-proxy]="Application Load Balancer"
+)
+
+declare -A STACK_DOCS_URL=(
+    [postgresql]="https://www.postgresql.org/docs/17/"
+    [object-storage]="https://garagehq.deuxfleurs.fr/documentation/"
+    [llm]="https://docs.litellm.ai/"
+    [jupyter]="https://jupyterlab.readthedocs.io/"
+    [dashboard]="https://caddyserver.com/docs/"
+    [langfuse]="https://langfuse.com/docs"
+    [pipelines]="https://airflow.apache.org/docs/"
+    [monitoring]="https://grafana.com/docs/"
+    [caddy-proxy]="https://caddyserver.com/docs/"
+)
+
+declare -A STACK_SUMMARY=(
+    [postgresql]="PostgreSQL 17 with pgvector and pg_stat_statements, plus CloudBeaver to browse it."
+    [object-storage]="Garage, a single-node S3-compatible store with ready-made buckets."
+    [llm]="Ollama runs local models; LiteLLM puts one OpenAI-compatible API in front of them."
+    [jupyter]="JupyterLab with DuckDB, dlt, Polars, LangGraph, Pydantic AI, MCP and Ragas, wired to the gateway."
+    [dashboard]="This catalog: what is installed, what each stack teaches and what to add next."
+    [langfuse]="Traces, prompts and evaluations for LLM apps (with ClickHouse and Valkey)."
+    [pipelines]="Airflow 3 and dbt Core for scheduled data pipelines."
+    [monitoring]="Prometheus and Grafana for host and container metrics."
+    [caddy-proxy]="Caddy as a TLS reverse proxy in front of the web UIs."
 )
 
 # Service-level data: display name, port, protocol per service
 # Format: "DisplayName:port:protocol" (port empty = internal only)
 declare -A SERVICE_INFO=(
     [postgresql.service]="PostgreSQL:5432:tcp"
-    [pgadmin.service]="pgAdmin:5050:http"
+    [cloudbeaver.service]="CloudBeaver:8978:http"
+    [garage.service]="Garage S3:3900:tcp"
+    [ollama.service]="Ollama::none"
+    [litellm.service]="LiteLLM:4000:http"
+    [jupyter.service]="JupyterLab:8888:http"
     [dashboard.service]="Dashboard:8090:http"
     [caddy-proxy.service]="Caddy Proxy:8443:tcp"
     [prometheus.service]="Prometheus:9090:http"
@@ -163,12 +300,206 @@ declare -A SERVICE_INFO=(
 # UFW port rules per service
 declare -A SERVICE_UFW_PORTS=(
     [postgresql.service]="5432/tcp"
-    [pgadmin.service]="5050/tcp"
+    [cloudbeaver.service]="8978/tcp"
+    [garage.service]="3900/tcp"
+    [litellm.service]="4000/tcp"
+    [jupyter.service]="8888/tcp"
     [dashboard.service]="8090/tcp"
     [caddy-proxy.service]="8443/tcp"
     [grafana.service]="3000/tcp"
     [prometheus.service]="9090/tcp"
 )
+
+# ── Catalog helpers ───────────────────────────────────────────
+
+# Every stack the catalog describes: installable ones, then planned ones.
+catalog_stacks() { printf '%s\n' "${STACK_ORDER[@]}" "${PLANNED_STACKS[@]}"; }
+
+# The catalog name of a stack, installable or planned.
+catalog_name() { echo "${STACK_NAMES[$1]:-${PLANNED_STACK_NAMES[$1]:-$1}}"; }
+
+stack_tier() { echo "${STACK_TIER[$1]:-optional}"; }
+
+# Installable stacks of a tier (minimum|recommended|optional), in menu order.
+stacks_in_tier() {
+    local s
+    for s in "${STACK_ORDER[@]}"; do
+        [ "$(stack_tier "$s")" = "$1" ] && echo "$s"
+    done
+    return 0
+}
+
+# Visit one stack after its dependencies. Uses the caller's `state` and `out`.
+_deps_visit() {
+    local s="$1" d
+    local -a deps=()
+    case "${state[$s]:-}" in
+        done) return 0 ;;
+        visiting) echo "Dependency cycle at '$s'" >&2; return 1 ;;
+    esac
+    if [ -z "${STACK_NAMES[$s]:-}${PLANNED_STACK_NAMES[$s]:-}" ]; then
+        echo "Unknown stack '$s'" >&2
+        return 1
+    fi
+    state[$s]="visiting"
+    IFS=',' read -ra deps <<< "${STACK_DEPENDS[$s]:-}"
+    for d in "${deps[@]}"; do
+        [ -n "$d" ] || continue
+        _deps_visit "$d" || return 1
+    done
+    state[$s]="done"
+    out+=("$s")
+}
+
+# The given stacks plus everything they depend on, one per line, each after
+# its dependencies; otherwise in STACK_ORDER. Fails (message on stderr) for an
+# unknown stack or a dependency cycle.
+stack_deps_resolved() {
+    local -A want=() state=()
+    local -a out=()
+    local s
+    for s in "$@"; do want[$s]=1; done
+    for s in "${STACK_ORDER[@]}" "${PLANNED_STACKS[@]}"; do
+        [ -n "${want[$s]:-}" ] || continue
+        _deps_visit "$s" || return 1
+        unset "want[$s]"
+    done
+    # Names in neither list: reported as unknown.
+    for s in "${!want[@]}"; do _deps_visit "$s" || return 1; done
+    [ ${#out[@]} -eq 0 ] || printf '%s\n' "${out[@]}"
+}
+
+# The stacks in "$@" that something in "$@" needs but that aren't in "$@".
+stack_deps_missing() {
+    local -A have=()
+    local s
+    for s in "$@"; do have[$s]=1; done
+    stack_deps_resolved "$@" | while read -r s; do
+        [ -n "${have[$s]:-}" ] || echo "$s"
+    done
+}
+
+# Estimated steady-state RAM, in MB, of the given stacks together.
+stacks_ram_total() {
+    local s total=0
+    for s in "$@"; do total=$((total + ${STACK_RAM_MB[$s]:-0})); done
+    echo "$total"
+}
+
+# This machine's RAM in MB (AI_ENGINEERING_LAB_HOST_RAM_MB overrides it, for tests); 0 when unknown.
+host_ram_mb() {
+    if [ -n "${AI_ENGINEERING_LAB_HOST_RAM_MB:-}" ]; then
+        echo "$AI_ENGINEERING_LAB_HOST_RAM_MB"
+        return 0
+    fi
+    awk '/^MemTotal:/ { print int($2 / 1024); found = 1 } END { if (!found) print 0 }' /proc/meminfo 2>/dev/null || echo 0
+}
+
+# Stacks offered pre-selected: the minimum tier always, the recommended tier
+# when the host has at least 24 GB (installable stacks only).
+stacks_preselected() {
+    local ram
+    ram=$(host_ram_mb)
+    stacks_in_tier minimum
+    [ "$ram" -ge 24000 ] && stacks_in_tier recommended
+    return 0
+}
+
+# ── Service states — one batched query, not one call per service ──
+# Used by the menu (once per screen) and by write_dashboard_status.
+
+declare -A SVC_STATE=()   # unit -> running | stopped | failed (absent = not installed)
+STATES_KNOWN=true         # false when the runtime can't be queried right now
+STATES_REASON=""          # why, when STATES_KNOWN=false
+RT_STATUS=""              # runtime_status of the active runtime
+
+all_service_units() {
+    local stack svc
+    local -a svcs
+    for stack in "${STACK_ORDER[@]}"; do
+        IFS=',' read -ra svcs <<< "${STACK_SERVICES[$stack]}"
+        for svc in "${svcs[@]}"; do echo "$svc"; done
+    done
+}
+
+# States come from the runtime itself (systemctl for Podman's quadlet
+# units, `docker ps` for Docker), never from stored config. When the query
+# can't run, states are marked unknown instead of "nothing installed".
+# Usage: refresh_states [--no-sudo]
+# --no-sudo leaves states unknown rather than prompting for a password.
+refresh_states() {
+    SVC_STATE=()
+    STATES_KNOWN=true
+    STATES_REASON=""
+    RT_STATUS=$(runtime_status)
+    case "$RT_STATUS" in
+        not-chosen)
+            # No runtime set up yet, so nothing can be installed.
+            return 0 ;;
+        missing)
+            STATES_KNOWN=false
+            STATES_REASON="$(runtime_name "$AI_ENGINEERING_LAB_RUNTIME") (the active runtime) isn't installed"
+            return 0 ;;
+        needs-sudo)
+            if [ "${1:-}" = "--no-sudo" ]; then
+                STATES_KNOWN=false
+                STATES_REASON="Docker needs sudo until your docker group membership applies"
+                return 0
+            fi ;;
+        daemon-down)
+            STATES_KNOWN=false
+            STATES_REASON="the Docker daemon isn't running"
+            return 0 ;;
+        no-user-systemd)
+            STATES_KNOWN=false
+            STATES_REASON="no systemd user session (log in as ${USER:-$(id -un)} directly, not via su or sudo)"
+            return 0 ;;
+    esac
+
+    local out
+    if is_docker; then
+        if ! out=$(engine ps -a --format '{{.Names}}	{{.State}}' 2>/dev/null); then
+            STATES_KNOWN=false
+            STATES_REASON="\`docker ps\` failed"
+            return 0
+        fi
+        local name state
+        while IFS=$'\t' read -r name state; do
+            [ -n "$name" ] || continue
+            case "$state" in
+                running) SVC_STATE["$name.service"]=running ;;
+                restarting|dead) SVC_STATE["$name.service"]=failed ;;
+                *) SVC_STATE["$name.service"]=stopped ;;
+            esac
+        done <<< "$out"
+    else
+        local -a units
+        mapfile -t units < <(all_service_units)
+        if ! out=$(systemctl --user show -p Id,LoadState,ActiveState "${units[@]}" 2>/dev/null); then
+            STATES_KNOWN=false
+            STATES_REASON="\`systemctl --user\` failed"
+            return 0
+        fi
+        local key val id="" load="" active=""
+        while IFS='=' read -r key val; do
+            case "$key" in
+                Id) id="$val" ;;
+                LoadState) load="$val" ;;
+                ActiveState) active="$val" ;;
+                "")
+                    if [ -n "$id" ] && [ "$load" = "loaded" ]; then
+                        case "$active" in
+                            active|reloading|activating) SVC_STATE["$id"]=running ;;
+                            failed) SVC_STATE["$id"]=failed ;;
+                            *) SVC_STATE["$id"]=stopped ;;
+                        esac
+                    fi
+                    id="" load="" active=""
+                    ;;
+            esac
+        done <<< "$out"$'\n'
+    fi
+}
 
 # ──────────────────────────────────────────────────────────────
 # Container runtime (podman | docker)
@@ -761,49 +1092,7 @@ deployed_stack_files() {
 # through update.sh).
 
 # Is this an image upgrade.sh must not move to another version?
-image_held() { [ "${1%:*}" = "docker.io/library/postgres" ]; }
-
-# upgrade.sh used to pin PostgreSQL to :latest. Drop such a pin and put the
-# deployed definitions back on the repo's ref. Sets POSTGRES_PIN_DROPPED.
-drop_postgres_latest_pin() {
-    local latest="docker.io/library/postgres:latest" ref def=""
-    local -a refs files
-    POSTGRES_PIN_DROPPED=false
-    IFS=',' read -ra refs <<< "${STACK_IMAGES[postgresql]}"
-    for ref in "${refs[@]}"; do
-        # STACK_IMAGES holds the pinned ref when there is a pin.
-        if [ "$ref" = "$latest" ]; then def=$(pin_default_of "$ref"); fi
-    done
-    [ -n "$def" ] && [ "$def" != "$latest" ] || return 0
-
-    set_image_pin "$def" "$def"
-    swap_stack_image "$latest" "$def"
-    mapfile -t files < <(deployed_stack_files)
-    replace_image_ref "$latest" "$def" "${files[@]}"
-    is_docker || systemctl --user daemon-reload
-    POSTGRES_PIN_DROPPED=true
-    ui_warning "Removed the saved pin that moved ${def} to ${latest}: that version can't start on this stack's data volume."
-    echo "    PostgreSQL is back on ${def}."
-}
-
-# drop_postgres_latest_pin, then restart an installed PostgreSQL stack on the
-# restored version. For upgrade.sh and update.sh.
-repair_postgres_pin() {
-    drop_postgres_latest_pin
-    [ "$POSTGRES_PIN_DROPPED" = true ] && is_stack_installed postgresql || return 0
-    echo "  Restarting PostgreSQL..."
-    local svc ok=true
-    local -a svcs
-    if is_docker; then
-        start_stack postgresql || ok=false   # recreates the changed container
-    else
-        IFS=',' read -ra svcs <<< "${STACK_SERVICES[postgresql]}"
-        for svc in "${svcs[@]}"; do service_ctl restart "$svc" || ok=false; done
-    fi
-    if [ "$ok" = false ]; then
-        ui_warning "PostgreSQL didn't restart; check its logs."
-    fi
-}
+image_held() { [ "${1%:*}" = "docker.io/pgvector/pgvector" ] || [ "${1%:*}" = "docker.io/library/postgres" ]; }
 
 apply_runtime_settings
 
@@ -1168,7 +1457,6 @@ compose_cmd() {
 # Needs PROJECT_DIR (and QUADLET_DIR for Podman) set by the caller.
 stage_stack() {
     local stack="$1"
-    drop_postgres_latest_pin
     if is_docker; then
         local dir="$COMPOSE_DEPLOY_DIR/$stack"
         mkdir -p "$dir"
@@ -1182,6 +1470,104 @@ stage_stack() {
         mkdir -p "$QUADLET_DIR"
         copy_stack_quadlets "$stack"
     fi
+}
+
+# ── Install-script helpers: .env keys, waiting, GPU, files in volumes ──
+
+# Is KEY set to a non-empty value in .env?
+env_has() { [ -n "$(get_env_value "$1" 2>/dev/null || true)" ]; }
+
+# Add KEY=value to .env when KEY isn't set. Never changes a value that is set,
+# so a re-install keeps the user's choices and older servers pick up new keys.
+ensure_env_value() {
+    local key="$1" value="$2" fresh=false
+    env_has "$key" && return 0
+    [ -f "$AI_ENGINEERING_LAB_ENV_FILE" ] || fresh=true
+    if ! _write_key_line "$AI_ENGINEERING_LAB_ENV_FILE" "$key" "$key=$value"; then
+        ui_error "Couldn't write $key to $AI_ENGINEERING_LAB_ENV_FILE"
+        return 1
+    fi
+    [ "$fresh" = false ] || chmod 600 "$AI_ENGINEERING_LAB_ENV_FILE" 2>/dev/null || true
+    echo "  Added $key to .env"
+}
+
+# A random hex string of <bytes> random bytes (default 24).
+random_secret() {
+    od -An -N"${1:-24}" -tx1 /dev/urandom | tr -d ' \n'
+    echo
+}
+
+# Add KEY to .env with a generated secret when it isn't set.
+ensure_env_secret() { env_has "$1" || ensure_env_value "$1" "$(random_secret "${2:-24}")"; }
+
+# Wait until a container's health check passes: wait_for_container <name> [seconds].
+wait_for_container() {
+    local name="$1" max="${2:-120}" waited=0
+    while [ "$waited" -lt "$max" ]; do
+        [ "$(container_health "$name")" = "healthy" ] && return 0
+        sleep 3
+        waited=$((waited + 3))
+    done
+    return 1
+}
+
+# An NVIDIA GPU the driver can see.
+gpu_present() { command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi -L >/dev/null 2>&1; }
+
+# A GPU the active runtime can hand to a container: Docker needs the nvidia
+# runtime, Podman a CDI spec (from the NVIDIA Container Toolkit).
+gpu_ready() {
+    gpu_present || return 1
+    if is_docker; then
+        engine info --format '{{json .Runtimes}}' 2>/dev/null | grep -q nvidia
+    else
+        [ -f /etc/cdi/nvidia.yaml ] || [ -f /var/run/cdi/nvidia.yaml ]
+    fi
+}
+
+# How to make a present GPU usable, for a hint.
+gpu_setup_hint() {
+    if is_docker; then
+        echo "Install nvidia-container-toolkit, then: sudo nvidia-ctk runtime configure --runtime=docker && sudo systemctl restart docker"
+    else
+        echo "Install nvidia-container-toolkit, then: sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml"
+    fi
+}
+
+# Give a stack's container the GPU: gpu_apply <stack> <service> on|off. Podman
+# gets AddDevice=nvidia.com/gpu=all in the deployed quadlet (call after
+# stage_stack, which writes it without); Docker lists compose.gpu.yaml in
+# .compose-files.
+gpu_apply() {
+    local stack="$1" svc="$2" state="$3"
+    if is_docker; then
+        local dir="$COMPOSE_DEPLOY_DIR/$stack"
+        { echo "compose.yaml"; [ "$state" != on ] || echo "compose.gpu.yaml"; } > "$dir/.compose-files"
+    elif [ "$state" = on ]; then
+        local f="$QUADLET_DIR/$svc.container"
+        grep -q '^AddDevice=nvidia.com/gpu=all' "$f" || sed -i '/^\[Container\]/a AddDevice=nvidia.com/gpu=all' "$f"
+    fi
+}
+
+# Write stdin to a file inside a volume with a throwaway helper container:
+# volume_write_file <volume> <path in volume> [--if-missing]. With
+# --if-missing an existing file is left alone (the input is discarded).
+volume_write_file() {
+    local vol="$1" path="$2" mode="${3:-}"
+    # The script is for the container's sh, so $1/$2 must stay unexpanded here.
+    # shellcheck disable=SC2016
+    engine run --rm -i -v "$vol:/v:Z" "$HELPER_IMAGE" sh -c '
+        f="/v/$1"
+        mkdir -p "$(dirname "$f")"
+        if [ "$2" = "--if-missing" ] && [ -e "$f" ]; then cat > /dev/null; else cat > "$f"; fi
+    ' sh "$path" "$mode"
+}
+
+# Run SQL as the superuser in the postgresql container: pg_exec <db> <sql>.
+pg_exec() {
+    local db="$1" sql="$2" user
+    user=$(get_env_value POSTGRES_USER 2>/dev/null || true)
+    engine exec -i postgresql psql -v ON_ERROR_STOP=1 -U "${user:-postgres}" -d "$db" -tAq -c "$sql"
 }
 
 # Start (or recreate after a change) every service in a staged stack.
@@ -1275,81 +1661,102 @@ copy_stack_config_files() {
 }
 
 # Fill the dashboard's volumes, which must already exist: its Caddyfile, with
-# pgAdmin's host filled in, into dashboard-config; the web app, config.json
-# (built from .ai-engineering-lab.conf) and the README and docs into dashboard-app.
-# Shared by install-dashboard.sh and update.sh. Runs in a subshell so its
-# temp dir is always removed. Needs PROJECT_DIR set by the caller.
-seed_dashboard_volumes() (
-    local tmp has_config=false pgadmin_host proxy_host i name
+# ── Dashboard: catalog.json, status.json and the site, in the dashboard-app volume ──
+# Nothing is written to the repo: generated files go into the volume through a
+# helper container.
+
+# json_str <text> — the text as a JSON string, escaped.
+json_str() {
+    local s="$1"
+    s=${s//\\/\\\\}
+    s=${s//\"/\\\"}
+    s=${s//$'\n'/\\n}
+    s=${s//$'\r'/\\r}
+    s=${s//$'\t'/\\t}
+    # Any other control character becomes a space: none belongs in this data.
+    s=$(printf '%s' "$s" | tr '\000-\010\013\014\016-\037' ' ')
+    printf '"%s"' "$s"
+}
+
+# json_list <csv> — a JSON array of strings.
+json_list() {
+    local -a items=()
+    local i out="" first=true
+    IFS=',' read -ra items <<< "$1"
+    for i in "${items[@]}"; do
+        [ -n "$i" ] || continue
+        [ "$first" = true ] || out+=","
+        first=false
+        out+="$(json_str "$i")"
+    done
+    printf '[%s]' "$out"
+}
+
+# The site (configs/dashboard) and a fresh catalog.json into dashboard-app. Also
+# clears what the previous dashboard left there. Shared by install-dashboard.sh
+# and update.sh. Runs in a subshell so its temp dir is always removed. Needs
+# PROJECT_DIR set by the caller.
+seed_dashboard() (
+    local tmp
     tmp=$(mktemp -d) || { ui_error "Could not create a temp dir"; exit 1; }
     trap 'rm -rf "$tmp"' EXIT
-
-    load_config 2>/dev/null && has_config=true
-    pgadmin_host=$(get_stack_host "postgresql")
-
-    # The Caddyfile is read inside the container, where localhost is the
-    # container itself; host.containers.internal reaches the host.
-    proxy_host="$pgadmin_host"
-    if [ "$proxy_host" = "localhost" ] || [ "$proxy_host" = "127.0.0.1" ]; then
-        proxy_host="host.containers.internal"
-    fi
-    sed "s|__PGADMIN_HOST__|${proxy_host}|g" "$PROJECT_DIR/configs/dashboard/Caddyfile" > "$tmp/Caddyfile"
-
-    if [ "$has_config" = true ]; then
-        {
-            printf '{\n'
-            printf '  "deployment_mode": "%s",\n' "${DEPLOYMENT_MODE:-single}"
-            printf '  "this_server": "%s",\n' "${THIS_SERVER:-localhost}"
-            printf '  "hosts": {\n'
-            printf '    "postgresql": "%s",\n' "$pgadmin_host"
-            printf '    "pgadmin": "%s"\n'     "$pgadmin_host"
-            printf '  },\n'
-            printf '  "servers": [\n'
-            i=0
-            for name in "${SERVER_NAMES[@]}"; do
-                if [ "$i" -gt 0 ]; then printf ',\n'; fi
-                printf '    {"name": "%s", "ip": "%s", "stacks": "%s"}' \
-                    "$name" "${SERVER_ADDR[$name]}" "$(stacks_on_server "$name")"
-                i=$((i + 1))
-            done
-            printf '\n  ]\n'
-            printf '}\n'
-        } > "$tmp/config.json"
-    else
-        cat > "$tmp/config.json" << 'ENDJSON'
-{
-  "deployment_mode": "single",
-  "this_server": "localhost",
-  "hosts": {},
-  "servers": []
-}
-ENDJSON
-    fi
-
-    engine run --rm \
-        -v dashboard-config:/data:Z \
-        -v "$tmp/Caddyfile:/src/Caddyfile:ro" \
-        "$HELPER_IMAGE" \
-        cp /src/Caddyfile /data/Caddyfile
-
-    # The project README is copied after docs/*.md, so it replaces the docs
-    # index (docs/README.md) on the dashboard's README tab.
-    engine run --rm \
-        -v dashboard-app:/data:Z \
-        -v "$PROJECT_DIR/configs/dashboard:/src:ro" \
-        -v "$tmp/config.json:/src-config/config.json:ro" \
-        -v "$PROJECT_DIR/docs:/src-docs:ro" \
-        -v "$PROJECT_DIR/README.md:/src-readme/README.md:ro" \
-        "$HELPER_IMAGE" \
-        sh -c '
-            cp /src/index.html /src/style.css /src/app.js /data/
-            cp /src/marked.min.js /src/purify.min.js /data/
-            cp /src-config/config.json /data/
-            mkdir -p /data/docs
-            cp /src-docs/*.md /data/docs/ 2>/dev/null || true
-            cp /src-readme/README.md /data/docs/
-        '
+    "$PROJECT_DIR/scripts/catalog.sh" > "$tmp/catalog.json" || exit 1
+    cp "$PROJECT_DIR/configs/dashboard/index.html" "$PROJECT_DIR/configs/dashboard/style.css" \
+        "$PROJECT_DIR/configs/dashboard/app.js" "$tmp/"
+    engine run --rm -v dashboard-app:/data:Z -v "$tmp:/src:ro" "$HELPER_IMAGE" sh -c '
+        cp /src/index.html /src/style.css /src/app.js /src/catalog.json /data/
+        rm -rf /data/marked.min.js /data/purify.min.js /data/config.json /data/docs
+    '
 )
+
+# status.json: what is installed and running on this server, from the one
+# batched state query (refresh_states). Needs the dashboard volume; does
+# nothing when the dashboard isn't installed or the runtime can't be queried.
+write_dashboard_status() {
+    engine volume inspect dashboard-app &>/dev/null || return 0
+    refresh_states --no-sudo
+    [ "$STATES_KNOWN" = true ] && [ "$RT_STATUS" = ok ] || return 0
+    load_config 2>/dev/null || true
+
+    local stack svc st state running stopped total used=0 first=true first_svc json
+    local -a svcs
+    json="{\"updated\":$(json_str "$(date -u +%Y-%m-%dT%H:%M:%SZ)"),"
+    json+="\"runtime\":$(json_str "${AI_ENGINEERING_LAB_RUNTIME:-}"),"
+    json+="\"host_ram_mb\":$(host_ram_mb),"
+    json+="\"this_server\":$(json_str "${THIS_SERVER:-}"),"
+    local stacks_json=""
+    for stack in "${STACK_ORDER[@]}"; do
+        running=0 stopped=0 total=0 first_svc=true
+        local svcs_json=""
+        IFS=',' read -ra svcs <<< "${STACK_SERVICES[$stack]}"
+        for svc in "${svcs[@]}"; do
+            st="${SVC_STATE[$svc]:-}"
+            [ -n "$st" ] || continue
+            total=$((total + 1))
+            [ "$st" = running ] && running=$((running + 1)) || stopped=$((stopped + 1))
+            [ "$first_svc" = true ] || svcs_json+=","
+            first_svc=false
+            svcs_json+="$(json_str "$svc"):$(json_str "$st")"
+        done
+        if [ "$total" -eq 0 ]; then
+            state="not-installed"
+            if [ "${DEPLOYMENT_MODE:-single}" = "multi" ] && ! is_local_stack "$stack"; then state="elsewhere"; fi
+        elif [ "$running" -eq "${#svcs[@]}" ]; then state="running"
+        elif [ "$running" -gt 0 ]; then state="partial"
+        elif [[ "$svcs_json" == *'"failed"'* ]]; then state="failed"
+        else state="stopped"
+        fi
+        [ "$total" -eq 0 ] || used=$((used + ${STACK_RAM_MB[$stack]:-0}))
+        [ "$first" = true ] || stacks_json+=","
+        first=false
+        stacks_json+="$(json_str "$stack"):{\"state\":$(json_str "$state"),\"host\":$(json_str "$(get_stack_host "$stack")"),\"services\":{$svcs_json}}"
+    done
+    json+="\"installed_ram_mb\":$used,\"stacks\":{$stacks_json}}"
+    printf '%s\n' "$json" | volume_write_file dashboard-app status.json
+}
+
+# Best effort: a failed refresh never fails the step that called it.
+refresh_dashboard_status() { write_dashboard_status >/dev/null 2>&1 || true; }
 
 # Print how to check on a stack's services after install.
 print_status_hint() {
@@ -1918,7 +2325,7 @@ registry_hosts_fingerprint() {
 }
 
 # After the registry changed on this server: update .env, re-seed the
-# dashboard (its config.json lists the servers) and, when stack hosts moved,
+# dashboard (its status.json names each stack's host) and, when stack hosts moved,
 # restart it and re-run the Caddy proxy's installer so their upstreams follow.
 # Only what is installed here; nothing when the runtime can't be queried.
 # Needs PROJECT_DIR. Usage: apply_registry_here <fingerprint from before>
@@ -1932,8 +2339,8 @@ apply_registry_here() {
         return 0
     fi
     if is_local_stack dashboard && is_stack_installed dashboard; then
-        if seed_dashboard_volumes >/dev/null; then
-            if [ "$moved" = true ]; then service_ctl restart dashboard.service || true; fi
+        if seed_dashboard >/dev/null; then
+            refresh_dashboard_status
             echo -e "  ${GREEN}✓${NC} Dashboard refreshed"
         else
             ui_warning "Couldn't refresh the dashboard: run ./scripts/update.sh → Dashboard"
@@ -2604,6 +3011,34 @@ _confirm_image_removed() {
     _confirm_removed image "$img"
 }
 
+# Stop a stack and remove its definitions; volumes and images stay.
+remove_stack_keep_data() {
+    local key="$1"
+    local -a services quadlet_files config_files
+    IFS=',' read -ra services <<< "${STACK_SERVICES[$key]}"
+    IFS=',' read -ra quadlet_files <<< "${STACK_QUADLETS[$key]}"
+    IFS=',' read -ra config_files <<< "${STACK_CONFIG_FILES[$key]:-}"
+
+    echo "Removing ${STACK_NAMES[$key]}..."
+    if is_docker; then
+        if [ -d "$COMPOSE_DEPLOY_DIR/$key" ]; then
+            compose_cmd "$key" down --remove-orphans 2>/dev/null || true
+            rm -rf "${COMPOSE_DEPLOY_DIR:?}/$key"
+        fi
+    else
+        local svc f
+        for svc in "${services[@]}"; do
+            echo "  Stopping $svc..."
+            systemctl --user stop "$svc" 2>/dev/null || true
+        done
+        for f in "${quadlet_files[@]}" "${config_files[@]}"; do
+            [ -n "$f" ] && rm -f "${QUADLET_DIR:?}/$f"
+        done
+        systemctl --user daemon-reload
+    fi
+    ui_success "${STACK_NAMES[$key]} removed. Its volumes and images are kept — install it again to pick up the data."
+}
+
 # Remove everything a stack's installer created: services, containers,
 # quadlet files, copied config files, networks, volumes and images.
 # Idempotent — safe to run on a stack that is partly or not installed.
@@ -2769,7 +3204,7 @@ AI_ENGINEERING_LAB_QUADLET_MARKER="# Managed by ai-engineering-lab:"
 # Quadlets of the stacks removed before that comment existed, each with the
 # line(s) it shipped with ("|" between them): a file counts only under that
 # name and with one of those lines. Later removals need no entry here.
-# (The GPU install copied ollama-gpu.container to ollama.container.)
+# (ollama.container is the LLM stack's now, so it is not listed.)
 _OLLAMA_LINES="Description=Ollama LLM Server (CPU)|Description=Ollama LLM Server (NVIDIA GPU)"
 declare -A _AI_ENGINEERING_LAB_RETIRED_QUADLETS=(
     [jupyterhub.container]="Description=JupyterLab Notebook Server|Description=JupyterHub Multi-User Notebook Server"
@@ -2778,7 +3213,6 @@ declare -A _AI_ENGINEERING_LAB_RETIRED_QUADLETS=(
     [mongodb.container]="Description=MongoDB 8.0 Document Database"
     [mongodb.network]="NetworkName=mongodb"
     [mongodb.volume]="VolumeName=mongodb-data"
-    [ollama.container]="$_OLLAMA_LINES"
     [ollama-gpu.container]="$_OLLAMA_LINES"
     [ollama.network]="NetworkName=ollama"
     [ollama.volume]="VolumeName=ollama-data"
@@ -3071,7 +3505,7 @@ validate_env() {
     local warnings=0
 
     # Check required vars are set and non-empty
-    local required_vars="POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB PGADMIN_DEFAULT_EMAIL PGADMIN_DEFAULT_PASSWORD PROXY_DOMAIN GF_SECURITY_ADMIN_PASSWORD"
+    local required_vars="POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB CB_ADMIN_NAME CB_ADMIN_PASSWORD PROXY_DOMAIN GF_SECURITY_ADMIN_PASSWORD"
     for var in $required_vars; do
         if [ -z "${!var:-}" ]; then
             echo -e "  ${YELLOW}!${NC} $var is not set in .env"
@@ -3080,7 +3514,7 @@ validate_env() {
     done
 
     # Warn if passwords still use default changeme_ values
-    local password_vars="POSTGRES_PASSWORD PGADMIN_DEFAULT_PASSWORD GF_SECURITY_ADMIN_PASSWORD"
+    local password_vars="POSTGRES_PASSWORD CB_ADMIN_PASSWORD GF_SECURITY_ADMIN_PASSWORD"
     for var in $password_vars; do
         if [[ "${!var:-}" == changeme_* ]]; then
             echo -e "  ${YELLOW}!${NC} $var still uses the default placeholder — change it before production use"

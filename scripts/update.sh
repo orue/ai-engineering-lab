@@ -2,9 +2,7 @@
 set -euo pipefail
 
 # update.sh — Pull the repo, sync the installed stacks' definitions, re-pull
-#             their pinned images and restart them. A saved pin to
-#             postgres:latest (written by an earlier upgrade.sh) is removed
-#             first and PostgreSQL restarted on the repo's version.
+#             their pinned images and restart them.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
@@ -119,7 +117,7 @@ update_stack() {
 update_dashboard() {
     echo "Updating Dashboard..."
 
-    # Pull newer images (no restart yet — re-seed volumes first)
+    # Pull newer images (no restart yet: the site and catalog go in first)
     local -a pairs
     local pair
     mapfile -t pairs < <(stack_image_services dashboard)
@@ -127,10 +125,10 @@ update_dashboard() {
         pull_and_restart "$(pinned_image "${pair% *}")"
     done
 
-    echo "  Re-seeding dashboard volumes..."
-    seed_dashboard_volumes
+    echo "  Refreshing the site and catalog.json..."
+    seed_dashboard
+    refresh_dashboard_status
 
-    # Restart dashboard
     echo "  Restarting dashboard.service..."
     if is_docker; then
         apply_stack dashboard   # recreate if the pulled image changed
@@ -213,7 +211,6 @@ else
     esac
 fi
 
-repair_postgres_pin
 
 case "$selected" in
     "Update All") update_all ;;
@@ -229,3 +226,4 @@ case "$selected" in
 esac
 
 ui_success "Update complete"
+refresh_dashboard_status
