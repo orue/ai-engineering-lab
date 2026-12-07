@@ -25,6 +25,7 @@ Guides for running the lab. Start with the project [README](../README.md) for in
 | Guide | What it covers |
 |---|---|
 | [SERVER-SCAN.md](SERVER-SCAN.md) | What the server scan detects, the profile it saves and when it is out of date |
+| [OBJECT-STORAGE.md](OBJECT-STORAGE.md) | The lab's Garage or your own S3-compatible provider, the `S3_*` settings and using them from notebooks |
 | [BACKUP.md](BACKUP.md) | What a backup holds, every backup setting, the scheduled backup (days and times), an off-site copy over SSH, and rebuilding a lost server |
 | [LOG-MANAGEMENT.md](LOG-MANAGEMENT.md) | Viewing container logs, and cleaning up and limiting the journal's disk use |
 

@@ -115,7 +115,7 @@ Each stack belongs to one learning phase: `1-sql`, `2-data`, `3-llm`, `4-agents`
 - JupyterLab: `http://<server>:8888` (token: `JUPYTER_TOKEN` in `.env`), then open `work/quickstart.ipynb`
 - LiteLLM: `http://<server>:4000/v1`, model `default` (key: `LITELLM_MASTER_KEY` in `.env`); the one model pulled on first install is `OLLAMA_DEFAULT_MODEL` in `.env` (when unset, the installer picks `llama3.2:3b`, `llama3.2:1b` on a Tier 1 lite server, or `llama3.1:8b` with an NVIDIA GPU of 8 GB or more)
 - CloudBeaver: `http://<server>:8978` (login: `CB_ADMIN_NAME` / `CB_ADMIN_PASSWORD` in `.env`); the database is already registered, you enter its password once
-- Garage S3: `http://<server>:3900`, region `garage`, path-style addressing (keys: `GARAGE_S3_ACCESS_KEY` / `GARAGE_S3_SECRET_KEY` in `.env`)
+- Garage S3: `http://<server>:3900`, region `garage`, path-style addressing (settings: the `S3_*` variables in `.env`). To use your own S3-compatible provider instead, see [docs/OBJECT-STORAGE.md](docs/OBJECT-STORAGE.md)
 
 Secrets for Garage, LiteLLM and Jupyter are generated into `.env` the first time and kept after that.
 

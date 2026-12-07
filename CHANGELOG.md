@@ -11,6 +11,7 @@ Notable changes to this project. The version is in `VERSION`.
 
 ### Added
 
+- **A swappable S3 provider.** Stacks read object storage only from the `S3_*` variables in `.env`. With `S3_PROVIDER=external` Garage isn't installed, object storage counts as a satisfied dependency, and the installers check the access and create missing buckets. JupyterLab gets `ailab_storage` (boto3, DuckDB, fsspec, Polars, PyIceberg) and now depends on object storage. Run `./scripts/install-jupyter.sh` again to get it. See `docs/OBJECT-STORAGE.md`.
 - **Proposed placement with several servers.** **Configure servers** can scan every server over SSH and propose where each stack goes, then lists the ports needed between servers and offers firewall rules limited to the other server's address. See `docs/MULTI-SERVER.md`.
 - **Safer defaults on servers that may face the internet.** A new server there publishes the stacks' ports on `127.0.0.1` only (a private address with several servers). **Network access** (`scripts/network-access.sh`) shows and changes it. Existing installs are unchanged until you use it; the header says when their ports are open on an exposed server.
 - New installs replace missing or `changeme_` passwords for PostgreSQL, CloudBeaver and Grafana with generated ones.
