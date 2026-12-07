@@ -6,6 +6,11 @@ Notable changes to this project. The version is in `VERSION`.
 
 The entries under **Breaking** are the latest and override older ones below them.
 
+### Documented and fixed
+
+- The README now covers supported environments, the RAM each form of Tier 1 needs, recommendation groups, security defaults and cloud providers.
+- `scan-server.sh` quoted too high a figure for Tier 1 lite; it now uses the same estimates as the recommendations.
+
 ### Breaking
 
 - **Containers, volumes and networks are prefixed `ailab-`,** the `postgresql` stack is now `postgres` and the shared network is `ailab-net`. **Data is not copied into the new volumes.** On an existing server run `./scripts/reset.sh --leftovers` first (it offers a backup of the old volumes and asks about each one), then install Tier 1 and load what you want to keep. The installers stop while an old deployment is there. Registry entries and `BACKUP_STACKS` naming `postgresql` still work.
