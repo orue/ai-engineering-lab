@@ -9,3 +9,6 @@ mcp
 ragas
 psycopg[binary]
 openai
+boto3
+s3fs
+pyiceberg[pyarrow,sql-sqlite]

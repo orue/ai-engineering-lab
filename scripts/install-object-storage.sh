@@ -6,13 +6,26 @@ PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 QUADLET_DIR="$HOME/.config/containers/systemd"
 
 source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
+# With an external provider there is nothing to install: check the access.
+if stack_external object-storage; then
+    ui_header "Object Storage (external S3 provider)"
+    check_install_prereqs
+    s3_sync_settings || exit 1
+    s3_verify || exit 1
+    echo
+    ui_success "External object storage is ready; Garage is not installed."
+    if is_stack_installed object-storage; then
+        ui_warning "Garage is still installed here and nothing uses it now. Its data stays until you"
+        echo "  remove it (menu: Remove a stack). Run each stack's installer to move it over."
+    fi
+    refresh_dashboard_status
+    exit 0
+fi
 check_server_hint "object-storage"
 
 ui_header "Object Storage (Garage) Installer"
 
 check_install_prereqs object-storage
-
-BUCKETS=(lakehouse mlflow langfuse)
 
 # Secrets are generated once and kept in .env: a re-install keeps them, so the
 # data and the keys stay usable. GK + 24 hex characters is Garage's key format.
@@ -20,6 +33,9 @@ ensure_env_secret GARAGE_RPC_SECRET 32
 ensure_env_secret GARAGE_ADMIN_TOKEN 32
 env_has GARAGE_S3_ACCESS_KEY || ensure_env_value GARAGE_S3_ACCESS_KEY "GK$(random_secret 12)"
 ensure_env_secret GARAGE_S3_SECRET_KEY 32
+
+s3_sync_settings || exit 1
+mapfile -t BUCKETS < <(s3_buckets)
 
 was_installed=false
 is_stack_installed object-storage && was_installed=true
@@ -72,7 +88,7 @@ ui_success "Garage object storage installed"
 echo "  S3 API:    http://localhost:3900  (region: garage, path-style addressing)"
 echo "  Admin API: http://127.0.0.1:3903 on this server only (token: GARAGE_ADMIN_TOKEN in .env)"
 echo "  Buckets:   ${BUCKETS[*]}"
-echo "  Keys:      GARAGE_S3_ACCESS_KEY / GARAGE_S3_SECRET_KEY in .env"
+echo "  Settings:  the S3_* variables in .env (stacks read only those)"
 echo
 echo "  LAN access: replace 'localhost' with this server's IP (see docs/LAN-ACCESS.md)"
 echo

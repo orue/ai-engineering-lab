@@ -1051,7 +1051,7 @@ load_recommendations() {
     else
         present=-
     fi
-    recommend_stacks "$AI_ENGINEERING_LAB_PROFILE" "$present" "$(stacks_elsewhere)"
+    recommend_stacks "$AI_ENGINEERING_LAB_PROFILE" "$present" "$(stacks_elsewhere)" "$(external_stacks)"
 }
 
 # Ask before installing what the recommendations advise against.
@@ -1114,6 +1114,7 @@ install_all() {
     fi
     for stack in "${ordered[@]}"; do
         is_local_stack "$stack" || continue
+        stack_external "$stack" && continue
         cands+=("$stack")
         local mark=""
         if [ "$recommended" = true ]; then
@@ -1152,7 +1153,7 @@ install_all() {
     local -a added=()
     while read -r dep; do
         [ -n "$dep" ] || continue
-        if stack_installed "$dep"; then continue; fi
+        if stack_installed "$dep" || stack_external "$dep"; then continue; fi
         if ! is_local_stack "$dep"; then
             ui_warning "${STACK_NAMES[$dep]} is needed but is assigned to another server: install it there."
             continue
@@ -1164,7 +1165,10 @@ install_all() {
         echo -e "  ${YELLOW}!${NC} Also installing what these need:"
         for dep in "${added[@]}"; do echo "      + ${STACK_NAMES[$dep]}"; done
     fi
-    mapfile -t todo < <(stack_deps_resolved "${chosen[@]}")
+    # Without what runs on another server or is provided externally.
+    for dep in $(stack_deps_resolved "${chosen[@]}"); do
+        if is_local_stack "$dep" && ! stack_external "$dep"; then todo+=("$dep"); fi
+    done
 
     # RAM: what is selected plus what already runs here, against the host.
     local -A counted=()

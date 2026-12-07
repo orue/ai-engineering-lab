@@ -6,8 +6,8 @@
   var STATE_LABEL = {
     "running": "● running", "partial": "◐ partly running", "stopped": "○ stopped",
     "failed": "✗ failed", "not-installed": "– not installed",
-    "elsewhere": "→ on another server", "planned": "… planned"
-  };
+    "elsewhere": "→ on another server", "planned": "… planned",
+    "external": "→ external provider" };
 
   function el(tag, cls, text) {
     var e = document.createElement(tag);
@@ -34,7 +34,7 @@
     var s = status.stacks && status.stacks[key];
     return s ? s.state : "not-installed";
   }
-  function isInstalled(state) { return state !== "not-installed" && state !== "planned" && state !== "elsewhere"; }
+  function isInstalled(state) { return state !== "not-installed" && state !== "planned" && state !== "elsewhere" && state !== "external"; }
 
   function hostFor(status, key) {
     var s = status.stacks && status.stacks[key];

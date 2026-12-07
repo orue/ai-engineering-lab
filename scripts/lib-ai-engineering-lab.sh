@@ -35,6 +35,9 @@ source "$_AI_ENGINEERING_LAB_REPO/scripts/lib-server-profile.sh"
 source "$_AI_ENGINEERING_LAB_REPO/scripts/lib-recommend.sh"
 # Where ports are published, and new passwords.
 source "$_AI_ENGINEERING_LAB_REPO/scripts/lib-access.sh"
+# Object storage: Garage or an external S3 provider.
+# shellcheck source=lib-s3.sh
+source "$_AI_ENGINEERING_LAB_REPO/scripts/lib-s3.sh"
 # shellcheck source=lib-placement.sh
 source "$_AI_ENGINEERING_LAB_REPO/scripts/lib-placement.sh"
 
@@ -176,12 +179,14 @@ declare -A STACK_CONFIG_FILES=(
     [monitoring]="prometheus.yml,grafana-datasource.yml,grafana-dashboards.yml"
     [object-storage]="garage.toml"
     [llm]="litellm-config.yaml"
-    [jupyter]="10-lab-openai.sh"
+    [jupyter]="10-lab-openai.sh,ailab_storage.py"
 )
 
 # Helper images pulled by install scripts (not by any quadlet) for one-shot
 # volume seeding. Removed by reset.sh.
-HELPER_IMAGES=("docker.io/library/alpine:3.24.4")
+# rclone checks an external S3 provider (lib-s3.sh).
+RCLONE_IMAGE="docker.io/rclone/rclone:1.76.0"
+HELPER_IMAGES=("docker.io/library/alpine:3.24.4" "$RCLONE_IMAGE")
 
 # Images earlier versions of the lab pulled and no stack names any more.
 # start-fresh.sh removes them with the rest.
@@ -210,6 +215,8 @@ declare -A STACK_SCRIPTS=(
 #   STACK_CLOUD_EQUIV  the cloud service it teaches
 #   STACK_DOCS_URL   upstream documentation
 #   STACK_SUMMARY    one sentence
+# Only for stacks that use S3:
+#   STACK_S3_TESTED  the S3 providers it was run against: garage | garage,external
 # ──────────────────────────────────────────────────────────────
 
 declare -A STACK_TIER=(
@@ -233,9 +240,15 @@ declare -A STACK_PHASE=(
 
 declare -A STACK_DEPENDS=(
     [llm]="postgresql"
-    [jupyter]="llm,postgresql"
+    [jupyter]="llm,postgresql,object-storage"
     [langfuse]="postgresql,object-storage"
     [pipelines]="postgresql,object-storage"
+)
+
+# "external" was run against a second Garage standing in for a provider, not a
+# cloud service (docs/OBJECT-STORAGE.md).
+declare -A STACK_S3_TESTED=(
+    [jupyter]="garage,external"
 )
 
 declare -A STACK_ROLE=(
@@ -1789,6 +1802,7 @@ write_dashboard_status() {
         if [ "$total" -eq 0 ]; then
             state="not-installed"
             if [ "${DEPLOYMENT_MODE:-single}" = "multi" ] && ! is_local_stack "$stack"; then state="elsewhere"; fi
+            if stack_external "$stack"; then state="external"; fi
         elif [ "$running" -eq "${#svcs[@]}" ]; then state="running"
         elif [ "$running" -gt 0 ]; then state="partial"
         elif [[ "$svcs_json" == *'"failed"'* ]]; then state="failed"

@@ -17,8 +17,10 @@ PodmanArgs=--memory=3g
 Volume=jupyter-work.volume:/home/jovyan/work:Z
 Volume=jupyter-packages.volume:/home/jovyan/.local:Z
 Volume=%h/.config/containers/systemd/10-lab-openai.sh:/usr/local/bin/before-notebook.d/10-lab-openai.sh:ro,Z
+Volume=%h/.config/containers/systemd/ailab_storage.py:/opt/ailab/ailab_storage.py:ro,Z
 EnvironmentFile=%h/.config/containers/systemd/.env
 Environment=JUPYTER_ENABLE_LAB=yes
+Environment=PYTHONPATH=/opt/ailab
 HealthCmd=wget -qO /dev/null http://localhost:8888/api || exit 1
 HealthInterval=30s
 HealthTimeout=10s

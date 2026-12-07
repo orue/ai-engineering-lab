@@ -94,7 +94,7 @@ dashboard"
 @test "dependencies come first, then menu order" {
     run lib 'stack_deps_resolved jupyter dashboard | tr "\n" " "'
     assert_success
-    assert_output "postgresql llm jupyter dashboard "
+    assert_output "postgresql llm object-storage jupyter dashboard "
 }
 
 @test "a stack named twice or with its dependency listed is resolved once" {
@@ -104,8 +104,8 @@ dashboard"
 
 @test "stack_deps_missing names what a selection lacks" {
     run lib 'stack_deps_missing jupyter | tr "\n" " "'
-    assert_output "postgresql llm "
-    run lib 'stack_deps_missing postgresql llm jupyter'
+    assert_output "postgresql llm object-storage "
+    run lib 'stack_deps_missing postgresql object-storage llm jupyter'
     assert_output ""
 }
 

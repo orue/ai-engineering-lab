@@ -13,6 +13,7 @@ CROSS_CALLS=(
     "llm postgresql 5432"
     "jupyter llm 4000"
     "jupyter postgresql 5432"
+    "jupyter object-storage 3900"
     "caddy-proxy postgresql 8978"
     "caddy-proxy dashboard 8090"
     "caddy-proxy monitoring 3000"
@@ -103,6 +104,10 @@ propose_placement() {
         if [ -z "${PLACE[$s]:-}" ] && [ -n "${STACK_SERVER[$s]:-}" ]; then
             PLACE[$s]=${STACK_SERVER[$s]} PLACE_WHY[$s]="already placed there"
         fi
+        # An external provider is on no server, unless Garage is still installed.
+        if stack_external "$s" && [ "${PLACE_WHY[$s]:-}" != "installed there" ]; then
+            PLACE[$s]="" PLACE_WHY[$s]="external S3 provider"
+        fi
         name=${PLACE[$s]:-}
         [ -n "$name" ] || continue
         ram_used[$name]=$((ram_used[$name] + ${STACK_RAM_MB[$s]}))
@@ -111,7 +116,7 @@ propose_placement() {
 
     local order
     order=$(for s in "${STACK_ORDER[@]}"; do
-        [ -n "${PLACE[$s]:-}" ] || echo "${STACK_RAM_MB[$s]} $s"
+        [ -n "${PLACE[$s]:-}" ] || stack_external "$s" || echo "${STACK_RAM_MB[$s]} $s"
     done | sort -s -k1,1nr)
 
     local ram lite best best_key key left os_ok arch gpu has_role uses_gpu

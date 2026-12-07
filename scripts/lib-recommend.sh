@@ -53,7 +53,7 @@ declare -A STACK_LITE_MIN_RAM_MB=([llm]=2048)
 LITE_EXCLUDED=(jupyter)
 
 # ── Results of recommend_stacks ───────────────────────────────
-declare -A REC_VERDICT=()  # installed | elsewhere | recommended | fits | not-recommended | unsupported
+declare -A REC_VERDICT=()  # installed | elsewhere | external | recommended | fits | not-recommended | unsupported
 declare -A REC_REASON=()
 REC_BUDGET_MB=0
 REC_LITE=false
@@ -132,13 +132,13 @@ _rec_check() {
     return 0
 }
 
-# recommend_stacks [profile file] [installed, comma-separated | -] [elsewhere, comma-separated]
+# recommend_stacks [profile file] [installed, comma-separated | -] [elsewhere] [external]
 # "-" (the default) takes the installed stacks from the profile. Stacks
 # "elsewhere" run on another server: they satisfy dependencies and use no RAM
-# here. Fills REC_VERDICT and REC_REASON for every catalog stack, REC_BUDGET_MB,
+# here. So do "external" ones, provided from outside the lab. Fills REC_VERDICT and REC_REASON for every catalog stack, REC_BUDGET_MB,
 # REC_LITE and REC_TOO_SMALL. Fails when the profile can't tell the RAM.
 recommend_stacks() {
-    local file="${1:-$AI_ENGINEERING_LAB_PROFILE}" installed="${2:--}" elsewhere="${3:-}"
+    local file="${1:-$AI_ENGINEERING_LAB_PROFILE}" installed="${2:--}" elsewhere="${3:-}" external="${4:-}"
     REC_VERDICT=() REC_REASON=() REC_BUDGET_MB=0 REC_LITE=false REC_TOO_SMALL=false
 
     _rec_get() { server_profile_get "$1" "$file" || true; }
@@ -176,7 +176,7 @@ recommend_stacks() {
     local s
     local -a tier1=()
     for s in $(stacks_in_tier minimum); do
-        [[ ",$elsewhere," == *",$s,"* ]] || tier1+=("$s")
+        [[ ",$elsewhere,$external," == *",$s,"* ]] || tier1+=("$s")
     done
     [ "$(stacks_ram_total "${tier1[@]}")" -le "$REC_BUDGET_MB" ] || REC_LITE=true
 
@@ -187,6 +187,11 @@ recommend_stacks() {
     mapfile -t order < <(stack_deps_resolved "${order[@]}")
 
     for s in "${order[@]}"; do
+        if [[ ",$external," == *",$s,"* && ",$installed," != *",$s,"* ]]; then
+            taken[$s]=1
+            REC_VERDICT[$s]=external REC_REASON[$s]="provided by your S3 provider"
+            continue
+        fi
         if [[ ",$elsewhere," == *",$s,"* ]]; then
             taken[$s]=1
             REC_VERDICT[$s]=elsewhere REC_REASON[$s]="runs on another server"
@@ -230,6 +235,7 @@ recommend_stacks() {
         # What it depends on has to run here too, unless it runs elsewhere.
         for d in $(stack_deps_resolved "$s"); do
             if [ -z "$why" ] && [ "$d" != "$s" ] && [ "${REC_VERDICT[$d]:-}" != elsewhere ] \
+                && [ "${REC_VERDICT[$d]:-}" != external ] \
                 && [ -n "$(_rec_unsupported "$d")" ]; then
                 why="needs $(catalog_name "$d"): $(_rec_unsupported "$d")"
             fi
@@ -283,10 +289,11 @@ tier1_for_server() {
     local s
     REC_LITE=false
     if [ "$(server_profile_status)" = ok ]; then
-        recommend_stacks "$AI_ENGINEERING_LAB_PROFILE" - "$(stacks_elsewhere)" || REC_LITE=false
+        recommend_stacks "$AI_ENGINEERING_LAB_PROFILE" - "$(stacks_elsewhere)" "$(external_stacks)" || REC_LITE=false
     fi
     for s in $(stacks_in_tier minimum); do
         [ "$REC_LITE" = true ] && _rec_in "$s" "${LITE_EXCLUDED[@]}" && continue
+        stack_external "$s" && continue
         echo "$s"
     done
     return 0
@@ -295,7 +302,7 @@ tier1_for_server() {
 # ── For the install menus ─────────────────────────────────────
 
 # The order the install menus show the verdicts in.
-REC_GROUPS=(recommended fits not-recommended unsupported installed elsewhere)
+REC_GROUPS=(recommended fits not-recommended unsupported installed elsewhere external)
 declare -A REC_GROUP_TITLES=(
     [recommended]="Recommended for this server"
     [fits]="Also fits"
@@ -303,12 +310,13 @@ declare -A REC_GROUP_TITLES=(
     [unsupported]="Not supported here"
     [installed]="Installed"
     [elsewhere]="Assigned to another server"
+    [external]="Provided externally"
 )
 
 # Short forms for the picker lines, which have to fit in 80 columns.
 declare -A REC_GROUP_SHORT=(
     [recommended]="Recommended" [fits]="Also fits" [not-recommended]="Not recommended"
-    [installed]="Installed" [elsewhere]="Elsewhere"
+    [installed]="Installed" [elsewhere]="Elsewhere" [external]="External"
 )
 
 _rec_tier_label() {
@@ -343,7 +351,7 @@ rec_overview() {
                 shown=true
             fi
             note=""
-            case "$group" in installed | elsewhere) ;; *) note=${REC_REASON[$s]} ;; esac
+            case "$group" in installed | elsewhere | external) ;; *) note=${REC_REASON[$s]} ;; esac
             _rec_in "$s" "${PLANNED_STACKS[@]}" && note="coming soon; $note"
             echo -e "    $(rec_label "$s")  ${DIM}${note}${NC}"
         done
@@ -351,12 +359,13 @@ rec_overview() {
 }
 
 # The stacks that can be picked, in group order: installable and supported.
-# "local" leaves out stacks assigned elsewhere.
+# "local" leaves out stacks assigned elsewhere or provided externally. Picking
+# an external one only checks the access to it.
 rec_selectable() {
     local only="${1:-}" group s
     for group in "${REC_GROUPS[@]}"; do
         [ "$group" = unsupported ] && continue
-        [ "$only" = local ] && [ "$group" = elsewhere ] && continue
+        [ "$only" = local ] && { [ "$group" = elsewhere ] || [ "$group" = external ]; } && continue
         for s in "${STACK_ORDER[@]}"; do
             [ "${REC_VERDICT[$s]}" = "$group" ] && echo "$s"
         done
@@ -372,7 +381,7 @@ default_ollama_model() {
     if [ "$(server_profile_get gpu_toolkit || true)" = yes ] \
         && [ "$(_rec_num "$vram" 0)" -ge "$REC_GPU_MODEL_VRAM_MB" ]; then
         echo llama3.1:8b
-    elif recommend_stacks "$AI_ENGINEERING_LAB_PROFILE" - "$(stacks_elsewhere)" && [ "$REC_LITE" = true ]; then
+    elif recommend_stacks "$AI_ENGINEERING_LAB_PROFILE" - "$(stacks_elsewhere)" "$(external_stacks)" && [ "$REC_LITE" = true ]; then
         echo llama3.2:1b
     else
         echo llama3.2:3b

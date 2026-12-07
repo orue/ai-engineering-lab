@@ -146,6 +146,7 @@ choose_placement() {
             for s in "${STACK_ORDER[@]}"; do
                 case "${PLACE_WHY[$s]:-}" in
                     "installed there" | "already placed there") registry_place_stack "$s" "${PLACE[$s]}" ;;
+                    "external S3 provider") registry_place_stack "$s" "" ;;
                     *) registry_place_stack "$s" "$name" ;;
                 esac
             done ;;

@@ -72,7 +72,12 @@ tier1=()
 for stack in $(tier1_for_server); do
     is_local_stack "$stack" && tier1+=("$stack")
 done
-mapfile -t tier1 < <(stack_deps_resolved "${tier1[@]}")
+# The dependencies add stacks that don't belong here: filter again.
+mapfile -t resolved < <(stack_deps_resolved "${tier1[@]}")
+tier1=()
+for stack in "${resolved[@]}"; do
+    if is_local_stack "$stack" && ! stack_external "$stack"; then tier1+=("$stack"); fi
+done
 
 # Every image the lab may have pulled: all stacks (as pinned here), helpers and
 # the ones earlier versions used.

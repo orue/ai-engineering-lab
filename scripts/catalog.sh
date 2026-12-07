@@ -46,6 +46,7 @@ json_stack() {
     printf '"summary":%s,' "$(json_str "${STACK_SUMMARY[$s]:-}")"
     printf '"ram_mb":%s,' "${STACK_RAM_MB[$s]:-0}"
     printf '"depends":%s,' "$(json_list "${STACK_DEPENDS[$s]:-}")"
+    printf '"s3_tested":%s,' "$(json_list "${STACK_S3_TESTED[$s]:-}")"
     printf '"skills":%s,' "$(json_list "${STACK_SKILLS[$s]:-}")"
     printf '"cloud_equivalent":%s,' "$(json_str "${STACK_CLOUD_EQUIV[$s]:-}")"
     printf '"docs_url":%s,' "$(json_str "${STACK_DOCS_URL[$s]:-}")"

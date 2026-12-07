@@ -20,6 +20,19 @@ _write_key_line "$AI_ENGINEERING_LAB_ENV_FILE" LAB_OPENAI_BASE_URL \
     "LAB_OPENAI_BASE_URL=http://$(lab_endpoint llm litellm 4000 4000)/v1"
 _write_key_line "$AI_ENGINEERING_LAB_ENV_FILE" LAB_OPENAI_API_KEY "LAB_OPENAI_API_KEY=$(get_env_value LITELLM_MASTER_KEY)"
 
+# Object storage for the notebooks (ailab_storage.py reads the S3_* variables).
+s3_sync_settings || exit 1
+if stack_external object-storage; then
+    s3_verify || exit 1
+elif ! env_has S3_SECRET_ACCESS_KEY; then
+    if is_local_stack object-storage; then
+        ui_warning "Object storage isn't set up yet: install it, then run this again."
+    else
+        ui_warning "Object storage runs on another server: copy S3_ACCESS_KEY_ID and"
+        echo "  S3_SECRET_ACCESS_KEY from its .env into this one, then run this again."
+    fi
+fi
+
 was_installed=false
 is_stack_installed jupyter && was_installed=true
 
