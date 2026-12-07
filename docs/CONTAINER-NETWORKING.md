@@ -34,54 +34,46 @@ PublishPort=8978:8978
 
 Both containers are on `postgresql.network`, so CloudBeaver connects to Postgres at `postgresql:5432` — no host networking involved.
 
-### Cross-Stack (Different Podman Networks)
+### Cross-Stack (the Shared Network)
 
-Containers on **different** networks cannot reach each other directly. Instead, they connect through the host's published ports using the special hostname `host.containers.internal`.
+Every stack service that another stack calls also joins the `ai-engineering-lab` network, on both runtimes, so they reach each other by **container name** and the container's own port:
 
 ```
-jupyter container → host.containers.internal:4000 → host → litellm container
+litellm     → postgresql:5432
+jupyter     → litellm:4000
+caddy-proxy → grafana:3000, dashboard:80, ...
 ```
 
-This is how JupyterLab and LiteLLM reach each other and PostgreSQL, and how the Caddy Proxy reaches the other stacks (see `configs/caddy-proxy/Caddyfile`). Your own app containers can do the same:
+The installers write these addresses (`lab_endpoint` in `scripts/lib-ai-engineering-lab.sh`). The network belongs to no stack: removing a stack keeps it, and **Uninstall / Reset** removes it.
 
-```ini
-# Connection string for an app in its own stack, reaching PostgreSQL
-DATABASE_URL=postgresql://postgres:password@host.containers.internal:5432/mydb
-```
+**A server installed before the shared network** keeps working through published ports. To move a stack over, run its installer again (**Install a stack**), which restarts it. Do the services first (PostgreSQL, LLM gateway, Dashboard, Monitoring), then the ones that call them (LLM gateway, JupyterLab, Caddy Proxy), so each caller picks up the new address.
 
-**Trade-offs:**
-- Simple — no extra network configuration needed
-- Traffic routes through the host's network stack
-- Requires the target service to have a published port
+### Your Own App Containers
 
-### Shared Networks (Direct Cross-Stack Communication)
-
-For higher performance or when you don't want to publish a port, you can attach a container to a second network. Add another `Network=` line in the container's quadlet file.
-
-**Example:** Connect an app container of your own directly to the PostgreSQL network:
+Join the shared network to reach a lab service by name. Podman:
 
 ```ini
 # my-app.container
 [Container]
 ContainerName=my-app
-Network=my-app.network
-Network=postgresql.network
+Network=ai-engineering-lab
 PublishPort=8200:8000
 ```
 
-After reloading (`systemctl --user daemon-reload && systemctl --user restart my-app.service`), the app can reach Postgres by container name:
+Docker Compose:
+
+```yaml
+networks:
+  default:
+    name: ai-engineering-lab
+    external: true
+```
 
 ```ini
-# Direct connection — no host routing
 DATABASE_URL=postgresql://postgres:password@postgresql:5432/mydb
 ```
 
-**When to use shared networks:**
-- You need lower latency between specific containers
-- You don't want to expose a service port on the host
-- You want direct container-to-container DNS resolution across stacks
-
-**Caveat:** Shared networks increase coupling between stacks. If you restart the PostgreSQL network, it may affect your app container too.
+You can also use the host's published ports through `host.containers.internal` (add `--add-host=host.containers.internal:host-gateway`). That only works while the port is published on an address the container can reach.
 
 ## Cross-Server
 
@@ -139,8 +131,7 @@ DATABASE_URL=postgresql://postgres:password@100.64.0.2:5432/mydb
 | Scenario | Method | Address format | Notes |
 |----------|--------|---------------|-------|
 | Same stack | Container name | `containername:port` | Automatic DNS on shared network |
-| Different stack, same host | `host.containers.internal` | `host.containers.internal:published_port` | Routes through host |
-| Different stack, shared network | Container name | `containername:port` | Add extra `Network=` line in quadlet |
+| Different stack, same host | Container name | `containername:port` | Over the `ai-engineering-lab` network |
 | Different host, same LAN | LAN IP | `10.0.0.x:published_port` | Open firewall if needed |
 | Different host, different network | Overlay IP | `100.x.y.z:published_port` | Requires Tailscale/WireGuard |
 | From Mac on LAN | Server LAN IP | `10.0.0.x:published_port` | See [LAN-ACCESS.md](LAN-ACCESS.md) |

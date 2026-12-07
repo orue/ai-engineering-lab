@@ -4,6 +4,11 @@ Notable changes to this project. The version is in `VERSION`.
 
 ## Unreleased
 
+### Changed
+
+- **Stacks on one server now talk over a shared `ai-engineering-lab` network,** by container name, instead of through the host's published ports. Servers installed earlier keep working; run each stack's installer again to move it over (it restarts the stack): the services first, then what calls them. See `docs/CONTAINER-NETWORKING.md`.
+- Running a stack's installer again now applies changed definitions to services that are already running, for every stack.
+
 ### Added
 
 - **Server scan** (System → **Scan this server**, `scripts/scan-server.sh`, `--json` or `--profile`): reads CPU, memory, disk, GPU, OS, virtualization and provider, network, firewall, runtime and installed stacks without root, and saves them to `~/.config/ai-engineering-lab/server-profile`. The header says when there is no scan or it is out of date. See `docs/SERVER-SCAN.md`.

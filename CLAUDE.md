@@ -151,6 +151,8 @@ Declarative systemd unit definitions (`*.container`, `*.volume`, `*.network`). I
 
 Docker equivalents of the quadlets — **keep the two in sync** when changing a stack (ports, volumes, env, health checks, image tags). Container, volume (`name:`) and network names must match the quadlets so backups, `migrate.sh` and the `STACK_*` arrays work on both runtimes. Deployed by `stage_stack` to `~/.config/ai-engineering-lab/compose/<stack>/` and run as compose project `<stack>`; any extra override files are listed in that dir's `.compose-files`.
 
+**Shared network:** containers another stack calls also join `ai-engineering-lab` (`quadlets/shared/ai-engineering-lab.network`, no `[Install]`; an external network in the compose files, created by `compose_cmd … up`). It belongs to no stack: never add it to `STACK_QUADLETS`. Installers get another service's address from `lab_endpoint <stack> <container> <container port> <published port>`, never from a hard-coded `host.containers.internal`.
+
 ### Install Scripts: `scripts/install-<stack>.sh`
 
 All follow the same pattern, sharing the boilerplate via `lib-ai-engineering-lab.sh` (see above):
