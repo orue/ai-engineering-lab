@@ -17,7 +17,7 @@ Volume=ailab-alloy-data.volume:/var/lib/alloy/data:Z
 Volume=%h/.config/containers/systemd/config.alloy:/etc/alloy/config.alloy:ro,Z
 Volume=/etc/machine-id:/etc/machine-id:ro
 EnvironmentFile=%h/.config/containers/systemd/.env
-GroupAdd=keep-groups
+PodmanArgs=--group-add=keep-groups
 PodmanArgs=--memory=384m
 AutoUpdate=registry
 

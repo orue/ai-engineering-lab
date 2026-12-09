@@ -51,7 +51,8 @@ quadlet_mounts() {
         if [[ "$src" == *.volume ]]; then src=$(qvals "$(dirname "$file")/$src" VolumeName); fi
         if [[ "$src" == "%h/.config/containers/systemd/"* ]]; then src="./${src##*/}"; fi
         # The agent's textfile directory is a setting in compose (.env).
-        if [[ "$src" == "%h/.config/ai-engineering-lab/agent/textfile" ]]; then src='${AILAB_AGENT_TEXTFILE_DIR}'; fi
+        # shellcheck disable=SC2016  # a literal ${...}, as compose spells it
+        if [[ "$src" == "%h/.config/ai-engineering-lab/agent/textfile" ]]; then src='${AILAB_AGENT_TEXTFILE_DIR-./textfile}'; fi
         mode=rw
         if [[ ",$opts," == *,ro,* ]]; then mode=ro; fi
         echo "$src $dst $mode"
@@ -485,6 +486,7 @@ same_command_and_hosts() {
 }
 
 @test "the agent is per-server: never placed, always local, left out of the placement lists" {
+    # shellcheck disable=SC2016  # code for lib's shell
     run lib 'stack_per_server monitoring-agent && ! stack_per_server monitoring && echo yes
         load_config() { DEPLOYMENT_MODE=multi; THIS_SERVER=a; STACK_SERVER=([monitoring]=b); }
         is_local_stack monitoring-agent && echo local
@@ -510,6 +512,7 @@ a c 3100"
 }
 
 @test "Prometheus targets: this server by container name, others by address, GPU where there is one" {
+    # shellcheck disable=SC2016  # code for lib's shell
     run lib 'load_config() { DEPLOYMENT_MODE=multi; THIS_SERVER=a; SERVER_NAMES=(a b); SERVER_ADDR=([a]=10.0.0.1 [b]=10.0.0.2); }
         gpu_ready() { return 1; }; get_env_value() { echo b; }
         d=$(mktemp -d); write_monitoring_targets "$d"; cat "$d/prometheus-agents.json"'
