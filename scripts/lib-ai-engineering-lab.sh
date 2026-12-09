@@ -99,7 +99,7 @@ fi
 # All comma-separated. Use IFS=',' to split when needed.
 # ──────────────────────────────────────────────────────────────
 
-STACK_ORDER=("postgres" "object-storage" "llm" "jupyter" "dashboard" "monitoring" "monitoring-agent")
+STACK_ORDER=("postgres" "object-storage" "llm" "jupyter" "langfuse" "dashboard" "monitoring" "monitoring-agent")
 
 # Containers a stack deploys only in some setups (an NVIDIA GPU): they are in
 # STACK_QUADLETS and the compose.gpu.yaml, not in STACK_SERVICES or STACK_IMAGES.
@@ -120,10 +120,9 @@ stack_per_server() { [[ " ${PER_SERVER_STACKS[*]} " == *" $1 "* ]]; }
 # Stacks in the catalog that have no installer yet. They have catalog data
 # (below) and show up as "coming soon", but no install or health code knows
 # them: they are not in STACK_ORDER.
-PLANNED_STACKS=("langfuse" "pipelines" "lakehouse" "streaming" "vllm" "qdrant" "mlflow" "metabase" "forgejo" "n8n" "open-webui" "mongodb" "zenml")
+PLANNED_STACKS=("pipelines" "lakehouse" "streaming" "vllm" "qdrant" "mlflow" "metabase" "forgejo" "n8n" "open-webui" "mongodb" "zenml")
 
 declare -A PLANNED_STACK_NAMES=(
-    [langfuse]="Langfuse (LLM observability)"
     [pipelines]="Pipelines (Airflow + dbt)"
     [lakehouse]="Lakehouse (Lakekeeper, Spark, Trino)"
     [streaming]="Streaming (Kafka + Debezium)"
@@ -143,6 +142,7 @@ declare -A STACK_NAMES=(
     [object-storage]="Object storage (Garage)"
     [llm]="LLM gateway (Ollama + LiteLLM)"
     [jupyter]="JupyterLab"
+    [langfuse]="Langfuse (LLM observability)"
     [dashboard]="Dashboard"
     [monitoring]="Monitoring (Grafana + Loki)"
     [monitoring-agent]="Monitoring agent"
@@ -153,6 +153,7 @@ declare -A STACK_DESCRIPTIONS=(
     [object-storage]="S3-compatible storage"
     [llm]="Local models behind one API"
     [jupyter]="Notebooks with the AI/data libraries"
+    [langfuse]="Traces and costs of every LLM call"
     [dashboard]="Catalog and status page"
     [monitoring]="Metrics, logs and dashboards"
     [monitoring-agent]="Metrics and log collector for this server"
@@ -163,6 +164,7 @@ declare -A STACK_SERVICES=(
     [object-storage]="ailab-garage.service"
     [llm]="ailab-ollama.service,ailab-litellm.service"
     [jupyter]="ailab-jupyter.service"
+    [langfuse]="ailab-clickhouse.service,ailab-valkey.service,ailab-langfuse-worker.service,ailab-langfuse-web.service"
     [dashboard]="ailab-dashboard.service"
     [monitoring]="ailab-prometheus.service,ailab-loki.service,ailab-grafana.service"
     [monitoring-agent]="ailab-node-exporter.service,ailab-cadvisor.service,ailab-alloy.service"
@@ -173,6 +175,7 @@ declare -A STACK_QUADLETS=(
     [object-storage]="ailab-garage.container,ailab-garage-data.volume,ailab-garage-meta.volume,ailab-object-storage.network"
     [llm]="ailab-ollama.container,ailab-litellm.container,ailab-ollama-data.volume,ailab-llm.network"
     [jupyter]="ailab-jupyter.container,ailab-jupyter-work.volume,ailab-jupyter.network"
+    [langfuse]="ailab-clickhouse.container,ailab-valkey.container,ailab-langfuse-worker.container,ailab-langfuse-web.container,ailab-clickhouse-data.volume,ailab-valkey-data.volume,ailab-langfuse.network"
     [dashboard]="ailab-dashboard.container,ailab-dashboard-app.volume,ailab-dashboard.network"
     [monitoring]="ailab-prometheus.container,ailab-loki.container,ailab-grafana.container,ailab-prometheus-data.volume,ailab-loki-data.volume,ailab-grafana-data.volume,ailab-monitoring.network"
     [monitoring-agent]="ailab-node-exporter.container,ailab-cadvisor.container,ailab-alloy.container,ailab-gpu-exporter.container,ailab-alloy-data.volume,ailab-agent.network"
@@ -183,6 +186,7 @@ declare -A STACK_VOLUMES=(
     [object-storage]="ailab-garage-data,ailab-garage-meta"
     [llm]="ailab-ollama-data"
     [jupyter]="ailab-jupyter-work"
+    [langfuse]="ailab-clickhouse-data,ailab-valkey-data"
     [dashboard]="ailab-dashboard-app"
     [monitoring]="ailab-prometheus-data,ailab-loki-data,ailab-grafana-data"
     [monitoring-agent]="ailab-alloy-data"
@@ -193,6 +197,7 @@ declare -A STACK_IMAGES=(
     [object-storage]="docker.io/dxflrs/garage:v2.6.0"
     [llm]="docker.io/ollama/ollama:0.40.21,ghcr.io/berriai/litellm:v1.112.2"
     [jupyter]="localhost/ailab-jupyter:2026-12-03"
+    [langfuse]="docker.io/clickhouse/clickhouse-server:26.3.62.3,docker.io/valkey/valkey:8.1.4-alpine,docker.langfuse.com/langfuse/langfuse-worker:4.95.0,docker.langfuse.com/langfuse/langfuse:4.95.0"
     [dashboard]="docker.io/library/caddy:2.11.2-alpine"
     [monitoring]="quay.io/prometheus/prometheus:v3.16.0,docker.io/grafana/loki:3.7.11,docker.io/grafana/grafana:13.3.2"
     [monitoring-agent]="quay.io/prometheus/node-exporter:v1.13.1,ghcr.io/google/cadvisor:v0.61.1,docker.io/grafana/alloy:v1.22.0"
@@ -206,6 +211,7 @@ declare -A STACK_CONFIG_FILES=(
     [object-storage]="garage.toml"
     [llm]="litellm-config.yaml"
     [jupyter]="10-lab-openai.sh,ailab_storage.py"
+    [langfuse]="langfuse.env"
     [monitoring]="prometheus.yml,prometheus-rules.yml,prometheus-agents.json,loki.yaml,grafana-datasources.yml,grafana-dashboards.yml,grafana-dash-hosts.json,grafana-dash-containers.json,grafana-dash-gpu.json,grafana-dash-stacks.json"
     [monitoring-agent]="config.alloy"
 )
@@ -227,6 +233,7 @@ declare -A STACK_SCRIPTS=(
     [object-storage]="install-object-storage.sh"
     [llm]="install-llm.sh"
     [jupyter]="install-jupyter.sh"
+    [langfuse]="install-langfuse.sh"
     [dashboard]="install-dashboard.sh"
     [monitoring]="install-monitoring.sh"
     [monitoring-agent]="install-monitoring-agent.sh"
@@ -259,10 +266,10 @@ declare -A STACK_STATUS=(
     [object-storage]=available
     [llm]=available
     [jupyter]=available
+    [langfuse]=available
     [dashboard]=available
     [monitoring]=available
     [monitoring-agent]=available
-    [langfuse]=planned
     [pipelines]=planned
     [lakehouse]=planned
     [streaming]=planned
@@ -366,6 +373,7 @@ declare -A STACK_WEB_UI=(
     [object-storage]="ailab-garage.service"
     [llm]="ailab-litellm.service"
     [jupyter]="ailab-jupyter.service"
+    [langfuse]="ailab-langfuse-web.service"
     [dashboard]="ailab-dashboard.service"
     [monitoring]="ailab-grafana.service"
 )
@@ -384,6 +392,7 @@ declare -A STACK_BASE_IMAGE_GPU=([jupyter]="quay.io/jupyter/pytorch-notebook:cud
 # cloud service (docs/OBJECT-STORAGE.md).
 declare -A STACK_S3_TESTED=(
     [jupyter]="garage,external"
+    [langfuse]="garage"
 )
 
 declare -A STACK_ROLE=(
@@ -511,6 +520,10 @@ declare -A SERVICE_INFO=(
     [ailab-litellm.service]="LiteLLM:4000:http"
     [ailab-jupyter.service]="JupyterLab:8888:http"
     [ailab-dashboard.service]="Dashboard:8090:http"
+    [ailab-clickhouse.service]="ClickHouse::none"
+    [ailab-valkey.service]="Valkey::none"
+    [ailab-langfuse-worker.service]="Langfuse worker::none"
+    [ailab-langfuse-web.service]="Langfuse:3001:http"
     [ailab-prometheus.service]="Prometheus:9090:http"
     [ailab-loki.service]="Loki:3100:tcp"
     [ailab-grafana.service]="Grafana:3000:http"
@@ -528,6 +541,7 @@ declare -A SERVICE_UFW_PORTS=(
     [ailab-jupyter.service]="8888/tcp"
     [ailab-dashboard.service]="8090/tcp"
     [ailab-grafana.service]="3000/tcp"
+    [ailab-langfuse-web.service]="3001/tcp"
 )
 # Published but with no password: never opened to everyone. Between servers the
 # server list opens them to the other server's address only (lib-placement.sh).
@@ -1939,8 +1953,76 @@ copy_stack_config_files() {
     # update (which copies the shipped ones again) never leaves the empty ones.
     case "$stack" in
         monitoring) write_monitoring_targets "$dir" ;;
+        langfuse) write_langfuse_env "$dir" ;;
+        llm) write_litellm_callbacks "$dir/litellm-config.yaml" ;;
     esac
     return 0
+}
+
+# ── Langfuse ──────────────────────────────────────────────────
+# langfuse.env, in <dir>, is every setting the four Langfuse containers read,
+# made from .env (the secrets and the S3_* settings) so that update.sh, which
+# copies the shipped file again, never leaves the empty template. Not sourced
+# anywhere: the runtimes read it as an environment file (KEY=value lines).
+write_langfuse_env() {
+    local f="$1/langfuse.env" pgpass pg host bucket ep
+    local g=get_env_value
+    env_has LANGFUSE_SALT || { : > "$f"; return 0; }  # not set up yet: install-langfuse.sh does it
+    load_config 2>/dev/null || true
+    pgpass=$($g LANGFUSE_DB_PASSWORD)
+    pg=$(lab_endpoint postgres ailab-postgres 5432 5432)
+    bucket=$($g S3_BUCKET_LANGFUSE 2>/dev/null || echo langfuse)
+    ep=$($g S3_ENDPOINT 2>/dev/null || true)
+    host=$($g LANGFUSE_URL 2>/dev/null || echo http://localhost:3001)
+    {
+        echo "# Written by ai-engineering-lab from .env; edit .env, not this file."
+        echo "NEXTAUTH_URL=$host"
+        echo "NEXTAUTH_SECRET=$($g LANGFUSE_NEXTAUTH_SECRET)"
+        echo "SALT=$($g LANGFUSE_SALT)"
+        echo "ENCRYPTION_KEY=$($g LANGFUSE_ENCRYPTION_KEY)"
+        echo "TELEMETRY_ENABLED=false"
+        echo "DATABASE_URL=postgresql://langfuse:${pgpass}@${pg}/langfuse"
+        echo "CLICKHOUSE_URL=http://ailab-clickhouse:8123"
+        echo "CLICKHOUSE_MIGRATION_URL=clickhouse://ailab-clickhouse:9000"
+        echo "CLICKHOUSE_USER=langfuse"
+        echo "CLICKHOUSE_PASSWORD=$($g LANGFUSE_CLICKHOUSE_PASSWORD)"
+        echo "CLICKHOUSE_CLUSTER_ENABLED=false"
+        echo "REDIS_HOST=ailab-valkey"
+        echo "REDIS_PORT=6379"
+        local kind
+        for kind in EVENT MEDIA; do
+            echo "LANGFUSE_S3_${kind}_UPLOAD_BUCKET=$bucket"
+            echo "LANGFUSE_S3_${kind}_UPLOAD_REGION=$($g S3_REGION 2>/dev/null || echo auto)"
+            echo "LANGFUSE_S3_${kind}_UPLOAD_ENDPOINT=$ep"
+            echo "LANGFUSE_S3_${kind}_UPLOAD_ACCESS_KEY_ID=$($g S3_ACCESS_KEY_ID 2>/dev/null || true)"
+            echo "LANGFUSE_S3_${kind}_UPLOAD_SECRET_ACCESS_KEY=$($g S3_SECRET_ACCESS_KEY 2>/dev/null || true)"
+            echo "LANGFUSE_S3_${kind}_UPLOAD_FORCE_PATH_STYLE=true"
+        done
+        echo "LANGFUSE_S3_EVENT_UPLOAD_PREFIX=events/"
+        echo "LANGFUSE_S3_MEDIA_UPLOAD_PREFIX=media/"
+        echo "LANGFUSE_INIT_ORG_ID=ailab"
+        echo "LANGFUSE_INIT_ORG_NAME=AI-LAB"
+        echo "LANGFUSE_INIT_PROJECT_ID=ailab"
+        echo "LANGFUSE_INIT_PROJECT_NAME=ai-lab"
+        echo "LANGFUSE_INIT_PROJECT_PUBLIC_KEY=$($g LANGFUSE_PUBLIC_KEY)"
+        echo "LANGFUSE_INIT_PROJECT_SECRET_KEY=$($g LANGFUSE_SECRET_KEY)"
+        echo "LANGFUSE_INIT_USER_EMAIL=admin@ailab.local"
+        echo "LANGFUSE_INIT_USER_NAME=admin"
+        echo "LANGFUSE_INIT_USER_PASSWORD=$($g LANGFUSE_ADMIN_PASSWORD)"
+    } > "$f.new"
+    chmod 600 "$f.new"
+    mv -f "$f.new" "$f"
+}
+
+# LiteLLM sends its traces to Langfuse once the project keys are in .env
+# (install-langfuse.sh puts them there). Appended to the deployed copy of the
+# config, which the shipped file is copied over on every update.
+write_litellm_callbacks() {
+    local f="$1"
+    [ -f "$f" ] || return 0
+    env_has LANGFUSE_PUBLIC_KEY && env_has LANGFUSE_HOST || return 0
+    grep -q 'success_callback' "$f" && return 0
+    printf '  success_callback: ["langfuse"]\n  failure_callback: ["langfuse"]\n' >> "$f"
 }
 
 # ── Monitoring ────────────────────────────────────────────────
