@@ -7,6 +7,13 @@ model_list:
       model: os.environ/LITELLM_DEFAULT_MODEL
       api_base: http://ailab-ollama:11434
 
+  # Embeddings, for the starter pipeline (examples/starter-pipeline/deploy.sh pulls
+  # the model). Unused until then.
+  - model_name: embed
+    litellm_params:
+      model: ollama/nomic-embed-text:v1.5
+      api_base: http://ailab-ollama:11434
+
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY
   database_url: os.environ/LITELLM_DATABASE_URL

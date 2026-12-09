@@ -240,6 +240,7 @@ stack object-storage unknown
 stack llm unknown
 stack jupyter unknown
 stack langfuse unknown
+stack pipelines unknown
 stack dashboard unknown
 stack monitoring unknown
 stack monitoring-agent unknown"
