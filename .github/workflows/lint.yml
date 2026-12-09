@@ -36,6 +36,17 @@ jobs:
       - name: Run unit tests
         run: ./tests/run.sh --docker
 
+  examples:
+    name: Example tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      # Standard library only: the MCP server's query rules and the eval runner.
+      - name: Run example tests
+        run: |
+          python3 -m unittest discover -s examples/mcp-lab-server -v
+          python3 -m unittest discover -s examples/starter-pipeline/eval -v
+
   quadlets:
     name: Quadlet files
     runs-on: ubuntu-24.04
