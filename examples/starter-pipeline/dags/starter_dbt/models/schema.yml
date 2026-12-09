@@ -1,0 +1,14 @@
+version: 2
+models:
+  - name: stg_posts
+    columns:
+      - name: post_id
+        data_tests: [unique, not_null]
+  - name: posts
+    columns:
+      - name: post_id
+        data_tests: [unique, not_null]
+      - name: title
+        data_tests: [not_null]
+      - name: body_chars
+        data_tests: [not_null]
