@@ -7,6 +7,17 @@
     ".git/**"
   ],
   "words": [
+    "appendonly",
+    "chpw",
+    "dbpw",
+    "maxmemory",
+    "noeviction",
+    "nofile",
+    "pgpass",
+    "ulimits",
+    "clickhouse",
+    "nextauth",
+    "valkey",
     "advtcp",
     "fstype",
     "hugetlb",

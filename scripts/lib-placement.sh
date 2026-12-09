@@ -14,6 +14,9 @@ CROSS_CALLS=(
     "jupyter llm 4000"
     "jupyter postgres 5432"
     "jupyter object-storage 3900"
+    "langfuse postgres 5432"
+    "langfuse object-storage 3900"
+    "llm langfuse 3001"
 )
 
 declare -A PLACE=()      # stack -> server, empty when nothing can take it

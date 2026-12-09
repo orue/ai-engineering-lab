@@ -1,0 +1,6 @@
+# Managed by ai-engineering-lab: ailab-clickhouse-data.volume
+[Volume]
+VolumeName=ailab-clickhouse-data
+
+[Install]
+WantedBy=default.target

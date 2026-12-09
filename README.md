@@ -89,12 +89,12 @@ Once a runtime is set up and stacks are installed, **Runtime**, **Checks** and *
 
 ## Container Stacks
 
-Every stack runs on either runtime, with the same container, volume and network names, all prefixed `ailab-`. The catalog has 20 stacks in three tiers. Seven can be installed today; the other 13 are **planned**: they are listed as *coming soon* and can't be selected.
+Every stack runs on either runtime, with the same container, volume and network names, all prefixed `ailab-`. The catalog has 20 stacks in three tiers. Eight can be installed today; the other 12 are **planned**: they are listed as *coming soon* and can't be selected.
 
 | Tier | Available | Planned |
 |---|---|---|
 | **1: minimum** | PostgreSQL, Object storage, LLM gateway, JupyterLab, Dashboard | |
-| **2: recommended** | Monitoring, Monitoring agent | Langfuse, Pipelines (Airflow + dbt) |
+| **2: recommended** | Langfuse, Monitoring, Monitoring agent | Pipelines (Airflow + dbt) |
 | **Optional** | | Lakehouse, Streaming, vLLM, Qdrant, MLflow, Metabase, Forgejo, n8n, Open WebUI, MongoDB, ZenML |
 
 Tier 1 needs no GPU and no API keys. By the catalog's estimates it uses about 12 GB of RAM, so plan on a 16 GB server; an 8 GB one gets **Tier 1 lite** (a smaller model, no JupyterLab), and a 4 GB one only the data stacks and the dashboard.
@@ -105,6 +105,7 @@ Tier 1 needs no GPU and no API keys. By the catalog's estimates it uses about 12
 | **Object storage** | ailab-garage | 3900 (S3), 3903 (admin, `127.0.0.1` only) | Single-node Garage with the buckets `lakehouse`, `mlflow` and `langfuse`, or [your own S3 provider](docs/OBJECT-STORAGE.md) | S3 / GCS |
 | **LLM gateway** | ailab-ollama, ailab-litellm | 4000 | Ollama runs the models (CPU, or an NVIDIA GPU when the container toolkit is set up); LiteLLM is the one OpenAI-compatible API apps call. Ollama isn't published | Bedrock / Azure OpenAI |
 | **JupyterLab** | ailab-jupyter | 8888 | DuckDB, dlt, Polars, LangGraph, Pydantic AI, MCP, Ragas, psycopg and an OpenAI client already pointed at LiteLLM, in an image built on the server from a locked package list | SageMaker Studio |
+| **Langfuse** | ailab-langfuse-web, ailab-langfuse-worker, ailab-clickhouse, ailab-valkey | 3001 | Langfuse 4: traces, costs and evaluations of every LLM call. Data goes to PostgreSQL (a `langfuse` database), ClickHouse, Valkey and the `langfuse` bucket of object storage. Installing it creates the `ai-lab` project with keys in `.env` and points LiteLLM at it. Admin login `admin@ailab.local`, password `LANGFUSE_ADMIN_PASSWORD` in `.env`; on a LAN set `LANGFUSE_URL` | LangSmith |
 | **Dashboard** | ailab-dashboard | 8090 | The catalog by tier and phase: what is installed, RAM budget, what to install next | Cloud console |
 | **Monitoring** | ailab-prometheus, ailab-loki, ailab-grafana | 9090, 3100, 3000 | Prometheus (15 days of metrics), Loki (7 days of logs) and Grafana with four provisioned dashboards: Hosts, Containers, GPU, Lab stacks. Grafana's admin password is `GF_SECURITY_ADMIN_PASSWORD` in `.env`. Prometheus and Loki have no password: keep them on a private network | CloudWatch |
 | **Monitoring agent** | ailab-node-exporter, ailab-cadvisor, ailab-alloy (+ ailab-gpu-exporter with an NVIDIA GPU) | 9100, 9180, 9835 | Runs on **every** server, never placed or migrated: host and container metrics (cAdvisor reads the cgroups; no container mounts the Docker or Podman socket) and the lab's container logs from the journal to Loki | CloudWatch agent |

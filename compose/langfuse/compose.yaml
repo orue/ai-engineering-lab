@@ -1,0 +1,112 @@
+# Langfuse — Docker Compose equivalent of quadlets/langfuse/. Deployed by
+# scripts/install-langfuse.sh as project "langfuse"; langfuse.env is written next
+# to this file from .env. Keep names and image tags in sync with the quadlets.
+name: langfuse
+
+services:
+  # Langfuse's trace store; not published.
+  ailab-clickhouse:
+    image: docker.io/clickhouse/clickhouse-server:26.3.62.3
+    container_name: ailab-clickhouse
+    volumes:
+      - ailab-clickhouse-data:/var/lib/clickhouse
+    env_file:
+      - path: langfuse.env
+        required: false
+    environment:
+      CLICKHOUSE_DB: default
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8123/ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    mem_limit: 2g
+    logging:
+      driver: journald
+    restart: unless-stopped
+
+  # Langfuse's queue: not published and on no shared network, so no password.
+  ailab-valkey:
+    image: docker.io/valkey/valkey:8.1.4-alpine
+    container_name: ailab-valkey
+    command: valkey-server --maxmemory-policy noeviction --appendonly yes
+    volumes:
+      - ailab-valkey-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "valkey-cli ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    mem_limit: 256m
+    logging:
+      driver: journald
+    restart: unless-stopped
+
+  ailab-langfuse-worker:
+    image: docker.langfuse.com/langfuse/langfuse-worker:4.95.0
+    container_name: ailab-langfuse-worker
+    env_file:
+      - path: langfuse.env
+        required: false
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:3030/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    mem_limit: 1g
+    logging:
+      driver: journald
+    depends_on:
+      - ailab-clickhouse
+      - ailab-valkey
+    networks:
+      - default
+      - lab
+    restart: unless-stopped
+
+  ailab-langfuse-web:
+    image: docker.langfuse.com/langfuse/langfuse:4.95.0
+    container_name: ailab-langfuse-web
+    ports:
+      - "3001:3000"
+    env_file:
+      - path: langfuse.env
+        required: false
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:3000/api/public/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 90s
+    mem_limit: 1500m
+    logging:
+      driver: journald
+    depends_on:
+      - ailab-clickhouse
+      - ailab-valkey
+      - ailab-langfuse-worker
+    networks:
+      - default
+      - lab
+    restart: unless-stopped
+
+networks:
+  default:
+    name: ailab-langfuse
+    driver: bridge
+  # Shared by the stacks, so they reach each other by container name.
+  lab:
+    name: ailab-net
+    external: true
+
+volumes:
+  ailab-clickhouse-data:
+    name: ailab-clickhouse-data
+  ailab-valkey-data:
+    name: ailab-valkey-data

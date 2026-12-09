@@ -1,0 +1,30 @@
+# Managed by ai-engineering-lab: ailab-langfuse-web.container
+# The UI and the API LiteLLM sends traces to. Settings are in langfuse.env,
+# which install-langfuse.sh writes from .env.
+[Unit]
+Description=Langfuse Web
+After=ailab-clickhouse.service ailab-valkey.service ailab-langfuse-worker.service
+Requires=ailab-clickhouse.service ailab-valkey.service
+
+[Container]
+ContainerName=ailab-langfuse-web
+Image=docker.langfuse.com/langfuse/langfuse:4.95.0
+PublishPort=3001:3000
+Network=ailab-langfuse.network
+Network=ailab-net.network
+EnvironmentFile=%h/.config/containers/systemd/langfuse.env
+HealthCmd=wget -q --spider http://localhost:3000/api/public/health
+HealthInterval=30s
+HealthTimeout=10s
+HealthRetries=5
+HealthStartPeriod=90s
+PodmanArgs=--memory=1500m
+AutoUpdate=registry
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=240
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,28 @@
+# Managed by ai-engineering-lab: ailab-valkey.container
+# Langfuse's queue. Not published and on no shared network, so it has no password.
+# noeviction: Langfuse's queues must never lose a job.
+[Unit]
+Description=Valkey for Langfuse
+After=ailab-langfuse-network.service ailab-valkey-data-volume.service
+Requires=ailab-langfuse-network.service ailab-valkey-data-volume.service
+
+[Container]
+ContainerName=ailab-valkey
+Image=docker.io/valkey/valkey:8.1.4-alpine
+Exec=valkey-server --maxmemory-policy noeviction --appendonly yes
+Network=ailab-langfuse.network
+Volume=ailab-valkey-data.volume:/data:Z
+HealthCmd=valkey-cli ping
+HealthInterval=30s
+HealthTimeout=10s
+HealthRetries=5
+PodmanArgs=--memory=256m
+AutoUpdate=registry
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=120
+
+[Install]
+WantedBy=default.target
