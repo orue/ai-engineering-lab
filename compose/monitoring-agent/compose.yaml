@@ -1,0 +1,100 @@
+# node-exporter + cAdvisor + Alloy — Docker Compose equivalent of
+# quadlets/monitoring-agent/. Deployed by scripts/install-monitoring-agent.sh as
+# project "monitoring-agent"; .env is a symlink to ~/.config/containers/systemd/.env
+# and the config is copied next to this file. The installer also writes
+# compose.journal.yaml (the journal directories this server has) and, with an
+# NVIDIA GPU, lists compose.gpu.yaml in .compose-files. Keep names and image tags
+# in sync with the quadlets.
+name: monitoring-agent
+
+services:
+  ailab-node-exporter:
+    image: quay.io/prometheus/node-exporter:v1.13.1
+    container_name: ailab-node-exporter
+    command:
+      - --path.rootfs=/host
+      - --collector.textfile.directory=/textfile
+    pid: host
+    ports:
+      - "9100:9100"
+    volumes:
+      - /:/host:ro,rslave
+      - ${AILAB_AGENT_TEXTFILE_DIR}:/textfile:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:9100/metrics"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 10s
+    mem_limit: 128m
+    logging:
+      driver: journald
+    networks:
+      - default
+      - lab
+    restart: unless-stopped
+
+  ailab-cadvisor:
+    image: ghcr.io/google/cadvisor:v0.61.1
+    container_name: ailab-cadvisor
+    command:
+      - --housekeeping_interval=30s
+      - --docker_only=false
+      - --store_container_labels=false
+      - --disable_metrics=percpu,sched,tcp,udp,advtcp,hugetlb,referenced_memory,resctrl,cpu_topology,memory_numa,process,perf_event
+    ports:
+      - "9180:8080"
+    volumes:
+      - /:/rootfs:ro
+      - /sys:/sys:ro
+      - /dev/disk:/dev/disk:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:8080/healthz"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+    mem_limit: 384m
+    logging:
+      driver: journald
+    networks:
+      - default
+      - lab
+    restart: unless-stopped
+
+  # The image has no health-check tool.
+  ailab-alloy:
+    image: docker.io/grafana/alloy:v1.22.0
+    container_name: ailab-alloy
+    command:
+      - run
+      - --server.http.listen-addr=127.0.0.1:12345
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    volumes:
+      - ailab-alloy-data:/var/lib/alloy/data
+      - ./config.alloy:/etc/alloy/config.alloy:ro
+      - /etc/machine-id:/etc/machine-id:ro
+    env_file:
+      - path: .env
+        required: false
+    mem_limit: 384m
+    logging:
+      driver: journald
+    networks:
+      - default
+      - lab
+    restart: unless-stopped
+
+networks:
+  default:
+    name: ailab-agent
+    driver: bridge
+  # Shared by the stacks, so they reach each other by container name.
+  lab:
+    name: ailab-net
+    external: true
+
+volumes:
+  ailab-alloy-data:
+    name: ailab-alloy-data

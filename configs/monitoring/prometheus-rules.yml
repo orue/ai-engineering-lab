@@ -1,0 +1,22 @@
+# One series per lab container, whichever runtime made it: Podman's by systemd
+# unit, Docker's by container ID joined to the names the host writes
+# (ailab_container_info, read by node-exporter's textfile collector).
+groups:
+  - name: ailab-containers
+    rules:
+      - record: ailab:container_memory_bytes
+        expr: |
+          label_replace(container_memory_working_set_bytes{unit!=""}, "container", "$1", "unit", "(.+)")
+          or
+          label_replace(
+            container_memory_working_set_bytes{container_id!=""}
+              * on (server, container_id) group_left (name) ailab_container_info,
+            "container", "$1", "name", "(.+)")
+      - record: ailab:container_cpu_cores
+        expr: |
+          label_replace(rate(container_cpu_usage_seconds_total{unit!=""}[5m]), "container", "$1", "unit", "(.+)")
+          or
+          label_replace(
+            rate(container_cpu_usage_seconds_total{container_id!=""}[5m])
+              * on (server, container_id) group_left (name) ailab_container_info,
+            "container", "$1", "name", "(.+)")

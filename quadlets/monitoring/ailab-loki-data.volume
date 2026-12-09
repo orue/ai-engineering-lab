@@ -1,0 +1,6 @@
+# Managed by ai-engineering-lab: ailab-loki-data.volume
+[Volume]
+VolumeName=ailab-loki-data
+
+[Install]
+WantedBy=default.target
