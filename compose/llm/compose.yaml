@@ -20,6 +20,8 @@ services:
       retries: 5
       start_period: 20s
     mem_limit: 6g
+    logging:
+      driver: journald
     restart: unless-stopped
 
   ailab-litellm:
@@ -52,6 +54,8 @@ services:
     networks:
       - default
       - lab
+    logging:
+      driver: journald
     restart: unless-stopped
 
 networks:

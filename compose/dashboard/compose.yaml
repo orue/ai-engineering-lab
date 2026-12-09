@@ -27,6 +27,8 @@ services:
     networks:
       - default
       - lab
+    logging:
+      driver: journald
     restart: unless-stopped
 
 networks:
