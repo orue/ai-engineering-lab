@@ -2,6 +2,8 @@
 .env
 *.env
 !.env.example
+# Templates the installers copy and then fill in; they hold no secrets.
+!configs/*/*.env
 .ai-engineering-lab.conf
 
 # Container data
@@ -23,3 +25,6 @@ Thumbs.db
 .idea/
 
 .claude/
+
+__pycache__/
+*.pyc
