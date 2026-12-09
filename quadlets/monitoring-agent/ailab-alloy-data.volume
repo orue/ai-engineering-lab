@@ -1,0 +1,6 @@
+# Managed by ai-engineering-lab: ailab-alloy-data.volume
+[Volume]
+VolumeName=ailab-alloy-data
+
+[Install]
+WantedBy=default.target

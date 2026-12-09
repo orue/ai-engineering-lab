@@ -1,0 +1,7 @@
+# Managed by ai-engineering-lab: ailab-agent.network
+[Network]
+NetworkName=ailab-agent
+Driver=bridge
+
+[Install]
+WantedBy=default.target

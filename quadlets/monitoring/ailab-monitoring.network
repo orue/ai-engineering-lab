@@ -1,0 +1,7 @@
+# Managed by ai-engineering-lab: ailab-monitoring.network
+[Network]
+NetworkName=ailab-monitoring
+Driver=bridge
+
+[Install]
+WantedBy=default.target

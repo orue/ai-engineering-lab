@@ -1,0 +1,33 @@
+# Managed by ai-engineering-lab: ailab-node-exporter.container
+# Host metrics, plus ailab_container_info (container IDs to names), which the
+# host writes into ~/.config/ai-engineering-lab/agent/textfile for Docker's cgroups.
+[Unit]
+Description=Node Exporter
+After=ailab-agent-network.service
+Requires=ailab-agent-network.service
+
+[Container]
+ContainerName=ailab-node-exporter
+Image=quay.io/prometheus/node-exporter:v1.13.1
+Exec=--path.rootfs=/host --collector.textfile.directory=/textfile
+PublishPort=9100:9100
+Network=ailab-agent.network
+Network=ailab-net.network
+Volume=/:/host:ro,rslave
+Volume=%h/.config/ai-engineering-lab/agent/textfile:/textfile:ro,Z
+PodmanArgs=--pid=host
+PodmanArgs=--memory=128m
+HealthCmd=wget -q --spider http://localhost:9100/metrics
+HealthInterval=30s
+HealthTimeout=10s
+HealthRetries=5
+HealthStartPeriod=10s
+AutoUpdate=registry
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=120
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,30 @@
+# Managed by ai-engineering-lab: ailab-alloy.container
+# install-monitoring-agent.sh adds Volume= lines for the journal directories
+# this server has (reading them needs no socket). The image has no
+# health-check tool.
+[Unit]
+Description=Alloy Log Shipper
+After=ailab-agent-network.service ailab-alloy-data-volume.service
+Requires=ailab-agent-network.service ailab-alloy-data-volume.service
+
+[Container]
+ContainerName=ailab-alloy
+Image=docker.io/grafana/alloy:v1.22.0
+Exec=run --server.http.listen-addr=127.0.0.1:12345 --storage.path=/var/lib/alloy/data /etc/alloy/config.alloy
+Network=ailab-agent.network
+Network=ailab-net.network
+Volume=ailab-alloy-data.volume:/var/lib/alloy/data:Z
+Volume=%h/.config/containers/systemd/config.alloy:/etc/alloy/config.alloy:ro,Z
+Volume=/etc/machine-id:/etc/machine-id:ro
+EnvironmentFile=%h/.config/containers/systemd/.env
+PodmanArgs=--group-add=keep-groups
+PodmanArgs=--memory=384m
+AutoUpdate=registry
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=120
+
+[Install]
+WantedBy=default.target

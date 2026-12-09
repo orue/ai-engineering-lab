@@ -1,0 +1,40 @@
+// Alloy — ships the lab's container logs from this server's journal to Loki.
+// LOKI_URL and AILAB_SERVER_NAME come from .env (install-monitoring-agent.sh).
+// Only containers named ailab-* are sent; everything else in the journal stays here.
+
+loki.relabel "journal" {
+  forward_to = []
+
+  rule {
+    source_labels = ["__journal_container_name"]
+    target_label  = "container"
+  }
+  rule {
+    source_labels = ["__journal__systemd_unit"]
+    target_label  = "unit"
+  }
+  rule {
+    target_label = "server"
+    replacement  = sys.env("AILAB_SERVER_NAME")
+  }
+}
+
+loki.source.journal "containers" {
+  max_age       = "12h"
+  relabel_rules = loki.relabel.journal.rules
+  forward_to    = [loki.process.lab_only.receiver]
+}
+
+loki.process "lab_only" {
+  stage.match {
+    selector = "{container!~\"ailab-.+\"}"
+    action   = "drop"
+  }
+  forward_to = [loki.write.lab.receiver]
+}
+
+loki.write "lab" {
+  endpoint {
+    url = sys.env("LOKI_URL")
+  }
+}

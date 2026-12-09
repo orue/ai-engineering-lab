@@ -99,18 +99,32 @@ fi
 # All comma-separated. Use IFS=',' to split when needed.
 # ──────────────────────────────────────────────────────────────
 
-STACK_ORDER=("postgres" "object-storage" "llm" "jupyter" "dashboard")
+STACK_ORDER=("postgres" "object-storage" "llm" "jupyter" "dashboard" "monitoring" "monitoring-agent")
+
+# Containers a stack deploys only in some setups (an NVIDIA GPU): they are in
+# STACK_QUADLETS and the compose.gpu.yaml, not in STACK_SERVICES or STACK_IMAGES.
+declare -A STACK_OPTIONAL_CONTAINERS=([monitoring-agent]="ailab-gpu-exporter")
+
+# Stacks that run on every server that has one of the lab's stacks, not on one
+# server the registry names: they are never placed, migrated or moved, and
+# is_local_stack is always true for them. PLACEABLE_STACKS is STACK_ORDER
+# without them.
+PER_SERVER_STACKS=("monitoring-agent")
+PLACEABLE_STACKS=()
+for _s in "${STACK_ORDER[@]}"; do
+    [[ " ${PER_SERVER_STACKS[*]} " == *" $_s "* ]] || PLACEABLE_STACKS+=("$_s")
+done
+unset _s
+stack_per_server() { [[ " ${PER_SERVER_STACKS[*]} " == *" $1 "* ]]; }
 
 # Stacks in the catalog that have no installer yet. They have catalog data
 # (below) and show up as "coming soon", but no install or health code knows
 # them: they are not in STACK_ORDER.
-PLANNED_STACKS=("langfuse" "pipelines" "monitoring" "monitoring-agent" "lakehouse" "streaming" "vllm" "qdrant" "mlflow" "metabase" "forgejo" "n8n" "open-webui" "mongodb" "zenml")
+PLANNED_STACKS=("langfuse" "pipelines" "lakehouse" "streaming" "vllm" "qdrant" "mlflow" "metabase" "forgejo" "n8n" "open-webui" "mongodb" "zenml")
 
 declare -A PLANNED_STACK_NAMES=(
     [langfuse]="Langfuse (LLM observability)"
     [pipelines]="Pipelines (Airflow + dbt)"
-    [monitoring]="Monitoring (Prometheus + Grafana + Loki)"
-    [monitoring-agent]="Monitoring agent"
     [lakehouse]="Lakehouse (Lakekeeper, Spark, Trino)"
     [streaming]="Streaming (Kafka + Debezium)"
     [vllm]="vLLM"
@@ -130,6 +144,8 @@ declare -A STACK_NAMES=(
     [llm]="LLM gateway (Ollama + LiteLLM)"
     [jupyter]="JupyterLab"
     [dashboard]="Dashboard"
+    [monitoring]="Monitoring (Grafana + Loki)"
+    [monitoring-agent]="Monitoring agent"
 )
 
 declare -A STACK_DESCRIPTIONS=(
@@ -138,6 +154,8 @@ declare -A STACK_DESCRIPTIONS=(
     [llm]="Local models behind one API"
     [jupyter]="Notebooks with the AI/data libraries"
     [dashboard]="Catalog and status page"
+    [monitoring]="Metrics, logs and dashboards"
+    [monitoring-agent]="Metrics and log collector for this server"
 )
 
 declare -A STACK_SERVICES=(
@@ -146,6 +164,8 @@ declare -A STACK_SERVICES=(
     [llm]="ailab-ollama.service,ailab-litellm.service"
     [jupyter]="ailab-jupyter.service"
     [dashboard]="ailab-dashboard.service"
+    [monitoring]="ailab-prometheus.service,ailab-loki.service,ailab-grafana.service"
+    [monitoring-agent]="ailab-node-exporter.service,ailab-cadvisor.service,ailab-alloy.service"
 )
 
 declare -A STACK_QUADLETS=(
@@ -154,6 +174,8 @@ declare -A STACK_QUADLETS=(
     [llm]="ailab-ollama.container,ailab-litellm.container,ailab-ollama-data.volume,ailab-llm.network"
     [jupyter]="ailab-jupyter.container,ailab-jupyter-work.volume,ailab-jupyter.network"
     [dashboard]="ailab-dashboard.container,ailab-dashboard-app.volume,ailab-dashboard.network"
+    [monitoring]="ailab-prometheus.container,ailab-loki.container,ailab-grafana.container,ailab-prometheus-data.volume,ailab-loki-data.volume,ailab-grafana-data.volume,ailab-monitoring.network"
+    [monitoring-agent]="ailab-node-exporter.container,ailab-cadvisor.container,ailab-alloy.container,ailab-gpu-exporter.container,ailab-alloy-data.volume,ailab-agent.network"
 )
 
 declare -A STACK_VOLUMES=(
@@ -162,6 +184,8 @@ declare -A STACK_VOLUMES=(
     [llm]="ailab-ollama-data"
     [jupyter]="ailab-jupyter-work"
     [dashboard]="ailab-dashboard-app"
+    [monitoring]="ailab-prometheus-data,ailab-loki-data,ailab-grafana-data"
+    [monitoring-agent]="ailab-alloy-data"
 )
 
 declare -A STACK_IMAGES=(
@@ -170,6 +194,8 @@ declare -A STACK_IMAGES=(
     [llm]="docker.io/ollama/ollama:0.40.21,ghcr.io/berriai/litellm:v1.112.2"
     [jupyter]="localhost/ailab-jupyter:2026-12-03"
     [dashboard]="docker.io/library/caddy:2.11.2-alpine"
+    [monitoring]="quay.io/prometheus/prometheus:v3.16.0,docker.io/grafana/loki:3.7.11,docker.io/grafana/grafana:13.3.2"
+    [monitoring-agent]="quay.io/prometheus/node-exporter:v1.13.1,ghcr.io/google/cadvisor:v0.61.1,docker.io/grafana/alloy:v1.22.0"
 )
 
 # Config files an install script copies into ~/.config/containers/systemd/
@@ -180,6 +206,8 @@ declare -A STACK_CONFIG_FILES=(
     [object-storage]="garage.toml"
     [llm]="litellm-config.yaml"
     [jupyter]="10-lab-openai.sh,ailab_storage.py"
+    [monitoring]="prometheus.yml,prometheus-rules.yml,prometheus-agents.json,loki.yaml,grafana-datasources.yml,grafana-dashboards.yml,grafana-dash-hosts.json,grafana-dash-containers.json,grafana-dash-gpu.json,grafana-dash-stacks.json"
+    [monitoring-agent]="config.alloy"
 )
 
 # Helper images pulled by install scripts (not by any quadlet) for one-shot
@@ -200,6 +228,8 @@ declare -A STACK_SCRIPTS=(
     [llm]="install-llm.sh"
     [jupyter]="install-jupyter.sh"
     [dashboard]="install-dashboard.sh"
+    [monitoring]="install-monitoring.sh"
+    [monitoring-agent]="install-monitoring-agent.sh"
 )
 
 # ──────────────────────────────────────────────────────────────
@@ -230,10 +260,10 @@ declare -A STACK_STATUS=(
     [llm]=available
     [jupyter]=available
     [dashboard]=available
+    [monitoring]=available
+    [monitoring-agent]=available
     [langfuse]=planned
     [pipelines]=planned
-    [monitoring]=planned
-    [monitoring-agent]=planned
     [lakehouse]=planned
     [streaming]=planned
     [vllm]=planned
@@ -337,6 +367,7 @@ declare -A STACK_WEB_UI=(
     [llm]="ailab-litellm.service"
     [jupyter]="ailab-jupyter.service"
     [dashboard]="ailab-dashboard.service"
+    [monitoring]="ailab-grafana.service"
 )
 
 declare -A STACK_BOOKS=()
@@ -480,6 +511,12 @@ declare -A SERVICE_INFO=(
     [ailab-litellm.service]="LiteLLM:4000:http"
     [ailab-jupyter.service]="JupyterLab:8888:http"
     [ailab-dashboard.service]="Dashboard:8090:http"
+    [ailab-prometheus.service]="Prometheus:9090:http"
+    [ailab-loki.service]="Loki:3100:tcp"
+    [ailab-grafana.service]="Grafana:3000:http"
+    [ailab-node-exporter.service]="Node exporter:9100:tcp"
+    [ailab-cadvisor.service]="cAdvisor:9180:tcp"
+    [ailab-alloy.service]="Alloy::none"
 )
 
 # UFW port rules per service
@@ -490,7 +527,11 @@ declare -A SERVICE_UFW_PORTS=(
     [ailab-litellm.service]="4000/tcp"
     [ailab-jupyter.service]="8888/tcp"
     [ailab-dashboard.service]="8090/tcp"
+    [ailab-grafana.service]="3000/tcp"
 )
+# Published but with no password: never opened to everyone. Between servers the
+# server list opens them to the other server's address only (lib-placement.sh).
+SERVICE_UFW_EXEMPT=(ailab-prometheus.service ailab-loki.service ailab-node-exporter.service ailab-cadvisor.service)
 
 # A stack key written by an earlier version (server list, BACKUP_STACKS).
 current_stack_key() {
@@ -1894,6 +1935,78 @@ copy_stack_config_files() {
         fi
         cp "$src" "$dir/$f"
     done
+    # Files made from this server's setup, not shipped: rewritten here so an
+    # update (which copies the shipped ones again) never leaves the empty ones.
+    case "$stack" in
+        monitoring) write_monitoring_targets "$dir" ;;
+    esac
+    return 0
+}
+
+# ── Monitoring ────────────────────────────────────────────────
+# Where the agents' files live on a server (the container-name textfile).
+AI_ENGINEERING_LAB_AGENT_DIR="${AI_ENGINEERING_LAB_AGENT_DIR:-$HOME/.config/ai-engineering-lab/agent}"
+# Servers whose agent runs the GPU exporter, besides this one when gpu_ready
+# (comma-separated names, in .env as MONITORING_GPU_SERVERS).
+
+# Prometheus's scrape targets (prometheus-agents.json in <dir>): one node and
+# one cAdvisor entry per server, plus a GPU entry where there is a GPU. This
+# server's agent is reached by container name over ailab-net (it works whatever
+# address the ports are published on); other servers by their address.
+write_monitoring_targets() {
+    local dir="$1" out="$1/prometheus-agents.json" name addr first=true gpus
+    local -a names
+    load_config 2>/dev/null || true
+    gpus=",$(get_env_value MONITORING_GPU_SERVERS 2>/dev/null || true),"
+    local here="${THIS_SERVER:-$(hostname -s 2>/dev/null || echo local)}"
+    if [ "${DEPLOYMENT_MODE:-single}" = multi ] && [ ${#SERVER_NAMES[@]} -gt 0 ]; then
+        names=("${SERVER_NAMES[@]}")
+    else
+        names=("$here")
+    fi
+    local entry json="["
+    for name in "${names[@]}"; do
+        local node cad gpu has_gpu=false
+        if [ "$name" = "$here" ]; then
+            node="ailab-node-exporter:9100" cad="ailab-cadvisor:8080" gpu="ailab-gpu-exporter:9835"
+            ! gpu_ready || has_gpu=true
+        else
+            addr="${SERVER_ADDR[$name]:-}"
+            [ -n "$addr" ] || continue
+            node="$addr:9100" cad="$addr:9180" gpu="$addr:9835"
+        fi
+        [[ "$gpus" != *",$name,"* ]] || has_gpu=true
+        for entry in "node $node" "cadvisor $cad"; do
+            [ "$first" = true ] || json+=","
+            first=false
+            json+="{\"targets\":[$(json_str "${entry#* }")],\"labels\":{\"server\":$(json_str "$name"),\"agent\":$(json_str "${entry%% *}")}}"
+        done
+        if [ "$has_gpu" = true ]; then
+            json+=",{\"targets\":[$(json_str "$gpu")],\"labels\":{\"server\":$(json_str "$name"),\"agent\":\"gpu\"}}"
+        fi
+    done
+    printf '%s]\n' "$json" > "$out"
+}
+
+# Docker's cgroups name a container by ID only; this writes the lab's
+# containers (id → name) for node-exporter's textfile collector, so Prometheus
+# can name them with no runtime socket mounted into any container. Podman's
+# cgroups carry the unit name, so nothing is needed there. Cheap: the quiet
+# refresh_dashboard_status calls it.
+write_agent_container_names() {
+    is_docker || return 0
+    local dir="$AI_ENGINEERING_LAB_AGENT_DIR/textfile" tmp
+    [ -d "$dir" ] || return 0
+    local here="${THIS_SERVER:-$(hostname -s 2>/dev/null || echo local)}"
+    tmp=$(mktemp "$dir/.names.XXXXXX") || return 0
+    {
+        echo "# HELP ailab_container_info The lab's containers: ID to name."
+        echo "# TYPE ailab_container_info gauge"
+        engine ps --no-trunc --filter name=ailab- --format '{{.ID}} {{.Names}}' 2>/dev/null \
+            | awk -v s="$here" 'NF == 2 { printf "ailab_container_info{server=\"%s\",container_id=\"%s\",name=\"%s\"} 1\n", s, $1, $2 }'
+    } > "$tmp" || { rm -f "$tmp"; return 0; }
+    chmod 644 "$tmp"
+    mv -f "$tmp" "$dir/ailab-containers.prom"
 }
 
 # Fill the dashboard's volumes, which must already exist: its Caddyfile, with
@@ -1993,7 +2106,10 @@ write_dashboard_status() {
 }
 
 # Best effort: a failed refresh never fails the step that called it.
-refresh_dashboard_status() { write_dashboard_status >/dev/null 2>&1 || true; }
+refresh_dashboard_status() {
+    write_agent_container_names || true
+    write_dashboard_status >/dev/null 2>&1 || true
+}
 
 # Print how to check on a stack's services after install.
 print_status_hint() {
@@ -2502,6 +2618,7 @@ this_server_listed() { [ -n "${THIS_SERVER:-}" ] && [ -n "${SERVER_ADDR[$THIS_SE
 # Check if a stack is assigned to THIS server (returns 0 = yes, 1 = no)
 is_local_stack() {
     local stack="$1"
+    stack_per_server "$stack" && return 0
     load_config 2>/dev/null || return 0  # no config = treat everything as local
 
     if [ "${DEPLOYMENT_MODE:-single}" != "multi" ]; then

@@ -1,0 +1,25 @@
+# Adds the NVIDIA GPU exporter. Listed in .compose-files by
+# install-monitoring-agent.sh only when the NVIDIA Container Toolkit is set up
+# for Docker.
+services:
+  ailab-gpu-exporter:
+    image: docker.io/utkuozdemir/nvidia_gpu_exporter:2.1.0
+    container_name: ailab-gpu-exporter
+    ports:
+      - "9835:9835"
+    environment:
+      NVIDIA_DRIVER_CAPABILITIES: utility
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    mem_limit: 128m
+    logging:
+      driver: journald
+    networks:
+      - default
+      - lab
+    restart: unless-stopped

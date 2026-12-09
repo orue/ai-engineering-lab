@@ -1,0 +1,26 @@
+# Managed by ai-engineering-lab: ailab-gpu-exporter.container
+# Deployed only on a server whose NVIDIA Container Toolkit (CDI) is set up;
+# install-monitoring-agent.sh removes it otherwise.
+[Unit]
+Description=NVIDIA GPU Exporter
+After=ailab-agent-network.service
+Requires=ailab-agent-network.service
+
+[Container]
+ContainerName=ailab-gpu-exporter
+Image=docker.io/utkuozdemir/nvidia_gpu_exporter:2.1.0
+PublishPort=9835:9835
+Network=ailab-agent.network
+Network=ailab-net.network
+AddDevice=nvidia.com/gpu=all
+Environment=NVIDIA_DRIVER_CAPABILITIES=utility
+PodmanArgs=--memory=128m
+AutoUpdate=registry
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=120
+
+[Install]
+WantedBy=default.target

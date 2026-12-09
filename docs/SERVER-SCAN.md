@@ -73,7 +73,7 @@ When the database doesn't fit, nothing is recommended.
 | LLM gateway (lite) | 3072 (2048) | 4500 (2500) | 2 | 10 |
 | JupyterLab | 1024 | 2500 | 1 | 8 |
 | Dashboard | 32 | 50 | 1 | 1 |
-| Monitoring (planned) | 768 | 2000 | 2 | 5 |
+| Monitoring | 768 | 2000 | 2 | 5 |
 | Langfuse (planned) | 3072 | 4000 | 2 | 10 |
 | Pipelines (planned) | 2048 | 3500 | 2 | 8 |
 

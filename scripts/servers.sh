@@ -132,7 +132,7 @@ cmd_status() {
         else
             echo -e "    ${YELLOW}!${NC} Runtime: $rt ($rt_status)"
         fi
-        for stack in "${STACK_ORDER[@]}"; do
+        for stack in "${PLACEABLE_STACKS[@]}"; do
             st="${state[$stack]:-unknown}"
             where="${STACK_SERVER[$stack]:-}"
             if [ "$where" = "$name" ]; then

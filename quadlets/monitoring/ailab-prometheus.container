@@ -1,0 +1,34 @@
+# Managed by ai-engineering-lab: ailab-prometheus.container
+# Scrape targets come from prometheus-agents.json, which install-monitoring.sh
+# writes from the server list.
+[Unit]
+Description=Prometheus Metrics
+After=ailab-monitoring-network.service ailab-prometheus-data-volume.service
+Requires=ailab-monitoring-network.service ailab-prometheus-data-volume.service
+
+[Container]
+ContainerName=ailab-prometheus
+Image=quay.io/prometheus/prometheus:v3.16.0
+Exec=--config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/prometheus --storage.tsdb.retention.time=15d
+PublishPort=9090:9090
+Network=ailab-monitoring.network
+Network=ailab-net.network
+Volume=ailab-prometheus-data.volume:/prometheus:Z
+Volume=%h/.config/containers/systemd/prometheus.yml:/etc/prometheus/prometheus.yml:ro,Z
+Volume=%h/.config/containers/systemd/prometheus-rules.yml:/etc/prometheus/rules.yml:ro,Z
+Volume=%h/.config/containers/systemd/prometheus-agents.json:/etc/prometheus/agents.json:ro,Z
+HealthCmd=wget -q --spider http://localhost:9090/-/healthy
+HealthInterval=30s
+HealthTimeout=10s
+HealthRetries=5
+HealthStartPeriod=20s
+PodmanArgs=--memory=1g
+AutoUpdate=registry
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=120
+
+[Install]
+WantedBy=default.target

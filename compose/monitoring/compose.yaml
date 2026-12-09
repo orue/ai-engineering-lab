@@ -1,0 +1,108 @@
+# Prometheus + Loki + Grafana — Docker Compose equivalent of quadlets/monitoring/.
+# Deployed by scripts/install-monitoring.sh as project "monitoring"; .env is a
+# symlink to ~/.config/containers/systemd/.env and the config files are copied
+# next to this file. Keep names and image tags in sync with the quadlets.
+name: monitoring
+
+services:
+  ailab-prometheus:
+    image: quay.io/prometheus/prometheus:v3.16.0
+    container_name: ailab-prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+    ports:
+      - "9090:9090"
+    volumes:
+      - ailab-prometheus-data:/prometheus
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus-rules.yml:/etc/prometheus/rules.yml:ro
+      - ./prometheus-agents.json:/etc/prometheus/agents.json:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:9090/-/healthy"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+    mem_limit: 1g
+    logging:
+      driver: journald
+    networks:
+      - default
+      - lab
+    restart: unless-stopped
+
+  # The image has no shell or health-check tool, so no health check here.
+  ailab-loki:
+    image: docker.io/grafana/loki:3.7.11
+    container_name: ailab-loki
+    command:
+      - -config.file=/etc/loki/loki.yaml
+    ports:
+      - "3100:3100"
+    volumes:
+      - ailab-loki-data:/loki
+      - ./loki.yaml:/etc/loki/loki.yaml:ro
+    mem_limit: 1g
+    logging:
+      driver: journald
+    networks:
+      - default
+      - lab
+    restart: unless-stopped
+
+  ailab-grafana:
+    image: docker.io/grafana/grafana:13.3.2
+    container_name: ailab-grafana
+    ports:
+      - "3000:3000"
+    volumes:
+      - ailab-grafana-data:/var/lib/grafana
+      - ./grafana-datasources.yml:/etc/grafana/provisioning/datasources/datasources.yml:ro
+      - ./grafana-dashboards.yml:/etc/grafana/provisioning/dashboards/dashboards.yml:ro
+      - ./grafana-dash-hosts.json:/var/lib/grafana/dashboards/hosts.json:ro
+      - ./grafana-dash-containers.json:/var/lib/grafana/dashboards/containers.json:ro
+      - ./grafana-dash-gpu.json:/var/lib/grafana/dashboards/gpu.json:ro
+      - ./grafana-dash-stacks.json:/var/lib/grafana/dashboards/stacks.json:ro
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:3000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    mem_limit: 512m
+    logging:
+      driver: journald
+    depends_on:
+      - ailab-prometheus
+      - ailab-loki
+    networks:
+      - default
+      - lab
+    restart: unless-stopped
+
+networks:
+  default:
+    name: ailab-monitoring
+    driver: bridge
+  # Shared by the stacks, so they reach each other by container name.
+  lab:
+    name: ailab-net
+    external: true
+
+volumes:
+  ailab-prometheus-data:
+    name: ailab-prometheus-data
+  ailab-loki-data:
+    name: ailab-loki-data
+  ailab-grafana-data:
+    name: ailab-grafana-data

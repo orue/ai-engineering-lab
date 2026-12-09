@@ -89,14 +89,14 @@ propose_placement() {
         os_of[$name]=$(server_profile_get os_supported "$file" || true)
         gpu_of[$name]=$(server_profile_get gpu "$file" || true)
         installed=$(server_profile_get stacks_installed "$file" || true)
-        for s in "${STACK_ORDER[@]}"; do
+        for s in "${PLACEABLE_STACKS[@]}"; do
             [[ ",$installed," == *",$s,"* ]] || continue
             [ -z "${PLACE[$s]:-}" ] || continue
             PLACE[$s]=$name PLACE_WHY[$s]="installed there"
         done
     done
 
-    for s in "${STACK_ORDER[@]}"; do
+    for s in "${PLACEABLE_STACKS[@]}"; do
         if [ -z "${PLACE[$s]:-}" ] && [ -n "${STACK_SERVER[$s]:-}" ]; then
             PLACE[$s]=${STACK_SERVER[$s]} PLACE_WHY[$s]="already placed there"
         fi
@@ -111,7 +111,7 @@ propose_placement() {
     done
 
     local order
-    order=$(for s in "${STACK_ORDER[@]}"; do
+    order=$(for s in "${PLACEABLE_STACKS[@]}"; do
         [ -n "${PLACE[$s]:-}" ] || stack_external "$s" || echo "${STACK_RAM_MB[$s]} $s"
     done | sort -s -k1,1nr)
 
@@ -158,7 +158,7 @@ propose_placement() {
 # After propose_placement.
 placement_overview() {
     local s
-    for s in "${STACK_ORDER[@]}"; do
+    for s in "${PLACEABLE_STACKS[@]}"; do
         printf '  %-34s %-16s ' "${STACK_NAMES[$s]}" "${PLACE[$s]:-not placed}"
         echo -e "${DIM}${PLACE_WHY[$s]:-}${NC}"
     done
@@ -174,6 +174,19 @@ cross_server_ports() {
         [ -n "$from" ] && [ -n "$to" ] && [ "$from" != "$to" ] || continue
         echo "$to $from $port"
     done | sort -u
+    cross_monitoring_ports
+}
+
+# The agent on every server is scraped by Prometheus and pushes logs to Loki,
+# on whichever server monitoring is placed.
+cross_monitoring_ports() {
+    local m=${STACK_SERVER[monitoring]:-} name port
+    [ -n "$m" ] || return 0
+    for name in "${SERVER_NAMES[@]}"; do
+        [ "$name" != "$m" ] || continue
+        for port in 9100 9180; do echo "$name $m $port"; done
+        echo "$m $name 3100"
+    done
 }
 
 # The IPv4 address a firewall rule can name for a server, or fails.

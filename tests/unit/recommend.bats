@@ -52,7 +52,7 @@ reason() { lib 'recommend_stacks "$1"; echo "${REC_REASON[$2]}"' "$BATS_TEST_TMP
     run verdicts
     assert_output 'lite=true small=true
 fits: dashboard
-not-recommended: postgres object-storage llm jupyter langfuse pipelines monitoring monitoring-agent lakehouse streaming qdrant mlflow metabase forgejo n8n open-webui mongodb zenml
+not-recommended: postgres object-storage llm jupyter monitoring monitoring-agent langfuse pipelines lakehouse streaming qdrant mlflow metabase forgejo n8n open-webui mongodb zenml
 unsupported: vllm'
 }
 
@@ -62,7 +62,7 @@ unsupported: vllm'
     assert_output 'lite=true small=false
 recommended: postgres object-storage dashboard
 fits: n8n
-not-recommended: llm jupyter langfuse pipelines monitoring monitoring-agent lakehouse streaming qdrant mlflow metabase forgejo open-webui mongodb zenml
+not-recommended: llm jupyter monitoring monitoring-agent langfuse pipelines lakehouse streaming qdrant mlflow metabase forgejo open-webui mongodb zenml
 unsupported: vllm'
 }
 
@@ -72,7 +72,7 @@ unsupported: vllm'
     assert_output 'lite=true small=false
 recommended: postgres object-storage llm dashboard
 fits: qdrant mlflow metabase n8n open-webui mongodb zenml
-not-recommended: jupyter langfuse pipelines monitoring monitoring-agent lakehouse streaming forgejo
+not-recommended: jupyter monitoring monitoring-agent langfuse pipelines lakehouse streaming forgejo
 unsupported: vllm'
     run reason jupyter
     assert_output 'left out of Tier 1 lite'
@@ -83,7 +83,7 @@ unsupported: vllm'
     run verdicts
     assert_output 'lite=false small=false
 recommended: postgres object-storage llm jupyter dashboard
-not-recommended: langfuse pipelines monitoring monitoring-agent lakehouse streaming qdrant mlflow metabase forgejo n8n open-webui mongodb zenml
+not-recommended: monitoring monitoring-agent langfuse pipelines lakehouse streaming qdrant mlflow metabase forgejo n8n open-webui mongodb zenml
 unsupported: vllm'
 }
 
@@ -92,13 +92,14 @@ unsupported: vllm'
     run verdicts
     assert_output 'lite=false small=false
 recommended: postgres object-storage llm jupyter dashboard
-fits: langfuse pipelines monitoring monitoring-agent streaming qdrant mlflow metabase forgejo n8n open-webui mongodb zenml
+fits: monitoring monitoring-agent langfuse pipelines streaming qdrant mlflow metabase forgejo n8n open-webui mongodb zenml
 not-recommended: lakehouse
 unsupported: vllm'
     run verdicts postgres,object-storage,llm,jupyter,dashboard
     assert_output 'lite=false small=false
 installed: postgres object-storage llm jupyter dashboard
-fits: langfuse pipelines monitoring monitoring-agent streaming qdrant mlflow metabase forgejo n8n open-webui mongodb zenml
+recommended: monitoring monitoring-agent
+fits: langfuse pipelines streaming qdrant mlflow metabase forgejo n8n open-webui mongodb zenml
 not-recommended: lakehouse
 unsupported: vllm'
 }
@@ -136,7 +137,7 @@ unsupported: vllm'
     profile 16 31900 os_supported=no
     run verdicts
     assert_output 'lite=false small=true
-unsupported: postgres object-storage llm jupyter dashboard langfuse pipelines monitoring monitoring-agent lakehouse streaming vllm qdrant mlflow metabase forgejo n8n open-webui mongodb zenml'
+unsupported: postgres object-storage llm jupyter dashboard monitoring monitoring-agent langfuse pipelines lakehouse streaming vllm qdrant mlflow metabase forgejo n8n open-webui mongodb zenml'
     profile 16 31900 arch=riscv64
     run reason postgres
     assert_output "this CPU architecture isn't supported"
@@ -213,7 +214,7 @@ overview() {
 @test "selectable stacks come in group order, without planned ones" {
     profile 4 7900
     run lib 'recommend_stacks "$1"; rec_selectable | tr "\n" " "' "$BATS_TEST_TMPDIR/profile"
-    assert_output "postgres object-storage llm dashboard jupyter "
+    assert_output "postgres object-storage llm dashboard jupyter monitoring monitoring-agent "
 }
 
 @test "stacks on another server are left out of this server's list" {
