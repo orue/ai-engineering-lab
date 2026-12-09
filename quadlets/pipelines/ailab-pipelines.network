@@ -1,0 +1,7 @@
+# Managed by ai-engineering-lab: ailab-pipelines.network
+[Network]
+NetworkName=ailab-pipelines
+Driver=bridge
+
+[Install]
+WantedBy=default.target

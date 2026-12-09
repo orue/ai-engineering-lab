@@ -1,0 +1,7 @@
+# What the pipelines image adds to the Airflow image. requirements.lock holds the
+# exact versions; regenerate it with images/pipelines/lock.sh after editing this.
+astronomer-cosmos
+dbt-core
+dbt-postgres
+dlt[postgres]
+openai

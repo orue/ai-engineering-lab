@@ -1,0 +1,6 @@
+# Managed by ai-engineering-lab: ailab-airflow-logs.volume
+[Volume]
+VolumeName=ailab-airflow-logs
+
+[Install]
+WantedBy=default.target
