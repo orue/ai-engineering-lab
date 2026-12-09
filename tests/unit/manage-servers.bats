@@ -239,6 +239,7 @@ stack postgres unknown
 stack object-storage unknown
 stack llm unknown
 stack jupyter unknown
+stack langfuse unknown
 stack dashboard unknown
 stack monitoring unknown
 stack monitoring-agent unknown"

@@ -251,12 +251,19 @@ each_shared() {
         mounted=$(for f in $(listed "$stack" container); do
             quadlet_mounts "$(quadlet "$stack" "$f")"
         done | sed -n 's|^\./\([^ ]*\) .*|\1|p' | sorted)
+        # An environment file other than .env is a config file too.
+        mounted=$({ echo "$mounted"; for f in $(listed "$stack" container); do
+            qvals "$(quadlet "$stack" "$f")" EnvironmentFile | sed 's|.*/||'
+        done | grep -vx '\.env' | sort -u; } | sed '/^$/d' | sorted)
         assert_equal "podman $stack: $mounted" \
             "podman $stack: $(items "${STACK_CONFIG_FILES[$stack]:-}" | sorted)"
 
         mounted=$(for svc in $(compose_services "$stack"); do
             compose_mounts "$stack" "$svc"
         done | sed -n 's|^\./\([^ ]*\) .*|\1|p' | sorted)
+        mounted=$({ echo "$mounted"; for svc in $(compose_services "$stack"); do
+            compose_field "$stack" "$svc" env_file | sed -n 's/^- path: //p'
+        done | grep -vx '\.env' | sort -u; } | sed '/^$/d' | sorted)
         assert_equal "docker $stack: $mounted" \
             "docker $stack: $(items "${STACK_CONFIG_FILES[$stack]:-}" | sorted)"
     done
@@ -521,4 +528,52 @@ a c 3100"
     assert_output_contains '"targets":["10.0.0.2:9180"],"labels":{"server":"b","agent":"cadvisor"}'
     assert_output_contains '"targets":["10.0.0.2:9835"],"labels":{"server":"b","agent":"gpu"}'
     refute_output_contains 'ailab-gpu-exporter'
+}
+
+# ── Langfuse ──────────────────────────────────────────────────
+
+@test "langfuse.env is made from .env, kept private, and empty before setup" {
+    # shellcheck disable=SC2016  # code for lib's shell
+    run lib 'load_config() { :; }
+        lab_endpoint() { echo "pg:5432"; }
+        d=$(mktemp -d)
+        write_langfuse_env "$d"; [ ! -s "$d/langfuse.env" ] && echo empty-before-setup
+        mkdir -p "$(dirname "$AI_ENGINEERING_LAB_ENV_FILE")"
+        printf "%s\n" LANGFUSE_SALT=salt LANGFUSE_DB_PASSWORD=dbpw LANGFUSE_NEXTAUTH_SECRET=ns \
+            LANGFUSE_ENCRYPTION_KEY=ek LANGFUSE_CLICKHOUSE_PASSWORD=chpw LANGFUSE_PUBLIC_KEY=pk-lf-x \
+            LANGFUSE_SECRET_KEY=sk-lf-y LANGFUSE_ADMIN_PASSWORD=adm S3_ENDPOINT=http://s3:3900 \
+            S3_ACCESS_KEY_ID=ak S3_SECRET_ACCESS_KEY=sk LANGFUSE_URL=http://lab:3001 > "$AI_ENGINEERING_LAB_ENV_FILE"
+        write_langfuse_env "$d"
+        stat -c %a "$d/langfuse.env"
+        cat "$d/langfuse.env"'
+    assert_success
+    assert_output_contains "empty-before-setup"
+    assert_output_contains "600"
+    assert_output_contains "DATABASE_URL=postgresql://langfuse:dbpw@pg:5432/langfuse"
+    assert_output_contains "NEXTAUTH_URL=http://lab:3001"
+    assert_output_contains "LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT=http://s3:3900"
+    assert_output_contains "LANGFUSE_INIT_PROJECT_SECRET_KEY=sk-lf-y"
+    assert_output_contains "TELEMETRY_ENABLED=false"
+}
+
+@test "LiteLLM gets the Langfuse callback only once Langfuse's keys are in .env, and only once" {
+    # shellcheck disable=SC2016  # code for lib's shell
+    run lib 'f=$(mktemp); printf "litellm_settings:\n  drop_params: true\n" > "$f"
+        mkdir -p "$(dirname "$AI_ENGINEERING_LAB_ENV_FILE")"; : > "$AI_ENGINEERING_LAB_ENV_FILE"
+        write_litellm_callbacks "$f"; grep -c success_callback "$f" || true
+        printf "%s\n" LANGFUSE_PUBLIC_KEY=pk LANGFUSE_HOST=http://x:3000 > "$AI_ENGINEERING_LAB_ENV_FILE"
+        write_litellm_callbacks "$f"; write_litellm_callbacks "$f"; grep -c success_callback "$f"'
+    assert_success
+    assert_output "0
+1"
+}
+
+@test "only Langfuse's web container is published; its stores are on a private network" {
+    local f
+    for f in clickhouse valkey langfuse-worker; do
+        if grep -q '^PublishPort=' "$REPO_ROOT/quadlets/langfuse/ailab-$f.container"; then _fail "$f is published"; fi
+    done
+    for f in clickhouse valkey; do
+        if grep -q 'ailab-net' "$REPO_ROOT/quadlets/langfuse/ailab-$f.container"; then _fail "$f is on the shared network"; fi
+    done
 }

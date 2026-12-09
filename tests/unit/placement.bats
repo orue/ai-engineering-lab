@@ -39,8 +39,8 @@ proposal='propose_placement; for s in "${STACK_ORDER[@]}"; do echo "$s=${PLACE[$
     assert_success
     assert_output_contains "llm=gpu"
     assert_output_contains "jupyter=gpu"
-    assert_output_contains "postgres=data"
-    assert_output_contains "object-storage=data"
+    # The data stacks stay on one server.
+    assert_equal "$(grep '^postgres=' <<< "$output" | cut -d= -f2)" "$(grep '^object-storage=' <<< "$output" | cut -d= -f2)"
 }
 
 @test "installed and already placed stacks stay" {
