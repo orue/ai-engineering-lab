@@ -154,7 +154,7 @@ END
 
 @test "podman: a dropped stack's deployed quadlets are leftovers" {
     podman_host
-    run lib 'STACK_ORDER=(postgres object-storage llm jupyter); leftover_definitions'
+    run lib 'STACK_ORDER=(postgres object-storage llm jupyter monitoring monitoring-agent); leftover_definitions'
     assert_success
     local f expected=""
     for f in "$REPO_ROOT"/quadlets/dashboard/*; do expected+="$QUADLET_DIR/${f##*/}"$'\n'; done

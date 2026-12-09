@@ -228,9 +228,9 @@ only_installed() {
         else
             rootless_docker_host
             # Removed with their data kept: no containers or compose folders.
-            rm -rf "$(compose_dir)"/{dashboard,object-storage,jupyter}
+            rm -rf "$(compose_dir)"/{dashboard,object-storage,jupyter,monitoring,monitoring-agent}
             fake_runtime docker "" 'case "$*" in
-    "container inspect "*" ailab-dashboard"|"container inspect "*" ailab-garage"|"container inspect "*" ailab-jupyter") exit 1 ;;
+    "container inspect "*" ailab-dashboard"|"container inspect "*" ailab-garage"|"container inspect "*" ailab-jupyter"|"container inspect "*" ailab-prometheus"|"container inspect "*" ailab-loki"|"container inspect "*" ailab-grafana"|"container inspect "*" ailab-node-exporter"|"container inspect "*" ailab-cadvisor"|"container inspect "*" ailab-alloy"|"container inspect "*" ailab-gpu-exporter") exit 1 ;;
 esac'
         fi
         : > "$STUB_LOG"
@@ -541,10 +541,11 @@ unreachable() {
         run reset --yes
         assert_success
         assert_output_contains "Uninstall / reset complete"
-        assert_equal "$rt: $(removed "$rt" volume | sort)" "$rt: $(printf '%s\n' ailab-cloudbeaver-data \
-            ailab-dashboard-app ailab-garage-data ailab-garage-meta ailab-jupyter-work \
-            ailab-ollama-data ailab-postgres-data)"
-        assert_equal "$(removed "$rt" network | sort)" "$(printf 'ailab-%s\n' dashboard jupyter llm object-storage postgres)"
+        assert_equal "$rt: $(removed "$rt" volume | sort)" "$rt: $(printf '%s\n' ailab-alloy-data ailab-cloudbeaver-data \
+            ailab-dashboard-app ailab-garage-data ailab-garage-meta ailab-grafana-data \
+            ailab-jupyter-work ailab-loki-data ailab-ollama-data ailab-postgres-data \
+            ailab-prometheus-data)"
+        assert_equal "$(removed "$rt" network | sort)" "$(printf 'ailab-%s\n' agent dashboard jupyter llm monitoring object-storage postgres)"
         assert_called "$rt rmi docker.io/library/alpine:latest"
         if [ "$rt" = podman ]; then
             assert_equal "$(tree "$QUADLET_DIR")" ".ai-engineering-lab.conf
@@ -623,7 +624,8 @@ unreachable() {
         SERVER_2_NAME=beta SERVER_2_IP=10.0.0.2 SERVER_2_STACKS=dashboard,object-storage,llm,jupyter
     run reset --yes
     assert_success
-    assert_equal "$(removed podman volume | sort)" "ailab-cloudbeaver-data
+    assert_equal "$(removed podman volume | sort)" "ailab-alloy-data
+ailab-cloudbeaver-data
 ailab-postgres-data"
     [ -e "$QUADLET_DIR/ailab-litellm.container" ]
 }

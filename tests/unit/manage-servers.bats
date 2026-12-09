@@ -239,7 +239,9 @@ stack postgres unknown
 stack object-storage unknown
 stack llm unknown
 stack jupyter unknown
-stack dashboard unknown"
+stack dashboard unknown
+stack monitoring unknown
+stack monitoring-agent unknown"
 }
 
 @test "servers.sh status: flags a stack running where it isn't placed, and an old list" {

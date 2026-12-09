@@ -30,7 +30,7 @@ with_servers() { # with_servers "<names>" <snippet>
         $2"
 }
 
-proposal='propose_placement; for s in "${STACK_ORDER[@]}"; do echo "$s=${PLACE[$s]}"; done'
+proposal='propose_placement; for s in "${STACK_ORDER[@]}"; do echo "$s=${PLACE[$s]:-}"; done'
 
 @test "a GPU server gets the stacks that use a GPU, roles stay together" {
     server_profile data 8 32768

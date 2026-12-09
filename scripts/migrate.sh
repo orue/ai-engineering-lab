@@ -72,7 +72,7 @@ check_migrate_prerequisites() {
 select_stack() {
     local available=()
     local options=()
-    for stack in "${STACK_ORDER[@]}"; do
+    for stack in "${PLACEABLE_STACKS[@]}"; do
         if is_local_stack "$stack"; then
             local -a services
             IFS=',' read -ra services <<< "${STACK_SERVICES[$stack]:-}"

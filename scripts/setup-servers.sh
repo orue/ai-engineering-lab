@@ -63,7 +63,7 @@ print_layout() {
         echo "    Stacks: ${stacks:-none}"
     done
     local s unplaced=""
-    for s in "${STACK_ORDER[@]}"; do
+    for s in "${PLACEABLE_STACKS[@]}"; do
         [ -n "${STACK_SERVER[$s]:-}" ] || unplaced+="${STACK_NAMES[$s]}, "
     done
     [ -z "$unplaced" ] || echo -e "  ${DIM}Not placed: ${unplaced%, }${NC}"
@@ -84,7 +84,7 @@ place_stacks() {
     local -a labels names
     echo "Where does each stack run?"
     echo
-    for s in "${STACK_ORDER[@]}"; do
+    for s in "${PLACEABLE_STACKS[@]}"; do
         cur="${STACK_SERVER[$s]:-}"
         labels=() names=()
         if [ -n "$cur" ]; then
@@ -143,7 +143,7 @@ choose_placement() {
             for name in "${SERVER_NAMES[@]}"; do labels+=("$name (${SERVER_ADDR[$name]})"); done
             name=$(ui_choose "Which server?" "${labels[@]}") || cancelled
             name="${name%% (*}"
-            for s in "${STACK_ORDER[@]}"; do
+            for s in "${PLACEABLE_STACKS[@]}"; do
                 case "${PLACE_WHY[$s]:-}" in
                     "installed there" | "already placed there") registry_place_stack "$s" "${PLACE[$s]}" ;;
                     "external S3 provider") registry_place_stack "$s" "" ;;
@@ -151,7 +151,7 @@ choose_placement() {
                 esac
             done ;;
         *)
-            for s in "${STACK_ORDER[@]}"; do registry_place_stack "$s" "${PLACE[$s]:-}"; done
+            for s in "${PLACEABLE_STACKS[@]}"; do registry_place_stack "$s" "${PLACE[$s]:-}"; done
             if [ "$choice" = "Change it stack by stack" ]; then
                 echo
                 place_stacks

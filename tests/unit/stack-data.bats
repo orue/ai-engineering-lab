@@ -16,7 +16,8 @@ load_stacks() {
     dump=$(lib 'act_as_runtime "$1"
         declare -p STACK_ORDER STACK_NAMES STACK_DESCRIPTIONS STACK_SERVICES \
             STACK_QUADLETS STACK_VOLUMES STACK_IMAGES STACK_SCRIPTS \
-            STACK_CONFIG_FILES STACK_RUNTIMES SERVICE_INFO SERVICE_UFW_PORTS' "$1") || return 1
+            STACK_CONFIG_FILES STACK_RUNTIMES SERVICE_INFO SERVICE_UFW_PORTS \
+            STACK_OPTIONAL_CONTAINERS SERVICE_UFW_EXEMPT' "$1") || return 1
     # -g: without it the arrays would be local to this function.
     # shellcheck disable=SC2001  # sed anchors at every line
     eval "$(sed 's/^declare -\([aA]\)/declare -g\1/' <<< "$dump")"
@@ -49,6 +50,8 @@ quadlet_mounts() {
     qvals "$file" Volume | while IFS=: read -r src dst opts; do
         if [[ "$src" == *.volume ]]; then src=$(qvals "$(dirname "$file")/$src" VolumeName); fi
         if [[ "$src" == "%h/.config/containers/systemd/"* ]]; then src="./${src##*/}"; fi
+        # The agent's textfile directory is a setting in compose (.env).
+        if [[ "$src" == "%h/.config/ai-engineering-lab/agent/textfile" ]]; then src='${AILAB_AGENT_TEXTFILE_DIR}'; fi
         mode=rw
         if [[ ",$opts," == *,ro,* ]]; then mode=ro; fi
         echo "$src $dst $mode"
@@ -265,7 +268,7 @@ each_shared() {
     load_stacks podman
     for stack in "${STACK_ORDER[@]}"; do
         assert_equal "$stack: $(listed "$stack" container | sed 's/\.container$//' | sorted)" \
-            "$stack: $(service_stems "$stack")"
+            "$stack: $({ service_stems "$stack"; items "${STACK_OPTIONAL_CONTAINERS[$stack]:-}"; } | sorted)"
         for f in $(listed "$stack" container); do
             assert_equal "$(qvals "$(quadlet "$stack" "$f")" ContainerName)" "${f%.container}"
         done
@@ -287,7 +290,9 @@ each_shared() {
     local stack
     load_stacks podman
     for stack in "${STACK_ORDER[@]}"; do
-        assert_equal "$stack: $(quadlet_values "$stack" container Image | sorted | uniq)" \
+        assert_equal "$stack: $(for f in $(listed "$stack" container); do
+            [[ ",${STACK_OPTIONAL_CONTAINERS[$stack]:-}," == *",${f%.container},"* ]] || qvals "$(quadlet "$stack" "$f")" Image
+        done | sorted | uniq)" \
             "$stack: $(items "${STACK_IMAGES[$stack]}" | sorted)"
     done
 }
@@ -388,7 +393,11 @@ same_environment() {
 same_healthcheck() {
     local cmd
     cmd=$(qvals "$3" HealthCmd)
-    [ -n "$cmd" ] || _fail "$2 has no health check"
+    if [ -z "$cmd" ]; then
+        # Images with no shell or health-check tool have none in either runtime.
+        [ -z "$(compose_field "$1" "$2" healthcheck)" ] || _fail "$2 has a compose health check but no quadlet one"
+        return 0
+    fi
     assert_equal "$2: $(compose_field "$1" "$2" healthcheck \
         | sed -n 's/^test: \["CMD-SHELL", "\(.*\)"\]$/\1/p')" "$2: $cmd"
 }
@@ -442,6 +451,7 @@ same_command_and_hosts() {
     for svc in "${!SERVICE_INFO[@]}"; do
         port=$(service_port_of "${svc%.service}")
         expected="${port:+$port/tcp}"
+        [[ " ${SERVICE_UFW_EXEMPT[*]} " != *" $svc "* ]] || expected=""
         assert_equal "$svc: ${SERVICE_UFW_PORTS[$svc]:-}" "$svc: $expected"
     done
     for svc in "${!SERVICE_UFW_PORTS[@]}"; do
@@ -451,3 +461,61 @@ same_command_and_hosts() {
 
 # ── Config files that name services and ports ─────────────────
 
+
+# ── Monitoring: logs and per-server stacks ────────────────────
+
+@test "every compose service logs to the journal, where the agent reads it" {
+    local stack svc
+    load_stacks docker
+    for stack in "${STACK_ORDER[@]}"; do
+        for svc in $(compose_services "$stack"); do
+            assert_equal "$stack $svc: $(compose_field "$stack" "$svc" logging | tr -d ' \n')" \
+                "$stack $svc: driver:journald"
+        done
+    done
+}
+
+@test "no container mounts a container runtime socket" {
+    local f
+    for f in "$REPO_ROOT"/quadlets/*/*.container "$REPO_ROOT"/compose/*/*.yaml; do
+        if grep -E 'docker\.sock|podman\.sock|/var/run/docker|/run/podman' "$f" | grep -vq '^ *#'; then
+            _fail "$f mounts a runtime socket"
+        fi
+    done
+}
+
+@test "the agent is per-server: never placed, always local, left out of the placement lists" {
+    run lib 'stack_per_server monitoring-agent && ! stack_per_server monitoring && echo yes
+        load_config() { DEPLOYMENT_MODE=multi; THIS_SERVER=a; STACK_SERVER=([monitoring]=b); }
+        is_local_stack monitoring-agent && echo local
+        ! is_local_stack monitoring && echo remote
+        echo "${PLACEABLE_STACKS[*]}"'
+    assert_success
+    assert_output_contains "yes"
+    assert_output_contains "local"
+    assert_output_contains "remote"
+    refute_output_contains "monitoring-agent"$'\n'
+    assert_output_contains "dashboard monitoring"
+}
+
+@test "monitoring places ports for every other server's agent and Loki" {
+    run lib 'SERVER_NAMES=(a b c); STACK_SERVER=([monitoring]=a); cross_monitoring_ports'
+    assert_success
+    assert_output "b a 9100
+b a 9180
+a b 3100
+c a 9100
+c a 9180
+a c 3100"
+}
+
+@test "Prometheus targets: this server by container name, others by address, GPU where there is one" {
+    run lib 'load_config() { DEPLOYMENT_MODE=multi; THIS_SERVER=a; SERVER_NAMES=(a b); SERVER_ADDR=([a]=10.0.0.1 [b]=10.0.0.2); }
+        gpu_ready() { return 1; }; get_env_value() { echo b; }
+        d=$(mktemp -d); write_monitoring_targets "$d"; cat "$d/prometheus-agents.json"'
+    assert_success
+    assert_output_contains '"targets":["ailab-node-exporter:9100"],"labels":{"server":"a","agent":"node"}'
+    assert_output_contains '"targets":["10.0.0.2:9180"],"labels":{"server":"b","agent":"cadvisor"}'
+    assert_output_contains '"targets":["10.0.0.2:9835"],"labels":{"server":"b","agent":"gpu"}'
+    refute_output_contains 'ailab-gpu-exporter'
+}
