@@ -8,6 +8,8 @@
     "examples/starter-pipeline/eval/eval_set.jsonl"
   ],
   "words": [
+    "jsonplaceholder",
+    "typicode",
     "conninfo",
     "dblink",
     "dbname",

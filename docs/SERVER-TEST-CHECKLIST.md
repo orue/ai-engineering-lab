@@ -1,0 +1,61 @@
+# Server test checklist
+
+What the unit tests and CI can't show about the tiered catalog: none of the items below has been verified on a server unless it's ticked. Commands run from the repository on the server, after `git pull`.
+
+Note the runtime, OS, CPU architecture and RAM of each server you use. For a failure, keep the output of `systemctl --user status <service>` and `journalctl --user -xeu <service>` (Podman) or `docker logs <container>` (Docker).
+
+## 1. Install, health, update, remove
+
+Do each row on Podman and again on Docker. **Switch active runtime** moves between them; testing the switch with these stacks installed is worth doing once.
+
+For each stack: install it, run `./scripts/health.sh`, open its URL, run **Update containers → Update All**, remove it with **Keep data**, reinstall it and check the data is still there. Then remove it with its data and check nothing named after it is left (`./scripts/reset.sh --dry-run`).
+
+| Stack (install in this order) | Also check | Podman | Docker |
+|---|---|---|---|
+| `postgres` | CloudBeaver opens with the connection set up | [ ] | [ ] |
+| `object-storage` | the buckets exist | [ ] | [ ] |
+| `llm` | a chat request to LiteLLM (port 4000) answers | [ ] | [ ] |
+| `jupyter` | the starter notebook runs from top to bottom | [ ] | [ ] |
+| `dashboard` | states match `health.sh` after installing and removing a stack | [ ] | [ ] |
+| `langfuse` | a LiteLLM call shows up as a trace; a file upload in the UI works from your browser | [ ] | [ ] |
+| `monitoring` | all four Grafana dashboards show data | [ ] | [ ] |
+| `monitoring-agent` | logs reach Loki with container names (`./tests/probe-journal.sh` if they don't) | [ ] | [ ] |
+| `pipelines` | all four containers stay up; you can sign in as `admin` | [ ] | [ ] |
+
+- [ ] Docker rootless, at least for `monitoring-agent` and `pipelines`.
+- [ ] A server with an NVIDIA GPU: `llm` uses it, and the agent starts the GPU exporter. Skip without one.
+- [ ] An arm64 server, if you have one.
+
+## 2. Starter pipeline
+
+With `postgres`, `llm`, `jupyter`, `pipelines` and `langfuse` installed, follow [its README](../examples/starter-pipeline/README.md).
+
+- [ ] `deploy.sh` finishes, and `starter_pipeline` appears in Airflow.
+- [ ] Every task succeeds, including the dbt tests.
+- [ ] Running the DAG a second time succeeds.
+- [ ] The notebook answers, and the call is a trace in Langfuse.
+- [ ] `run_eval.py` records traces and scores in Langfuse.
+- [ ] Note the server's RAM, and whether anything was killed for running out of memory.
+
+## 3. External object storage
+
+Use a second Garage or a real provider ([OBJECT-STORAGE.md](OBJECT-STORAGE.md)) with `S3_PROVIDER=external`.
+
+- [ ] The installer's access check passes and Garage isn't installed.
+- [ ] The notebook reads and writes through `ailab_storage`.
+- [ ] Langfuse works with it.
+
+## 4. Two servers
+
+See [MULTI-SERVER.md](MULTI-SERVER.md).
+
+- [ ] **Configure servers** scans both and proposes a placement.
+- [ ] The cross-server ports it offers to open are enough for the stacks to reach each other.
+- [ ] With `monitoring` on one and `monitoring-agent` on both, Grafana shows both hosts, their containers and their logs.
+
+## 5. Backup and cleanup
+
+- [ ] **Back up now**, then restore, with `pipelines` and `langfuse` installed: the `airflow`, `lab` and `langfuse` databases are in the dump.
+- [ ] On a server that ran the old stacks: `./scripts/reset.sh --leftovers --dry-run` changes nothing; `--leftovers` offers a backup, asks per volume, and is safe to run twice.
+- [ ] A server with a public IP: web UIs aren't reachable from outside by default.
+- [ ] The menu opens immediately with everything installed.
