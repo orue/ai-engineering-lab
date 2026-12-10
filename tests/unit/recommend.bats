@@ -52,7 +52,7 @@ reason() { lib 'recommend_stacks "$1"; echo "${REC_REASON[$2]}"' "$BATS_TEST_TMP
     run verdicts
     assert_output 'lite=true small=true
 fits: dashboard
-not-recommended: postgres object-storage llm jupyter langfuse monitoring monitoring-agent pipelines lakehouse streaming qdrant mlflow metabase forgejo n8n open-webui mongodb zenml
+not-recommended: postgres object-storage llm jupyter langfuse pipelines monitoring monitoring-agent lakehouse streaming qdrant mlflow metabase forgejo n8n open-webui mongodb zenml
 unsupported: vllm'
 }
 
@@ -62,7 +62,7 @@ unsupported: vllm'
     assert_output 'lite=true small=false
 recommended: postgres object-storage dashboard
 fits: n8n
-not-recommended: llm jupyter langfuse monitoring monitoring-agent pipelines lakehouse streaming qdrant mlflow metabase forgejo open-webui mongodb zenml
+not-recommended: llm jupyter langfuse pipelines monitoring monitoring-agent lakehouse streaming qdrant mlflow metabase forgejo open-webui mongodb zenml
 unsupported: vllm'
 }
 
@@ -72,7 +72,7 @@ unsupported: vllm'
     assert_output 'lite=true small=false
 recommended: postgres object-storage llm dashboard
 fits: qdrant mlflow metabase n8n open-webui mongodb zenml
-not-recommended: jupyter langfuse monitoring monitoring-agent pipelines lakehouse streaming forgejo
+not-recommended: jupyter langfuse pipelines monitoring monitoring-agent lakehouse streaming forgejo
 unsupported: vllm'
     run reason jupyter
     assert_output 'left out of Tier 1 lite'
@@ -83,7 +83,7 @@ unsupported: vllm'
     run verdicts
     assert_output 'lite=false small=false
 recommended: postgres object-storage llm jupyter dashboard
-not-recommended: langfuse monitoring monitoring-agent pipelines lakehouse streaming qdrant mlflow metabase forgejo n8n open-webui mongodb zenml
+not-recommended: langfuse pipelines monitoring monitoring-agent lakehouse streaming qdrant mlflow metabase forgejo n8n open-webui mongodb zenml
 unsupported: vllm'
 }
 
@@ -92,15 +92,15 @@ unsupported: vllm'
     run verdicts
     assert_output 'lite=false small=false
 recommended: postgres object-storage llm jupyter dashboard
-fits: langfuse monitoring monitoring-agent pipelines streaming qdrant mlflow metabase forgejo n8n open-webui mongodb zenml
+fits: langfuse pipelines monitoring monitoring-agent streaming qdrant mlflow metabase forgejo n8n open-webui mongodb zenml
 not-recommended: lakehouse
 unsupported: vllm'
     run verdicts postgres,object-storage,llm,jupyter,dashboard
     assert_output 'lite=false small=false
 installed: postgres object-storage llm jupyter dashboard
-recommended: langfuse monitoring monitoring-agent
-fits: pipelines streaming qdrant mlflow metabase forgejo n8n open-webui mongodb zenml
-not-recommended: lakehouse
+recommended: langfuse pipelines monitoring monitoring-agent
+fits: mlflow n8n open-webui mongodb zenml
+not-recommended: lakehouse streaming qdrant metabase forgejo
 unsupported: vllm'
 }
 
@@ -137,7 +137,7 @@ unsupported: vllm'
     profile 16 31900 os_supported=no
     run verdicts
     assert_output 'lite=false small=true
-unsupported: postgres object-storage llm jupyter langfuse dashboard monitoring monitoring-agent pipelines lakehouse streaming vllm qdrant mlflow metabase forgejo n8n open-webui mongodb zenml'
+unsupported: postgres object-storage llm jupyter langfuse pipelines dashboard monitoring monitoring-agent lakehouse streaming vllm qdrant mlflow metabase forgejo n8n open-webui mongodb zenml'
     profile 16 31900 arch=riscv64
     run reason postgres
     assert_output "this CPU architecture isn't supported"
@@ -214,7 +214,7 @@ overview() {
 @test "selectable stacks come in group order, without planned ones" {
     profile 4 7900
     run lib 'recommend_stacks "$1"; rec_selectable | tr "\n" " "' "$BATS_TEST_TMPDIR/profile"
-    assert_output "postgres object-storage llm dashboard jupyter langfuse monitoring monitoring-agent "
+    assert_output "postgres object-storage llm dashboard jupyter langfuse pipelines monitoring monitoring-agent "
 }
 
 @test "stacks on another server are left out of this server's list" {

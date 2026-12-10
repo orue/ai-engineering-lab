@@ -17,6 +17,8 @@ CROSS_CALLS=(
     "langfuse postgres 5432"
     "langfuse object-storage 3900"
     "llm langfuse 3001"
+    "pipelines postgres 5432"
+    "pipelines llm 4000"
 )
 
 declare -A PLACE=()      # stack -> server, empty when nothing can take it

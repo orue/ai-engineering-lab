@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# The api-server container's command: bring the metadata database up to this
+# Airflow version, then serve.
+set -euo pipefail
+airflow db migrate
+exec airflow api-server

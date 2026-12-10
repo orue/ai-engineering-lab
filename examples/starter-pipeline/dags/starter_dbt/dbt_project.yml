@@ -1,0 +1,14 @@
+name: starter
+version: "1.0.0"
+config-version: 2
+profile: lab
+
+model-paths: ["models"]
+
+models:
+  starter:
+    staging:
+      +materialized: view
+    marts:
+      +materialized: table
+      +schema: analytics

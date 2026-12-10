@@ -99,7 +99,7 @@ fi
 # All comma-separated. Use IFS=',' to split when needed.
 # ──────────────────────────────────────────────────────────────
 
-STACK_ORDER=("postgres" "object-storage" "llm" "jupyter" "langfuse" "dashboard" "monitoring" "monitoring-agent")
+STACK_ORDER=("postgres" "object-storage" "llm" "jupyter" "langfuse" "pipelines" "dashboard" "monitoring" "monitoring-agent")
 
 # Containers a stack deploys only in some setups (an NVIDIA GPU): they are in
 # STACK_QUADLETS and the compose.gpu.yaml, not in STACK_SERVICES or STACK_IMAGES.
@@ -120,10 +120,9 @@ stack_per_server() { [[ " ${PER_SERVER_STACKS[*]} " == *" $1 "* ]]; }
 # Stacks in the catalog that have no installer yet. They have catalog data
 # (below) and show up as "coming soon", but no install or health code knows
 # them: they are not in STACK_ORDER.
-PLANNED_STACKS=("pipelines" "lakehouse" "streaming" "vllm" "qdrant" "mlflow" "metabase" "forgejo" "n8n" "open-webui" "mongodb" "zenml")
+PLANNED_STACKS=("lakehouse" "streaming" "vllm" "qdrant" "mlflow" "metabase" "forgejo" "n8n" "open-webui" "mongodb" "zenml")
 
 declare -A PLANNED_STACK_NAMES=(
-    [pipelines]="Pipelines (Airflow + dbt)"
     [lakehouse]="Lakehouse (Lakekeeper, Spark, Trino)"
     [streaming]="Streaming (Kafka + Debezium)"
     [vllm]="vLLM"
@@ -143,6 +142,7 @@ declare -A STACK_NAMES=(
     [llm]="LLM gateway (Ollama + LiteLLM)"
     [jupyter]="JupyterLab"
     [langfuse]="Langfuse (LLM observability)"
+    [pipelines]="Pipelines (Airflow + dbt)"
     [dashboard]="Dashboard"
     [monitoring]="Monitoring (Grafana + Loki)"
     [monitoring-agent]="Monitoring agent"
@@ -154,6 +154,7 @@ declare -A STACK_DESCRIPTIONS=(
     [llm]="Local models behind one API"
     [jupyter]="Notebooks with the AI/data libraries"
     [langfuse]="Traces and costs of every LLM call"
+    [pipelines]="Scheduled pipelines with Airflow, dbt and dlt"
     [dashboard]="Catalog and status page"
     [monitoring]="Metrics, logs and dashboards"
     [monitoring-agent]="Metrics and log collector for this server"
@@ -165,6 +166,7 @@ declare -A STACK_SERVICES=(
     [llm]="ailab-ollama.service,ailab-litellm.service"
     [jupyter]="ailab-jupyter.service"
     [langfuse]="ailab-clickhouse.service,ailab-valkey.service,ailab-langfuse-worker.service,ailab-langfuse-web.service"
+    [pipelines]="ailab-airflow-api.service,ailab-airflow-scheduler.service,ailab-airflow-dag-processor.service,ailab-airflow-triggerer.service"
     [dashboard]="ailab-dashboard.service"
     [monitoring]="ailab-prometheus.service,ailab-loki.service,ailab-grafana.service"
     [monitoring-agent]="ailab-node-exporter.service,ailab-cadvisor.service,ailab-alloy.service"
@@ -176,6 +178,7 @@ declare -A STACK_QUADLETS=(
     [llm]="ailab-ollama.container,ailab-litellm.container,ailab-ollama-data.volume,ailab-llm.network"
     [jupyter]="ailab-jupyter.container,ailab-jupyter-work.volume,ailab-jupyter.network"
     [langfuse]="ailab-clickhouse.container,ailab-valkey.container,ailab-langfuse-worker.container,ailab-langfuse-web.container,ailab-clickhouse-data.volume,ailab-valkey-data.volume,ailab-langfuse.network"
+    [pipelines]="ailab-airflow-api.container,ailab-airflow-scheduler.container,ailab-airflow-dag-processor.container,ailab-airflow-triggerer.container,ailab-airflow-dags.volume,ailab-airflow-logs.volume,ailab-pipelines.network"
     [dashboard]="ailab-dashboard.container,ailab-dashboard-app.volume,ailab-dashboard.network"
     [monitoring]="ailab-prometheus.container,ailab-loki.container,ailab-grafana.container,ailab-prometheus-data.volume,ailab-loki-data.volume,ailab-grafana-data.volume,ailab-monitoring.network"
     [monitoring-agent]="ailab-node-exporter.container,ailab-cadvisor.container,ailab-alloy.container,ailab-gpu-exporter.container,ailab-alloy-data.volume,ailab-agent.network"
@@ -187,6 +190,7 @@ declare -A STACK_VOLUMES=(
     [llm]="ailab-ollama-data"
     [jupyter]="ailab-jupyter-work"
     [langfuse]="ailab-clickhouse-data,ailab-valkey-data"
+    [pipelines]="ailab-airflow-dags,ailab-airflow-logs"
     [dashboard]="ailab-dashboard-app"
     [monitoring]="ailab-prometheus-data,ailab-loki-data,ailab-grafana-data"
     [monitoring-agent]="ailab-alloy-data"
@@ -198,6 +202,7 @@ declare -A STACK_IMAGES=(
     [llm]="docker.io/ollama/ollama:0.40.21,ghcr.io/berriai/litellm:v1.112.2"
     [jupyter]="localhost/ailab-jupyter:2026-12-03"
     [langfuse]="docker.io/clickhouse/clickhouse-server:26.3.62.3,docker.io/valkey/valkey:8.1.4-alpine,docker.langfuse.com/langfuse/langfuse-worker:4.95.0,docker.langfuse.com/langfuse/langfuse:4.95.0"
+    [pipelines]="localhost/ailab-pipelines:2026-12-09"
     [dashboard]="docker.io/library/caddy:2.11.2-alpine"
     [monitoring]="quay.io/prometheus/prometheus:v3.16.0,docker.io/grafana/loki:3.7.11,docker.io/grafana/grafana:13.3.2"
     [monitoring-agent]="quay.io/prometheus/node-exporter:v1.13.1,ghcr.io/google/cadvisor:v0.61.1,docker.io/grafana/alloy:v1.22.0"
@@ -212,6 +217,7 @@ declare -A STACK_CONFIG_FILES=(
     [llm]="litellm-config.yaml"
     [jupyter]="10-lab-openai.sh,ailab_storage.py"
     [langfuse]="langfuse.env"
+    [pipelines]="pipelines.env,airflow-passwords.json"
     [monitoring]="prometheus.yml,prometheus-rules.yml,prometheus-agents.json,loki.yaml,grafana-datasources.yml,grafana-dashboards.yml,grafana-dash-hosts.json,grafana-dash-containers.json,grafana-dash-gpu.json,grafana-dash-stacks.json"
     [monitoring-agent]="config.alloy"
 )
@@ -222,7 +228,8 @@ declare -A STACK_CONFIG_FILES=(
 RCLONE_IMAGE="docker.io/rclone/rclone:1.76.0"
 HELPER_IMAGES=("docker.io/library/alpine:3.24.4" "$RCLONE_IMAGE"
     # What the lab's own images are built from.
-    "quay.io/jupyter/scipy-notebook:2026-12-03" "quay.io/jupyter/pytorch-notebook:cuda12-2026-12-03")
+    "quay.io/jupyter/scipy-notebook:2026-12-03" "quay.io/jupyter/pytorch-notebook:cuda12-2026-12-03"
+    "docker.io/apache/airflow:3.3.2")
 
 # Images earlier versions of the lab pulled and no stack names any more.
 # start-fresh.sh removes them with the rest.
@@ -234,6 +241,7 @@ declare -A STACK_SCRIPTS=(
     [llm]="install-llm.sh"
     [jupyter]="install-jupyter.sh"
     [langfuse]="install-langfuse.sh"
+    [pipelines]="install-pipelines.sh"
     [dashboard]="install-dashboard.sh"
     [monitoring]="install-monitoring.sh"
     [monitoring-agent]="install-monitoring-agent.sh"
@@ -267,10 +275,10 @@ declare -A STACK_STATUS=(
     [llm]=available
     [jupyter]=available
     [langfuse]=available
+    [pipelines]=available
     [dashboard]=available
     [monitoring]=available
     [monitoring-agent]=available
-    [pipelines]=planned
     [lakehouse]=planned
     [streaming]=planned
     [vllm]=planned
@@ -374,6 +382,7 @@ declare -A STACK_WEB_UI=(
     [llm]="ailab-litellm.service"
     [jupyter]="ailab-jupyter.service"
     [langfuse]="ailab-langfuse-web.service"
+    [pipelines]="ailab-airflow-api.service"
     [dashboard]="ailab-dashboard.service"
     [monitoring]="ailab-grafana.service"
 )
@@ -382,10 +391,13 @@ declare -A STACK_BOOKS=()
 
 # pull (the default) or build: an image built here from STACK_BUILD_FILES
 # (Dockerfile,lock file), relative to the repository.
-declare -A STACK_BUILD=([jupyter]=build)
-declare -A STACK_BUILD_FILES=([jupyter]="images/jupyter/Dockerfile,images/jupyter/requirements.lock")
+declare -A STACK_BUILD=([jupyter]=build [pipelines]=build)
+declare -A STACK_BUILD_FILES=(
+    [jupyter]="images/jupyter/Dockerfile,images/jupyter/requirements.lock"
+    [pipelines]="images/pipelines/Dockerfile,images/pipelines/requirements.lock,images/pipelines/ailab-api"
+)
 # The image each build starts from, and the one used with a usable NVIDIA GPU.
-declare -A STACK_BASE_IMAGE=([jupyter]="quay.io/jupyter/scipy-notebook:2026-12-03")
+declare -A STACK_BASE_IMAGE=([jupyter]="quay.io/jupyter/scipy-notebook:2026-12-03" [pipelines]="docker.io/apache/airflow:3.3.2")
 declare -A STACK_BASE_IMAGE_GPU=([jupyter]="quay.io/jupyter/pytorch-notebook:cuda12-2026-12-03")
 
 # "external" was run against a second Garage standing in for a provider, not a
@@ -524,6 +536,10 @@ declare -A SERVICE_INFO=(
     [ailab-valkey.service]="Valkey::none"
     [ailab-langfuse-worker.service]="Langfuse worker::none"
     [ailab-langfuse-web.service]="Langfuse:3001:http"
+    [ailab-airflow-api.service]="Airflow:8085:http"
+    [ailab-airflow-scheduler.service]="Airflow scheduler::none"
+    [ailab-airflow-dag-processor.service]="Airflow DAG processor::none"
+    [ailab-airflow-triggerer.service]="Airflow triggerer::none"
     [ailab-prometheus.service]="Prometheus:9090:http"
     [ailab-loki.service]="Loki:3100:tcp"
     [ailab-grafana.service]="Grafana:3000:http"
@@ -542,6 +558,7 @@ declare -A SERVICE_UFW_PORTS=(
     [ailab-dashboard.service]="8090/tcp"
     [ailab-grafana.service]="3000/tcp"
     [ailab-langfuse-web.service]="3001/tcp"
+    [ailab-airflow-api.service]="8085/tcp"
 )
 # Published but with no password: never opened to everyone. Between servers the
 # server list opens them to the other server's address only (lib-placement.sh).
@@ -1954,6 +1971,7 @@ copy_stack_config_files() {
     case "$stack" in
         monitoring) write_monitoring_targets "$dir" ;;
         langfuse) write_langfuse_env "$dir" ;;
+        pipelines) write_pipelines_env "$dir" ;;
         llm) write_litellm_callbacks "$dir/litellm-config.yaml" ;;
     esac
     return 0
@@ -2023,6 +2041,47 @@ write_litellm_callbacks() {
     env_has LANGFUSE_PUBLIC_KEY && env_has LANGFUSE_HOST || return 0
     grep -q 'success_callback' "$f" && return 0
     printf '  success_callback: ["langfuse"]\n  failure_callback: ["langfuse"]\n' >> "$f"
+}
+
+# ── Pipelines ─────────────────────────────────────────────────
+# pipelines.env and airflow-passwords.json, in <dir>: what the four Airflow
+# containers read, made from .env on every install and update (the shipped
+# files are empty templates). pipelines.env also carries the lab's connections
+# for DAGs: the "lab" PostgreSQL database and LiteLLM.
+write_pipelines_env() {
+    local f="$1/pipelines.env" g=get_env_value pg url
+    if ! env_has AIRFLOW_FERNET_KEY; then
+        : > "$f"; echo '{}' > "$1/airflow-passwords.json"
+        return 0
+    fi
+    load_config 2>/dev/null || true
+    pg=$(lab_endpoint postgres ailab-postgres 5432 5432)
+    url=$($g PIPELINES_URL 2>/dev/null || echo http://localhost:8085)
+    {
+        echo "# Written by ai-engineering-lab from .env; edit .env, not this file."
+        echo "AIRFLOW__CORE__EXECUTOR=LocalExecutor"
+        echo "AIRFLOW__CORE__LOAD_EXAMPLES=false"
+        echo "AIRFLOW__CORE__FERNET_KEY=$($g AIRFLOW_FERNET_KEY)"
+        echo "AIRFLOW__API_AUTH__JWT_SECRET=$($g AIRFLOW_JWT_SECRET)"
+        echo "AIRFLOW__API__BASE_URL=$url"
+        echo "AIRFLOW__CORE__EXECUTION_API_SERVER_URL=http://ailab-airflow-api:8080/execution/"
+        echo "AIRFLOW__DATABASE__SQL_ALCHEMY_CONN=postgresql+psycopg2://airflow:$($g PIPELINES_DB_PASSWORD)@${pg}/airflow"
+        echo "AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_USERS=admin:admin"
+        echo "AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_PASSWORDS_FILE=/opt/airflow/simple_auth_manager_passwords.json"
+        echo "AIRFLOW_CONN_LAB_PG=postgresql://lab:$($g LAB_DB_PASSWORD)@${pg}/lab"
+        echo "LAB_PG_HOST=${pg%:*}"
+        echo "LAB_PG_PORT=${pg##*:}"
+        echo "LAB_PG_DATABASE=lab"
+        echo "LAB_PG_USER=lab"
+        echo "LAB_PG_PASSWORD=$($g LAB_DB_PASSWORD)"
+        echo "LAB_OPENAI_BASE_URL=http://$(lab_endpoint llm ailab-litellm 4000 4000)/v1"
+        echo "LAB_OPENAI_API_KEY=$($g LITELLM_MASTER_KEY 2>/dev/null || true)"
+    } > "$f.new"
+    chmod 600 "$f.new"
+    mv -f "$f.new" "$f"
+    printf '{"admin": "%s"}\n' "$($g AIRFLOW_ADMIN_PASSWORD)" > "$1/airflow-passwords.json.new"
+    chmod 600 "$1/airflow-passwords.json.new"
+    mv -f "$1/airflow-passwords.json.new" "$1/airflow-passwords.json"
 }
 
 # ── Monitoring ────────────────────────────────────────────────

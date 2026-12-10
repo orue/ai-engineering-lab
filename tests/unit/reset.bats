@@ -228,9 +228,9 @@ only_installed() {
         else
             rootless_docker_host
             # Removed with their data kept: no containers or compose folders.
-            rm -rf "$(compose_dir)"/{dashboard,object-storage,jupyter,langfuse,monitoring,monitoring-agent}
+            rm -rf "$(compose_dir)"/{dashboard,object-storage,jupyter,langfuse,pipelines,monitoring,monitoring-agent}
             fake_runtime docker "" 'case "$*" in
-    "container inspect "*" ailab-dashboard"|"container inspect "*" ailab-garage"|"container inspect "*" ailab-jupyter"|"container inspect "*" ailab-prometheus"|"container inspect "*" ailab-loki"|"container inspect "*" ailab-grafana"|"container inspect "*" ailab-node-exporter"|"container inspect "*" ailab-cadvisor"|"container inspect "*" ailab-alloy"|"container inspect "*" ailab-gpu-exporter"|"container inspect "*" ailab-clickhouse"|"container inspect "*" ailab-valkey"|"container inspect "*" ailab-langfuse-worker"|"container inspect "*" ailab-langfuse-web") exit 1 ;;
+    "container inspect "*" ailab-dashboard"|"container inspect "*" ailab-garage"|"container inspect "*" ailab-jupyter"|"container inspect "*" ailab-prometheus"|"container inspect "*" ailab-loki"|"container inspect "*" ailab-grafana"|"container inspect "*" ailab-node-exporter"|"container inspect "*" ailab-cadvisor"|"container inspect "*" ailab-alloy"|"container inspect "*" ailab-gpu-exporter"|"container inspect "*" ailab-clickhouse"|"container inspect "*" ailab-valkey"|"container inspect "*" ailab-langfuse-worker"|"container inspect "*" ailab-langfuse-web"|"container inspect "*" ailab-airflow-api"|"container inspect "*" ailab-airflow-scheduler"|"container inspect "*" ailab-airflow-dag-processor"|"container inspect "*" ailab-airflow-triggerer") exit 1 ;;
 esac'
         fi
         : > "$STUB_LOG"
@@ -541,11 +541,11 @@ unreachable() {
         run reset --yes
         assert_success
         assert_output_contains "Uninstall / reset complete"
-        assert_equal "$rt: $(removed "$rt" volume | sort)" "$rt: $(printf '%s\n' ailab-alloy-data ailab-clickhouse-data ailab-cloudbeaver-data \
+        assert_equal "$rt: $(removed "$rt" volume | sort)" "$rt: $(printf '%s\n' ailab-airflow-dags ailab-airflow-logs ailab-alloy-data ailab-clickhouse-data ailab-cloudbeaver-data \
             ailab-dashboard-app ailab-garage-data ailab-garage-meta ailab-grafana-data \
             ailab-jupyter-work ailab-loki-data ailab-ollama-data ailab-postgres-data \
             ailab-prometheus-data ailab-valkey-data)"
-        assert_equal "$(removed "$rt" network | sort)" "$(printf 'ailab-%s\n' agent dashboard jupyter langfuse llm monitoring object-storage postgres)"
+        assert_equal "$(removed "$rt" network | sort)" "$(printf 'ailab-%s\n' agent dashboard jupyter langfuse llm monitoring object-storage pipelines postgres)"
         assert_called "$rt rmi docker.io/library/alpine:latest"
         if [ "$rt" = podman ]; then
             assert_equal "$(tree "$QUADLET_DIR")" ".ai-engineering-lab.conf

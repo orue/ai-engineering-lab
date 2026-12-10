@@ -1,0 +1,120 @@
+# Airflow 3 (LocalExecutor) — Docker Compose equivalent of quadlets/pipelines/.
+# Deployed by scripts/install-pipelines.sh as project "pipelines"; pipelines.env
+# and airflow-passwords.json are written next to this file from .env. The image
+# is built from images/pipelines/ on this server. Keep names and image tags in
+# sync with the quadlets.
+name: pipelines
+
+services:
+  ailab-airflow-api:
+    image: localhost/ailab-pipelines:2026-12-09
+    pull_policy: never
+    container_name: ailab-airflow-api
+    command:
+      - ailab-api
+    ports:
+      - "8085:8080"
+    volumes:
+      - ailab-airflow-dags:/opt/airflow/dags
+      - ailab-airflow-logs:/opt/airflow/logs
+      - ./airflow-passwords.json:/opt/airflow/simple_auth_manager_passwords.json:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/api/v2/monitor/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+    mem_limit: 1g
+    env_file:
+      - path: pipelines.env
+        required: false
+    logging:
+      driver: journald
+    networks:
+      - default
+      - lab
+    restart: unless-stopped
+
+  ailab-airflow-scheduler:
+    image: localhost/ailab-pipelines:2026-12-09
+    pull_policy: never
+    container_name: ailab-airflow-scheduler
+    command:
+      - scheduler
+    volumes:
+      - ailab-airflow-dags:/opt/airflow/dags
+      - ailab-airflow-logs:/opt/airflow/logs
+    mem_limit: 1g
+    depends_on:
+      ailab-airflow-api:
+        condition: service_healthy
+    env_file:
+      - path: pipelines.env
+        required: false
+    logging:
+      driver: journald
+    networks:
+      - default
+      - lab
+    restart: unless-stopped
+
+  ailab-airflow-dag-processor:
+    image: localhost/ailab-pipelines:2026-12-09
+    pull_policy: never
+    container_name: ailab-airflow-dag-processor
+    command:
+      - dag-processor
+    volumes:
+      - ailab-airflow-dags:/opt/airflow/dags
+      - ailab-airflow-logs:/opt/airflow/logs
+    mem_limit: 768m
+    depends_on:
+      ailab-airflow-api:
+        condition: service_healthy
+    env_file:
+      - path: pipelines.env
+        required: false
+    logging:
+      driver: journald
+    networks:
+      - default
+      - lab
+    restart: unless-stopped
+
+  ailab-airflow-triggerer:
+    image: localhost/ailab-pipelines:2026-12-09
+    pull_policy: never
+    container_name: ailab-airflow-triggerer
+    command:
+      - triggerer
+    volumes:
+      - ailab-airflow-dags:/opt/airflow/dags
+      - ailab-airflow-logs:/opt/airflow/logs
+    mem_limit: 512m
+    depends_on:
+      ailab-airflow-api:
+        condition: service_healthy
+    env_file:
+      - path: pipelines.env
+        required: false
+    logging:
+      driver: journald
+    networks:
+      - default
+      - lab
+    restart: unless-stopped
+
+networks:
+  default:
+    name: ailab-pipelines
+    driver: bridge
+  # Shared by the stacks, so they reach each other by container name.
+  lab:
+    name: ailab-net
+    external: true
+
+volumes:
+  ailab-airflow-dags:
+    name: ailab-airflow-dags
+  ailab-airflow-logs:
+    name: ailab-airflow-logs

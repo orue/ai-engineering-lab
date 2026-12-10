@@ -75,6 +75,6 @@ When the database doesn't fit, nothing is recommended.
 | Dashboard | 32 | 50 | 1 | 1 |
 | Monitoring | 768 | 2000 | 2 | 5 |
 | Langfuse | 3072 | 4000 | 2 | 10 |
-| Pipelines (planned) | 2048 | 3500 | 2 | 8 |
+| Pipelines | 2048 | 3500 | 2 | 8 |
 
 All images have amd64 and arm64 builds; planned stacks are checked when their images are chosen. No available stack requires a GPU; vLLM (planned) does, with 8 GB of VRAM. The table lists the available stacks and the next tier; the rest are in `scripts/lib-recommend.sh`.

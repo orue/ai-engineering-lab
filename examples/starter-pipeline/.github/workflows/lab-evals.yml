@@ -1,0 +1,37 @@
+# Runs the eval set against your LiteLLM endpoint on every pull request.
+#
+# A template: copy it to .github/workflows/ in your own repository. It does
+# nothing until you turn it on (the job is skipped otherwise):
+#   1. Repository variable  LAB_EVALS_ENABLED = true
+#   2. Repository variable  LITELLM_BASE_URL  (e.g. https://litellm.example.com/v1)
+#   3. Repository secret    LITELLM_API_KEY
+#   4. Optional, to record the traces and scores in Langfuse: variable LANGFUSE_HOST,
+#      secrets LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY.
+# The endpoint has to be reachable from GitHub's runners (a self-hosted runner on
+# the lab's network works too: change runs-on). Change EVAL_MIN_PASS to taste.
+name: Lab evals
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  evals:
+    name: Eval set
+    if: ${{ vars.LAB_EVALS_ENABLED == 'true' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Run the eval set
+        env:
+          LITELLM_BASE_URL: ${{ vars.LITELLM_BASE_URL }}
+          LITELLM_API_KEY: ${{ secrets.LITELLM_API_KEY }}
+          EVAL_MODEL: ${{ vars.EVAL_MODEL || 'default' }}
+          EVAL_MIN_PASS: ${{ vars.EVAL_MIN_PASS || '0.6' }}
+          LANGFUSE_HOST: ${{ vars.LANGFUSE_HOST }}
+          LANGFUSE_PUBLIC_KEY: ${{ secrets.LANGFUSE_PUBLIC_KEY }}
+          LANGFUSE_SECRET_KEY: ${{ secrets.LANGFUSE_SECRET_KEY }}
+        run: python3 examples/starter-pipeline/eval/run_eval.py

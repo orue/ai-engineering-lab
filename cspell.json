@@ -4,9 +4,19 @@
   "ignorePaths": [
     "**/*.min.js",
     ".claude/**",
-    ".git/**"
+    ".git/**",
+    "examples/starter-pipeline/eval/eval_set.jsonl"
   ],
   "words": [
+    "conninfo",
+    "dblink",
+    "dbname",
+    "endmacro",
+    "evals",
+    "fastmcp",
+    "fetchall",
+    "triggerer",
+    "venv",
     "appendonly",
     "chpw",
     "dbpw",
