@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Copy the starter DAG and dbt project into the Airflow DAGs volume, and pull the
+# Copy the starter DAG and dbt project into the Airflow DAGs volume and the
+# notebook into JupyterLab, and pull the
 # embedding model LiteLLM serves as "embed". Run it on the server that has the
 # pipelines stack. Safe to run again.
 set -euo pipefail
@@ -29,6 +30,21 @@ if [ "$(service_state ailab-ollama.service)" = running ]; then
     fi
 else
     ui_warning "Ollama isn't running here: the embed step needs the 'embed' model from LiteLLM."
+fi
+
+# The notebook goes into JupyterLab's work folder. A copy that is already there
+# is kept, so your edits survive a second run.
+if engine volume inspect ailab-jupyter-work &>/dev/null; then
+    echo "Copying the notebook into JupyterLab (work/starter-pipeline/)..."
+    volume_write_file ailab-jupyter-work starter-pipeline/ask.ipynb --if-missing < "$HERE/notebooks/ask.ipynb"
+    engine run --rm --user root -v ailab-jupyter-work:/v:Z "$HELPER_IMAGE" chown -R 1000:100 /v/starter-pipeline
+    # A JupyterLab started before the pipelines stack doesn't have LAB_DB_PASSWORD yet.
+    if [ "$(service_state ailab-jupyter.service)" = running ] \
+        && ! engine exec ailab-jupyter printenv LAB_DB_PASSWORD >/dev/null 2>&1; then
+        ui_warning "Restart JupyterLab so it reads the lab database password: ./scripts/install-jupyter.sh"
+    fi
+else
+    ui_warning "JupyterLab isn't installed here; the notebook wasn't copied."
 fi
 
 ui_success "Deployed. Open Airflow, unpause and trigger 'starter_pipeline' (about a minute)."
