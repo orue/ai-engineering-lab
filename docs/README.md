@@ -30,6 +30,7 @@ Guides for running the lab. Start with the project [README](../README.md) for in
 
 ## Project
 
+- [SERVER-TEST-CHECKLIST.md](SERVER-TEST-CHECKLIST.md): what still has to be tried on a real server.
 - [CHANGELOG.md](../CHANGELOG.md): notable changes per version.
 - [CONTRIBUTING.md](../CONTRIBUTING.md): how to work on the project.
 - [SECURITY.md](../SECURITY.md): supported versions and how to report a security problem.
