@@ -4142,10 +4142,16 @@ ui_choose() {
     local options=("$@")
 
     if [ "$HAS_GUM" = true ]; then
-        local h=$(( ${#options[@]} + 1 )) max
+        local h=$(( ${#options[@]} + 2 )) max
         max=$(ui_max_height)
         [ "$h" -gt "$max" ] && h=$max
-        printf '%s\n' "${options[@]}" | gum filter --header="$header" --header.foreground="111" --limit=1 --height="$h"
+        # Short lists are picked with the arrow keys (no typing); only long
+        # ones get gum's type-to-filter box.
+        if [ "${#options[@]}" -le 12 ]; then
+            printf '%s\n' "${options[@]}" | gum choose --header="$header" --header.foreground="111" --limit=1 --height="$h"
+        else
+            printf '%s\n' "${options[@]}" | gum filter --header="$header" --header.foreground="111" --limit=1 --height="$h"
+        fi
     else
         # Fallback: numbered menu (read from /dev/tty so it works inside $(...))
         echo -e "  ${BOLD}${header}${NC}" >&2

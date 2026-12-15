@@ -175,7 +175,7 @@ fake_gum() {
     stub gum "t='$BATS_TEST_TMPDIR'"'
 case "$1" in
     style) printf "%s\n" "${@: -1}" ;;
-    filter)
+    filter|choose)
         n=$(head -n 1 "$t/picks"); sed -i 1d "$t/picks"
         list=$(cat); printf "%s\n" "$list" >> "$t/offered"
         [ "${n:-0}" -gt 0 ] && sed -n "${n}p" <<< "$list" ;;

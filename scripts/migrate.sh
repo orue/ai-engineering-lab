@@ -97,8 +97,8 @@ select_stack() {
 
     local selected
     if [ "$HAS_GUM" = true ]; then
-        selected=$(printf '%s\n' "${options[@]}" | gum filter \
-            --header="Which stack to migrate?" --header.foreground="111" --limit=1) || { echo "Cancelled."; exit 0; }
+        selected=$(printf '%s\n' "${options[@]}" | gum choose \
+            --header="Which stack to migrate?" --header.foreground="111" --limit=1 --height=15) || { echo "Cancelled."; exit 0; }
     else
         echo -e "  ${BOLD}Which stack to migrate?${NC}"
         echo

@@ -94,7 +94,7 @@ fake_gum() {
     stub gum "answers='$BATS_TEST_TMPDIR/answers'"'
 case "$1" in
     style) printf "%s\n" "${@: -1}" ;;
-    filter) cat > /dev/null; [ -n "${GUM_CHOICE:-}" ] && echo "$GUM_CHOICE" ;;
+    filter|choose) cat > /dev/null; [ -n "${GUM_CHOICE:-}" ] && echo "$GUM_CHOICE" ;;
     confirm) a=$(head -n 1 "$answers"); sed -i 1d "$answers"; [ "$a" = y ] ;;
     input) echo "${GUM_TYPED:-}" ;;
 esac'
@@ -296,7 +296,7 @@ ailab-postgres-data"
     fake_gum y
     stub gum 'case "$1" in
     style) printf "%s\n" "${@: -1}" ;;
-    filter) cat > /dev/null; echo "Destroy ALL installed stacks" ;;
+    filter|choose) cat > /dev/null; echo "Destroy ALL installed stacks" ;;
     input) exit 130 ;;
 esac'
     run destroy ""
