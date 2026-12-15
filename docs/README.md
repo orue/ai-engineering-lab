@@ -7,6 +7,10 @@ Guides for running the lab. Start with the project [README](../README.md) for in
 | Guide | What it covers |
 |---|---|
 | [guides/getting-started.md](guides/getting-started.md) | Server sizes, choosing Podman or Docker, the first install end to end, and the menu |
+| [guides/learning-path.md](guides/learning-path.md) | A route through the six learning phases, using what is installable today |
+| [guides/accessing-the-lab.md](guides/accessing-the-lab.md) | LAN, SSH tunnels, the publish address, firewalls and known gotchas |
+| [guides/operating-the-lab.md](guides/operating-the-lab.md) | Health, updates, backups, switching runtimes, several servers, removal |
+| [guides/troubleshooting.md](guides/troubleshooting.md) | Symptoms and fixes |
 | [guides/status.md](guides/status.md) | What has been verified on a real server and what has not |
 | [guides/production-limits.md](guides/production-limits.md) | Known limits for production use |
 
@@ -19,6 +23,10 @@ Guides for running the lab. Start with the project [README](../README.md) for in
 | LLM gateway | [stacks/llm.md](stacks/llm.md) |
 | JupyterLab | [stacks/jupyter.md](stacks/jupyter.md) |
 | Dashboard | [stacks/dashboard.md](stacks/dashboard.md) |
+| Langfuse | [stacks/langfuse.md](stacks/langfuse.md) |
+| Pipelines (Airflow + dbt) | [stacks/pipelines.md](stacks/pipelines.md) |
+| Monitoring | [stacks/monitoring.md](stacks/monitoring.md) |
+| Monitoring agent | [stacks/monitoring-agent.md](stacks/monitoring-agent.md) |
 | Planned stacks | [stacks/coming-soon.md](stacks/coming-soon.md) |
 
 ## Container runtime

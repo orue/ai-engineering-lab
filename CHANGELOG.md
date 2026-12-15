@@ -8,7 +8,7 @@ The entries under **Breaking** are the latest and override older ones below them
 
 ### Documented and fixed
 
-- **Guides** in `docs/guides/` and `docs/stacks/`: getting started, what is verified on a real server, known limits for production, and one guide each for PostgreSQL, Object storage, the LLM gateway, JupyterLab and the Dashboard. Each says who it is for and marks what has not been run on a real server.
+- **Guides** in `docs/guides/` and `docs/stacks/`: getting started, what is verified on a real server, known limits for production, and a guide for each of the nine stacks, a learning path, accessing the lab, operating the lab and a troubleshooting table. Each says who it is for and marks what has not been run on a real server.
 - The README said eight stacks were installable and 12 planned; it is nine and 11.
 - The catalog entry below says Langfuse and Pipelines have no installer, and the Changed entry names the shared network `ai-engineering-lab`. Both are out of date: both stacks are installable, and the network is `ailab-net`. Tier 1 lite uses `qwen3:1.7b`, not a 1B model.
 
