@@ -4,6 +4,10 @@ Future improvements and features for the AI-LAB infrastructure.
 
 ## Observability
 
+## Dashboard
+
+- [ ] **Terminal UI (TUI) over SSH** — A terminal version of the dashboard to reach the server over SSH: the same catalog, stack status and RAM budget as the web dashboard, with no browser or open ports needed
+
 
 ## Security
 
