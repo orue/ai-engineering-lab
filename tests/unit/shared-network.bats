@@ -66,6 +66,14 @@ on_networks() { fake_runtime "$1" "" "case \"\$1 \$2\" in 'container inspect') e
     assert_output_contains 'network create'
 }
 
+@test "docker: compose create also creates the shared network first" {
+    rootless_docker_host
+    fake_runtime docker "" '[ "$1 $2" != "network inspect" ]'
+    run lib 'compose_cmd postgres create --quiet-pull'
+    assert_success
+    assert_called 'docker network create ailab-net'
+}
+
 @test "removing a stack keeps the shared network and its quadlet" {
     podman_host
     run lib 'destroy_stack --no-confirm llm'

@@ -1724,7 +1724,8 @@ lab_endpoint() {
 # docker compose for a deployed stack: compose_cmd <stack> up -d ...
 compose_cmd() {
     local stack="$1"; shift
-    if [ "${1:-}" = up ]; then ensure_shared_network || return 1; fi
+    # up and create both resolve the external network, so both need it to exist.
+    case "${1:-}" in up | create) ensure_shared_network || return 1 ;; esac
     local -a fargs
     mapfile -t fargs < <(_compose_file_args "$stack")
     engine compose -p "$stack" --project-directory "$COMPOSE_DEPLOY_DIR/$stack" "${fargs[@]}" "$@"
