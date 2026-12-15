@@ -15,10 +15,10 @@ The source of truth for what still needs testing is [SERVER-TEST-CHECKLIST.md](.
 | LLM gateway | Verified | Not verified | [llm](../stacks/llm.md) |
 | JupyterLab | Verified | Not verified | [jupyter](../stacks/jupyter.md) |
 | Dashboard | Verified | Not verified | [dashboard](../stacks/dashboard.md) |
-| Langfuse | Not verified | Not verified | langfuse |
-| Pipelines | Not verified | Not verified | pipelines |
-| Monitoring | Not verified | Not verified | monitoring |
-| Monitoring agent | Not verified | Not verified | monitoring-agent |
+| Langfuse | Not verified | Not verified | [langfuse](../stacks/langfuse.md) |
+| Pipelines | Not verified | Not verified | [pipelines](../stacks/pipelines.md) |
+| Monitoring | Not verified | Not verified | [monitoring](../stacks/monitoring.md) |
+| Monitoring agent | Not verified | Not verified | [monitoring-agent](../stacks/monitoring-agent.md) |
 
 ## Features
 

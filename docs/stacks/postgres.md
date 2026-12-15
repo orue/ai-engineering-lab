@@ -121,7 +121,7 @@ Only the LLM gateway is verified. The others are marked so in [status](../guides
 ## Production notes
 
 - Port 5432 is published with no TLS. Keep it on a private network and see [Accessing the lab](../guides/accessing-the-lab.md#publish-address).
-- Docker's published ports bypass UFW.
+- Rootful Docker's published ports bypass UFW.
 - No replication, no high availability, no connection pooling and no tuning.
 - Backups are volume copies plus a dump, with no point-in-time recovery. Restore is unverified.
 - All of the above, and more, in [Known limits for production](../guides/production-limits.md).

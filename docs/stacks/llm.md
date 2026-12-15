@@ -108,7 +108,7 @@ Who calls it:
 
 - **Back up:** the `ailab-ollama-data` volume holds the models, which you can download again. The data worth keeping is LiteLLM's database in PostgreSQL, which the PostgreSQL backup covers. *Backup is unverified.*
 - **Remove, keep data:** keeps downloaded models and the database.
-- **Remove, delete everything:** deletes the models. The next install downloads them again.
+- **Remove, delete everything:** deletes the models. The next install downloads them again. The `litellm` database in PostgreSQL stays (no script drops databases).
 
 ## Common failures
 

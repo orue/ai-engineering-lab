@@ -137,7 +137,7 @@ Handle the key as a secret; do not leave it in your shell history on a shared se
 
 - **Single node, replication factor 1.** One disk failure loses data. The layout capacity is fixed at 100 GB in the installer.
 - The S3 API is plain HTTP on port 3900 with one shared key for the lab.
-- Docker's published ports bypass UFW.
+- Rootful Docker's published ports bypass UFW.
 - Garage's own backup story is volume copies only, and restore is unverified.
 - Choose an external provider if you need durability, but note egress costs and the key advice in [Object storage](../OBJECT-STORAGE.md#keys).
 - More in [Known limits for production](../guides/production-limits.md).

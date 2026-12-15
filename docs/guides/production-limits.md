@@ -4,7 +4,7 @@
 
 **AI-LAB is a learning and experimenting lab. It is not production-ready.** The production path is the least tested part of the project. This page collects what is missing or unconfirmed. Where a gap is not listed here, do not assume it is covered.
 
-Each stack guide has a short "Production notes" section that points here. This page grows as the lab guides are written.
+Each stack guide has a short "Production notes" section that points here.
 
 ## Not verified on a real server
 
@@ -15,7 +15,7 @@ See [status](status.md) for the full table. In short: Podman, rootless Docker, a
 | Gap | Detail |
 |---|---|
 | No TLS | Every service speaks plain HTTP. The Caddy proxy stack was removed and nothing replaced it. Put your own TLS in front |
-| Docker bypasses UFW | Docker's published ports do not go through UFW rules. Use the publish address (below) or the cloud firewall instead |
+| Rootful Docker bypasses UFW | Rootful Docker's published ports do not go through UFW rules (Podman and rootless Docker do). Use the publish address (below) or the cloud firewall instead |
 | Few logins | The Dashboard and Garage's S3 endpoint have no user accounts. JupyterLab has one token, LiteLLM one master key, PostgreSQL one admin login. There is no SSO or per-user access |
 | Secrets in one file | Passwords and keys sit in `~/.config/containers/systemd/.env`. Every container that reads it, including notebooks, can see them. No secret manager |
 | Open by default on a LAN | On a server not detected as internet-facing, ports are published on every interface. Check with the menu's **Network access** |
@@ -39,6 +39,20 @@ See [status](status.md) for the full table. In short: Podman, rootless Docker, a
 | Memory | RAM figures are estimates, not measurements. Limits are set per container, but nothing alerts you at the host level |
 | Config edits | Some deployed config files are overwritten from the repo on every install and update (for example LiteLLM's model list), so local edits do not last |
 | One runtime at a time | Only the active runtime runs. Switching moves stacks and data and has not been tested on a real server |
+
+## By stack
+
+| Stack | Limit |
+|---|---|
+| PostgreSQL | Default settings, no tuning, no replication, no TLS, no pooling |
+| Object storage | Single node, replication factor 1, fixed 100 GB layout, one shared key |
+| LLM gateway | One master key, no TLS, a small CPU model, config file overwritten on update |
+| JupyterLab | Remote code execution behind one token; holds the gateway and S3 keys |
+| Dashboard | No login; state is only as fresh as the last refresh |
+| Langfuse | Needs about 6 GB; prompts and answers are stored in clear; databases are not dropped on removal |
+| Pipelines | LocalExecutor only (tasks run in the scheduler), one scheduler, DAGs live in a volume, not in git |
+| Monitoring | No alerting or Alertmanager, no auth on Prometheus and Loki, 15 days of metrics, 7 days of logs |
+| Monitoring agent | Open metric ports, logs only from the lab's own containers, journal pipeline untested |
 
 ## Multi-server
 
