@@ -1,44 +1,31 @@
-# What is verified
+# What's verified
 
-**For:** everyone. Read this before you rely on a stack.
+Verified means it was installed and used on a real server. Unit tests and CI don't count, because they use no real runtime. Anything not marked verified may work, but nobody has confirmed it.
 
-**Verified** means it was installed and used on a real server. Unit tests and CI do not count: they use no real runtime. Anything not listed as verified may work, but nobody has confirmed it.
-
-The source of truth for what still needs testing is [SERVER-TEST-CHECKLIST.md](../SERVER-TEST-CHECKLIST.md). The checklist has no boxes ticked yet, so this table follows the maintainer's report of the last server session, not the checklist.
+[SERVER-TEST-CHECKLIST.md](../SERVER-TEST-CHECKLIST.md) lists what still needs testing. None of its boxes are ticked, so this page follows the maintainer's report of the last server session.
 
 ## Stacks
 
-| Stack | Docker (rootful) | Podman | Guide |
-|---|---|---|---|
-| PostgreSQL + CloudBeaver | Verified | Not verified | [postgres](../stacks/postgres.md) |
-| Object storage (Garage) | Verified | Not verified (includes the Garage health-check change) | [object-storage](../stacks/object-storage.md) |
-| LLM gateway | Verified | Not verified | [llm](../stacks/llm.md) |
-| JupyterLab | Verified | Not verified | [jupyter](../stacks/jupyter.md) |
-| Dashboard | Verified | Not verified | [dashboard](../stacks/dashboard.md) |
-| Langfuse | Not verified | Not verified | [langfuse](../stacks/langfuse.md) |
-| Pipelines | Not verified | Not verified | [pipelines](../stacks/pipelines.md) |
-| Monitoring | Not verified | Not verified | [monitoring](../stacks/monitoring.md) |
-| Monitoring agent | Not verified | Not verified | [monitoring-agent](../stacks/monitoring-agent.md) |
+| Stack | Docker (rootful) | Podman |
+|---|---|---|
+| [PostgreSQL + CloudBeaver](../stacks/postgres.md) | Verified | Not verified |
+| [Object storage](../stacks/object-storage.md) | Verified | Not verified (includes the Garage health-check fix) |
+| [LLM gateway](../stacks/llm.md) | Verified | Not verified |
+| [JupyterLab](../stacks/jupyter.md) | Verified | Not verified |
+| [Dashboard](../stacks/dashboard.md) | Verified | Not verified |
+| [Langfuse](../stacks/langfuse.md) | Not verified | Not verified |
+| [Pipelines](../stacks/pipelines.md) | Not verified | Not verified |
+| [Monitoring](../stacks/monitoring.md) | Not verified | Not verified |
+| [Monitoring agent](../stacks/monitoring-agent.md) | Not verified | Not verified |
 
 ## Features
 
-| Feature | Status |
-|---|---|
-| Rootless Docker | Not verified |
-| arm64 servers | Not verified |
-| NVIDIA GPU | Not verified |
-| Backup and restore | Not verified |
-| Multi-server | Not verified |
-| External S3 provider | Only run against a second Garage. No real cloud provider |
-| Starter pipeline | Not verified |
-| Switching runtimes | Not verified |
+Not verified: rootless Docker, arm64, NVIDIA GPU, backup and restore, multi-server, switching runtimes, the starter pipeline. An external S3 provider has only been tried against a second Garage, not a cloud service.
 
-## Coming soon
+## Planned, no installer
 
-These are in the catalog but have **no installer**. They cannot be selected. See [coming soon](../stacks/coming-soon.md).
+Lakehouse, Streaming, vLLM, Qdrant, MLflow, Metabase, Forgejo, n8n, Open WebUI, MongoDB and ZenML. See [coming soon](../stacks/coming-soon.md).
 
-Lakehouse, Streaming, vLLM, Qdrant, MLflow, Metabase, Forgejo, n8n, Open WebUI, MongoDB, ZenML.
+## Help verify
 
-## Help us verify
-
-If you run a stack on a server and it works, or fails, say so in an issue with your runtime, OS version, CPU architecture and RAM. For a failure add `docker logs <container>` (Docker) or `journalctl --user -xeu <service>` (Podman).
+If a stack works or fails for you, open an issue with your runtime, Ubuntu version, CPU architecture and RAM. For a failure, add `docker logs <container>` (Docker) or `journalctl --user -xeu <service>` (Podman).

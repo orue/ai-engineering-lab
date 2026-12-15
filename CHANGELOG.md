@@ -8,10 +8,9 @@ The entries under **Breaking** are the latest and override older ones below them
 
 ### Documented and fixed
 
-- **Guides** in `docs/guides/` and `docs/stacks/`: getting started, what is verified on a real server, known limits for production, and a guide for each of the nine stacks, a learning path, accessing the lab, operating the lab and a troubleshooting table. Each says who it is for and marks what has not been run on a real server.
-- The README said eight stacks were installable and 12 planned; it is nine and 11.
-- The catalog entry below says Langfuse and Pipelines have no installer, and the Changed entry names the shared network `ai-engineering-lab`. Both are out of date: both stacks are installable, and the network is `ailab-net`. Tier 1 lite uses `qwen3:1.7b`, not a 1B model.
-
+- **New guides** in `docs/guides/` and `docs/stacks/`: getting started, a learning path, accessing and operating the lab, troubleshooting, what's verified, known limits for production, and a guide for each of the nine stacks.
+- The README said eight stacks were installable and 12 planned. It's nine and 11.
+- Two entries further down are out of date. Langfuse and Pipelines are installable, the shared network is `ailab-net` (not `ai-engineering-lab`), and Tier 1 lite uses `qwen3:1.7b`, not a 1B model.
 - The README now covers supported environments, the RAM each form of Tier 1 needs, recommendation groups, security defaults and cloud providers.
 - `scan-server.sh` quoted too high a figure for Tier 1 lite; it now uses the same estimates as the recommendations.
 

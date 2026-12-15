@@ -1,22 +1,18 @@
 # Accessing the lab from your computer
 
-**For:** everyone. Learners: start with [Pick a way in](#pick-a-way-in). Engineers and production readers: read [Publish address](#publish-address) and [Firewalls](#firewalls).
-
-The lab runs on a server. You use it from your own computer with a browser, a database client or an S3 client. This page covers how to reach it and what goes wrong.
+The lab runs on a server. You reach it from your computer with a browser, a database client or an S3 client. This page covers the ways in and what goes wrong.
 
 ## Pick a way in
 
-| Way | Use it when | Setup |
-|---|---|---|
-| **Direct on your LAN** | The server is at home or in an office, on the same network | Use the server's IP address. See [LAN access](../LAN-ACCESS.md) |
-| **SSH tunnel** | The server is in the cloud, or ports are limited to `127.0.0.1` | One `ssh -L` command. See [Remote access](../REMOTE-ACCESS.md) |
-| **VPN** (Tailscale, WireGuard) | You want it always on, from anywhere | See [Remote access](../REMOTE-ACCESS.md) |
+- **Same network** (home or office): use the server's IP address. See [LAN access](../LAN-ACCESS.md).
+- **Cloud server, or ports limited to the server itself:** use an SSH tunnel. It works everywhere and needs no firewall change.
+- **Always on, from anywhere:** a VPN such as Tailscale or WireGuard. See [Remote access](../REMOTE-ACCESS.md).
 
-If you do not know which, use an SSH tunnel. It works in every case and needs no firewall change.
+If you're not sure, use a tunnel.
 
-## What is where
+## What's where
 
-Replace `<server>` with the server's address (or `localhost` through a tunnel).
+Replace `<server>` with the server's address, or `localhost` through a tunnel. Values are in `~/.config/containers/systemd/.env` (menu: **Edit settings (.env)**). **Service URLs** in the menu lists what you installed.
 
 | Service | Address | Login |
 |---|---|---|
@@ -31,35 +27,25 @@ Replace `<server>` with the server's address (or `localhost` through a tunnel).
 | Grafana | `http://<server>:3000` | `admin` / `GF_SECURITY_ADMIN_PASSWORD` |
 | Prometheus, Loki | `:9090`, `:3100` | none |
 
-The values live in `~/.config/containers/systemd/.env`. Open it with the menu's **Edit settings (.env)**. The menu's **Service URLs** prints the addresses for what you installed.
-
 ## SSH tunnel
 
-A tunnel makes a port on the server appear on your own computer. Run this on your computer, and keep it open:
+A tunnel makes a server port show up on your computer. Run this on your computer and leave it open:
 
 ```bash
 ssh -L 8090:127.0.0.1:8090 -L 8888:127.0.0.1:8888 <user>@<server>
 ```
 
-Then open `http://localhost:8090` and `http://localhost:8888`. Add one `-L` for each port you need. This is also the way to reach the Garage admin API:
-
-```bash
-ssh -L 3903:127.0.0.1:3903 <user>@<server>
-```
+Then open `http://localhost:8090` and `http://localhost:8888`. Add one `-L` per port. The same way reaches Garage's admin API on port 3903.
 
 ## Publish address
 
-The **publish address** decides which network address each port answers on. It is stored as `PUBLISH_ADDRESS` in `.ai-engineering-lab.conf`.
+This setting decides which network address each port answers on. It's `PUBLISH_ADDRESS` in `.ai-engineering-lab.conf`.
 
-| Value | Meaning |
-|---|---|
-| `0.0.0.0` (or unset) | Every network interface. Anyone who can reach the server can reach the port |
-| `127.0.0.1` | The server itself only. Use an SSH tunnel |
-| A private or Tailscale address | Only on that interface. Use that address instead of `localhost` |
+- `0.0.0.0` or unset: every interface. Anyone who can reach the server can reach the port.
+- `127.0.0.1`: only the server itself. Use a tunnel.
+- A private or Tailscale address: only on that interface. Use that address instead of `localhost`.
 
-On the first install, a server that looks like it faces the internet is set to `127.0.0.1` automatically, and the installer says so. On any other server the default is every interface. A server installed before this setting existed keeps its old behavior until you change it.
-
-See and change it:
+On the first install, a server that looks internet-facing gets `127.0.0.1` and the installer says so. Any other server gets every interface. Servers installed before this setting existed keep the old behavior until you change it.
 
 ```bash
 ./scripts/network-access.sh status
@@ -69,50 +55,42 @@ See and change it:
 ./scripts/network-access.sh
 ```
 
-The second one lets you choose. **Changing it runs the installers of this server's stacks again, which restarts them.** The same screen is the menu's **Network access**.
+The second lets you choose a new address. **Changing it re-runs the installers of this server's stacks, which restarts them.** The menu entry is **Network access**.
 
 ## Firewalls
 
-There are up to three layers. They are separate.
+Three layers, all separate: the publish address, UFW (menu: **Firewall (UFW)**), and your cloud provider's firewall. The lab only configures the first two.
 
-| Layer | What it does |
-|---|---|
-| Publish address | Limits which address a port answers on |
-| UFW (menu: **Firewall (UFW)**) | Opens or closes the stack ports on the server |
-| Your cloud provider's firewall | Security groups and the like. The lab does not configure it |
+**Rootful Docker's published ports bypass UFW.** Docker writes its own rules, so `ufw deny 5432` doesn't stop it. Podman and rootless Docker go through UFW normally. On rootful Docker, limit access with the publish address or your provider's firewall ([details](../CONTAINER-RUNTIME.md#docker-and-ufw)).
 
-**Rootful Docker's published ports bypass UFW.** Docker writes its own firewall rules, and traffic reaches the container before UFW looks at it, so `ufw deny 5432` does not stop it. Podman and rootless Docker are filtered by UFW. If you run rootful Docker on a server others can reach, use the publish address or the provider's firewall. Details: [Container runtime](../CONTAINER-RUNTIME.md#docker-and-ufw).
+The firewall menu never opens Prometheus, Loki, node-exporter or cAdvisor to everyone, because they have no password.
 
-Prometheus, Loki, node-exporter and cAdvisor have no password. The firewall menu never opens them to everyone.
+## Common problems
 
-## Known gotchas
+**Mac: `ERR_ADDRESS_UNREACHABLE` in Chrome, but Terminal works.** macOS blocks apps from reaching your local network until you allow it. Go to **System Settings → Privacy & Security → Local Network** and turn it on for Chrome and any GUI database or S3 client. `ping` and `curl` work without it, which is why this looks like a server problem.
 
-**macOS: "ERR_ADDRESS_UNREACHABLE" in Chrome, but Terminal works.** macOS blocks apps from reaching devices on your local network until you allow it. Open **System Settings → Privacy & Security → Local Network** and turn it on for Chrome, and for any GUI database or S3 client. `ping` and `curl` from Terminal work without it, which is why this looks like a server problem. It is not.
+**Page works on the server, not from your computer.** Check, in order: the publish address is `127.0.0.1`; UFW or your provider's firewall blocks the port; you're on a different network.
 
-**The page opens on the server but not from your computer.** In order: the publish address is `127.0.0.1` (use a tunnel or change it); the port is blocked by UFW or the provider's firewall; or you are on a different network.
-
-**Garage has no web page.** Port 3900 is an API. Use an S3 client with region `garage` and path-style addressing. See [Object storage](../stacks/object-storage.md).
-
-**Garage's admin API is on `127.0.0.1:3903` only,** by design. Use a tunnel.
+**Garage has no web page.** Port 3900 is an API. Use an S3 client with region `garage` and path-style addressing ([Object storage](../stacks/object-storage.md)). Its admin API listens on `127.0.0.1:3903` only, so use a tunnel.
 
 **Langfuse and Airflow redirect to `localhost`.** Set `LANGFUSE_URL` and `PIPELINES_URL` in `.env` to the server's address, then run those installers again.
 
-**CloudBeaver asks for the database password.** It does not store it. Use `POSTGRES_PASSWORD`.
+**CloudBeaver asks for the database password.** It doesn't store it. Use `POSTGRES_PASSWORD`.
 
-## Check from your computer
+## Test from your computer
 
 ```bash
 curl -I http://<server>:8090
 ```
 
-Expect `HTTP/1.1 200 OK`. For a database port:
+You should get `200 OK`. For a database port:
 
 ```bash
 nc -vz <server> 5432
 ```
 
-Expect `succeeded` or `open`.
+You should see `succeeded` or `open`.
 
-## Production
+## For production
 
-Everything is plain HTTP, and most services have one shared password. Do not put ports on the open internet. Use a VPN or tunnel, and add TLS and sign-in in front of anything that must be public. See [Known limits for production](production-limits.md).
+Everything is plain HTTP, and most services have one shared password. Don't put these ports on the open internet. Use a VPN or tunnel, and add TLS and sign-in in front of anything that has to be public ([Known limits](production-limits.md)).

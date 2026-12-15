@@ -1,49 +1,35 @@
 # Learning path
 
-**For:** learners who want to become AI engineers, and anyone who wants a plan for what to do with the lab.
+A route through the lab's six learning phases, using only what you can install today. Some phases are thin or empty because their stacks aren't built yet. Stacks marked *not verified* haven't been run on a real server, so expect rough edges ([status](status.md)).
 
-The catalog groups stacks into six learning **phases**. This page walks through them using only what you can install today. Some phases are thin or empty, because their stacks are not built yet. It says so.
-
-**Read first:** stacks marked *not verified* have not been run on a real server. They are worth trying, but expect rough edges. See [status](status.md).
-
-## The six phases
-
-| Phase | Topic | Installable today | Coming soon |
+| Phase | Topic | You can install | Coming soon |
 |---|---|---|---|
 | 1-sql | Databases and SQL | PostgreSQL + CloudBeaver, Dashboard | Metabase, MongoDB |
 | 2-pipelines | Moving and transforming data | Pipelines (not verified) | n8n |
 | 3-lakehouse | Storage for analytics | Object storage | Lakehouse |
 | 4-streaming | Real-time data | nothing | Streaming |
-| 5-ai | Models, apps and evaluation | LLM gateway, JupyterLab, Langfuse (not verified) | vLLM, Qdrant, Open WebUI |
-| 6-mlops | Running ML in production | Monitoring, Monitoring agent (not verified) | MLflow, Forgejo, ZenML |
+| 5-ai | Models, apps, evaluation | LLM gateway, JupyterLab, Langfuse (not verified) | vLLM, Qdrant, Open WebUI |
+| 6-mlops | Running ML for real | Monitoring, Monitoring agent (not verified) | MLflow, Forgejo, ZenML |
 
-The install order is not the phase order. Object storage and the LLM gateway come before the pipelines work because JupyterLab needs them. Follow the route below.
+The install order isn't the phase order. JupyterLab needs Object storage and the LLM gateway, so those come early. Follow the steps below.
 
-## A route through the lab
+## 1. Install Tier 1
 
-### Step 1: install Tier 1
+Follow [Getting started](getting-started.md). Open the Dashboard and find each stack by phase. That's your map.
 
-Follow [Getting started](getting-started.md). You get PostgreSQL, Object storage, the LLM gateway, JupyterLab and the Dashboard.
+## 2. SQL (phase 1)
 
-Open the Dashboard and find each stack by phase. That is your map.
+[PostgreSQL + CloudBeaver](../stacks/postgres.md), verified on Docker. In CloudBeaver's SQL editor:
 
-### Step 2: phase 1, SQL
-
-Stack: [PostgreSQL + CloudBeaver](../stacks/postgres.md). **Verified on Docker.**
-
-You learn: SQL, data modeling, finding slow queries, vector search.
-
-Try, in CloudBeaver's SQL editor:
-
-1. Create a table, insert a few rows and query them with `JOIN` and `GROUP BY`.
-2. See which queries are slow. `pg_stat_statements` is already on:
+- Create a table, insert rows, query them with `JOIN` and `GROUP BY`.
+- Find slow queries. `pg_stat_statements` is on:
 
 ```sql
 SELECT query, calls, mean_exec_time FROM pg_stat_statements ORDER BY mean_exec_time DESC LIMIT 5;
 ```
 
-3. Put `EXPLAIN ANALYZE` in front of a query, add an index, and compare.
-4. Try vector search. `pgvector` is installed:
+- Put `EXPLAIN ANALYZE` in front of a query, add an index, and compare.
+- Try vector search with pgvector:
 
 ```sql
 CREATE TABLE items (id serial PRIMARY KEY, embedding vector(3));
@@ -57,73 +43,40 @@ INSERT INTO items (embedding) VALUES ('[1,2,3]'), ('[4,5,6]');
 SELECT id FROM items ORDER BY embedding <-> '[1,2,4]' LIMIT 1;
 ```
 
-Cloud equivalent: RDS / Aurora.
+## 3. Object storage (phase 3)
 
-### Step 3: phase 3, object storage
+[Object storage](../stacks/object-storage.md), verified on Docker. You learn what S3 is, how buckets and keys work, and why analytics tools like Parquet files in buckets.
 
-Stack: [Object storage](../stacks/object-storage.md). **Verified on Docker.**
+Run the first cells of `work/quickstart.ipynb` in JupyterLab: it writes an object, writes a Parquet file with DuckDB, reads it with Polars and creates an Iceberg table. Then list the bucket with an S3 client of your own.
 
-You learn: what S3 is, buckets and keys, path-style addressing, and why analytics tools like Parquet files in buckets.
+The Lakehouse stack (Spark, Trino, a catalog) doesn't exist yet. Phase 3 is only the storage layer today.
 
-Try: run the first cells of `work/quickstart.ipynb` in JupyterLab. They write an object, write a Parquet file with DuckDB, read it with Polars and create an Iceberg table. Then list the bucket with an S3 client of your own.
+## 4. AI (phase 5)
 
-Note: the Lakehouse stack (Iceberg catalog, Spark, Trino) is not built. The `lakehouse` bucket is ready for it. Phase 3 is only the storage layer today.
+[LLM gateway](../stacks/llm.md) and [JupyterLab](../stacks/jupyter.md), verified on Docker.
 
-Cloud equivalent: S3.
+- Run the quickstart's first cell: a chat call to the model `default`.
+- Call the gateway with `curl` ([how](../stacks/llm.md#check-it)) and read the JSON.
+- Build a small agent with LangGraph or Pydantic AI. Both are in the notebook image.
+- Score answers with Ragas.
+- Change `OLLAMA_DEFAULT_MODEL`, run the installer again, and see that your code doesn't change.
 
-### Step 4: phase 5, AI
+## 5. Pipelines (phase 2)
 
-Stacks: [LLM gateway](../stacks/llm.md) and [JupyterLab](../stacks/jupyter.md). **Verified on Docker.**
+[Pipelines](../stacks/pipelines.md), not verified. Install it and run the [starter pipeline](../../examples/starter-pipeline/README.md). It loads data, transforms and tests it, embeds it into pgvector and answers questions over it, which ties phases 1, 2 and 5 together.
 
-You learn: calling a model through an OpenAI-compatible API, why a gateway sits in front, and building small agents and evaluations.
+## 6. Trace your AI app
 
-Try:
-1. Run the quickstart's first cell: a chat call to the model `default`.
-2. Call the gateway with `curl` (see the [LLM gateway guide](../stacks/llm.md#check-it-works)) and read the JSON.
-3. Build a small agent with LangGraph or Pydantic AI, both installed in the notebook image.
-4. Score answers with Ragas.
-5. Switch `OLLAMA_DEFAULT_MODEL` to a different model and run the installer again. Your code does not change.
+[Langfuse](../stacks/langfuse.md), not verified. Make a call through the gateway and find its trace. Run the starter pipeline's `run_eval.py` and read the scores.
 
-Cloud equivalents: Bedrock / Azure OpenAI; SageMaker Studio.
+## 7. Monitor it (phase 6)
 
-### Step 5: phase 2, pipelines
+[Monitoring](../stacks/monitoring.md) and [Monitoring agent](../stacks/monitoring-agent.md), not verified. Install both, open the four dashboards, and watch the gateway's memory while you send it requests. Stop a service and see what changes. There are no alerts yet.
 
-Stack: [Pipelines](../stacks/pipelines.md). **Not verified.**
+## Phase 4
 
-You learn: orchestration, DAGs, dbt models and tests, loading data with dlt.
+Nothing to install. Kafka, Debezium and Kafka UI are planned.
 
-Try: install Pipelines, then run the [starter pipeline](../../examples/starter-pipeline/README.md). It loads data, transforms and tests it, embeds it into pgvector and answers questions over it. That ties phases 1, 2 and 5 together.
+## Then
 
-Cloud equivalent: MWAA / Cloud Composer.
-
-### Step 6: observe your AI app
-
-Stack: [Langfuse](../stacks/langfuse.md). **Not verified.**
-
-You learn: tracing, cost, and evaluating LLM calls.
-
-Try: after installing it, make a call through the gateway and find the trace. Run the starter pipeline's `run_eval.py` and read the scores.
-
-Cloud equivalent: LangSmith.
-
-### Step 7: phase 6, run it like a service
-
-Stacks: [Monitoring](../stacks/monitoring.md) and [Monitoring agent](../stacks/monitoring-agent.md). **Not verified.**
-
-You learn: metrics, logs, dashboards, and how monitoring reads containers.
-
-Try: install both, open the four dashboards, and watch the LLM gateway's memory while you send it requests. Then stop a service and see what changes.
-
-There are no alerts yet, so that part of the topic is not covered.
-
-Cloud equivalents: CloudWatch and its agent.
-
-### Phase 4, streaming
-
-Nothing to install yet. Kafka, Connect with Debezium and Kafka UI are planned.
-
-## What to do next
-
-- Build your own project on the lab: load a dataset you care about, keep it in Parquet in a bucket, put embeddings in pgvector, and answer questions through the gateway.
-- Back it up and test a restore. See [Operating the lab](operating-the-lab.md).
-- Read [Known limits for production](production-limits.md) to see what separates this from a production system.
+Build your own project: load a dataset you care about, keep it as Parquet in a bucket, put embeddings in pgvector and answer questions through the gateway. Back it up and test a restore ([Operating the lab](operating-the-lab.md)). Then read [Known limits for production](production-limits.md) to see what separates this from a production system.
