@@ -184,12 +184,33 @@ save_and_push() {
 
 # --- Setup flows ---
 
+# Take this machine back to single-server mode. In multi-server mode it first
+# offers to take this server off the other servers' lists too (run from one of
+# them, so every server's copy changes together); without that, they keep
+# listing it.
 setup_single() {
+    local others=0 name here_stacks
     if [ "$REGISTRY_SOURCE" = file ]; then
         echo
-        ui_warning "This server leaves the multi-server setup only here: the other servers still list it."
-        echo "    Stacks placed on other servers will be treated as installable here."
+        here_stacks=$(stacks_on_server "${THIS_SERVER:-}")
+        for name in "${SERVER_NAMES[@]}"; do
+            [ "$name" = "${THIS_SERVER:-}" ] || others=$((others + 1))
+        done
+        echo "Leaving multi-server mode on this machine means:"
+        echo "  - this machine stops using the server list and treats every stack as local;"
+        echo "  - nothing is stopped or deleted: stacks and data here stay as they are;"
+        echo "  - stacks placed on other servers are NOT moved (see Migrate a stack first)."
+        [ -z "$here_stacks" ] || echo "  - ${here_stacks} come off the list if you also remove this server from the others."
+        echo
         confirm_or_exit "Switch this server to single-server mode?"
+        if [ "$others" -gt 0 ] && this_server_listed; then
+            if ui_confirm "Also remove this server from the other servers' lists?" Yes; then
+                remove_self_from_others || \
+                    ui_warning "The others still list ${THIS_SERVER}; remove it from one of them with ./scripts/servers.sh remove ${THIS_SERVER} --unplace."
+            else
+                echo "    The other servers keep listing ${THIS_SERVER:-this server}."
+            fi
+        fi
         rm -f "$AI_ENGINEERING_LAB_SERVERS"
         rm -rf "${AI_ENGINEERING_LAB_SERVER_PROFILES:?}"
     fi
@@ -202,6 +223,25 @@ setup_single() {
     unset_state REGISTRY_UNSYNCED
     echo
     echo -e "${GREEN}Single-server mode:${NC} all stacks run on this machine."
+}
+
+# Ask another server to remove this one from the shared list. That server
+# checks every copy, saves the change and sends it to the rest (this machine
+# isn't in the list any more, so it isn't sent one).
+remove_self_from_others() {
+    local name out
+    for name in "${SERVER_NAMES[@]}"; do
+        [ "$name" = "${THIS_SERVER:-}" ] && continue
+        echo "  Asking $name to remove ${THIS_SERVER}..."
+        if out=$(server_ssh "$name" \
+                "cd ${SERVER_REPO[$name]} && ./scripts/servers.sh remove ${THIS_SERVER} --unplace --yes" \
+                </dev/null 2>&1); then
+            echo -e "  ${GREEN}✓${NC} Removed from the list on $name and the servers it reached."
+            return 0
+        fi
+        echo -e "  ${RED}✗${NC} $name: $(printf '%s\n' "$out" | grep -v '^[[:space:]]*$' | tail -1)"
+    done
+    return 1
 }
 
 # First server: define every server, then place the stacks.
@@ -340,10 +380,43 @@ else
 fi
 echo
 
-OPT_SINGLE="Single server — everything on this machine"
-OPT_NEW="Multi-server — define the servers (first server)"
+if [ "${DEPLOYMENT_MODE:-}" = multi ]; then
+    OPT_SINGLE="Leave multi-server mode — back to a single server"
+else
+    OPT_SINGLE="Single server — everything on this machine"
+fi
+OPT_NEW="Multi-server — create the server list (first server only)"
 OPT_EDIT="Multi-server — place stacks on the servers"
-OPT_JOIN="Multi-server — join servers already set up (copy their list)"
+OPT_JOIN="Multi-server — join a server list that already exists"
+OPT_REMOVE="Multi-server — remove a server from the list"
+
+echo -e "${BOLD}What each option does${NC}"
+echo
+echo "  Single server       Everything runs on this machine. No server list, no SSH."
+echo "                      Pick this if you have one server."
+if [ -n "$REGISTRY_SOURCE" ]; then
+    echo "  Place stacks        Change which server each stack is assigned to, or assign the"
+    echo "                      ones not placed yet. Use it on any server in the list, e.g. after"
+    echo "                      adding a server. It only edits the list: moving a stack that is"
+    echo "                      already installed (with its data) is Migrate a stack."
+else
+    echo "  Create the list     Run ONCE, on the first server. You enter every server's name,"
+    echo "                      address, SSH user and repo path, then choose where each stack"
+    echo "                      runs. The list is copied to the others over SSH."
+fi
+echo "  Join                Run on each OTHER server, after the list exists. It copies the"
+echo "                      list from a server that has it and asks which entry is this machine."
+echo "                      Don't use it on the first server, and don't create a second list."
+if [ "${DEPLOYMENT_MODE:-}" = multi ] && [ "$REGISTRY_SOURCE" = file ]; then
+    echo "  Remove a server     Take another server off the list on all servers (its stacks must"
+    echo "                      be migrated away first, or taken off the list if it's gone)."
+    echo "  Leave multi-server  Return this machine to single-server mode. Stacks and data stay;"
+    echo "                      it can also take itself off the other servers' lists."
+fi
+echo
+echo -e "  ${DIM}Typical order: create the list on server 1, then join on servers 2, 3, ...${NC}"
+echo
+
 options=("$OPT_SINGLE")
 if [ -n "$REGISTRY_SOURCE" ]; then
     options+=("$OPT_EDIT")
@@ -353,6 +426,9 @@ elif [ -z "$REGISTRY_ERROR" ]; then
     options+=("$OPT_NEW")
 fi
 options+=("$OPT_JOIN")
+if [ "${DEPLOYMENT_MODE:-}" = multi ] && [ "$REGISTRY_SOURCE" = file ] && this_server_listed; then
+    options+=("$OPT_REMOVE")
+fi
 
 selected=$(ui_choose "How will you deploy?" "${options[@]}") || { echo "Cancelled."; exit 0; }
 
@@ -361,6 +437,7 @@ case "$selected" in
     "$OPT_NEW") setup_new ;;
     "$OPT_EDIT") setup_edit ;;
     "$OPT_JOIN") setup_join ;;
+    "$OPT_REMOVE") exec "$SCRIPT_DIR/servers.sh" remove ;;
 esac
 
 echo

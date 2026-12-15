@@ -30,10 +30,20 @@ Older versions kept the layout in `.ai-engineering-lab.conf` (`SERVER_COUNT`, `S
 
 ## Setup
 
+### Which option, when
+
+| Option | Use it | Don't use it |
+|---|---|---|
+| **Create the server list** | Once, on the first server. You enter every server and place the stacks. | On a second server: it would start a separate list. |
+| **Join a server list that already exists** | On every other server, after the list exists. | On the first server. |
+| **Place stacks on the servers** | On any listed server, to place stacks not placed yet or change the assignment. | To move an installed stack: use Migrate a stack. |
+| **Remove a server from the list** | A server is retired or gone. | While stacks are still placed on it and it's alive: migrate them first. |
+| **Leave multi-server mode** | This machine should run alone again. | To remove a different server: use Remove a server. |
+
 ### First server
 
 1. Install a runtime, clone the repo and copy `.env.example` to `~/.config/containers/systemd/.env` (fill in the passwords).
-2. Run `./ai-engineering-lab.sh --setup` and choose **Multi-server — define the servers**.
+2. Run `./ai-engineering-lab.sh --setup` and choose **Multi-server — create the server list**.
 3. Enter this machine's name, address, SSH user and repo path, then the same for every other server (any number, 2 to 64).
 4. Accept the proposed placement, change it, or choose the server for each stack yourself.
 
@@ -42,7 +52,7 @@ The registry is saved and copied to the servers that are already reachable. The 
 ### Every other server
 
 1. Install a runtime, clone the repo and set up `.env` as above.
-2. Run `./ai-engineering-lab.sh --setup` and choose **Multi-server — join servers already set up**.
+2. Run `./ai-engineering-lab.sh --setup` and choose **Multi-server — join a server list that already exists**.
 3. Give the address, SSH user and repo path of a server that has the registry, then pick which listed server this machine is.
 
 ### Proposed placement
@@ -61,13 +71,14 @@ Install the stacks: **Install all stacks for this server** installs only the one
 
 ### Changing the layout
 
-- **Place a stack that isn't placed yet:** **Set up multi-server mode → place stacks on the servers**, on any server.
+- **Place a stack that isn't placed yet:** **Set up multi-server mode → Multi-server — place stacks on the servers**, on any server.
 - **Move a stack with its data:** **Migrate a stack to another server**, on the server that runs it. The registry is updated and copied to every server.
 - Changing a placed stack's server in **Set up multi-server mode** only changes the record, so it is refused for a stack installed on this machine.
 - **Add a server:** **Add, remove or check servers → Add a server**, or `./scripts/servers.sh add <name> <address> [--user <ssh user>] [--repo <path>]`. The new server must already have the repo cloned (current `git pull`) and accept key-based SSH from this one; it gets the list right away and knows which server it is, so it doesn't need to **Join**. `--force` adds one that can't be reached yet; run **Sync server list** once it can. Then place stacks on it and install them there.
-- **Remove a server:** **Add, remove or check servers → Remove a server**, or `./scripts/servers.sh remove <name>`, from any *other* server. It's refused while stacks are placed on the server: migrate them first. If the server is gone for good, `--unplace` (or confirming in the menu) takes its stacks off the list instead; their data stays on that server. The removed server keeps its old copy, which the others refuse; if it's still in use, choose **Set up multi-server mode → Single server** on it.
+- **Remove a server:** **Add, remove or check servers → Remove a server**, or `./scripts/servers.sh remove <name>`, from any *other* server. It's refused while stacks are placed on the server: migrate them first. If the server is gone for good, `--unplace` (or confirming in the menu) takes its stacks off the list instead; their data stays on that server. The removed server keeps its old copy, which the others refuse; if it's still in use, choose **Set up multi-server mode → Leave multi-server mode** on it.
 - **Check every server:** `./scripts/servers.sh status` asks each one for its runtime, its stacks' states and its copy of the list, and flags a stack running on a server it isn't placed on (for example one a migration left behind).
-- **Single server — everything on this machine** takes this machine out of the setup here only: the other servers still list it.
+- **Remove a server** is also in **Set up multi-server mode** (**Multi-server — remove a server from the list**).
+- **Leave multi-server mode — back to a single server** returns this machine to single-server mode. Stacks and data stay as they are; stacks placed on other servers are not moved. It offers to take this server off the other servers' lists too (it asks one of them to remove it, and that server copies the change on). If you decline, or none can be reached, they keep listing it: run `./scripts/servers.sh remove <this server> --unplace` on one of them.
 
 ## Cross-Server Communication
 

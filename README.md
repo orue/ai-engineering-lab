@@ -273,7 +273,7 @@ Pinning uses a terminal scroll region, which has a few side effects:
 
 ### Multi-Server Deployments
 
-The setup wizard can spread stacks across any number of servers. On the first server, pick **Multi-server**, define the servers and choose where each stack runs; on the others, pick **Join** to copy that layout. Every server keeps the same server registry, copied over SSH whenever it changes. The menu then shows which stacks belong to the current machine, and **Install all stacks for this server** installs only those. Reconfigure any time with `./ai-engineering-lab.sh --setup`. See [docs/MULTI-SERVER.md](docs/MULTI-SERVER.md).
+The setup wizard can spread stacks across any number of servers. On the first server, pick **Create the server list** (once), enter the servers and choose where each stack runs; on the others, pick **Join** to copy that layout. **Leave multi-server mode** and **Remove a server** take servers back out. Every server keeps the same server registry, copied over SSH whenever it changes. The menu then shows which stacks belong to the current machine, and **Install all stacks for this server** installs only those. Reconfigure any time with `./ai-engineering-lab.sh --setup`. See [docs/MULTI-SERVER.md](docs/MULTI-SERVER.md).
 
 ## Container Runtime
 
