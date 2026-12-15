@@ -19,7 +19,8 @@ services:
       - path: .env
         required: false
     healthcheck:
-      test: ["CMD-SHELL", "/garage status"]
+      # Exec form: the image has no /bin/sh, so CMD-SHELL can never run.
+      test: ["CMD", "/garage", "status"]
       interval: 30s
       timeout: 10s
       retries: 5

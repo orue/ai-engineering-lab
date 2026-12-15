@@ -15,7 +15,8 @@ Volume=ailab-garage-data.volume:/var/lib/garage/data:Z
 Volume=ailab-garage-meta.volume:/var/lib/garage/meta:Z
 Volume=%h/.config/containers/systemd/garage.toml:/etc/garage.toml:ro,Z
 EnvironmentFile=%h/.config/containers/systemd/.env
-HealthCmd=/garage status
+# JSON array: run without a shell (the image has none).
+HealthCmd=["/garage","status"]
 HealthInterval=30s
 HealthTimeout=10s
 HealthRetries=5

@@ -406,6 +406,13 @@ same_healthcheck() {
         [ -z "$(compose_field "$1" "$2" healthcheck)" ] || _fail "$2 has a compose health check but no quadlet one"
         return 0
     fi
+    if [[ "$cmd" == \[* ]]; then
+        # A JSON array runs without a shell (images that have none): the compose
+        # form is ["CMD", ...] with the same words.
+        assert_equal "$2: $(compose_field "$1" "$2" healthcheck \
+            | sed -n 's/^test: \["CMD", \(.*\)\]$/\1/p')" "$2: $(sed 's/","/", "/g; s/^\[//; s/\]$//' <<< "$cmd")"
+        return 0
+    fi
     assert_equal "$2: $(compose_field "$1" "$2" healthcheck \
         | sed -n 's/^test: \["CMD-SHELL", "\(.*\)"\]$/\1/p')" "$2: $cmd"
 }
