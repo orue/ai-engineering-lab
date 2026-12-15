@@ -2,7 +2,7 @@
 
 Verified means it was installed and used on a real server. Unit tests and CI don't count, because they use no real runtime. Anything not marked verified may work, but nobody has confirmed it.
 
-[SERVER-TEST-CHECKLIST.md](../SERVER-TEST-CHECKLIST.md) lists what still needs testing. None of its boxes are ticked, so this page follows the maintainer's report of the last server session.
+[SERVER-TEST-CHECKLIST.md](../SERVER-TEST-CHECKLIST.md) lists what still needs testing. Its ticked boxes match this page.
 
 ## Stacks
 
