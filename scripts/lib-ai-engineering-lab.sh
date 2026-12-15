@@ -4136,6 +4136,32 @@ ui_max_height() {
     echo "$rows"
 }
 
+# gum redraws a list line by line and can leave the tail of the previous, longer
+# line behind after a scroll ("Set up multi-server modeer server"). Padding every
+# entry to one width overwrites that tail. ui_pad_all pads the named array in
+# place; callers map gum's answer back to the original entry (ui_rtrim is the
+# fallback).
+# Usage: ui_pad_all <array name>
+ui_pad_all() {
+    local -n _pad_arr="$1"
+    local cols w i n
+    cols=$(tput cols 2>/dev/null || echo 80)
+    [[ "$cols" =~ ^[0-9]+$ ]] || cols=80
+    w=$((cols - 6))
+    [ "$w" -gt 100 ] && w=100
+    [ "$w" -lt 20 ] && w=20
+    for i in "${!_pad_arr[@]}"; do
+        n=$((w - ${#_pad_arr[$i]}))
+        [ "$n" -gt 0 ] && _pad_arr[i]+=$(printf '%*s' "$n" '')
+    done
+}
+
+# Usage: ui_rtrim <text>   (prints it without trailing whitespace)
+ui_rtrim() {
+    local t="$1"
+    printf '%s' "${t%"${t##*[![:space:]]}"}"
+}
+
 ui_choose() {
     local header="$1"
     shift
@@ -4147,11 +4173,20 @@ ui_choose() {
         [ "$h" -gt "$max" ] && h=$max
         # Short lists are picked with the arrow keys (no typing); only long
         # ones get gum's type-to-filter box.
+        local -a padded=("${options[@]}")
+        local out
+        ui_pad_all padded
         if [ "${#options[@]}" -le 12 ]; then
-            printf '%s\n' "${options[@]}" | gum choose --header="$header" --header.foreground="111" --limit=1 --height="$h"
+            out=$(printf '%s\n' "${padded[@]}" | gum choose --header="$header" --header.foreground="111" --limit=1 --height="$h") || return 1
         else
-            printf '%s\n' "${options[@]}" | gum filter --header="$header" --header.foreground="111" --limit=1 --height="$h"
+            out=$(printf '%s\n' "${padded[@]}" | gum filter --header="$header" --header.foreground="111" --limit=1 --height="$h") || return 1
         fi
+        # Hand back the original text (an option may itself end in a space).
+        local k
+        for k in "${!padded[@]}"; do
+            if [ "${padded[$k]}" = "$out" ]; then printf '%s\n' "${options[$k]}"; return 0; fi
+        done
+        ui_rtrim "$out"; echo
     else
         # Fallback: numbered menu (read from /dev/tty so it works inside $(...))
         echo -e "  ${BOLD}${header}${NC}" >&2

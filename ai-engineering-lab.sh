@@ -127,10 +127,12 @@ pick() {
         local h=$((n + 2)) max
         max=$(ui_max_height)
         [ "$h" -gt "$max" ] && h=$max
-        sel=$(printf '%s\n' "${opts[@]}" | gum choose \
+        local -a padded=("${opts[@]}")
+        ui_pad_all padded
+        sel=$(printf '%s\n' "${padded[@]}" | gum choose \
             --header="$header  (Esc to go back)" --height="$h") || { WENT_BACK=true; return 1; }
         for (( i=0; i<n; i++ )); do
-            [ "${opts[$i]}" = "$sel" ] && { PICK=$i; return 0; }
+            [ "${padded[$i]}" = "$sel" ] && { PICK=$i; return 0; }
         done
         return 1
     fi
@@ -172,18 +174,20 @@ pick_many() {
 
     if [ "$HAS_GUM" = true ]; then
         local selected="" sel line h=$((n + 3)) max
+        local -a padded=("${opts[@]}")
         max=$(ui_max_height)
         [ "$h" -gt "$max" ] && h=$max
+        ui_pad_all padded
         for (( i=0; i<n; i++ )); do
-            [[ "$pre" == *" $i "* ]] && selected+="${selected:+,}${opts[$i]}"
+            [[ "$pre" == *" $i "* ]] && selected+="${selected:+,}${padded[$i]}"
         done
-        sel=$(printf '%s\n' "${opts[@]}" | gum choose --no-limit --selected="$selected" \
+        sel=$(printf '%s\n' "${padded[@]}" | gum choose --no-limit --selected="$selected" \
             --header="$header  (Space toggles, Enter confirms, Esc goes back)" --height="$h") \
             || { WENT_BACK=true; return 1; }
         while IFS= read -r line; do
             [ -n "$line" ] || continue
             for (( i=0; i<n; i++ )); do
-                [ "${opts[$i]}" = "$line" ] && PICKED+=("$i")
+                [ "${padded[$i]}" = "$line" ] && PICKED+=("$i")
             done
         done <<< "$sel"
         return 0
@@ -2044,18 +2048,24 @@ choose_action_gum() {
         keys+=("$key")
         names+=("$label")
     done
+    local -a shown=("${labels[@]}")
+    ui_pad_all shown
     # Put the cursor back on the last action.
-    [ -n "$ACTION_LABEL" ] && args+=(--selected="   ${ACTION_LABEL}")
+    if [ -n "$ACTION_LABEL" ]; then
+        for (( i=0; i<${#labels[@]}; i++ )); do
+            [ "${labels[$i]}" = "   ${ACTION_LABEL}" ] && args+=(--selected="${shown[$i]}")
+        done
+    fi
     local sel i h max
     h=${#labels[@]}
     max=$(ui_max_height)
     [ "$h" -gt "$max" ] && h=$max
     while true; do
-        sel=$(printf '%s\n' "${labels[@]}" | gum choose "${args[@]}" \
+        sel=$(printf '%s\n' "${shown[@]}" | gum choose "${args[@]}" \
             --header="What would you like to do?  (Esc to quit)" \
             --height="$h") || return 1
         for (( i=0; i<${#labels[@]}; i++ )); do
-            if [ "${labels[$i]}" = "$sel" ] && [ "${keys[$i]}" != "#" ]; then
+            if [ "${shown[$i]}" = "$sel" ] && [ "${keys[$i]}" != "#" ]; then
                 ACTION_KEY="${keys[$i]}"
                 ACTION_LABEL="${names[$i]}"
                 return 0
