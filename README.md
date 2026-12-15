@@ -89,7 +89,7 @@ Once a runtime is set up and stacks are installed, **Runtime**, **Checks** and *
 
 ## Container Stacks
 
-Every stack runs on either runtime, with the same container, volume and network names, all prefixed `ailab-`. The catalog has 20 stacks in three tiers. Eight can be installed today; the other 12 are **planned**: they are listed as *coming soon* and can't be selected.
+Every stack runs on either runtime, with the same container, volume and network names, all prefixed `ailab-`. The catalog has 20 stacks in three tiers. Nine can be installed today; the other 11 are **planned**: they are listed as *coming soon* and can't be selected.
 
 | Tier | Available | Planned |
 |---|---|---|
@@ -110,6 +110,8 @@ Tier 1 needs no GPU and no API keys. By the catalog's estimates it uses about 12
 | **Dashboard** | ailab-dashboard | 8090 | The catalog by tier and phase: what is installed, RAM budget, what to install next | Cloud console |
 | **Monitoring** | ailab-prometheus, ailab-loki, ailab-grafana | 9090, 3100, 3000 | Prometheus (15 days of metrics), Loki (7 days of logs) and Grafana with four provisioned dashboards: Hosts, Containers, GPU, Lab stacks. Grafana's admin password is `GF_SECURITY_ADMIN_PASSWORD` in `.env`. Prometheus and Loki have no password: keep them on a private network | CloudWatch |
 | **Monitoring agent** | ailab-node-exporter, ailab-cadvisor, ailab-alloy (+ ailab-gpu-exporter with an NVIDIA GPU) | 9100, 9180, 9835 | Runs on **every** server, never placed or migrated: host and container metrics (cAdvisor reads the cgroups; no container mounts the Docker or Podman socket) and the lab's container logs from the journal to Loki | CloudWatch agent |
+
+Each stack has a guide in [docs/stacks/](docs/stacks/), and [docs/guides/getting-started.md](docs/guides/getting-started.md) walks through a first install. What has been tested on a real server is in [docs/guides/status.md](docs/guides/status.md).
 
 Each stack belongs to one learning phase: `1-sql`, `2-pipelines`, `3-lakehouse`, `4-streaming`, `5-ai`, `6-mlops`. The catalog (status, tier, phase, RAM, dependencies, skills, cloud equivalent, docs link) lives in `scripts/lib-ai-engineering-lab.sh`; `./scripts/catalog.sh` prints it as JSON.
 

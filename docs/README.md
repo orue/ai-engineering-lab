@@ -2,6 +2,25 @@
 
 Guides for running the lab. Start with the project [README](../README.md) for installing, the menu, updating, troubleshooting and uninstalling.
 
+## Start here
+
+| Guide | What it covers |
+|---|---|
+| [guides/getting-started.md](guides/getting-started.md) | Server sizes, choosing Podman or Docker, the first install end to end, and the menu |
+| [guides/status.md](guides/status.md) | What has been verified on a real server and what has not |
+| [guides/production-limits.md](guides/production-limits.md) | Known limits for production use |
+
+## Stack guides
+
+| Stack | Guide |
+|---|---|
+| PostgreSQL + CloudBeaver | [stacks/postgres.md](stacks/postgres.md) |
+| Object storage (Garage) | [stacks/object-storage.md](stacks/object-storage.md) |
+| LLM gateway | [stacks/llm.md](stacks/llm.md) |
+| JupyterLab | [stacks/jupyter.md](stacks/jupyter.md) |
+| Dashboard | [stacks/dashboard.md](stacks/dashboard.md) |
+| Planned stacks | [stacks/coming-soon.md](stacks/coming-soon.md) |
+
 ## Container runtime
 
 | Guide | What it covers |
