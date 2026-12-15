@@ -106,8 +106,11 @@ options+=("Destroy ALL installed stacks")
 
 selected=""
 if [ "$HAS_GUM" = true ]; then
-    selected=$(printf '%s\n' "${options[@]}" | gum filter \
+    padded=("${options[@]}")
+    ui_pad_all padded
+    selected=$(printf '%s\n' "${padded[@]}" | gum filter \
         --header="What would you like to destroy?" --header.foreground="111" --limit=1) || { echo "Cancelled."; exit 0; }
+    selected=$(ui_rtrim "$selected")
 else
     echo -e "  ${BOLD}What would you like to destroy?${NC}"
     echo

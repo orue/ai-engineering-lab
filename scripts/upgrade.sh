@@ -181,9 +181,12 @@ done
 
 selected=""
 if [ "$HAS_GUM" = true ]; then
-    selected=$(printf '%s\n' "${upgrade_options[@]}" | gum filter \
+    padded=("${upgrade_options[@]}")
+    ui_pad_all padded
+    selected=$(printf '%s\n' "${padded[@]}" | gum filter \
         --header="Which stack would you like to upgrade?" \
         --header.foreground="111" --limit=1) || { echo "Cancelled."; exit 0; }
+    selected=$(ui_rtrim "$selected")
 else
     echo -e "  ${BOLD}Which stack would you like to upgrade to latest?${NC}"
     echo

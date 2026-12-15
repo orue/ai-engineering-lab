@@ -97,8 +97,11 @@ select_stack() {
 
     local selected
     if [ "$HAS_GUM" = true ]; then
-        selected=$(printf '%s\n' "${options[@]}" | gum choose \
+        padded=("${options[@]}")
+        ui_pad_all padded
+        selected=$(printf '%s\n' "${padded[@]}" | gum choose \
             --header="Which stack to migrate?" --header.foreground="111" --limit=1 --height=15) || { echo "Cancelled."; exit 0; }
+        selected=$(ui_rtrim "$selected")
     else
         echo -e "  ${BOLD}Which stack to migrate?${NC}"
         echo
