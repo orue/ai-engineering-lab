@@ -49,7 +49,7 @@ Use a second Garage or a real provider ([OBJECT-STORAGE.md](OBJECT-STORAGE.md)) 
 
 See [MULTI-SERVER.md](MULTI-SERVER.md).
 
-- [ ] **Configure servers** scans both and proposes a placement.
+- [ ] **Set up multi-server mode** scans both and proposes a placement.
 - [ ] The cross-server ports it offers to open are enough for the stacks to reach each other.
 - [ ] With `monitoring` on one and `monitoring-agent` on both, Grafana shows both hosts, their containers and their logs.
 

@@ -39,7 +39,7 @@ require_multi() {
     load_config 2>/dev/null || true
     if [ "${DEPLOYMENT_MODE:-single}" != multi ]; then
         ui_error "This server isn't set up for multi-server."
-        echo "    Run ./scripts/setup-servers.sh (menu: Configure servers) first."
+        echo "    Run ./scripts/setup-servers.sh (menu: Set up multi-server mode) first."
         exit 1
     fi
     if [ "$REGISTRY_SOURCE" != file ]; then
@@ -206,7 +206,7 @@ cmd_add() {
         done <<< "$probe"
         if [ "$their_mode" = multi ] && [ "$their_this" != - ] && [ "$their_this" != "$name" ]; then
             ui_error "$addr is already server '$their_this' in a server list (serial $their_serial)."
-            echo "    Remove it from that list first, or choose Configure servers → Single server on it."
+            echo "    Remove it from that list first, or choose Set up multi-server mode → Single server on it."
             exit 1
         fi
         echo -e "  ${GREEN}✓${NC} SSH and repo"
@@ -231,7 +231,7 @@ cmd_add() {
     fi
     save_and_push
     echo
-    echo "  Next: place stacks on $name (Configure servers), then install them there."
+    echo "  Next: place stacks on $name (Set up multi-server mode), then install them there."
 }
 
 # --- remove ---
@@ -267,7 +267,7 @@ cmd_remove() {
     fi
     if [ "$name" = "$THIS_SERVER" ]; then
         ui_error "$name is this server."
-        echo "    Remove it from another server, or choose Configure servers → Single server here."
+        echo "    Remove it from another server, or choose Set up multi-server mode → Single server here."
         exit 1
     fi
 
@@ -302,7 +302,7 @@ cmd_remove() {
     save_and_push
     echo
     echo "  $name keeps its old copy of the list; the others refuse it, since it's older."
-    echo "  If $name is still in use, choose Configure servers → Single server on it."
+    echo "  If $name is still in use, choose Set up multi-server mode → Single server on it."
 }
 
 # --- Main ---

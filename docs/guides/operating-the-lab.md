@@ -56,7 +56,7 @@ Then use **Switch active runtime** and type `SWITCH`. It stops the stacks on the
 
 ## Several servers
 
-Menu: **Configure servers**, **Migrate a stack to another server**, **Add, remove or check servers**, **Sync server list**. Each server keeps a copy of the server list, with no primary. Any change first asks the others for their copy and refuses if one is newer. The server scan proposes where stacks go and offers firewall rules between servers. The Monitoring agent runs on every server.
+Menu: **Set up multi-server mode**, **Migrate a stack to another server**, **Add, remove or check servers**, **Sync server list**. Each server keeps a copy of the server list, with no primary. Any change first asks the others for their copy and refuses if one is newer. The server scan proposes where stacks go and offers firewall rules between servers. The Monitoring agent runs on every server.
 
 Not verified on two real servers. Read [Multi-server](../MULTI-SERVER.md) and [Known limits](production-limits.md) first.
 

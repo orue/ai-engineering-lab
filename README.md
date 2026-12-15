@@ -62,7 +62,7 @@ All the guides in `docs/` are listed in [docs/README.md](docs/README.md).
 
   System
    13) Scan this server
-   14) Configure servers
+   14) Set up multi-server mode
    15) Migrate a stack to another server
    16) Network access
    17) Firewall (UFW)
@@ -173,7 +173,7 @@ cd ai-engineering-lab
 2. Choose **Container runtime → Set up runtime** (or go straight to **Install a stack**, which asks first). Pick the runtime to start with, Podman or Docker. An installed runtime is offered as the default; if both are installed, you pick one and the other stays installed but unused. The choice is saved as the active runtime (`RUNTIME=` in `.ai-engineering-lab.conf`). Later you can install the other runtime and switch, and the stacks and their data move with you (see [docs/CONTAINER-RUNTIME.md](docs/CONTAINER-RUNTIME.md#switching-the-active-runtime)). You can also run `./scripts/setup-podman.sh` or `./scripts/setup-docker.sh` directly.
 3. Choose **Service URLs** to see where each service is.
 
-Running several servers? Choose **Configure servers** first (or run `./ai-engineering-lab.sh --setup`). Without it the menu assumes a single server.
+Running several servers? Choose **Set up multi-server mode** first (or run `./ai-engineering-lab.sh --setup`). Without it the menu assumes a single server.
 
 You can run `ai-engineering-lab.sh` from any directory, or link it onto your `PATH`:
 
@@ -234,7 +234,7 @@ With gum, use the arrow keys and Enter, and Esc to go back (Esc on the main menu
 | | Backup settings & schedule | Set where backups go, how many to keep, which stacks and extras they include, the days and times of the automatic backup, and an off-site copy on another machine over SSH. Shows the last result (`scripts/backup-schedule.sh`, `docs/BACKUP.md`). |
 | | Edit settings (.env) | Open your `.env` in `$VISUAL`/`$EDITOR` (or nano/vim/vi). Creates it from the template if it doesn't exist. |
 | System | Scan this server | Show this machine's CPU, memory, disk, GPU, OS, provider, network and installed stacks, and save them as its server profile. Needs no root. The header says when there is no scan or it is out of date (`scripts/scan-server.sh`, [docs/SERVER-SCAN.md](docs/SERVER-SCAN.md)). |
-| | Configure servers | Single- or multi-server mode and which stacks run on which server, with a placement proposed from a scan of each server (`scripts/setup-servers.sh`). |
+| | Set up multi-server mode | Single- or multi-server mode and which stacks run on which server, with a placement proposed from a scan of each server (`scripts/setup-servers.sh`). |
 | | Migrate a stack to another server | Move a stack and its data to another server over SSH (`scripts/migrate.sh`). |
 | | Add, remove or check servers | Multi-server only: list the servers, ask each for its runtime, stacks and copy of the server list, or add and remove servers (`scripts/servers.sh`). |
 | | Sync server list | Multi-server only: copy this server's server registry to the other servers, e.g. after one couldn't be reached (`scripts/sync-servers.sh`). |

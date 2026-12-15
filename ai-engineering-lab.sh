@@ -535,9 +535,9 @@ print_servers() {
         hdr_more "$(printf '%-14s %-16s' "$name" "${SERVER_ADDR[$name]}")${DIM}${joined%, }${NC}${marker}"
     done
     if ! this_server_listed; then
-        hdr_more "${YELLOW}This server (${THIS_SERVER:-not set}) isn't in the server list:${NC} Configure servers → Join"
+        hdr_more "${YELLOW}This server (${THIS_SERVER:-not set}) isn't in the server list:${NC} Set up multi-server mode → Join"
     elif [ "${REGISTRY_SOURCE:-}" = legacy ]; then
-        hdr_more "${YELLOW}Older server layout:${NC} Configure servers once to share it with the other servers"
+        hdr_more "${YELLOW}Older server layout:${NC} Set up multi-server mode once to share it with the other servers"
     fi
     local unsynced
     unsynced=$(get_state REGISTRY_UNSYNCED 2>/dev/null || true)
@@ -1906,7 +1906,7 @@ MENU=(
     "env|Edit settings (.env)|Open the settings file (passwords, domains). Creates it from the template if missing."
     "#|System|"
     "scan|Scan this server|Read this machine's CPU, memory, disk, GPU, OS, provider, network and installed stacks, and save them as its server profile. Needs no root and changes nothing else."
-    "servers|Configure servers|Choose single- or multi-server mode and which stacks run on which server."
+    "servers|Set up multi-server mode|Turn multi-server mode on (or back to single server), define the servers and choose which stacks run on which. Other server options appear once it is on."
     "migrate|Migrate a stack to another server|Move a stack and its data to another server over SSH."
     "manage_servers|Add, remove or check servers|Multi-server only: list the servers, ask each one for its runtime, stacks and copy of the server list, or add and remove servers (scripts/servers.sh)."
     "sync_servers|Sync server list|Copy this server's server list to the other servers over SSH, e.g. after one couldn't be reached. Multi-server only."

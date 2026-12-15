@@ -23,7 +23,7 @@ check_migrate_prerequisites() {
     load_config 2>/dev/null || true
     if [ "${DEPLOYMENT_MODE:-single}" != "multi" ]; then
         echo -e "  ${RED}✗${NC} Multi-server mode not active"
-        echo "    Migration requires multi-server mode. Run: ./scripts/setup-servers.sh"
+        echo "    Migration requires multi-server mode. Menu: Set up multi-server mode (or ./scripts/setup-servers.sh)"
         ok=false
     elif [ "$REGISTRY_SOURCE" != file ]; then
         echo -e "  ${RED}✗${NC} No shared server registry${REGISTRY_ERROR:+ ($REGISTRY_ERROR)}"
