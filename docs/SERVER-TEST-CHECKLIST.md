@@ -12,11 +12,11 @@ For each stack: install it, run `./scripts/health.sh`, open its URL, run **Updat
 
 | Stack (install in this order) | Also check | Podman | Docker |
 |---|---|---|---|
-| `postgres` | CloudBeaver opens with the connection set up | [ ] | [ ] |
-| `object-storage` | the buckets exist | [ ] | [ ] |
-| `llm` | a chat request to LiteLLM (port 4000) answers | [ ] | [ ] |
-| `jupyter` | the starter notebook runs from top to bottom | [ ] | [ ] |
-| `dashboard` | states match `health.sh` after installing and removing a stack | [ ] | [ ] |
+| `postgres` | CloudBeaver opens with the connection set up | [ ] | [x] |
+| `object-storage` | the buckets exist | [ ] | [x] |
+| `llm` | a chat request to LiteLLM (port 4000) answers | [ ] | [x] |
+| `jupyter` | the starter notebook runs from top to bottom | [ ] | [x] |
+| `dashboard` | states match `health.sh` after installing and removing a stack | [ ] | [x] |
 | `langfuse` | a LiteLLM call shows up as a trace; a file upload in the UI works from your browser | [ ] | [ ] |
 | `monitoring` | all four Grafana dashboards show data | [ ] | [ ] |
 | `monitoring-agent` | logs reach Loki with container names (`./tests/probe-journal.sh` if they don't) | [ ] | [ ] |

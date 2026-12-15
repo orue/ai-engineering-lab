@@ -121,6 +121,10 @@ sudo hostnamectl hostname ai-engineering-lab  # set
 
 macOS supports mDNS natively — no extra software needed on the Mac side.
 
+### Allow Local Network access
+
+If Chrome shows `ERR_ADDRESS_UNREACHABLE` but `ping` and `curl` in Terminal work, macOS is blocking the app. Open **System Settings → Privacy & Security → Local Network** and turn it on for Chrome and for any GUI database or S3 client you use.
+
 ### Browser bookmarks
 
 Save your most-used service URLs as bookmarks or a bookmark folder for quick access.
