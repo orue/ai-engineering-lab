@@ -19,7 +19,7 @@ const subscribe = (onChange: () => void) => {
   return () => removeEventListener("hashchange", onChange);
 };
 
-const TABS = [["", "Overview"], ["catalog", "Catalog"], ["path", "Learning path"], ["docs", "Docs"]];
+const TABS = [["", "Overview"], ["catalog", "Catalog"], ["docs", "Docs"], ["path", "Learning path"]];
 
 function storedTheme() {
   try {
