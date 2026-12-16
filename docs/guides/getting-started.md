@@ -68,7 +68,7 @@ All five are verified on Docker. [Status](status.md) lists everything else.
 
 Arrow keys and Enter move, Esc goes back, `q` quits. Without the optional `gum` tool you type option numbers. Quitting leaves services running.
 
-The options you'll use most: **Install a stack**, **Health check**, **Service URLs**, **View service logs**, **Edit settings (.env)**, **Remove a stack** (keep data or delete everything) and **Back up now**. Options marked destructive ask before deleting. The full list is in the [Menu reference](../../README.md#menu-reference). Each option is also a script in `scripts/`; `./scripts/health.sh` is the health check.
+The options you'll use most: **Install a stack**, **Health check**, **Service URLs**, **View service logs**, **Edit settings (.env)**, **Remove a stack** (keep data or delete everything) and **Back up now**. Options marked destructive ask before deleting. The full list is in the [Menu reference](../MENU.md). Each option is also a script in `scripts/`; `./scripts/health.sh` is the health check.
 
 ## Where things live
 

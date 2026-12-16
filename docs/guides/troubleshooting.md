@@ -65,7 +65,7 @@ Service and container names are in each [stack guide](../README.md#stack-guides)
 | Problem | Cause and fix |
 |---|---|
 | Changed `POSTGRES_PASSWORD`, logins still use the old one | PostgreSQL sets it when the volume is created. Use `ALTER ROLE`, then update `.env` |
-| New variables missing from `.env` after `git pull` | Your `.env` isn't updated for you. Compare it with `.env.example` ([README](../../README.md#updating)) |
+| New variables missing from `.env` after `git pull` | Your `.env` isn't updated for you. Compare it with `.env.example` ([details](../OPERATIONS-REFERENCE.md#updating)) |
 | A config change on the server disappeared | Update copies config files from the repo. Change the repo |
 | Logs fill the disk | [Log management](../LOG-MANAGEMENT.md) |
 

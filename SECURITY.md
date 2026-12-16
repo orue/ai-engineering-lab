@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Only the latest version on the `main` branch is supported. Fixes are not backported; update with `git pull` and **Update containers → Update All** (see [Updating](README.md#updating)).
+Only the latest version on the `main` branch is supported. Fixes are not backported; update with `git pull` and **Update containers → Update All** (see [Updating](docs/OPERATIONS-REFERENCE.md#updating)).
 
 ## Reporting a vulnerability
 
@@ -33,4 +33,4 @@ Out of scope:
 
 ## How the lab is meant to be secured
 
-[Security Notes](README.md#security-notes) in the README describes the security model: rootless Podman by default, what uses `sudo`, where secrets are stored, which ports are published, and why rootful Docker's published ports aren't filtered by UFW.
+[Security Notes](docs/SECURITY-NOTES.md) in the README describes the security model: rootless Podman by default, what uses `sudo`, where secrets are stored, which ports are published, and why rootful Docker's published ports aren't filtered by UFW.

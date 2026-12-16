@@ -1,6 +1,6 @@
 # Documentation
 
-Guides for running the lab. Start with the project [README](../README.md) for installing, the menu, updating, troubleshooting and uninstalling.
+Guides for the lab. Start with the project [README](../README.md) for what it is and why, then [Getting started](guides/getting-started.md).
 
 ## Start here
 
@@ -28,6 +28,17 @@ Guides for running the lab. Start with the project [README](../README.md) for in
 | Monitoring | [stacks/monitoring.md](stacks/monitoring.md) |
 | Monitoring agent | [stacks/monitoring-agent.md](stacks/monitoring-agent.md) |
 | Planned stacks | [stacks/coming-soon.md](stacks/coming-soon.md) |
+
+## Reference
+
+| Guide | What it covers |
+|---|---|
+| [STACKS.md](STACKS.md) | Every stack: tier, ports, what it is, its cloud equivalent, and what to open after the first install |
+| [MENU.md](MENU.md) | Every menu option, the pinned header and the environment variables |
+| [REQUIREMENTS.md](REQUIREMENTS.md) | OS, runtime and memory needs, supported environments, how the scan recommends stacks |
+| [OPERATIONS-REFERENCE.md](OPERATIONS-REFERENCE.md) | Service, update, backup, firewall and uninstall commands by hand, and troubleshooting snippets |
+| [SECURITY-NOTES.md](SECURITY-NOTES.md) | Where ports answer, passwords, `sudo`, secrets and the rootful Docker and UFW caveat |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | How a stack is deployed, the design, and the project structure |
 
 ## Container runtime
 
