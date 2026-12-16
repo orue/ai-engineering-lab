@@ -1,4 +1,4 @@
-# AI-LAB
+# <img src="assets/logo/ailab-mark-dark.svg" alt="" width="36" height="36"> AI-LAB
 
 ![AI-LAB: a toolbox for AI engineers](assets/ai-lab-toolbox.png)
 
