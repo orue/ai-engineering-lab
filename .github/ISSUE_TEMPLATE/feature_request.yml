@@ -1,0 +1,19 @@
+name: Feature or stack request
+description: Suggest an improvement or a new stack
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What would you like, and why?
+      description: What you are trying to do and what is missing today.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What have you tried instead?
+  - type: markdown
+    attributes:
+      value: |
+        A new stack has to work on both Podman and Docker. See [Adding a stack](https://github.com/orue/ai-engineering-lab/blob/main/CONTRIBUTING.md#adding-a-stack).

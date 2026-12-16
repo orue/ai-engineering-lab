@@ -1,0 +1,52 @@
+name: Bug report
+description: Something doesn't work as the documentation says
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting it. **Don't paste passwords, tokens or the contents of `.env`.** Remove them from any logs first. Security problems go through [private reporting](https://github.com/orue/ai-engineering-lab/security/advisories/new), not an issue.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The script or menu option you used, in order.
+    validations:
+      required: true
+  - type: dropdown
+    id: runtime
+    attributes:
+      label: Runtime
+      options:
+        - Podman (rootless)
+        - Docker rootful
+        - Docker rootless
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: ubuntu
+    attributes:
+      label: Ubuntu version
+      placeholder: "24.04"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Project version
+      description: Output of `./ai-engineering-lab.sh --version`
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Output or logs
+      description: For example `systemctl --user status <service>` and `journalctl --user -xeu <service>` (Podman), or `docker compose logs` (Docker).
+      render: shell
