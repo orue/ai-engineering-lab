@@ -17,6 +17,7 @@ Guides for the lab. Start with the project [README](../README.md) for what it is
 | [guides/getting-started.md](guides/getting-started.md) | Server sizes, choosing Podman or Docker, the first install end to end, and the menu |
 | [guides/learning-path.md](guides/learning-path.md) | A route through the six learning phases, using what is installable today |
 | [guides/accessing-the-lab.md](guides/accessing-the-lab.md) | LAN, SSH tunnels, the publish address, firewalls and known gotchas |
+| [access/README.md](access/README.md) | The commands to reach each stack from macOS and Windows |
 | [guides/operating-the-lab.md](guides/operating-the-lab.md) | Health, updates, backups, switching runtimes, several servers, removal |
 | [guides/troubleshooting.md](guides/troubleshooting.md) | Symptoms and fixes |
 | [guides/status.md](guides/status.md) | What has been verified on a real server and what has not |
