@@ -1,0 +1,75 @@
+{
+ "schema": 1,
+ "generated": "2026-12-16T18:58:22Z",
+ "mode": "multi",
+ "this_server": "brisa",
+ "registry_serial": 7,
+ "servers": [
+  {
+   "name": "atlas",
+   "address": "192.168.1.20",
+   "profile": {
+    "scanned_at": "2026-12-15T09:38:22Z",
+    "arch": "x86_64",
+    "cpu_model": "AMD Ryzen 7 7700",
+    "cpus": 16,
+    "ram_total_mb": 32000,
+    "disk_free_storage_gb": 210,
+    "gpu": "nvidia",
+    "gpu_model": "RTX 4070",
+    "gpu_count": 1,
+    "gpu_vram_mb": 12282,
+    "os_id": "ubuntu",
+    "os_version": "24.04"
+   },
+   "placed": [
+    "llm",
+    "jupyter"
+   ]
+  },
+  {
+   "name": "brisa",
+   "address": "192.168.1.21",
+   "profile": {
+    "scanned_at": "2026-12-15T09:38:22Z",
+    "arch": "x86_64",
+    "cpu_model": "Intel Core i5-12400",
+    "cpus": 8,
+    "ram_total_mb": 16000,
+    "disk_free_storage_gb": 210,
+    "gpu": "none",
+    "gpu_model": null,
+    "gpu_count": 0,
+    "gpu_vram_mb": 0,
+    "os_id": "ubuntu",
+    "os_version": "24.04"
+   },
+   "placed": [
+    "postgres",
+    "object-storage",
+    "langfuse",
+    "dashboard",
+    "monitoring"
+   ]
+  },
+  {
+   "name": "cobre",
+   "address": "192.168.1.22",
+   "profile": {
+    "scanned_at": "2026-12-15T09:38:22Z",
+    "arch": "x86_64",
+    "cpu_model": "Intel N100",
+    "cpus": 4,
+    "ram_total_mb": 8000,
+    "disk_free_storage_gb": 210,
+    "gpu": "none",
+    "gpu_model": null,
+    "gpu_count": 0,
+    "gpu_vram_mb": 0,
+    "os_id": "ubuntu",
+    "os_version": "24.04"
+   },
+   "placed": []
+  }
+ ]
+}

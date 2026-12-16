@@ -1,0 +1,68 @@
+{
+ "schema": 1,
+ "updated": "2026-12-16T18:58:22Z",
+ "lab_version": "0.3.0",
+ "runtime": "podman",
+ "this_server": "brisa",
+ "host_ram_mb": 16000,
+ "backup": {
+  "result": "ok",
+  "last_run": 1797361102,
+  "last_ok": 1797361102
+ },
+ "stacks": {
+  "postgres": {
+   "state": "running",
+   "services": {
+    "ailab-postgres.service": "running",
+    "ailab-pgadmin.service": "running"
+   }
+  },
+  "object-storage": {
+   "state": "running",
+   "services": {
+    "ailab-garage.service": "running"
+   }
+  },
+  "llm": {
+   "state": "elsewhere"
+  },
+  "jupyter": {
+   "state": "elsewhere"
+  },
+  "langfuse": {
+   "state": "failed",
+   "services": {
+    "ailab-clickhouse.service": "failed",
+    "ailab-valkey.service": "failed",
+    "ailab-langfuse-worker.service": "failed",
+    "ailab-langfuse-web.service": "failed"
+   }
+  },
+  "pipelines": {
+   "state": "not-installed"
+  },
+  "dashboard": {
+   "state": "running",
+   "services": {
+    "ailab-dashboard.service": "running"
+   }
+  },
+  "monitoring": {
+   "state": "partial",
+   "services": {
+    "ailab-prometheus.service": "stopped",
+    "ailab-loki.service": "running",
+    "ailab-grafana.service": "running"
+   }
+  },
+  "monitoring-agent": {
+   "state": "running",
+   "services": {
+    "ailab-node-exporter.service": "running",
+    "ailab-cadvisor.service": "running",
+    "ailab-alloy.service": "running"
+   }
+  }
+ }
+}

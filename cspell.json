@@ -6,7 +6,12 @@
     "assets/**/*.svg",
     ".claude/**",
     ".git/**",
-    "examples/starter-pipeline/eval/eval_set.jsonl"
+    "examples/starter-pipeline/eval/eval_set.jsonl",
+    "**/node_modules/**",
+    "dashboard/dist/**",
+    "dashboard/package-lock.json",
+    "dashboard/sample/**/*.json",
+    "dashboard/prototype/**"
   ],
   "words": [
     "rtrim",
@@ -301,6 +306,12 @@
     "virbr",
     "tolower",
     "pwned",
-    "riscv"
+    "riscv",
+    "nosniff",
+    "brisa",
+    "cobre",
+    "Ryzen",
+    "nums",
+    "vite"
   ]
 }

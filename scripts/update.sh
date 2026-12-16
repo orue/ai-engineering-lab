@@ -127,17 +127,14 @@ update_stack() {
 update_dashboard() {
     echo "Updating Dashboard..."
 
-    # Pull newer images (no restart yet: the site and catalog go in first)
-    local -a pairs
-    local pair
-    mapfile -t pairs < <(stack_image_services dashboard)
-    for pair in "${pairs[@]}"; do
-        pull_and_restart "$(pinned_image "${pair% *}")"
-    done
+    # Rebuild first; the restart below picks the new image up.
+    build_stack_image dashboard --pull
 
-    echo "  Refreshing the site and catalog.json..."
+    echo "  Refreshing catalog.json..."
     seed_dashboard
     refresh_dashboard_status
+
+    sync_status_timer
 
     echo "  Restarting the dashboard..."
     if is_docker; then
@@ -165,6 +162,7 @@ update_all() {
             run_stack_update "$stack"
         fi
     done
+    sync_status_timer
 }
 
 # Update one stack: its own update_<stack> function when it has one (only

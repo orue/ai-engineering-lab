@@ -1,6 +1,6 @@
 # Managed by ai-engineering-lab: ailab-dashboard.container
-# A static file server: the site, catalog.json and status.json live in the
-# dashboard-app volume. No runtime socket is mounted.
+# A static file server: the site is in the image (images/dashboard/), the lab's
+# JSON files in the dashboard-app volume. No runtime socket is mounted.
 [Unit]
 Description=AI-LAB Dashboard
 After=ailab-dashboard-network.service
@@ -8,18 +8,16 @@ Requires=ailab-dashboard-network.service
 
 [Container]
 ContainerName=ailab-dashboard
-Image=docker.io/library/caddy:2.11.2-alpine
-Exec=caddy file-server --root /srv --listen :80
+Image=localhost/ailab-dashboard:2026-12-16
 PublishPort=8090:80
 Network=ailab-dashboard.network
 Network=ailab-net.network
 PodmanArgs=--memory=128m
-Volume=ailab-dashboard-app.volume:/srv:Z,ro
+Volume=ailab-dashboard-app.volume:/lab:Z,ro
 HealthCmd=wget -qO /dev/null http://localhost:80/ || exit 1
 HealthInterval=30s
 HealthTimeout=10s
 HealthRetries=5
-AutoUpdate=registry
 
 [Service]
 Restart=on-failure

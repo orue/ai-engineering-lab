@@ -47,6 +47,21 @@ jobs:
           python3 -m unittest discover -s examples/mcp-lab-server -v
           python3 -m unittest discover -s examples/starter-pipeline/eval -v
 
+  dashboard:
+    name: Dashboard build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 24
+      # Type check and build, installed the way the image does it.
+      - name: Build
+        working-directory: dashboard
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
+
   quadlets:
     name: Quadlet files
     runs-on: ubuntu-24.04

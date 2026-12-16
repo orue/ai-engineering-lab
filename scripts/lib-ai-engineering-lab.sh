@@ -203,7 +203,7 @@ declare -A STACK_IMAGES=(
     [jupyter]="localhost/ailab-jupyter:2026-12-03"
     [langfuse]="docker.io/clickhouse/clickhouse-server:26.3.62.3,docker.io/valkey/valkey:8.1.4-alpine,docker.langfuse.com/langfuse/langfuse-worker:4.95.0,docker.langfuse.com/langfuse/langfuse:4.95.0"
     [pipelines]="localhost/ailab-pipelines:2026-12-09"
-    [dashboard]="docker.io/library/caddy:2.11.2-alpine"
+    [dashboard]="localhost/ailab-dashboard:2026-12-16"
     [monitoring]="quay.io/prometheus/prometheus:v3.16.0,docker.io/grafana/loki:3.7.11,docker.io/grafana/grafana:13.3.2"
     [monitoring-agent]="quay.io/prometheus/node-exporter:v1.13.1,ghcr.io/google/cadvisor:v0.61.1,docker.io/grafana/alloy:v1.22.0"
 )
@@ -392,13 +392,16 @@ declare -A STACK_BOOKS=()
 
 # pull (the default) or build: an image built here from STACK_BUILD_FILES
 # (Dockerfile,lock file), relative to the repository.
-declare -A STACK_BUILD=([jupyter]=build [pipelines]=build)
+declare -A STACK_BUILD=([jupyter]=build [pipelines]=build [dashboard]=build)
 declare -A STACK_BUILD_FILES=(
     [jupyter]="images/jupyter/Dockerfile,images/jupyter/requirements.lock"
     [pipelines]="images/pipelines/Dockerfile,images/pipelines/requirements.lock,images/pipelines/ailab-api"
+    [dashboard]="images/dashboard/Dockerfile,dashboard/package-lock.json"
 )
+# The folder a build reads, when it isn't images/<stack>/.
+declare -A STACK_BUILD_CONTEXT=([dashboard]=dashboard)
 # The image each build starts from, and the one used with a usable NVIDIA GPU.
-declare -A STACK_BASE_IMAGE=([jupyter]="quay.io/jupyter/scipy-notebook:2026-12-03" [pipelines]="docker.io/apache/airflow:3.3.2")
+declare -A STACK_BASE_IMAGE=([jupyter]="quay.io/jupyter/scipy-notebook:2026-12-03" [pipelines]="docker.io/apache/airflow:3.3.2" [dashboard]="docker.io/library/caddy:2.11.2-alpine")
 declare -A STACK_BASE_IMAGE_GPU=([jupyter]="quay.io/jupyter/pytorch-notebook:cuda12-2026-12-03")
 
 declare -A STACK_S3_TESTED=(
@@ -1769,7 +1772,8 @@ build_stack_image() {
     echo "Building ${STACK_IMAGES[$stack]} (the first build takes a few minutes)..."
     # shellcheck disable=SC2086  # $2 is empty or one flag
     engine build ${2:-} --build-arg "BASE=$base" -t "${STACK_IMAGES[$stack]}" \
-        "$PROJECT_DIR/images/$stack"
+        -f "$PROJECT_DIR/images/$stack/Dockerfile" \
+        "$PROJECT_DIR/${STACK_BUILD_CONTEXT[$stack]:-images/$stack}"
 }
 
 # Build the image only if it isn't there, so a stack can be started on a
@@ -2210,6 +2214,10 @@ write_agent_container_names() {
 # Nothing is written to the repo: generated files go into the volume through a
 # helper container.
 
+# The version of the dashboard's JSON files (docs/stacks/dashboard.md). Raise it
+# when a field is removed, renamed or changes meaning; adding one doesn't.
+DASHBOARD_SCHEMA=1
+
 # json_str <text> — the text as a JSON string, escaped.
 json_str() {
     local s="$1"
@@ -2237,51 +2245,110 @@ json_list() {
     printf '[%s]' "$out"
 }
 
-# The site (configs/dashboard) and a fresh catalog.json into ailab-dashboard-app. Also
-# clears what the previous dashboard left there. Shared by install-dashboard.sh
-# and update.sh. Runs in a subshell so its temp dir is always removed. Needs
+# A fresh catalog.json into ailab-dashboard-app; the site itself is in the image.
+# Shared by install-dashboard.sh, update.sh and apply_registry_here. Needs
 # PROJECT_DIR set by the caller.
-seed_dashboard() (
-    local tmp
-    tmp=$(mktemp -d) || { ui_error "Could not create a temp dir"; exit 1; }
-    trap 'rm -rf "$tmp"' EXIT
-    "$PROJECT_DIR/scripts/catalog.sh" > "$tmp/catalog.json" || exit 1
-    cp "$PROJECT_DIR/configs/dashboard/index.html" "$PROJECT_DIR/configs/dashboard/style.css" \
-        "$PROJECT_DIR/configs/dashboard/app.js" "$tmp/"
-    engine run --rm -v ailab-dashboard-app:/data:Z -v "$tmp:/src:ro" "$HELPER_IMAGE" sh -c '
-        cp /src/index.html /src/style.css /src/app.js /src/catalog.json /data/
-        rm -rf /data/marked.min.js /data/purify.min.js /data/config.json /data/docs
-    '
-)
+seed_dashboard() {
+    local catalog
+    catalog=$("$PROJECT_DIR/scripts/catalog.sh") || return 1
+    printf '%s\n' "$catalog" | _dashboard_write catalog.json
+}
 
-# status.json: what is installed and running on this server, from the one
-# batched state query (refresh_states). Needs the dashboard volume; does
-# nothing when the dashboard isn't installed or the runtime can't be queried.
-write_dashboard_status() {
-    engine volume inspect ailab-dashboard-app &>/dev/null || return 0
-    refresh_states --no-sudo
-    [ "$STATES_KNOWN" = true ] && [ "$RT_STATUS" = ok ] || return 0
-    load_config 2>/dev/null || true
+# This server's name, the same in status.json and servers.json. Needs load_config.
+this_server_name() { echo "${THIS_SERVER:-$(hostname -s 2>/dev/null || echo local)}"; }
 
-    local stack svc st state running stopped total used=0 first=true first_svc json
+# The scan fields the dashboard may show. It has no login, so this is a short
+# list: no public addresses, open ports, firewall state or provider.
+_DASHBOARD_PROFILE_TEXT=(scanned_at arch cpu_model gpu gpu_model os_id os_version)
+_DASHBOARD_PROFILE_NUMBERS=(cpus ram_total_mb disk_free_storage_gb gpu_count gpu_vram_mb)
+
+# _profile_json <profile file> — those fields as an object, unknown ones as
+# null; "null" when there is no profile this version can read.
+_profile_json() {
+    local file="$1" key v sep=""
+    if [ "$(server_profile_get format "$file" || true)" != "$SERVER_PROFILE_FORMAT" ]; then
+        printf 'null'
+        return 0
+    fi
+    printf '{'
+    for key in "${_DASHBOARD_PROFILE_TEXT[@]}"; do
+        v=$(server_profile_get "$key" "$file" || true)
+        case "$v" in ""|unknown) v=null ;; *) v=$(json_str "$v") ;; esac
+        printf '%s"%s":%s' "$sep" "$key" "$v"
+        sep=,
+    done
+    for key in "${_DASHBOARD_PROFILE_NUMBERS[@]}"; do
+        v=$(server_profile_get "$key" "$file" || true)
+        [[ "$v" =~ ^(0|[1-9][0-9]*)$ ]] || v=null
+        printf ',"%s":%s' "$key" "$v"
+    done
+    printf '}'
+}
+
+# servers.json: every server in the registry (or just this one), what is placed
+# on it and its last scan. Never scans, and never includes the SSH user or repo
+# path. Needs load_config.
+dashboard_servers_json() {
+    local here mode="${DEPLOYMENT_MODE:-single}" name address profile placed sep=""
+    local serial="${REGISTRY_SERIAL:-0}"
+    local -a names
+    here=$(this_server_name)
+    if [ "$mode" = multi ] && [ ${#SERVER_NAMES[@]} -gt 0 ]; then
+        names=("${SERVER_NAMES[@]}")
+    else
+        mode=single
+        names=("$here")
+    fi
+    [[ "$serial" =~ ^[0-9]+$ ]] || serial=0
+    printf '{"schema":%s,"generated":%s,' "$DASHBOARD_SCHEMA" "$(json_str "$(date -u +%Y-%m-%dT%H:%M:%SZ)")"
+    printf '"mode":%s,"this_server":%s,"registry_serial":%s,"servers":[' \
+        "$(json_str "$mode")" "$(json_str "$here")" "$serial"
+    for name in "${names[@]}"; do
+        address=null placed=""
+        if [ "$mode" = multi ]; then
+            address=$(json_str "${SERVER_ADDR[$name]:-}")
+            placed=$(stacks_on_server "$name")
+        fi
+        # This server's own scan is the newest; the others come from placement.
+        profile="$AI_ENGINEERING_LAB_SERVER_PROFILES/$name"
+        if [ "$name" = "$here" ] && [ -r "$AI_ENGINEERING_LAB_PROFILE" ]; then
+            profile="$AI_ENGINEERING_LAB_PROFILE"
+        fi
+        printf '%s{"name":%s,"address":%s,"placed":%s,"profile":%s}' "$sep" \
+            "$(json_str "$name")" "$address" "$(json_list "$placed")" "$(_profile_json "$profile")"
+        sep=,
+    done
+    printf ']}\n'
+}
+
+# What is installed and running on this server, as "key value" lines. Needs
+# refresh_states and load_config. It is what another server sends over SSH: the
+# receiver checks every line and builds the JSON itself (dashboard_status_json).
+_status_report() {
+    local stack svc st state running total used=0 lines
     local -a svcs
-    json="{\"updated\":$(json_str "$(date -u +%Y-%m-%dT%H:%M:%SZ)"),"
-    json+="\"runtime\":$(json_str "${AI_ENGINEERING_LAB_RUNTIME:-}"),"
-    json+="\"host_ram_mb\":$(host_ram_mb),"
-    json+="\"this_server\":$(json_str "${THIS_SERVER:-}"),"
-    local stacks_json=""
+    printf 'schema %s\n' "$DASHBOARD_SCHEMA"
+    printf 'updated %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    printf 'lab_version %s\n' "$(cat "$_AI_ENGINEERING_LAB_REPO/VERSION" 2>/dev/null || echo unknown)"
+    printf 'runtime %s\n' "${AI_ENGINEERING_LAB_RUNTIME:-}"
+    printf 'host_ram_mb %s\n' "$(host_ram_mb)"
+    local result last_run last_ok
+    if result=$(backup_status_get result); then
+        last_run=$(backup_status_get last_run) || last_run=""
+        last_ok=$(backup_status_get last_ok) || last_ok=""
+        [[ "$last_run" =~ ^[0-9]+$ ]] || last_run=null
+        [[ "$last_ok" =~ ^[0-9]+$ ]] || last_ok=null
+        printf 'backup %s %s %s\n' "$result" "$last_run" "$last_ok"
+    fi
     for stack in "${STACK_ORDER[@]}"; do
-        running=0 stopped=0 total=0 first_svc=true
-        local svcs_json=""
+        running=0 total=0 lines=""
         IFS=',' read -ra svcs <<< "${STACK_SERVICES[$stack]}"
         for svc in "${svcs[@]}"; do
             st="${SVC_STATE[$svc]:-}"
             [ -n "$st" ] || continue
             total=$((total + 1))
-            [ "$st" = running ] && running=$((running + 1)) || stopped=$((stopped + 1))
-            [ "$first_svc" = true ] || svcs_json+=","
-            first_svc=false
-            svcs_json+="$(json_str "$svc"):$(json_str "$st")"
+            [ "$st" != running ] || running=$((running + 1))
+            lines+="service $svc $st"$'\n'
         done
         if [ "$total" -eq 0 ]; then
             state="not-installed"
@@ -2289,16 +2356,170 @@ write_dashboard_status() {
             if stack_external "$stack"; then state="external"; fi
         elif [ "$running" -eq "${#svcs[@]}" ]; then state="running"
         elif [ "$running" -gt 0 ]; then state="partial"
-        elif [[ "$svcs_json" == *'"failed"'* ]]; then state="failed"
+        elif [[ "$lines" == *" failed"$'\n'* ]]; then state="failed"
         else state="stopped"
         fi
         [ "$total" -eq 0 ] || used=$((used + ${STACK_RAM_MB[$stack]:-0}))
-        [ "$first" = true ] || stacks_json+=","
-        first=false
-        stacks_json+="$(json_str "$stack"):{\"state\":$(json_str "$state"),\"host\":$(json_str "$(get_stack_host "$stack")"),\"services\":{$svcs_json}}"
+        printf 'stack %s %s\n%s' "$stack" "$state" "$lines"
     done
-    json+="\"installed_ram_mb\":$used,\"stacks\":{$stacks_json}}"
-    printf '%s\n' "$json" | volume_write_file ailab-dashboard-app status.json
+    printf 'installed_ram_mb %s\n' "$used"
+}
+
+# dashboard_status_json <server> — a status report on stdin as status.json.
+# Fails, printing nothing, on any line it doesn't expect: the report may come
+# from another server. Needs load_config.
+dashboard_status_json() {
+    local server="$1" key a b c extra
+    local updated="" version="" runtime="" host_ram="" used="" schema="" backup=null
+    local stacks="" stack="" state="" services=""
+    local num='^(0|[1-9][0-9]{0,11})$' name='^[a-z0-9][a-z0-9-]{0,63}$'
+
+    _close_stack() {
+        [ -n "$stack" ] || return 0
+        stacks+="${stacks:+,}$(json_str "$stack"):{\"state\":$(json_str "$state"),\"host\":$(json_str "$(get_stack_host "$stack")"),\"services\":{$services}}"
+        stack="" services=""
+    }
+
+    while read -r key a b c extra; do
+        [ -z "$extra" ] || return 1
+        case "$key" in
+            schema) [ "$a" = "$DASHBOARD_SCHEMA" ] || return 1; schema="$a" ;;
+            updated) [[ "$a" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] || return 1; updated="$a" ;;
+            lab_version) [[ "$a" =~ ^[A-Za-z0-9.+_-]{1,32}$ ]] || return 1; version="$a" ;;
+            runtime) [[ "$a" =~ ^(podman|docker)?$ ]] || return 1; runtime="$a" ;;
+            host_ram_mb) [[ "$a" =~ $num ]] || return 1; host_ram="$a" ;;
+            installed_ram_mb) [[ "$a" =~ $num ]] || return 1; used="$a" ;;
+            backup)
+                [[ "$a" =~ ^[A-Za-z0-9_-]{1,32}$ ]] || return 1
+                [[ "$b" =~ $num || "$b" = null ]] || return 1
+                [[ "$c" =~ $num || "$c" = null ]] || return 1
+                backup="{\"result\":$(json_str "$a"),\"last_run\":$b,\"last_ok\":$c}" ;;
+            stack)
+                [[ "$a" =~ $name ]] || return 1
+                case "$b" in running|partial|failed|stopped|not-installed|elsewhere|external) ;; *) return 1 ;; esac
+                _close_stack
+                stack="$a" state="$b" ;;
+            service)
+                [ -n "$stack" ] && [[ "$a" =~ ^[a-z0-9][a-z0-9-]{0,63}\.service$ ]] || return 1
+                case "$b" in running|stopped|failed) ;; *) return 1 ;; esac
+                services+="${services:+,}$(json_str "$a"):$(json_str "$b")" ;;
+            *) return 1 ;;
+        esac
+    done
+    _close_stack
+    [ -n "$schema" ] && [ -n "$updated" ] && [ -n "$host_ram" ] && [ -n "$used" ] || return 1
+    printf '{"schema":%s,"updated":"%s","lab_version":%s,"runtime":%s,"host_ram_mb":%s,"this_server":%s,"backup":%s,"installed_ram_mb":%s,"stacks":{%s}}\n' \
+        "$schema" "$updated" "$(json_str "$version")" "$(json_str "$runtime")" "$host_ram" \
+        "$(json_str "$server")" "$backup" "$used" "$stacks"
+}
+
+# The other server the dashboard is placed on, or nothing. Needs load_config.
+dashboard_remote_host() {
+    [ "${DEPLOYMENT_MODE:-single}" = multi ] || return 0
+    local host
+    host=$(server_of_stack dashboard)
+    [ -n "$host" ] && [ -n "${THIS_SERVER:-}" ] && [ "$host" != "$THIS_SERVER" ] \
+        && [ -n "${SERVER_ADDR[$host]:-}" ] || return 0
+    echo "$host"
+}
+
+# stdin into a file in the dashboard volume, swapped in whole so the page never
+# reads half of one. Usage: _dashboard_write <path in the volume>
+_dashboard_write() {
+    # The script is for the container's sh, so $1 stays unexpanded here.
+    # shellcheck disable=SC2016
+    engine run --rm -i -v "ailab-dashboard-app:/v:Z" "$HELPER_IMAGE" sh -c '
+        f="/v/$1"
+        mkdir -p "$(dirname "$f")" && cat > "$f.tmp" && chmod 644 "$f.tmp" && mv -f "$f.tmp" "$f"
+    ' sh "$1"
+}
+
+# status.json and servers.json into the dashboard volume here, or, when the
+# dashboard is on another server, this server's report to it over SSH. Does
+# nothing when there is no dashboard or the runtime can't be queried.
+write_dashboard_status() {
+    load_config 2>/dev/null || true
+    local remote report
+    remote=$(dashboard_remote_host)
+    [ -n "$remote" ] || engine volume inspect ailab-dashboard-app &>/dev/null || return 0
+    refresh_states --no-sudo
+    [ "$STATES_KNOWN" = true ] && [ "$RT_STATUS" = ok ] || return 0
+    load_config 2>/dev/null || true
+    report=$(_status_report)
+
+    if [ -n "$remote" ]; then
+        server_ssh "$remote" \
+            "cd ${SERVER_REPO[$remote]} && ./scripts/sync-servers.sh --receive-status $THIS_SERVER" \
+            <<< "$report" >/dev/null
+        return
+    fi
+    local json
+    json=$(dashboard_status_json "$(this_server_name)" <<< "$report") || return 1
+    printf '%s\n' "$json" | _dashboard_write status.json
+    dashboard_servers_json | _dashboard_write servers.json
+}
+
+# Take another server's status report on stdin into status/<name>.json.
+# Usage: receive_dashboard_status <server name>
+receive_dashboard_status() {
+    local name="$1" json
+    load_config 2>/dev/null || true
+    if [ -z "${SERVER_ADDR[$name]:-}" ] || [ "$name" = "${THIS_SERVER:-}" ]; then
+        echo "Rejected: '$name' isn't another server in this list"
+        return 1
+    fi
+    if [ "$(runtime_status)" != ok ] || ! engine volume inspect ailab-dashboard-app &>/dev/null; then
+        echo "Rejected: no dashboard here"
+        return 3
+    fi
+    if ! json=$(head -c 65536 | dashboard_status_json "$name"); then
+        echo "Rejected: not a status report this version reads"
+        return 1
+    fi
+    printf '%s\n' "$json" | _dashboard_write "status/$name.json"
+}
+
+# ── Status timer: the same write, once a minute (scripts/status-timer.sh) ──
+
+STATUS_UNIT="ai-engineering-lab-status"
+
+status_timer_installed() { [ -f "$BACKUP_UNIT_DIR/$STATUS_UNIT.timer" ]; }
+
+# Wanted where the dashboard is installed, and, with several servers, on every
+# other server once the dashboard is placed on one.
+status_timer_wanted() {
+    load_config 2>/dev/null || true
+    [ -n "$(dashboard_remote_host)" ] && return 0
+    is_local_stack dashboard && is_stack_installed dashboard
+}
+
+status_timer_enable() {
+    command -v systemctl &>/dev/null || return 1
+    local script="$_AI_ENGINEERING_LAB_REPO/scripts/status-timer.sh"
+    script="${script//%/%%}"
+    mkdir -p "$BACKUP_UNIT_DIR" || return 1
+    printf '[Unit]\nDescription=AI-LAB dashboard status\n\n[Service]\nType=oneshot\nExecStart="%s" run\nTimeoutStartSec=50\nNice=10\n' \
+        "$script" > "$BACKUP_UNIT_DIR/$STATUS_UNIT.service" || return 1
+    printf '[Unit]\nDescription=AI-LAB dashboard status\n\n[Timer]\nOnStartupSec=1min\nOnUnitActiveSec=1min\nAccuracySec=5s\n\n[Install]\nWantedBy=timers.target\n' \
+        > "$BACKUP_UNIT_DIR/$STATUS_UNIT.timer" || return 1
+    systemctl --user daemon-reload && systemctl --user enable --now "$STATUS_UNIT.timer"
+}
+
+status_timer_disable() {
+    status_timer_installed || return 0
+    systemctl --user disable --now "$STATUS_UNIT.timer" 2>/dev/null || true
+    rm -f "$BACKUP_UNIT_DIR/$STATUS_UNIT.timer" "$BACKUP_UNIT_DIR/$STATUS_UNIT.service"
+    systemctl --user daemon-reload 2>/dev/null || true
+}
+
+# Turn the timer on or off to match. Best effort.
+sync_status_timer() {
+    if status_timer_wanted; then
+        status_timer_installed || status_timer_enable >/dev/null 2>&1 \
+            || ui_warning "Couldn't turn on the status timer: ./scripts/status-timer.sh enable"
+    else
+        status_timer_disable
+    fi
 }
 
 # Best effort: a failed refresh never fails the step that called it.
@@ -2880,6 +3101,9 @@ apply_registry_here() {
         echo -e "  ${DIM}Runtime not reachable here: the dashboard wasn't refreshed.${NC}"
         return 0
     fi
+    sync_status_timer
+    # With the dashboard elsewhere, send it this server's status now.
+    [ -z "$(dashboard_remote_host)" ] || refresh_dashboard_status
     if is_local_stack dashboard && is_stack_installed dashboard; then
         if seed_dashboard >/dev/null; then
             refresh_dashboard_status

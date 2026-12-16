@@ -28,3 +28,7 @@ Thumbs.db
 
 __pycache__/
 *.pyc
+
+# Dashboard build (dashboard/)
+node_modules/
+dashboard/dist/

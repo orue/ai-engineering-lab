@@ -1,0 +1,28 @@
+# The dashboard's file server: the built app from the image, the lab's JSON from
+# the volume. No login, no API, and no CORS header, so another website can't
+# read these files through a visitor's browser.
+{
+	admin off
+	auto_https off
+}
+
+:80 {
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
+	}
+
+	@data path /catalog.json /servers.json /status.json /status/*.json
+	handle @data {
+		header Cache-Control no-store
+		root * /lab
+		file_server
+	}
+
+	handle {
+		root * /srv
+		file_server
+	}
+}

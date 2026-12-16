@@ -487,6 +487,7 @@ inventory() {
     if ! is_docker && [ -f "$QUADLET_DIR/$AI_ENGINEERING_LAB_NETWORK.network" ]; then
         FOUND+=("Quadlet file|$QUADLET_DIR/$AI_ENGINEERING_LAB_NETWORK.network|shared")
     fi
+    ! status_timer_installed || FOUND+=("Timer|$STATUS_UNIT.timer|shared")
     local r
     for r in "${UFW_RULES[@]}"; do FOUND+=("Firewall rule|${r#*|}|firewall"); done
     [ -f "$ENV_FILE" ] && FOUND+=("Settings|$ENV_FILE|settings")
@@ -597,6 +598,8 @@ if [ "$assume_yes" != true ]; then
 fi
 
 # --- Tear down stacks ---
+
+status_timer_disable
 
 # Leftovers first, while their definitions still say what they created.
 clear_leftovers

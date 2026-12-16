@@ -260,6 +260,23 @@ run_script() {
     bash "$REPO_ROOT/scripts/$name" "$@" < /dev/null
 }
 
+# ── JSON ──────────────────────────────────────────────────────
+
+# Succeeds when stdin is one valid JSON document (perl's recursive pattern;
+# the test image has neither jq nor python).
+json_valid() {
+    perl -0777 -ne '
+        my $re = qr/(?(DEFINE)
+            (?<json>\s*(?:(?&obj)|(?&arr)|(?&str)|(?&num)|true|false|null)\s*)
+            (?<obj>\{(?:(?&pair)(?:,(?&pair))*)?\s*\})
+            (?<pair>\s*(?&str)\s*:(?&json))
+            (?<arr>\[(?:(?&json)(?:,(?&json))*)?\s*\])
+            (?<str>"(?:[^"\\\x00-\x1f]|\\["\\\/bfnrt]|\\u[0-9a-fA-F]{4})*")
+            (?<num>-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?))
+            \A(?&json)\z/x;
+        exit($_ =~ $re ? 0 : 1);'
+}
+
 # ── Assertions (after `run`) ──────────────────────────────────
 
 _fail() { printf '%s\n' "$@" >&2; return 1; }

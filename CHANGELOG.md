@@ -6,6 +6,14 @@ Notable changes to this project. The version is in `VERSION`.
 
 The entries under **Breaking** are the latest and override older ones below them.
 
+### New dashboard
+
+- **Rebuilt in React**, with three views: an overview with every server's RAM drawn to scale, a catalog of which stack is where, and the learning path. Light and dark.
+- **On an existing server** run `git pull`, then `./scripts/install-dashboard.sh` (don't let Update do that pull: the running script still copies the old page). The image is now built on the server, so it needs Docker Hub and the npm registry once.
+- **All servers on one page.** The others send their status to the dashboard's server over SSH every minute. Nothing new is opened to the network.
+- A systemd user timer keeps the status fresh (`scripts/status-timer.sh`).
+- The dashboard volume now has `servers.json`. `status.json` and `catalog.json` carry a `schema` number, and `status.json` adds the release and the last backup. See `docs/stacks/dashboard.md`.
+
 ### Documented and fixed
 
 - **New guides** in `docs/guides/` and `docs/stacks/`: getting started, a learning path, accessing and operating the lab, troubleshooting, what's verified, known limits for production, and a guide for each of the nine stacks.
