@@ -1,5 +1,7 @@
 # AI-LAB
 
+![AI-LAB: a toolbox for AI engineers](assets/ai-lab-toolbox.png)
+
 **A self-hosted toolbox for AI engineers.** Pick the tools you want to learn or try (a database with vector search, an LLM gateway, notebooks, pipelines, tracing, monitoring), install them on one Ubuntu server with a single menu, and start building. When you're done with one, remove it, and its data too if you want.
 
 ```text
