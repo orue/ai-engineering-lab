@@ -44,7 +44,7 @@ On several servers, set the same variables on every server that uses storage.
 
 ### Providers
 
-**None of these has been tested by the lab.** The "external" path is tested against a second Garage. The values below follow each provider's usual S3 endpoint form; check the provider's documentation for yours.
+**None of these has been tested by the lab.** The "external" path hasn't been verified on a real server. The values below follow each provider's usual S3 endpoint form; check the provider's documentation for yours.
 
 | Provider | `S3_ENDPOINT` | `S3_REGION` | `S3_URL_STYLE` |
 |---|---|---|---|

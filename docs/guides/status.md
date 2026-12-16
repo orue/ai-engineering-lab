@@ -20,7 +20,7 @@ Verified means it was installed and used on a real server. Unit tests and CI don
 
 ## Features
 
-Not verified: rootless Docker, arm64, NVIDIA GPU, backup and restore, multi-server, switching runtimes, the starter pipeline. An external S3 provider has only been tried against a second Garage, not a cloud service.
+Not verified: rootless Docker, arm64, NVIDIA GPU, backup and restore, multi-server, switching runtimes, the starter pipeline, external S3 providers.
 
 ## Planned, no installer
 

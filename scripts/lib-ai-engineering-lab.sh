@@ -401,10 +401,8 @@ declare -A STACK_BUILD_FILES=(
 declare -A STACK_BASE_IMAGE=([jupyter]="quay.io/jupyter/scipy-notebook:2026-12-03" [pipelines]="docker.io/apache/airflow:3.3.2")
 declare -A STACK_BASE_IMAGE_GPU=([jupyter]="quay.io/jupyter/pytorch-notebook:cuda12-2026-12-03")
 
-# "external" was run against a second Garage standing in for a provider, not a
-# cloud service (docs/OBJECT-STORAGE.md).
 declare -A STACK_S3_TESTED=(
-    [jupyter]="garage,external"
+    [jupyter]="garage"
     [langfuse]="garage"
 )
 

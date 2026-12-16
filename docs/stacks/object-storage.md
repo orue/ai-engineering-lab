@@ -14,7 +14,7 @@ Learning this? Read top to bottom. Know the tool already? Go to [How it fits](#h
 | Depends on | nothing |
 | Needed by | JupyterLab, Langfuse |
 | Cloud equivalent | S3 |
-| Verified | Docker yes. Podman no (including the health-check fix in 53d2b20). Real external providers no |
+| Verified | Docker yes. Podman no (including the health-check fix in 53d2b20). External providers no |
 
 Commands use `docker`. On Podman, use `podman`.
 
@@ -67,7 +67,7 @@ The admin API only listens on the server. From your computer, tunnel it: `ssh -L
 
 ## Use another provider
 
-Set `S3_PROVIDER=external` and the other `S3_*` values, then run the installers. Garage is then not installed. Steps, a provider table and cost notes are in [Object storage](../OBJECT-STORAGE.md). It has only been tried against a second Garage, not a cloud provider.
+Set `S3_PROVIDER=external` and the other `S3_*` values, then run the installers. Garage is then not installed. Steps, a provider table and cost notes are in [Object storage](../OBJECT-STORAGE.md). External providers haven't been verified on a real server.
 
 ## More buckets
 
