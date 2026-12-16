@@ -2210,6 +2210,10 @@ write_agent_container_names() {
 # Nothing is written to the repo: generated files go into the volume through a
 # helper container.
 
+# The version of the dashboard's JSON files (docs/stacks/dashboard.md). Raise it
+# when a field is removed, renamed or changes meaning; adding one doesn't.
+DASHBOARD_SCHEMA=1
+
 # json_str <text> — the text as a JSON string, escaped.
 json_str() {
     local s="$1"
@@ -2254,8 +2258,87 @@ seed_dashboard() (
     '
 )
 
+# This server's name, the same in status.json and servers.json. Needs load_config.
+this_server_name() { echo "${THIS_SERVER:-$(hostname -s 2>/dev/null || echo local)}"; }
+
+# The scan fields the dashboard may show. It has no login, so this is a short
+# list: no public addresses, open ports, firewall state or provider.
+_DASHBOARD_PROFILE_TEXT=(scanned_at arch cpu_model gpu gpu_model os_id os_version)
+_DASHBOARD_PROFILE_NUMBERS=(cpus ram_total_mb disk_free_storage_gb gpu_count gpu_vram_mb)
+
+# _profile_json <profile file> — those fields as an object, unknown ones as
+# null; "null" when there is no profile this version can read.
+_profile_json() {
+    local file="$1" key v sep=""
+    if [ "$(server_profile_get format "$file" || true)" != "$SERVER_PROFILE_FORMAT" ]; then
+        printf 'null'
+        return 0
+    fi
+    printf '{'
+    for key in "${_DASHBOARD_PROFILE_TEXT[@]}"; do
+        v=$(server_profile_get "$key" "$file" || true)
+        case "$v" in ""|unknown) v=null ;; *) v=$(json_str "$v") ;; esac
+        printf '%s"%s":%s' "$sep" "$key" "$v"
+        sep=,
+    done
+    for key in "${_DASHBOARD_PROFILE_NUMBERS[@]}"; do
+        v=$(server_profile_get "$key" "$file" || true)
+        [[ "$v" =~ ^(0|[1-9][0-9]*)$ ]] || v=null
+        printf ',"%s":%s' "$key" "$v"
+    done
+    printf '}'
+}
+
+# servers.json: every server in the registry (or just this one), what is placed
+# on it and its last scan. Never scans, and never includes the SSH user or repo
+# path. Needs load_config.
+dashboard_servers_json() {
+    local here mode="${DEPLOYMENT_MODE:-single}" name address profile placed sep=""
+    local serial="${REGISTRY_SERIAL:-0}"
+    local -a names
+    here=$(this_server_name)
+    if [ "$mode" = multi ] && [ ${#SERVER_NAMES[@]} -gt 0 ]; then
+        names=("${SERVER_NAMES[@]}")
+    else
+        mode=single
+        names=("$here")
+    fi
+    [[ "$serial" =~ ^[0-9]+$ ]] || serial=0
+    printf '{"schema":%s,"generated":%s,' "$DASHBOARD_SCHEMA" "$(json_str "$(date -u +%Y-%m-%dT%H:%M:%SZ)")"
+    printf '"mode":%s,"this_server":%s,"registry_serial":%s,"servers":[' \
+        "$(json_str "$mode")" "$(json_str "$here")" "$serial"
+    for name in "${names[@]}"; do
+        address=null placed=""
+        if [ "$mode" = multi ]; then
+            address=$(json_str "${SERVER_ADDR[$name]:-}")
+            placed=$(stacks_on_server "$name")
+        fi
+        # This server's own scan is the newest; the others come from placement.
+        profile="$AI_ENGINEERING_LAB_SERVER_PROFILES/$name"
+        if [ "$name" = "$here" ] && [ -r "$AI_ENGINEERING_LAB_PROFILE" ]; then
+            profile="$AI_ENGINEERING_LAB_PROFILE"
+        fi
+        printf '%s{"name":%s,"address":%s,"placed":%s,"profile":%s}' "$sep" \
+            "$(json_str "$name")" "$address" "$(json_list "$placed")" "$(_profile_json "$profile")"
+        sep=,
+    done
+    printf ']}\n'
+}
+
+# The last backup.sh run on this server, or null. No paths or destinations.
+_backup_json() {
+    local result last_run last_ok
+    result=$(backup_status_get result) || { printf 'null'; return 0; }
+    last_run=$(backup_status_get last_run) || last_run=""
+    last_ok=$(backup_status_get last_ok) || last_ok=""
+    [[ "$last_run" =~ ^[0-9]+$ ]] || last_run=null
+    [[ "$last_ok" =~ ^[0-9]+$ ]] || last_ok=null
+    printf '{"result":%s,"last_run":%s,"last_ok":%s}' "$(json_str "$result")" "$last_run" "$last_ok"
+}
+
 # status.json: what is installed and running on this server, from the one
-# batched state query (refresh_states). Needs the dashboard volume; does
+# batched state query (refresh_states). servers.json is written with it. Needs
+# the dashboard volume; does
 # nothing when the dashboard isn't installed or the runtime can't be queried.
 write_dashboard_status() {
     engine volume inspect ailab-dashboard-app &>/dev/null || return 0
@@ -2265,10 +2348,12 @@ write_dashboard_status() {
 
     local stack svc st state running stopped total used=0 first=true first_svc json
     local -a svcs
-    json="{\"updated\":$(json_str "$(date -u +%Y-%m-%dT%H:%M:%SZ)"),"
+    json="{\"schema\":$DASHBOARD_SCHEMA,\"updated\":$(json_str "$(date -u +%Y-%m-%dT%H:%M:%SZ)"),"
+    json+="\"lab_version\":$(json_str "$(cat "$_AI_ENGINEERING_LAB_REPO/VERSION" 2>/dev/null || echo unknown)"),"
     json+="\"runtime\":$(json_str "${AI_ENGINEERING_LAB_RUNTIME:-}"),"
     json+="\"host_ram_mb\":$(host_ram_mb),"
-    json+="\"this_server\":$(json_str "${THIS_SERVER:-}"),"
+    json+="\"this_server\":$(json_str "$(this_server_name)"),"
+    json+="\"backup\":$(_backup_json),"
     local stacks_json=""
     for stack in "${STACK_ORDER[@]}"; do
         running=0 stopped=0 total=0 first_svc=true
@@ -2299,6 +2384,7 @@ write_dashboard_status() {
     done
     json+="\"installed_ram_mb\":$used,\"stacks\":{$stacks_json}}"
     printf '%s\n' "$json" | volume_write_file ailab-dashboard-app status.json
+    dashboard_servers_json | volume_write_file ailab-dashboard-app servers.json
 }
 
 # Best effort: a failed refresh never fails the step that called it.

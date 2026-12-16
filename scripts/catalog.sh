@@ -67,7 +67,7 @@ json_stack() {
 
 emit_catalog() {
     local s first=true
-    printf '{"version":%s,"generated":%s,' "$(json_str "$(cat "$PROJECT_DIR/VERSION" 2>/dev/null || echo unknown)")" \
+    printf '{"schema":%s,"version":%s,"generated":%s,' "$DASHBOARD_SCHEMA" "$(json_str "$(cat "$PROJECT_DIR/VERSION" 2>/dev/null || echo unknown)")" \
         "$(json_str "$(date -u +%Y-%m-%dT%H:%M:%SZ)")"
     printf '"tiers":['
     printf '{"id":"minimum","label":"Tier 1: minimum","note":"The first step; no GPU or API keys needed."},'
