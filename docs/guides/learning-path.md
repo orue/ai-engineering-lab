@@ -1,6 +1,6 @@
 # Learning path
 
-A route through the lab's six learning phases, using only what you can install today. Some phases are thin or empty because their stacks aren't built yet. Stacks marked *not verified* haven't been run on a real server, so expect rough edges ([status](status.md)).
+For people learning the tools. A route through the lab's six learning phases, using only what you can install today. Some phases are thin or empty because their stacks aren't built yet. Stacks marked *not verified* haven't been run on a real server, so expect rough edges ([status](status.md)).
 
 | Phase | Topic | You can install | Coming soon |
 |---|---|---|---|

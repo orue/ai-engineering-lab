@@ -1,6 +1,6 @@
 # Operating the lab
 
-What to run for each routine task. Everything is in the menu too. Where a feature hasn't been run on a real server, it says so ([status](status.md)). Commands run on the server, in the repo folder.
+For anyone running a lab after the first install. What to run for each routine task. Everything is in the menu too. Where a feature hasn't been run on a real server, it says so ([status](status.md)). Commands run on the server, in the repo folder.
 
 ## Health
 

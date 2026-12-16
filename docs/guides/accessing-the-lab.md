@@ -1,12 +1,12 @@
 # Accessing the lab from your computer
 
-The lab runs on a server. You reach it from your computer with a browser, a database client or an S3 client. This page covers the ways in and what goes wrong.
+For everyone who uses the lab from another computer. The lab runs on a server. You reach it from your computer with a browser, a database client or an S3 client. This page covers the ways in and what goes wrong.
 
 ## Pick a way in
 
 - **Same network** (home or office): use the server's IP address. See [LAN access](../LAN-ACCESS.md).
 - **Cloud server, or ports limited to the server itself:** use an SSH tunnel. It works everywhere and needs no firewall change.
-- **Always on, from anywhere:** a VPN such as Tailscale or WireGuard. See [Remote access](../REMOTE-ACCESS.md).
+- **Always on, from anywhere:** a VPN (a private, encrypted network) such as Tailscale or WireGuard. See [Remote access](../REMOTE-ACCESS.md).
 
 If you're not sure, use a tunnel.
 
@@ -59,7 +59,7 @@ The second lets you choose a new address. **Changing it re-runs the installers o
 
 ## Firewalls
 
-Three layers, all separate: the publish address, UFW (menu: **Firewall (UFW)**), and your cloud provider's firewall. The lab only configures the first two.
+Three layers, all separate: the publish address, UFW (Ubuntu's firewall, menu: **Firewall (UFW)**), and your cloud provider's firewall. The lab only configures the first two.
 
 **Rootful Docker's published ports bypass UFW.** Docker writes its own rules, so `ufw deny 5432` doesn't stop it. Podman and rootless Docker go through UFW normally. On rootful Docker, limit access with the publish address or your provider's firewall ([details](../CONTAINER-RUNTIME.md#docker-and-ufw)).
 
@@ -93,4 +93,4 @@ You should see `succeeded` or `open`.
 
 ## For production
 
-Everything is plain HTTP, and most services have one shared password. Don't put these ports on the open internet. Use a VPN or tunnel, and add TLS and sign-in in front of anything that has to be public ([Known limits](production-limits.md)).
+Everything is plain HTTP, and most services have one shared password. Don't put these ports on the open internet. Use a VPN or tunnel, and add TLS (the encryption behind `https`) and sign-in in front of anything that has to be public ([Known limits](production-limits.md)).

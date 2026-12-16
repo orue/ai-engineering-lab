@@ -2,13 +2,15 @@
 
 AI-LAB turns one Ubuntu server into a small data and AI platform: a database, object storage, a local language model, notebooks and a dashboard. You learn by running the kind of services you'd meet at work, on a machine you control.
 
-A **stack** is a group of containers that do one job. The PostgreSQL stack is two: the database and a web tool to browse it. You install stacks from a menu.
+This page is for anyone installing the lab for the first time. No container experience needed.
+
+A **container** is a packaged program that runs apart from the rest of the server. Its data lives in a **volume**, which stays when the container is replaced. A **stack** is a group of containers that do one job. The PostgreSQL stack is two: the database and a web tool to browse it. You install stacks from a menu.
 
 ## What you need
 
 - Ubuntu 24.04 LTS or newer. Other systems aren't supported.
-- A normal user with `sudo`, and `git`. You work over SSH.
-- x86_64 or arm64 (arm64 is untested). No GPU needed.
+- A normal user with `sudo` (the right to run administrator commands), and `git`. You work over SSH, a remote terminal.
+- x86_64 or arm64 (arm64 is untested). No GPU (graphics card) needed.
 
 | Server RAM | What fits |
 |---|---|
@@ -50,7 +52,7 @@ Passwords and keys are generated into `~/.config/containers/systemd/.env`, so yo
 
 Two steps are slow. JupyterLab builds its image on your server and downloads several gigabytes. The LLM gateway pulls its model once, which takes a few minutes.
 
-You're done when each installer ends with a success message, **Health check** shows everything running, and `http://<server>:8090` shows the Dashboard. If a page won't open from your computer, read [Accessing the lab](accessing-the-lab.md) before suspecting the install.
+You're done when each installer ends with a success message, **Health check** shows a green dot and ✓ marks for each service, and `http://<server>:8090` shows the Dashboard. If a page won't open from your computer, read [Accessing the lab](accessing-the-lab.md) before suspecting the install.
 
 ## What you have now
 

@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Start with the menu. The header's **Checks** section names most problems with a fix, **Health check** shows each service, and **View service logs** shows why one stopped.
+For anyone with something broken. Start with the menu. The header's **Checks** section names most problems with a fix, **Health check** shows each service, and **View service logs** shows why one stopped.
 
 Rows marked **seen** happened on a real server. The rest come from installer messages and the docs and haven't been reproduced.
 
