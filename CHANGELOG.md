@@ -9,6 +9,7 @@ The entries under **Breaking** are the latest and override older ones below them
 ### Documented and fixed
 
 - **New guides** in `docs/guides/` and `docs/stacks/`: getting started, a learning path, accessing and operating the lab, troubleshooting, what's verified, known limits for production, and a guide for each of the nine stacks.
+- The guides now say who they're for, what each stack teaches and what a healthy service looks like, and explain more terms.
 - The README said eight stacks were installable and 12 planned. It's nine and 11.
 - Two entries further down are out of date. Langfuse and Pipelines are installable, the shared network is `ailab-net` (not `ai-engineering-lab`), and Tier 1 lite uses `qwen3:1.7b`, not a 1B model.
 - The README now covers supported environments, the RAM each form of Tier 1 needs, recommendation groups, security defaults and cloud providers.
