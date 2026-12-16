@@ -1,4 +1,5 @@
 import { Lane } from "@/components/Server";
+import { StackName } from "@/components/StackName";
 import { gb, nextStack, ramOf, serverFor, type Lab } from "@/model";
 import type { Stack } from "@/types";
 
@@ -10,7 +11,7 @@ export function Overview({ lab, open }: { lab: Lab; open: (s: Stack) => void }) 
       {next && !serverFor(lab, next) && (
         <p className="mb-2">
           Next would be{" "}
-          <button type="button" className="text-accent underline" onClick={() => open(next)}>{next.name}</button>
+          <button type="button" className="text-accent underline" onClick={() => open(next)}><StackName stack={next} /></button>
           , but no server has about {gb(next.ram_mb)} free.
         </p>
       )}

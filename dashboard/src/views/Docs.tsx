@@ -1,6 +1,7 @@
 import { Children, isValidElement, useEffect, useState, type ReactNode } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { StackName } from "@/components/StackName";
 import { hostsOf, type Lab } from "@/model";
 import type { Server, Stack } from "@/types";
 
@@ -107,7 +108,7 @@ function Index({ lab }: { lab: Lab }) {
         <ul className="divide-y divide-line border-y border-line">
           {lab.catalog.stacks.filter((s) => s.status === "available").map((s) => (
             <li key={s.key} className="flex flex-wrap items-baseline gap-x-5 gap-y-1 py-3">
-              <span className="w-56 font-mono font-semibold">{s.name}</span>
+              <span className="w-56 font-mono font-semibold"><StackName stack={s} /></span>
               <a className="underline" href={`#/docs/stacks/${s.key}`}>Use it in the lab</a>
               <a className="underline" href={`#/docs/access/${s.key}`}>From your computer</a>
               <Official stack={s} />
@@ -122,8 +123,18 @@ function Index({ lab }: { lab: Lab }) {
           {GUIDES.map(([to, title]) => <li key={to}><a className="underline" href={`#/docs/${to}`}>{title}</a></li>)}
         </ul>
       </section>
+      <p className="text-sm text-muted">
+        Stack icons are from <Credit href="https://simpleicons.org">Simple Icons</Credit>, shown in one color. The logos
+        are trademarks of their owners and don’t imply endorsement. The Forgejo logo is by the Forgejo
+        project, <Credit href="https://codeberg.org/forgejo/meta/src/branch/readme/branding/README.md#logo">under
+        CC BY-SA 4.0</Credit>.
+      </p>
     </div>
   );
+}
+
+function Credit({ href, children }: { href: string; children: ReactNode }) {
+  return <a className="underline" href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
 }
 
 function Official({ stack }: { stack: Stack }) {

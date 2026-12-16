@@ -2,6 +2,7 @@ import { Moon, Sun } from "lucide-react";
 import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from "react";
 import lockupDark from "./assets/ailab-lockup-dark.svg";
 import lockupLight from "./assets/ailab-lockup-light.svg";
+import { StackName } from "./components/StackName";
 import { StackSheet } from "./components/StackSheet";
 import { StateText } from "./components/state";
 import { installedOn, STATE_LABEL, stateOn, type Lab } from "./model";
@@ -134,7 +135,7 @@ function Attention({ lab, open }: { lab: Lab; open: (s: Stack) => void }) {
       <span>Needs a look:</span>
       {wrong.map(({ server, stack, state }) => (
         <button key={server.name + stack.key} type="button" className="text-left underline underline-offset-4" onClick={() => open(stack)}>
-          <StateText state={state}>{stack.name} {STATE_LABEL[state][1]}{lab.multi ? ` on ${server.name}` : ""}</StateText>
+          <StateText state={state}><StackName stack={stack} /> {STATE_LABEL[state][1]}{lab.multi ? ` on ${server.name}` : ""}</StateText>
         </button>
       ))}
     </div>

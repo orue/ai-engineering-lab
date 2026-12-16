@@ -1,4 +1,5 @@
 import { Lane } from "@/components/Server";
+import { StackName } from "@/components/StackName";
 import { StateText } from "@/components/state";
 import { clock, gb, installedOn, ramOf, serviceUrl, type Lab } from "@/model";
 import type { Stack } from "@/types";
@@ -20,7 +21,7 @@ export function ServerDetail({ lab, name, open }: { lab: Lab; name: string; open
             .filter((s) => lab.status[server.name]?.stacks[stack.key]?.services?.[s.unit])
             .map((s) => (
             <li key={s.unit} className="grid grid-cols-[1fr_auto] items-center gap-3 px-3 py-2 sm:grid-cols-[1fr_10rem_6rem]">
-              <span className="min-w-0 break-words">{s.name} <span className="text-muted">in {stack.name}</span></span>
+              <span className="min-w-0 break-words">{s.name} <span className="text-muted">in <StackName stack={stack} /></span></span>
               <StateText state={lab.status[server.name]?.stacks[stack.key]?.services?.[s.unit] ?? "unknown"} />
               <span className="font-mono max-sm:hidden">
                 {s.port && s.protocol === "http"

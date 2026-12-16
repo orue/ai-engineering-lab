@@ -1,5 +1,6 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
+import { StackName } from "./StackName";
 import { StateText } from "./state";
 import { gb, hostsOf, serviceUrl, stateOn, type Lab } from "@/model";
 import type { Stack } from "@/types";
@@ -24,7 +25,7 @@ function Body({ lab, stack }: { lab: Lab; stack: Stack }) {
   const hosts = hostsOf(lab, stack);
   return (
     <>
-      <Dialog.Title className="mr-12 font-mono text-lg font-semibold">{stack.name}</Dialog.Title>
+      <Dialog.Title className="mr-12 font-mono text-lg font-semibold"><StackName stack={stack} /></Dialog.Title>
       <Dialog.Description className="mt-2">{stack.summary}</Dialog.Description>
       {hosts.length === 0 ? (
         <p className="mt-4 text-muted">
