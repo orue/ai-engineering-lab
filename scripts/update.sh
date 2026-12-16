@@ -139,6 +139,8 @@ update_dashboard() {
     seed_dashboard
     refresh_dashboard_status
 
+    sync_status_timer
+
     echo "  Restarting the dashboard..."
     if is_docker; then
         apply_stack dashboard   # recreate if the pulled image changed
@@ -165,6 +167,7 @@ update_all() {
             run_stack_update "$stack"
         fi
     done
+    sync_status_timer
 }
 
 # Update one stack: its own update_<stack> function when it has one (only

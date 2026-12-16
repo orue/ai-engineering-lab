@@ -181,3 +181,28 @@ report() {  # report [extra line...]
     assert_failure
     refute_called "podman run"
 }
+
+timer_file() { echo "$HOME/.config/systemd/user/ai-engineering-lab-status.timer"; }
+
+@test "the status timer is on where the dashboard is installed, and off again after" {
+    dashboard_host
+    mkdir -p "$QUADLET_DIR"
+    cp "$REPO_ROOT"/quadlets/dashboard/* "$QUADLET_DIR/"
+    stub systemctl 'case "$*" in *is-active*|*is-enabled*) [ -f "$QUADLET_DIR/ailab-dashboard.container" ] || exit 1 ;; esac'
+    run lib 'sync_status_timer'
+    assert_success
+    assert_file_contains "$(timer_file)" 'OnUnitActiveSec=1min'
+    assert_called "enable --now ai-engineering-lab-status.timer"
+    rm -f "$QUADLET_DIR"/ailab-dashboard*
+    run run_script status-timer.sh run
+    assert_success
+    [ ! -e "$(timer_file)" ]
+}
+
+@test "a server without the dashboard gets the timer once it's placed elsewhere" {
+    dashboard_host
+    two_servers
+    sed -i 's/^stack llm beta$/stack dashboard beta/' "$HOME/.config/ai-engineering-lab/servers"
+    run lib 'status_timer_wanted'
+    assert_success
+}

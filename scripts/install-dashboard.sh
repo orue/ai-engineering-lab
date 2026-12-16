@@ -29,6 +29,7 @@ start_stack "dashboard"
 
 # The dashboard shows itself too, so write the status after it is up.
 write_dashboard_status || ui_warning "Couldn't write status.json; the dashboard shows nothing as installed until a step refreshes it."
+sync_status_timer
 
 echo
 ui_success "Dashboard installed"

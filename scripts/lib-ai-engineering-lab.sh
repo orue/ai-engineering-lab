@@ -2427,6 +2427,17 @@ dashboard_remote_host() {
     echo "$host"
 }
 
+# stdin into a file in the dashboard volume, swapped in whole so the page never
+# reads half of one. Usage: _dashboard_write <path in the volume>
+_dashboard_write() {
+    # The script is for the container's sh, so $1 stays unexpanded here.
+    # shellcheck disable=SC2016
+    engine run --rm -i -v "ailab-dashboard-app:/v:Z" "$HELPER_IMAGE" sh -c '
+        f="/v/$1"
+        mkdir -p "$(dirname "$f")" && cat > "$f.tmp" && chmod 644 "$f.tmp" && mv -f "$f.tmp" "$f"
+    ' sh "$1"
+}
+
 # status.json and servers.json into the dashboard volume here, or, when the
 # dashboard is on another server, this server's report to it over SSH. Does
 # nothing when there is no dashboard or the runtime can't be queried.
@@ -2448,8 +2459,8 @@ write_dashboard_status() {
     fi
     local json
     json=$(dashboard_status_json "$(this_server_name)" <<< "$report") || return 1
-    printf '%s\n' "$json" | volume_write_file ailab-dashboard-app status.json
-    dashboard_servers_json | volume_write_file ailab-dashboard-app servers.json
+    printf '%s\n' "$json" | _dashboard_write status.json
+    dashboard_servers_json | _dashboard_write servers.json
 }
 
 # Take another server's status report on stdin into status/<name>.json.
@@ -2469,7 +2480,50 @@ receive_dashboard_status() {
         echo "Rejected: not a status report this version reads"
         return 1
     fi
-    printf '%s\n' "$json" | volume_write_file ailab-dashboard-app "status/$name.json"
+    printf '%s\n' "$json" | _dashboard_write "status/$name.json"
+}
+
+# ── Status timer: the same write, once a minute (scripts/status-timer.sh) ──
+
+STATUS_UNIT="ai-engineering-lab-status"
+
+status_timer_installed() { [ -f "$BACKUP_UNIT_DIR/$STATUS_UNIT.timer" ]; }
+
+# Wanted where the dashboard is installed, and, with several servers, on every
+# other server once the dashboard is placed on one.
+status_timer_wanted() {
+    load_config 2>/dev/null || true
+    [ -n "$(dashboard_remote_host)" ] && return 0
+    is_local_stack dashboard && is_stack_installed dashboard
+}
+
+status_timer_enable() {
+    command -v systemctl &>/dev/null || return 1
+    local script="$_AI_ENGINEERING_LAB_REPO/scripts/status-timer.sh"
+    script="${script//%/%%}"
+    mkdir -p "$BACKUP_UNIT_DIR" || return 1
+    printf '[Unit]\nDescription=AI-LAB dashboard status\n\n[Service]\nType=oneshot\nExecStart="%s" run\nTimeoutStartSec=50\nNice=10\n' \
+        "$script" > "$BACKUP_UNIT_DIR/$STATUS_UNIT.service" || return 1
+    printf '[Unit]\nDescription=AI-LAB dashboard status\n\n[Timer]\nOnStartupSec=1min\nOnUnitActiveSec=1min\nAccuracySec=5s\n\n[Install]\nWantedBy=timers.target\n' \
+        > "$BACKUP_UNIT_DIR/$STATUS_UNIT.timer" || return 1
+    systemctl --user daemon-reload && systemctl --user enable --now "$STATUS_UNIT.timer"
+}
+
+status_timer_disable() {
+    status_timer_installed || return 0
+    systemctl --user disable --now "$STATUS_UNIT.timer" 2>/dev/null || true
+    rm -f "$BACKUP_UNIT_DIR/$STATUS_UNIT.timer" "$BACKUP_UNIT_DIR/$STATUS_UNIT.service"
+    systemctl --user daemon-reload 2>/dev/null || true
+}
+
+# Turn the timer on or off to match. Best effort.
+sync_status_timer() {
+    if status_timer_wanted; then
+        status_timer_installed || status_timer_enable >/dev/null 2>&1 \
+            || ui_warning "Couldn't turn on the status timer: ./scripts/status-timer.sh enable"
+    else
+        status_timer_disable
+    fi
 }
 
 # Best effort: a failed refresh never fails the step that called it.
@@ -3051,6 +3105,9 @@ apply_registry_here() {
         echo -e "  ${DIM}Runtime not reachable here: the dashboard wasn't refreshed.${NC}"
         return 0
     fi
+    sync_status_timer
+    # With the dashboard elsewhere, send it this server's status now.
+    [ -z "$(dashboard_remote_host)" ] || refresh_dashboard_status
     if is_local_stack dashboard && is_stack_installed dashboard; then
         if seed_dashboard >/dev/null; then
             refresh_dashboard_status
