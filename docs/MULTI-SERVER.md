@@ -132,7 +132,7 @@ curl http://your-server-ip:4000/health/liveliness
 ### From your Mac — check any server
 
 ```bash
-curl http://your-server-ip:8978    # CloudBeaver
+curl http://your-server-ip:5050    # pgAdmin
 curl http://your-server-ip:8090    # Dashboard
 ```
 
@@ -141,7 +141,7 @@ curl http://your-server-ip:8090    # Dashboard
 | Service | Port | Protocol |
 |---------|------|----------|
 | PostgreSQL | 5432 | TCP |
-| CloudBeaver | 8978 | HTTP |
+| pgAdmin | 5050 | HTTP |
 | Dashboard | 8090 | HTTP |
 | Garage S3 | 3900 | HTTP |
 | LiteLLM | 4000 | HTTP |

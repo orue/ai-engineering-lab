@@ -1,6 +1,6 @@
-# PostgreSQL + CloudBeaver
+# PostgreSQL + pgAdmin
 
-PostgreSQL 17 with pgvector and `pg_stat_statements` already set up, plus CloudBeaver, a web page for browsing tables and running SQL. Most other stacks keep their data here, each in its own database.
+PostgreSQL 17 with pgvector and `pg_stat_statements` already set up, plus pgAdmin, a web page for managing the database, browsing tables and running SQL. Most other stacks keep their data here, each in its own database.
 
 | | |
 |---|---|
@@ -8,7 +8,7 @@ PostgreSQL 17 with pgvector and `pg_stat_statements` already set up, plus CloudB
 | RAM | about 3 GB |
 | Depends on | nothing |
 | Cloud equivalent | RDS / Aurora |
-| Verified | Docker yes. Podman and rootless Docker no |
+| Verified | PostgreSQL on Docker. pgAdmin not yet; Podman and rootless Docker no |
 
 Commands below use `docker`. On Podman, use `podman`. Rootful Docker may need `sudo`.
 
@@ -20,7 +20,7 @@ Menu: **Install a stack → PostgreSQL**, or:
 ./scripts/install-postgres.sh
 ```
 
-It generates `POSTGRES_PASSWORD` and `CB_ADMIN_PASSWORD` in `.env` if they are missing or still `changeme_`.
+It generates `POSTGRES_PASSWORD` and `PGADMIN_DEFAULT_PASSWORD` in `.env` if they are missing or still `changeme_`.
 
 ## Check it
 
@@ -40,10 +40,12 @@ The list should include `vector` and `pg_stat_statements`. If you changed `POSTG
 
 | | Address | Login |
 |---|---|---|
-| CloudBeaver | `http://<server>:8978` | `CB_ADMIN_NAME`, `CB_ADMIN_PASSWORD` |
+| pgAdmin | `http://<server>:5050` | `PGADMIN_DEFAULT_EMAIL`, `PGADMIN_DEFAULT_PASSWORD` |
 | PostgreSQL | `<server>:5432` | `POSTGRES_USER`, `POSTGRES_PASSWORD`, database `POSTGRES_DB` |
 
-The values are in `.env` (menu: **Edit settings (.env)**). CloudBeaver already has a connection called "AI Engineering Lab (PostgreSQL)". It doesn't save the password, so it asks once.
+The values are in `.env` (menu: **Edit settings (.env)**). pgAdmin already lists a server called "AI Engineering Lab (PostgreSQL)". It asks for `POSTGRES_PASSWORD` when you connect. The login and the server list are set on pgAdmin's first start; later changes to `.env` don't change them.
+
+If you're moving from CloudBeaver, run the installer again. It removes CloudBeaver and keeps its volume, `ailab-cloudbeaver-data`; delete that with `docker volume rm` when you don't need it.
 
 From your own computer:
 
@@ -55,10 +57,10 @@ If nothing answers, see [Accessing the lab](../guides/accessing-the-lab.md).
 
 ## How it fits
 
-- Containers: `ailab-postgres`, `ailab-cloudbeaver`. Ports 5432 and 8978.
+- Containers: `ailab-postgres`, `ailab-pgadmin`. Ports 5432 and 5050.
 - Networks: a private `ailab-postgres`, and the shared `ailab-net`. Other containers reach the database at `ailab-postgres:5432`.
-- Volumes: `ailab-postgres-data`, `ailab-cloudbeaver-data`.
-- Images: `pgvector/pgvector:0.8.7-pg17-trixie`, `dbeaver/cloudbeaver:26.3.0`.
+- Volumes: `ailab-postgres-data`, `ailab-pgadmin-data`.
+- Images: `pgvector/pgvector:0.8.7-pg17-trixie`, `dpage/pgadmin4:9.20`.
 - Other stacks create their own database here: `litellm`, `langfuse`, `airflow` and `lab`.
 - To use a database on another server, set `POSTGRES_HOST` in `.env` ([Multi-server](../MULTI-SERVER.md)).
 

@@ -134,7 +134,7 @@ Each runtime has its own storage. Switching doesn't share anything between them;
 
 | | What happens on a switch |
 |---|---|
-| **Volumes** | The lab's volumes (`ailab-postgres-data`, `ailab-cloudbeaver-data`, `ailab-garage-data`, `ailab-garage-meta`, `ailab-ollama-data`, `ailab-jupyter-work`, `ailab-dashboard-app`) are copied unless you start fresh. Any other volume stays on the old runtime only |
+| **Volumes** | The lab's volumes (`ailab-postgres-data`, `ailab-pgadmin-data`, `ailab-garage-data`, `ailab-garage-meta`, `ailab-ollama-data`, `ailab-jupyter-work`, `ailab-dashboard-app`) are copied unless you start fresh. Any other volume stays on the old runtime only |
 | **Images** | Not copied. The new runtime pulls the images it needs, with the same pinned versions, and builds JupyterLab's |
 | **Networks** | Not copied. Each stack's network is created again by the new runtime, with the same name |
 | **Containers** | Not copied. They're created again from the definitions; the old ones stay, stopped |
@@ -168,7 +168,7 @@ podman exec ailab-postgres pg_dumpall -U "$POSTGRES_USER" > ~/pg-all.sql
 docker exec -i ailab-postgres psql -U "$POSTGRES_USER" -d postgres < ~/pg-all.sql
 ```
 
-`POSTGRES_USER` is in your `.env`. Restore into a fresh database: on one that already has the data you get "already exists" errors. CloudBeaver's saved servers and settings (`ailab-cloudbeaver-data`) are small; recreate them or restore the volume with `restore.sh`.
+`POSTGRES_USER` is in your `.env`. Restore into a fresh database: on one that already has the data you get "already exists" errors. pgAdmin's saved servers and settings (`ailab-pgadmin-data`) are small; recreate them or restore the volume with `restore.sh`.
 
 **Dashboard** (`ailab-dashboard-app`). There's nothing to migrate: the install script fills the volume from the repository and `status.json` is rewritten by the next install, update, health check or removal.
 

@@ -65,7 +65,7 @@ By default, rootless Podman publishes ports on all interfaces — but UFW may bl
 
 ```bash
 # Allow from your local subnet only (adjust the subnet to match yours)
-sudo ufw allow from 10.0.0.0/24 to any port 8978 proto tcp   # CloudBeaver
+sudo ufw allow from 10.0.0.0/24 to any port 5050 proto tcp   # pgAdmin
 sudo ufw allow from 10.0.0.0/24 to any port 8090 proto tcp   # Dashboard
 ```
 
@@ -90,7 +90,7 @@ Replace `your-server-ip` with each server's actual IP. If using multiple servers
 
 | Service | URL |
 |---------|-----|
-| CloudBeaver | http://your-server-ip:8978 |
+| pgAdmin | http://your-server-ip:5050 |
 | Dashboard | http://your-server-ip:8090 |
 | PostgreSQL | `psql -h your-server-ip -p 5432 -U postgres` |
 
@@ -109,7 +109,7 @@ By default, Avahi advertises the server's hostname with a `.local` suffix. If yo
 
 ```
 http://ai-engineering-lab.local:8090
-http://ai-engineering-lab.local:8978
+http://ai-engineering-lab.local:5050
 ```
 
 Check or set the server hostname:
@@ -151,7 +151,7 @@ curl http://10.0.0.x:8090
 However, keep in mind:
 
 - **Any device on your LAN can reach these ports** — this includes IoT devices, guests on your Wi-Fi, etc.
-- **The database port (5432) carries more risk** — if exposed, ensure you have strong passwords. Consider accessing databases through CloudBeaver or your application rather than opening them directly.
+- **The database port (5432) carries more risk** — if exposed, ensure you have strong passwords. Consider accessing databases through pgAdmin or your application rather than opening them directly.
 - **SSH tunnels are still better when:**
   - You're on an untrusted or shared network
   - You want zero open ports on the server

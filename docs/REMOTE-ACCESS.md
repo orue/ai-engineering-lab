@@ -15,7 +15,7 @@ Forward a single service port. Replace `your-server-ip` with the actual server I
 
 ```bash
 ssh -N -L 5432:localhost:5432 user@your-server-ip    # PostgreSQL
-ssh -N -L 8978:localhost:8978 user@your-server-ip    # CloudBeaver
+ssh -N -L 5050:localhost:5050 user@your-server-ip    # pgAdmin
 ssh -N -L 8090:localhost:8090 user@your-server-ip    # Dashboard
 ```
 
@@ -28,7 +28,7 @@ Forward all ports for a server in one command:
 ```bash
 ssh -N \
   -L 5432:localhost:5432 \
-  -L 8978:localhost:8978 \
+  -L 5050:localhost:5050 \
   -L 8090:localhost:8090 \
   user@your-server-ip
 ```
@@ -45,7 +45,7 @@ Host ai-engineering-lab
     User your-username
     # Add LocalForward lines for each service on this server:
     LocalForward 5432 localhost:5432    # PostgreSQL
-    LocalForward 8978 localhost:8978    # CloudBeaver
+    LocalForward 5050 localhost:5050    # pgAdmin
     LocalForward 8090 localhost:8090    # Dashboard
     # Keep connection alive
     ServerAliveInterval 60
@@ -101,6 +101,6 @@ Once tunnels (or VPN) are active, access services at:
 
 | Service | URL |
 |---------|-----|
-| CloudBeaver | http://localhost:8978 |
+| pgAdmin | http://localhost:5050 |
 | PostgreSQL | `psql -h localhost -p 5432 -U postgres` |
 | Dashboard | http://localhost:8090 |
