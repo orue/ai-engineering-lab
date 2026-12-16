@@ -4,14 +4,17 @@ S3-compatible storage. Files ("objects") live in named folders called buckets, a
 
 Here it runs as one node with three buckets: `lakehouse`, `mlflow` and `langfuse`. **Garage has no web page.** Use an S3 client such as `boto3`, DuckDB or the `aws` CLI.
 
+Learning this? Read top to bottom. Know the tool already? Go to [How it fits](#how-it-fits). Deploying it for others? Read [For production](#for-production) first.
+
 | | |
 |---|---|
 | Tier / phase | 1 (minimum) / 3-lakehouse |
+| You learn | Object storage, the S3 API, how a data lake is laid out |
 | RAM | about 500 MB |
 | Depends on | nothing |
 | Needed by | JupyterLab, Langfuse |
 | Cloud equivalent | S3 |
-| Verified | Docker yes. Podman no (including the health-check fix in 53d2b20). Real external providers no |
+| Verified | Docker yes. Podman no (including the health-check fix in 53d2b20). External providers no |
 
 Commands use `docker`. On Podman, use `podman`.
 
@@ -64,7 +67,7 @@ The admin API only listens on the server. From your computer, tunnel it: `ssh -L
 
 ## Use another provider
 
-Set `S3_PROVIDER=external` and the other `S3_*` values, then run the installers. Garage is then not installed. Steps, a provider table and cost notes are in [Object storage](../OBJECT-STORAGE.md). It has only been tried against a second Garage, not a cloud provider.
+Set `S3_PROVIDER=external` and the other `S3_*` values, then run the installers. Garage is then not installed. Steps, a provider table and cost notes are in [Object storage](../OBJECT-STORAGE.md). External providers haven't been verified on a real server.
 
 ## More buckets
 
@@ -93,4 +96,4 @@ docker exec ailab-garage /garage bucket allow --read --write --owner my-bucket -
 
 ## For production
 
-One node, replication factor 1: a disk failure loses data. One shared key, plain HTTP. For durability use an external provider, and watch egress costs and key scope ([Object storage](../OBJECT-STORAGE.md#keys)). See [Known limits](../guides/production-limits.md).
+One node, replication factor 1 (only one copy of each object): a disk failure loses data. One shared key, plain HTTP. For durability use an external provider, and watch egress costs and key scope ([Object storage](../OBJECT-STORAGE.md#keys)). See [Known limits](../guides/production-limits.md).

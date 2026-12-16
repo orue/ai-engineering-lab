@@ -8,9 +8,12 @@ The agent always runs on the server where you install it. It is never placed or 
 
 **Not verified on a real server**, including the log pipeline on Podman and rootless Docker. Run `./tests/probe-journal.sh` before relying on logs.
 
+Learning this? Read top to bottom. Know the tool already? Go to [How it fits](#how-it-fits). Deploying it for others? Read [For production](#for-production) first.
+
 | | |
 |---|---|
 | Tier / phase | 2 (recommended) / 6-mlops |
+| You learn | Collecting metrics and shipping logs |
 | RAM | about 500 MB |
 | Depends on | Monitoring |
 | Cloud equivalent | CloudWatch agent |
@@ -31,7 +34,7 @@ It writes `LOKI_URL`, `AILAB_SERVER_NAME` and a textfile folder into `.env`, fin
 ./scripts/health.sh
 ```
 
-`ailab-node-exporter`, `ailab-cadvisor` and `ailab-alloy` should be running. In Grafana, Hosts and Containers should show this server. If logs have no container names:
+`ailab-node-exporter`, `ailab-cadvisor` and `ailab-alloy` should be running. A healthy service has a green dot and a ✓ by `health`; one with a published port also has a ✓ by the port. `-` means there's nothing to check. In Grafana, Hosts and Containers should show this server. If logs have no container names:
 
 ```bash
 ./tests/probe-journal.sh

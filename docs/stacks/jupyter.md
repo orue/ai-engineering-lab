@@ -2,9 +2,12 @@
 
 A web page where you write and run Python in notebooks. This one comes with the libraries a data and AI engineer uses, already pointed at the lab's model, storage and database.
 
+Learning this? Read top to bottom. Know the tool already? Go to [How it fits](#how-it-fits). Deploying it for others? Read [For production](#for-production) first.
+
 | | |
 |---|---|
 | Tier / phase | 1 (minimum, not in Tier 1 lite) / 5-ai |
+| You learn | Python data analysis, agents, evaluating RAG (answering from your own documents) |
 | RAM | about 3 GB (hard limit 3 GB) |
 | Depends on | LLM gateway, PostgreSQL, Object storage |
 | Cloud equivalent | SageMaker Studio |

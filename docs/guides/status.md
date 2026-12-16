@@ -2,7 +2,7 @@
 
 Verified means it was installed and used on a real server. Unit tests and CI don't count, because they use no real runtime. Anything not marked verified may work, but nobody has confirmed it.
 
-[SERVER-TEST-CHECKLIST.md](../SERVER-TEST-CHECKLIST.md) lists what still needs testing. Its ticked boxes match this page.
+[SERVER-TEST-CHECKLIST.md](../SERVER-TEST-CHECKLIST.md) lists what still needs testing. A box there is ticked only when everything in its row has been tried, so `postgres` on Docker isn't ticked until pgAdmin has been tried, although PostgreSQL itself is verified.
 
 ## Stacks
 
@@ -20,7 +20,7 @@ Verified means it was installed and used on a real server. Unit tests and CI don
 
 ## Features
 
-Not verified: rootless Docker, arm64, NVIDIA GPU, backup and restore, multi-server, switching runtimes, the starter pipeline. An external S3 provider has only been tried against a second Garage, not a cloud service.
+Not verified: rootless Docker, arm64, NVIDIA GPU, backup and restore, multi-server, switching runtimes, the starter pipeline, external S3 providers.
 
 ## Planned, no installer
 

@@ -6,9 +6,12 @@ The image is built on your server and adds dbt Core (PostgreSQL adapter), dlt fo
 
 **Not verified on a real server.** This page follows the installer and definitions, not a real run.
 
+Learning this? Read top to bottom. Know the tool already? Go to [How it fits](#how-it-fits). Deploying it for others? Read [For production](#for-production) first.
+
 | | |
 |---|---|
 | Tier / phase | 2 (recommended) / 2-pipelines |
+| You learn | Orchestration (running jobs in order, on a schedule), dbt, data pipelines |
 | RAM | about 4 GB |
 | Depends on | PostgreSQL |
 | Works with | JupyterLab, LLM gateway, Langfuse (for the starter pipeline) |
@@ -32,7 +35,7 @@ It builds the image, creates two databases in PostgreSQL (`airflow` for Airflow 
 ./scripts/health.sh
 ```
 
-All four services should be running. Open Airflow and sign in as `admin`.
+All four services should be running. A healthy service has a green dot and a ✓ by `health`; one with a published port also has a ✓ by the port. `-` means there's nothing to check. Open Airflow and sign in as `admin`.
 
 ## Connect
 
@@ -81,4 +84,4 @@ Delete everything removes the volumes and the image, not the two databases. No s
 
 ## For production
 
-LocalExecutor means a heavy task can starve the scheduler, and there's one scheduler with no failover. DAG files live in a volume, not in git. One `admin` account, plain HTTP. See [Known limits](../guides/production-limits.md).
+LocalExecutor means a heavy task can starve the scheduler, and there's one scheduler with no failover (nothing takes over if it stops). DAG files live in a volume, not in git. One `admin` account, plain HTTP. See [Known limits](../guides/production-limits.md).

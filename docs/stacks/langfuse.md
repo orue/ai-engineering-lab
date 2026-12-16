@@ -4,9 +4,12 @@ Records every LLM call: prompt, answer, time and cost. These records are called 
 
 **Not verified on a real server.** This page follows the installer and definitions, not a real run.
 
+Learning this? Read top to bottom. Know the tool already? Go to [How it fits](#how-it-fits). Deploying it for others? Read [For production](#for-production) first.
+
 | | |
 |---|---|
 | Tier / phase | 2 (recommended) / 5-ai |
+| You learn | Tracing and evaluating LLM apps |
 | RAM | about 6 GB |
 | Depends on | PostgreSQL, Object storage |
 | Works with | LLM gateway (traces its calls) |
@@ -32,7 +35,7 @@ The first start runs database migrations and can take several minutes. The insta
 ./scripts/health.sh
 ```
 
-All four services should be running. Then make a call through the gateway (see the [LLM guide](llm.md#check-it)), open Langfuse, choose the `ai-lab` project and look under **Tracing**. The call should show up as a trace.
+All four services should be running. A healthy service has a green dot and a ✓ by `health`; one with a published port also has a ✓ by the port. `-` means there's nothing to check. Then make a call through the gateway (see the [LLM guide](llm.md#check-it)), open Langfuse, choose the `ai-lab` project and look under **Tracing**. The call should show up as a trace.
 
 ## Connect
 

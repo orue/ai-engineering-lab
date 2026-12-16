@@ -4,11 +4,15 @@ A web page that shows the catalog by tier and learning phase, what's installed a
 
 It's a static page served by Caddy. No database, no login, and no access to the container runtime.
 
+Learning this? Read top to bottom. Know the tool already? Go to [How it fits](#how-it-fits). Deploying it for others? Read [For production](#for-production) first.
+
 | | |
 |---|---|
 | Tier / phase | 1 (minimum) / 1-sql |
+| You learn | Platform engineering and observability (seeing what a system is doing) |
 | RAM | about 100 MB |
 | Depends on | nothing |
+| Cloud equivalent | none |
 | Verified | Docker yes. Podman no |
 
 ## Install
@@ -53,4 +57,4 @@ Nothing to back up. The installer rebuilds the volume.
 
 ## For production
 
-No login and plain HTTP. Keep it off the internet. See [Known limits](../guides/production-limits.md).
+No login and plain HTTP (no TLS, the encryption behind `https`). Keep it off the internet. See [Known limits](../guides/production-limits.md).
