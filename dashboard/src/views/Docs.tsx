@@ -1,10 +1,23 @@
 import { Children, isValidElement, useEffect, useState, type ReactNode } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { StackName } from "@/components/StackName";
 import { hostsOf, type Lab } from "@/model";
 import type { Server, Stack } from "@/types";
 
-type Os = "macOS" | "Windows";
+const OSES = ["macOS", "Windows", "Debian", "Fedora"] as const;
+type Os = (typeof OSES)[number];
+
+/** The one picked in the address, else a guess. Most Linux browsers don't name
+ *  their distribution, so those get Debian. */
+function chosenOs(picked: string | null): Os {
+  const named = OSES.find((os) => os.toLowerCase() === picked);
+  if (named) return named;
+  const agent = navigator.userAgent;
+  if (/Win/.test(agent)) return "Windows";
+  if (/Fedora/.test(agent)) return "Fedora";
+  return /Linux/.test(agent) && !/Android/.test(agent) ? "Debian" : "macOS";
+}
 
 // Every other page is reached from a link in one of these.
 const GUIDES: [path: string, title: string][] = [
@@ -41,7 +54,7 @@ function components(path: string): Components {
     h2: heading("h2"),
     h3: heading("h3"),
     a: ({ href = "", children }) => {
-      if (/^https?:\/\//.test(href)) return <a href={href} rel="noopener noreferrer">{children}</a>;
+      if (/^https?:\/\//.test(href)) return <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
       // The address bar is the router's, so a jump within the page is a button.
       if (href.startsWith("#"))
         return <button type="button" className="underline" onClick={() => scrollTo(href.slice(1))}>{children}</button>;
@@ -52,9 +65,9 @@ function components(path: string): Components {
   };
 }
 
-/** An access page is an intro, then "## macOS" and "## Windows". */
+/** An access page is an intro, then one "## <system>" section for each of OSES. */
 function forOs(text: string, os: Os) {
-  const [intro, ...rest] = text.split(/^## (macOS|Windows)$/m);
+  const [intro, ...rest] = text.split(new RegExp(`^## (${OSES.join("|")})$`, "m"));
   const at = rest.indexOf(os);
   return at < 0 ? text : `${intro}\n${rest[at + 1]}`;
 }
@@ -95,7 +108,7 @@ function Index({ lab }: { lab: Lab }) {
         <ul className="divide-y divide-line border-y border-line">
           {lab.catalog.stacks.filter((s) => s.status === "available").map((s) => (
             <li key={s.key} className="flex flex-wrap items-baseline gap-x-5 gap-y-1 py-3">
-              <span className="w-56 font-mono font-semibold">{s.name}</span>
+              <span className="w-56 font-mono font-semibold"><StackName stack={s} /></span>
               <a className="underline" href={`#/docs/stacks/${s.key}`}>Use it in the lab</a>
               <a className="underline" href={`#/docs/access/${s.key}`}>From your computer</a>
               <Official stack={s} />
@@ -106,17 +119,27 @@ function Index({ lab }: { lab: Lab }) {
       <section>
         <h2 className="mb-3 text-base">The whole lab</h2>
         <ul className="space-y-2">
-          <li><a className="underline" href="#/docs/access/README">Reach every service from macOS or Windows</a></li>
+          <li><a className="underline" href="#/docs/access/README">Reach every service from macOS, Windows or Linux</a></li>
           {GUIDES.map(([to, title]) => <li key={to}><a className="underline" href={`#/docs/${to}`}>{title}</a></li>)}
         </ul>
       </section>
+      <p className="text-sm text-muted">
+        Stack icons are from <Credit href="https://simpleicons.org">Simple Icons</Credit>, shown in one color. The logos
+        are trademarks of their owners and don’t imply endorsement. The Forgejo logo is by the Forgejo
+        project, <Credit href="https://codeberg.org/forgejo/meta/src/branch/readme/branding/README.md#logo">under
+        CC BY-SA 4.0</Credit>.
+      </p>
     </div>
   );
 }
 
+function Credit({ href, children }: { href: string; children: ReactNode }) {
+  return <a className="underline" href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
+}
+
 function Official({ stack }: { stack: Stack }) {
   if (!stack.docs_url.startsWith("https://")) return null;
-  return <a className="text-elsewhere underline" href={stack.docs_url} rel="noopener noreferrer">Official documentation ↗</a>;
+  return <a className="text-elsewhere underline" href={stack.docs_url} target="_blank" rel="noopener noreferrer">Official documentation ↗</a>;
 }
 
 /** The server's own address. Through a tunnel the browser says localhost, which
@@ -134,8 +157,7 @@ function Page({ lab, path, params, setParam }: Props) {
   // "<server>" in a page becomes the address of a server that runs the stack.
   const hosts = stack ? hostsOf(lab, stack) : lab.servers.length === 1 ? lab.servers : [];
   const server = hosts.find((v) => v.name === params.get("server")) ?? hosts[0];
-  const os: Os = params.get("os") === "windows" || (!params.get("os") && /Win/.test(navigator.userAgent))
-    ? "Windows" : "macOS";
+  const os = chosenOs(params.get("os"));
 
   const at = params.get("at");
   useEffect(() => {
@@ -162,8 +184,8 @@ function Page({ lab, path, params, setParam }: Props) {
       )}
       <div className="mb-4 flex flex-wrap items-center gap-x-5 gap-y-2">
         {isAccess && (
-          <div role="group" aria-label="Operating system" className="flex gap-2">
-            {(["macOS", "Windows"] as const).map((name) => (
+          <div role="group" aria-label="Operating system" className="flex flex-wrap gap-2">
+            {OSES.map((name) => (
               <button key={name} type="button" aria-pressed={os === name} onClick={() => setParam({ os: name.toLowerCase() })}
                 className={`rounded-md border px-3 py-1 ${os === name ? "border-accent bg-sunk font-semibold" : "border-line bg-panel"}`}>
                 {name}

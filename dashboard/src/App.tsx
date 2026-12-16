@@ -1,6 +1,8 @@
 import { Moon, Sun } from "lucide-react";
 import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from "react";
-import { Logo } from "./components/Logo";
+import lockupDark from "./assets/ailab-lockup-dark.svg";
+import lockupLight from "./assets/ailab-lockup-light.svg";
+import { StackName } from "./components/StackName";
 import { StackSheet } from "./components/StackSheet";
 import { StateText } from "./components/state";
 import { installedOn, STATE_LABEL, stateOn, type Lab } from "./model";
@@ -19,7 +21,7 @@ const subscribe = (onChange: () => void) => {
   return () => removeEventListener("hashchange", onChange);
 };
 
-const TABS = [["", "Overview"], ["catalog", "Catalog"], ["path", "Learning path"], ["docs", "Docs"]];
+const TABS = [["", "Overview"], ["catalog", "Catalog"], ["docs", "Docs"], ["path", "Learning path"]];
 
 function storedTheme() {
   try {
@@ -70,8 +72,12 @@ export function App() {
         Skip to content
       </a>
       <header className="mb-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-line py-4">
-        <h1 className="flex items-center gap-2 text-base" translate="no"><Logo />AI Engineering Lab</h1>
-        <nav aria-label="Views" className="flex gap-4">
+        <h1 translate="no">
+          {/* Copies of assets/logo/, which is outside the image's build context. */}
+          <img src={theme === "dark" ? lockupDark : lockupLight} alt="AI Engineering Lab" width={661} height={200}
+            className="-ml-1.5 h-16 w-auto max-w-full" />
+        </h1>
+        <nav aria-label="Views" className="flex gap-4 max-sm:order-last max-sm:w-full">
           {TABS.map(([id, label]) => (
             <a key={id} href={`#/${id}`} aria-current={view === id ? "page" : undefined}
               className={`border-b-2 py-1 ${view === id ? "border-accent font-semibold" : "border-transparent text-muted"}`}>
@@ -129,7 +135,7 @@ function Attention({ lab, open }: { lab: Lab; open: (s: Stack) => void }) {
       <span>Needs a look:</span>
       {wrong.map(({ server, stack, state }) => (
         <button key={server.name + stack.key} type="button" className="text-left underline underline-offset-4" onClick={() => open(stack)}>
-          <StateText state={state}>{stack.name} {STATE_LABEL[state][1]}{lab.multi ? ` on ${server.name}` : ""}</StateText>
+          <StateText state={state}><StackName stack={stack} /> {STATE_LABEL[state][1]}{lab.multi ? ` on ${server.name}` : ""}</StateText>
         </button>
       ))}
     </div>

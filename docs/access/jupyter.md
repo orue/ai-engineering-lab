@@ -31,3 +31,31 @@ Tunnel, in PowerShell. Leave it open:
 ```powershell
 ssh -N -L 8888:localhost:8888 <user>@<server>
 ```
+
+## Debian
+
+Read the password or token:
+
+```bash
+ssh <user>@<server> "grep ^JUPYTER_TOKEN= ~/.config/containers/systemd/.env"
+```
+
+Tunnel, in a terminal. Leave it open:
+
+```bash
+ssh -N -L 8888:localhost:8888 <user>@<server>
+```
+
+## Fedora
+
+Read the password or token:
+
+```bash
+ssh <user>@<server> "grep ^JUPYTER_TOKEN= ~/.config/containers/systemd/.env"
+```
+
+Tunnel, in a terminal. Leave it open:
+
+```bash
+ssh -N -L 8888:localhost:8888 <user>@<server>
+```

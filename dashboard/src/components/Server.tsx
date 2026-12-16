@@ -1,3 +1,4 @@
+import { StackName } from "./StackName";
 import { StateText } from "./state";
 import {
   clock, day, gb, installedOn, isStale, machine, nextStack, percent, ramOf, serverFor, stateColor, stateOn,
@@ -87,7 +88,7 @@ export function Lane({ lab, server, scale, open }: { lab: Lab; server: Server; s
           <span className="font-mono">
             {total ? `${gb(used)} of ${gb(total)} (${percent(used, total)}%) estimated` : `${gb(used)} estimated`}
           </span>
-          {nextHere && <span className="text-accent">Next: {nextHere.name} fits here</span>}
+          {nextHere && <span className="text-accent">Next: <StackName stack={nextHere} /> fits here</span>}
         </div>
         <ul className="flex flex-wrap gap-2">
           {stacks.map((s) => {
@@ -99,7 +100,7 @@ export function Lane({ lab, server, scale, open }: { lab: Lab; server: Server; s
                   onClick={() => open(s)}
                   className={`flex min-h-9 items-center gap-2 rounded-md border bg-panel px-2.5 py-1 text-left ${state === "failed" ? "border-failed" : "border-line"}`}
                 >
-                  <StateText state={state}><span className="text-text">{s.name}</span></StateText>
+                  <StateText state={state}><span className="text-text"><StackName stack={s} /></span></StateText>
                   {state !== "running"
                     ? <span className="font-mono" style={{ color: stateColor(state) }}>{STATE_LABEL[state][1]}</span>
                     : <span className="sr-only">running</span>}

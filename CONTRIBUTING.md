@@ -92,7 +92,7 @@ When something fails, the useful output is `systemctl --user status <service>` a
 4. **`configs/<stack>/`** for config files beyond environment variables. A `<name>.docker.<ext>` file replaces `<name>.<ext>` under Docker.
 5. **`scripts/install-<stack>.sh`:** copy `install-postgres.sh` (prerequisites, `stage_stack`, config files or volume seeding, `start_stack`, URLs, `print_status_hint`).
 6. **`scripts/update.sh`:** nothing, unless the stack needs more than pulling its images and restarting (then add an `update_<stack>` function, like `update_dashboard`).
-7. **Where it's shown:** new settings in `.env.example`. The dashboard reads the catalog arrays, so it needs no change. Add `docs/stacks/<stack>.md` and `docs/access/<stack>.md` (with `## macOS` and `## Windows`); the dashboard shows both.
+7. **Where it's shown:** new settings in `.env.example`. The dashboard reads the catalog arrays; for an icon, add the stack to `dashboard/src/components/StackName.tsx` (otherwise it gets a plain box). Add `docs/stacks/<stack>.md` and `docs/access/<stack>.md` (with `## macOS`, `## Windows`, `## Debian` and `## Fedora`); the dashboard shows both.
 8. **Docs:** the stack table in docs/STACKS.md, a CHANGELOG entry, and new words in `cspell.json`.
 
 ## Changing an image version

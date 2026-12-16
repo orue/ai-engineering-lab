@@ -1,5 +1,6 @@
 import { Fragment } from "react";
 import { Backup } from "@/components/Server";
+import { StackName } from "@/components/StackName";
 import { StateText } from "@/components/state";
 import {
   gb, isInstalled, isStale, machine, nextStack, percent, PHASE_LABEL, ramOf, stateOn, usedRam, type Lab,
@@ -69,7 +70,7 @@ export function Catalog({ lab, open, filters, setFilters }: {
                   {rows.map((s) => (
                     <tr key={s.key} className={s.status === "planned" ? "text-muted" : ""}>
                       <th scope="row">
-                        <button type="button" className="text-left font-semibold underline-offset-4 hover:underline" onClick={() => open(s)}>{s.name}</button>
+                        <button type="button" className="text-left font-semibold underline-offset-4 hover:underline" onClick={() => open(s)}><StackName stack={s} /></button>
                         {next?.key === s.key && <span className="ml-2 text-accent">next</span>}
                       </th>
                       {lab.servers.map((server) => {

@@ -8,8 +8,10 @@ It's a React app served by Caddy. No database, no login, no backend, and no acce
 |---|---|
 | Overview | One row per server, with a RAM bar drawn to scale. Click a server for its services |
 | Catalog | Which stack is on which server, filtered by tier or role |
+| Docs | Per stack: how to use it in the lab, how to reach it from macOS, Windows, Debian or Fedora, and a link to the official documentation |
 | Learning path | The six phases, what you've installed and what to start next |
-| Docs | Per stack: how to use it in the lab, how to reach it from macOS or Windows, and a link to the official documentation |
+
+Stack icons come from [Simple Icons](https://simpleicons.org) (CC0 collection) and ship inside the image. The logos are trademarks of their owners; Forgejo's is CC BY-SA 4.0. A stack without one gets a plain box.
 
 Learning this? Read top to bottom. Know the tool already? Go to [How it fits](#how-it-fits). Deploying it for others? Read [For production](#for-production) first.
 

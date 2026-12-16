@@ -8,13 +8,14 @@ load ../helpers
 
 setup() { sandbox_setup; }
 
-@test "every stack has a guide and an access page for macOS and Windows" {
-    local stack stacks
+@test "every stack has a guide and an access page for each operating system" {
+    local stack stacks os
     stacks=$(lib 'printf "%s\n" "${STACK_ORDER[@]}"')
     for stack in $stacks; do
         [ -f "$REPO_ROOT/docs/stacks/$stack.md" ] || _fail "docs/stacks/$stack.md is missing"
-        grep -qx '## macOS' "$REPO_ROOT/docs/access/$stack.md" || _fail "$stack: no macOS section"
-        grep -qx '## Windows' "$REPO_ROOT/docs/access/$stack.md" || _fail "$stack: no Windows section"
+        for os in macOS Windows Debian Fedora; do
+            grep -qx "## $os" "$REPO_ROOT/docs/access/$stack.md" || _fail "$stack: no $os section"
+        done
     done
 }
 
