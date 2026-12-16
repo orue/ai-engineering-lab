@@ -1,0 +1,43 @@
+{
+ "schema": 1,
+ "updated": "2026-12-16T15:38:22Z",
+ "lab_version": "0.3.0",
+ "runtime": "docker",
+ "this_server": "cobre",
+ "host_ram_mb": 8000,
+ "backup": null,
+ "stacks": {
+  "postgres": {
+   "state": "elsewhere"
+  },
+  "object-storage": {
+   "state": "elsewhere"
+  },
+  "llm": {
+   "state": "elsewhere"
+  },
+  "jupyter": {
+   "state": "elsewhere"
+  },
+  "langfuse": {
+   "state": "elsewhere"
+  },
+  "pipelines": {
+   "state": "not-installed"
+  },
+  "dashboard": {
+   "state": "elsewhere"
+  },
+  "monitoring": {
+   "state": "elsewhere"
+  },
+  "monitoring-agent": {
+   "state": "running",
+   "services": {
+    "ailab-node-exporter.service": "running",
+    "ailab-cadvisor.service": "running",
+    "ailab-alloy.service": "running"
+   }
+  }
+ }
+}

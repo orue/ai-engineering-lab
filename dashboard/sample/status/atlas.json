@@ -1,0 +1,54 @@
+{
+ "schema": 1,
+ "updated": "2026-12-16T18:58:22Z",
+ "lab_version": "0.3.0",
+ "runtime": "podman",
+ "this_server": "atlas",
+ "host_ram_mb": 32000,
+ "backup": {
+  "result": "failed",
+  "last_run": 1797361102,
+  "last_ok": 1797361102
+ },
+ "stacks": {
+  "postgres": {
+   "state": "elsewhere"
+  },
+  "object-storage": {
+   "state": "elsewhere"
+  },
+  "llm": {
+   "state": "running",
+   "services": {
+    "ailab-ollama.service": "running",
+    "ailab-litellm.service": "running"
+   }
+  },
+  "jupyter": {
+   "state": "stopped",
+   "services": {
+    "ailab-jupyter.service": "stopped"
+   }
+  },
+  "langfuse": {
+   "state": "elsewhere"
+  },
+  "pipelines": {
+   "state": "not-installed"
+  },
+  "dashboard": {
+   "state": "elsewhere"
+  },
+  "monitoring": {
+   "state": "elsewhere"
+  },
+  "monitoring-agent": {
+   "state": "running",
+   "services": {
+    "ailab-node-exporter.service": "running",
+    "ailab-cadvisor.service": "running",
+    "ailab-alloy.service": "running"
+   }
+  }
+ }
+}

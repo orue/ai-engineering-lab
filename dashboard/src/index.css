@@ -1,0 +1,40 @@
+@import "tailwindcss";
+
+/* Catppuccin Latte (light) and Macchiato (dark), as in the lab's menu. State
+   colors in Latte are darkened to pass 4.5:1 as text. */
+:root {
+  --bg: #eff1f5; --panel: #ffffff; --sunk: #e6e9ef; --line: #ccd0da; --text: #4c4f69; --muted: #5c5f77;
+  --accent: #7a2ed6; --on-fill: #ffffff;
+  --running: #2d6f1e; --partial: #855400; --failed: #c00d34; --stopped: #a14305; --elsewhere: #1b56d6; --planned: #5c5f77;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: #24273a; --panel: #2b2f44; --sunk: #1e2030; --line: #494d64; --text: #cad3f5; --muted: #a5adcb;
+  --accent: #c6a0f6; --on-fill: #181926;
+  --running: #a6da95; --partial: #eed49f; --failed: #f29aa7; --stopped: #f5a97f; --elsewhere: #8aadf4; --planned: #a5adcb;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg); --color-panel: var(--panel); --color-sunk: var(--sunk); --color-line: var(--line);
+  --color-text: var(--text); --color-muted: var(--muted); --color-accent: var(--accent); --color-on-fill: var(--on-fill);
+  --color-running: var(--running); --color-partial: var(--partial); --color-failed: var(--failed);
+  --color-stopped: var(--stopped); --color-elsewhere: var(--elsewhere); --color-planned: var(--planned);
+  --font-mono: "Geist Mono", "GeistMono Nerd Font", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+@layer base {
+  body { background: var(--bg); color: var(--text); font-family: var(--font-sans); font-size: 15px; font-variant-numeric: tabular-nums; }
+  h1, h2, h3, th { font-family: var(--font-mono); font-weight: 600; text-wrap: balance; }
+  button, select, a, input { touch-action: manipulation; }
+  button, select, summary { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+}
+
+/* A stopped stack still holds its place in the RAM budget, hatched. */
+.hatched { background: repeating-linear-gradient(135deg, var(--c) 0 6px, transparent 6px 10px); }
+
+/* Outside the layers, so it wins over the border utilities. */
+button:hover, select:hover { border-color: var(--accent); }
+button[data-segment]:hover { filter: brightness(1.12); }
