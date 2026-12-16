@@ -7,7 +7,7 @@
 
 Servers installed earlier keep publishing everywhere until you change it under **Network access**. A provider's firewall (AWS security groups, GCP, Azure, Hetzner, DigitalOcean) is separate from UFW, and Docker's published ports bypass UFW. If you bind to a Tailscale address, Docker containers may not come back after a reboot when Tailscale starts later; restart them from the menu.
 
-**Passwords.** A new install replaces missing or `changeme_` passwords for PostgreSQL and pgAdmin with generated ones in `.env`. Existing data keeps its password. The dashboard has no login.
+**Passwords.** A new install replaces missing or `changeme_` passwords for PostgreSQL and pgAdmin with generated ones in `.env`. Existing data keeps its password. The dashboard has no login. It shows each server's name, address, hardware and what runs there, to anyone who can open it.
 
 - **Install from the repo you can read.** There is no `curl | bash` installer: you clone the repository and run the scripts from it, so you can read every script before running it.
 - **Rootless by default.** Podman runs every container as your user under systemd. Docker can run rootless too. Rootful Docker runs containers through a root daemon that only trusted users should control ([Docker docs](https://docs.docker.com/engine/security/#docker-daemon-attack-surface)), and membership in the `docker` group grants root-level privileges ([Docker docs](https://docs.docker.com/engine/install/linux-postinstall/)).
