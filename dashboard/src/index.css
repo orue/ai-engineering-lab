@@ -6,12 +6,14 @@
   --bg: #eff1f5; --panel: #ffffff; --sunk: #e6e9ef; --line: #ccd0da; --text: #4c4f69; --muted: #5c5f77;
   --accent: #7a2ed6; --on-fill: #ffffff;
   --running: #2d6f1e; --partial: #855400; --failed: #c00d34; --stopped: #a14305; --elsewhere: #1b56d6; --planned: #5c5f77;
+  --logo-a: #8839ef; --logo-b: #1e66f5; --logo-c: #179299; --logo-slot: #9ca0b0;
   color-scheme: light;
 }
 :root[data-theme="dark"] {
   --bg: #24273a; --panel: #2b2f44; --sunk: #1e2030; --line: #494d64; --text: #cad3f5; --muted: #a5adcb;
   --accent: #c6a0f6; --on-fill: #181926;
   --running: #a6da95; --partial: #eed49f; --failed: #f29aa7; --stopped: #f5a97f; --elsewhere: #8aadf4; --planned: #a5adcb;
+  --logo-a: #c6a0f6; --logo-b: #8aadf4; --logo-c: #8bd5ca; --logo-slot: #6e738d;
   color-scheme: dark;
 }
 
