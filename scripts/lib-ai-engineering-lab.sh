@@ -4137,8 +4137,8 @@ ui_max_height() {
 }
 
 # gum redraws a list line by line and can leave the tail of the previous, longer
-# line behind after a scroll ("Set up multi-server modeer server"). Padding every
-# entry to one width overwrites that tail. ui_pad_all pads the named array in
+# line behind after a scroll (a short entry showing the end of the long one that
+# was there before). Padding every entry to one width overwrites that tail. ui_pad_all pads the named array in
 # place; callers map gum's answer back to the original entry (ui_rtrim is the
 # fallback).
 # Usage: ui_pad_all <array name>
