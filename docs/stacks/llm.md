@@ -2,9 +2,12 @@
 
 Ollama runs open models on your server. LiteLLM sits in front of it and gives you one OpenAI-style API. Your code calls LiteLLM, so you can change the model later without changing the code. Ollama itself isn't published.
 
+Learning this? Read top to bottom. Know the tool already? Go to [How it fits](#how-it-fits). Deploying it for others? Read [For production](#for-production) first.
+
 | | |
 |---|---|
 | Tier / phase | 1 (minimum) / 5-ai |
+| You learn | Serving a model, putting one API in front of it, routing between models |
 | RAM | about 5 GB (Tier 1 lite about 2.5 GB) |
 | Depends on | PostgreSQL |
 | Needed by | JupyterLab. Langfuse hooks into it |
@@ -93,4 +96,4 @@ The models in `ailab-ollama-data` can be downloaded again. What's worth backing 
 
 ## For production
 
-One master key, no TLS, and anyone who can reach port 4000 can use it. A 4B model on a CPU is slow and simple. See [Known limits](../guides/production-limits.md).
+One master key, no TLS (the encryption behind `https`), and anyone who can reach port 4000 can use it. A 4B model on a CPU is slow and simple. See [Known limits](../guides/production-limits.md).

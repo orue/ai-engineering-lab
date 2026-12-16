@@ -2,9 +2,12 @@
 
 PostgreSQL 17 with pgvector and `pg_stat_statements` already set up, plus pgAdmin, a web page for managing the database, browsing tables and running SQL. Most other stacks keep their data here, each in its own database.
 
+Learning this? Read top to bottom. Know the tool already? Go to [How it fits](#how-it-fits). Deploying it for others? Read [For production](#for-production) first.
+
 | | |
 |---|---|
 | Tier / phase | 1 (minimum) / 1-sql |
+| You learn | SQL, data modeling, vector search, query tuning |
 | RAM | about 3 GB |
 | Depends on | nothing |
 | Cloud equivalent | RDS / Aurora |
@@ -45,7 +48,7 @@ The list should include `vector` and `pg_stat_statements`. If you changed `POSTG
 
 The values are in `.env` (menu: **Edit settings (.env)**). pgAdmin already lists a server called "AI Engineering Lab (PostgreSQL)". It asks for `POSTGRES_PASSWORD` when you connect. The login and the server list are set on pgAdmin's first start; later changes to `.env` don't change them.
 
-If you're moving from CloudBeaver, run the installer again. It removes CloudBeaver and keeps its volume, `ailab-cloudbeaver-data`; delete that with `docker volume rm` when you don't need it.
+If you're moving from CloudBeaver, run the installer again. It removes CloudBeaver and keeps its volume, `ailab-cloudbeaver-data`; delete that with `docker volume rm` when you don't need it. A firewall rule you opened for port 8978 also stays until you delete it.
 
 From your own computer:
 
@@ -86,4 +89,4 @@ More in [Troubleshooting](../guides/troubleshooting.md).
 
 ## For production
 
-Port 5432 is plain, unencrypted PostgreSQL. There is no replication, pooling or point-in-time recovery. See [Known limits](../guides/production-limits.md).
+Port 5432 is plain, unencrypted PostgreSQL. There is no replication (a second live copy), connection pooling or point-in-time recovery (going back to a chosen moment). See [Known limits](../guides/production-limits.md).
