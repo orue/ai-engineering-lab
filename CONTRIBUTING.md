@@ -118,10 +118,10 @@ Menu entries, their help text and destructive markers are in the `MENU` array in
 
 This project installs software and runs `sudo` on servers, so `main` is protected and nothing reaches it without a second person reading it.
 
-- **No direct pushes to `main`.** Work on a branch (or a fork) and open a pull request. This applies to the maintainers too: nobody can bypass it.
+- **No direct pushes to `main`.** Work on a branch (or a fork) and open a pull request. This applies to the maintainers too.
 - **A maintainer must approve.** The maintainers are the code owners in [`.github/CODEOWNERS`](.github/CODEOWNERS). You can't approve your own PR, so each maintainer reviews the other's. New commits after an approval need a fresh one.
 - **CI must pass** (ShellCheck, unit tests, example tests, quadlet check, spelling, compose check), and every review conversation must be resolved.
-- **Commits must be signed** ([how to sign](https://docs.github.com/en/authentication/managing-commit-signature-verification)). Merges are squashed.
+- **Merges are squashed**, and GitHub signs the resulting commit, so you don't need to sign yours. Only maintainers merge.
 - **Only maintainers change the repository's settings and rules.** If a PR touches `.github/`, `scripts/`, `quadlets/`, `compose/` or `configs/`, expect a close read: those files run as root or decide what a server exposes.
 - **Never put secrets, passwords, tokens, real hostnames or IP addresses in a PR**, in code, tests, docs, commit messages or screenshots. If one slips in, say so right away; it has to be rotated, because deleting it from the PR doesn't remove it from history.
 - **Don't add a dependency, download or `curl | sh` without saying so** in the PR. New images are pinned to a tag, and new GitHub Actions to a commit.
