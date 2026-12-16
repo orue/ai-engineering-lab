@@ -37,7 +37,9 @@ The base tier needs no GPU and no API keys. A 16 GB server runs all of it; 8 GB 
 
 ## Try it in five minutes
 
-On an Ubuntu 24.04+ server, as a normal user with `sudo`:
+AI-LAB runs on a server at home or on a VPS from any major cloud (AWS, Google Cloud, Azure, DigitalOcean, Hetzner and others): anything with Ubuntu 24.04+ and systemd, on x86_64 or arm64. On a cloud VM it publishes ports on `127.0.0.1` only, so you reach the tools through an SSH tunnel ([security notes](docs/SECURITY-NOTES.md)).
+
+**Starting from a fresh Ubuntu install?** Set up the host first (admin user, SSH keys, root login disabled, automatic security updates) with [ubuntu-server-configuration](https://github.com/orue/ubuntu-server-configuration). Then, as a normal user with `sudo`:
 
 ```bash
 git clone https://github.com/orue/ai-engineering-lab.git

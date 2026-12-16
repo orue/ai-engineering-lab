@@ -1,5 +1,6 @@
 # Requirements
 
+- **Host:** a machine at home or a VPS from any cloud provider. To set up and secure a fresh Ubuntu install first, see [ubuntu-server-configuration](https://github.com/orue/ubuntu-server-configuration).
 - **OS:** Ubuntu Server 24.04 LTS or newer (the scripts use `apt`, systemd and bash 5; other distros and macOS are not supported)
 - **Container runtime:** Podman 4.9+ (default) or Docker Engine with the compose plugin. The setup scripts install either one.
 - **systemd user lingering** for rootless Podman/Docker, so services start at boot (the setup scripts turn it on)
