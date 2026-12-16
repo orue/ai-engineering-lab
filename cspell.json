@@ -3,6 +3,7 @@
   "language": "en",
   "ignorePaths": [
     "**/*.min.js",
+    "assets/**/*.svg",
     ".claude/**",
     ".git/**",
     "examples/starter-pipeline/eval/eval_set.jsonl"
