@@ -2325,48 +2325,34 @@ dashboard_servers_json() {
     printf ']}\n'
 }
 
-# The last backup.sh run on this server, or null. No paths or destinations.
-_backup_json() {
-    local result last_run last_ok
-    result=$(backup_status_get result) || { printf 'null'; return 0; }
-    last_run=$(backup_status_get last_run) || last_run=""
-    last_ok=$(backup_status_get last_ok) || last_ok=""
-    [[ "$last_run" =~ ^[0-9]+$ ]] || last_run=null
-    [[ "$last_ok" =~ ^[0-9]+$ ]] || last_ok=null
-    printf '{"result":%s,"last_run":%s,"last_ok":%s}' "$(json_str "$result")" "$last_run" "$last_ok"
-}
-
-# status.json: what is installed and running on this server, from the one
-# batched state query (refresh_states). servers.json is written with it. Needs
-# the dashboard volume; does
-# nothing when the dashboard isn't installed or the runtime can't be queried.
-write_dashboard_status() {
-    engine volume inspect ailab-dashboard-app &>/dev/null || return 0
-    refresh_states --no-sudo
-    [ "$STATES_KNOWN" = true ] && [ "$RT_STATUS" = ok ] || return 0
-    load_config 2>/dev/null || true
-
-    local stack svc st state running stopped total used=0 first=true first_svc json
+# What is installed and running on this server, as "key value" lines. Needs
+# refresh_states and load_config. It is what another server sends over SSH: the
+# receiver checks every line and builds the JSON itself (dashboard_status_json).
+_status_report() {
+    local stack svc st state running total used=0 lines
     local -a svcs
-    json="{\"schema\":$DASHBOARD_SCHEMA,\"updated\":$(json_str "$(date -u +%Y-%m-%dT%H:%M:%SZ)"),"
-    json+="\"lab_version\":$(json_str "$(cat "$_AI_ENGINEERING_LAB_REPO/VERSION" 2>/dev/null || echo unknown)"),"
-    json+="\"runtime\":$(json_str "${AI_ENGINEERING_LAB_RUNTIME:-}"),"
-    json+="\"host_ram_mb\":$(host_ram_mb),"
-    json+="\"this_server\":$(json_str "$(this_server_name)"),"
-    json+="\"backup\":$(_backup_json),"
-    local stacks_json=""
+    printf 'schema %s\n' "$DASHBOARD_SCHEMA"
+    printf 'updated %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    printf 'lab_version %s\n' "$(cat "$_AI_ENGINEERING_LAB_REPO/VERSION" 2>/dev/null || echo unknown)"
+    printf 'runtime %s\n' "${AI_ENGINEERING_LAB_RUNTIME:-}"
+    printf 'host_ram_mb %s\n' "$(host_ram_mb)"
+    local result last_run last_ok
+    if result=$(backup_status_get result); then
+        last_run=$(backup_status_get last_run) || last_run=""
+        last_ok=$(backup_status_get last_ok) || last_ok=""
+        [[ "$last_run" =~ ^[0-9]+$ ]] || last_run=null
+        [[ "$last_ok" =~ ^[0-9]+$ ]] || last_ok=null
+        printf 'backup %s %s %s\n' "$result" "$last_run" "$last_ok"
+    fi
     for stack in "${STACK_ORDER[@]}"; do
-        running=0 stopped=0 total=0 first_svc=true
-        local svcs_json=""
+        running=0 total=0 lines=""
         IFS=',' read -ra svcs <<< "${STACK_SERVICES[$stack]}"
         for svc in "${svcs[@]}"; do
             st="${SVC_STATE[$svc]:-}"
             [ -n "$st" ] || continue
             total=$((total + 1))
-            [ "$st" = running ] && running=$((running + 1)) || stopped=$((stopped + 1))
-            [ "$first_svc" = true ] || svcs_json+=","
-            first_svc=false
-            svcs_json+="$(json_str "$svc"):$(json_str "$st")"
+            [ "$st" != running ] || running=$((running + 1))
+            lines+="service $svc $st"$'\n'
         done
         if [ "$total" -eq 0 ]; then
             state="not-installed"
@@ -2374,17 +2360,116 @@ write_dashboard_status() {
             if stack_external "$stack"; then state="external"; fi
         elif [ "$running" -eq "${#svcs[@]}" ]; then state="running"
         elif [ "$running" -gt 0 ]; then state="partial"
-        elif [[ "$svcs_json" == *'"failed"'* ]]; then state="failed"
+        elif [[ "$lines" == *" failed"$'\n'* ]]; then state="failed"
         else state="stopped"
         fi
         [ "$total" -eq 0 ] || used=$((used + ${STACK_RAM_MB[$stack]:-0}))
-        [ "$first" = true ] || stacks_json+=","
-        first=false
-        stacks_json+="$(json_str "$stack"):{\"state\":$(json_str "$state"),\"host\":$(json_str "$(get_stack_host "$stack")"),\"services\":{$svcs_json}}"
+        printf 'stack %s %s\n%s' "$stack" "$state" "$lines"
     done
-    json+="\"installed_ram_mb\":$used,\"stacks\":{$stacks_json}}"
+    printf 'installed_ram_mb %s\n' "$used"
+}
+
+# dashboard_status_json <server> — a status report on stdin as status.json.
+# Fails, printing nothing, on any line it doesn't expect: the report may come
+# from another server. Needs load_config.
+dashboard_status_json() {
+    local server="$1" key a b c extra
+    local updated="" version="" runtime="" host_ram="" used="" schema="" backup=null
+    local stacks="" stack="" state="" services=""
+    local num='^(0|[1-9][0-9]{0,11})$' name='^[a-z0-9][a-z0-9-]{0,63}$'
+
+    _close_stack() {
+        [ -n "$stack" ] || return 0
+        stacks+="${stacks:+,}$(json_str "$stack"):{\"state\":$(json_str "$state"),\"host\":$(json_str "$(get_stack_host "$stack")"),\"services\":{$services}}"
+        stack="" services=""
+    }
+
+    while read -r key a b c extra; do
+        [ -z "$extra" ] || return 1
+        case "$key" in
+            schema) [ "$a" = "$DASHBOARD_SCHEMA" ] || return 1; schema="$a" ;;
+            updated) [[ "$a" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] || return 1; updated="$a" ;;
+            lab_version) [[ "$a" =~ ^[A-Za-z0-9.+_-]{1,32}$ ]] || return 1; version="$a" ;;
+            runtime) [[ "$a" =~ ^(podman|docker)?$ ]] || return 1; runtime="$a" ;;
+            host_ram_mb) [[ "$a" =~ $num ]] || return 1; host_ram="$a" ;;
+            installed_ram_mb) [[ "$a" =~ $num ]] || return 1; used="$a" ;;
+            backup)
+                [[ "$a" =~ ^[A-Za-z0-9_-]{1,32}$ ]] || return 1
+                [[ "$b" =~ $num || "$b" = null ]] || return 1
+                [[ "$c" =~ $num || "$c" = null ]] || return 1
+                backup="{\"result\":$(json_str "$a"),\"last_run\":$b,\"last_ok\":$c}" ;;
+            stack)
+                [[ "$a" =~ $name ]] || return 1
+                case "$b" in running|partial|failed|stopped|not-installed|elsewhere|external) ;; *) return 1 ;; esac
+                _close_stack
+                stack="$a" state="$b" ;;
+            service)
+                [ -n "$stack" ] && [[ "$a" =~ ^[a-z0-9][a-z0-9-]{0,63}\.service$ ]] || return 1
+                case "$b" in running|stopped|failed) ;; *) return 1 ;; esac
+                services+="${services:+,}$(json_str "$a"):$(json_str "$b")" ;;
+            *) return 1 ;;
+        esac
+    done
+    _close_stack
+    [ -n "$schema" ] && [ -n "$updated" ] && [ -n "$host_ram" ] && [ -n "$used" ] || return 1
+    printf '{"schema":%s,"updated":"%s","lab_version":%s,"runtime":%s,"host_ram_mb":%s,"this_server":%s,"backup":%s,"installed_ram_mb":%s,"stacks":{%s}}\n' \
+        "$schema" "$updated" "$(json_str "$version")" "$(json_str "$runtime")" "$host_ram" \
+        "$(json_str "$server")" "$backup" "$used" "$stacks"
+}
+
+# The other server the dashboard is placed on, or nothing. Needs load_config.
+dashboard_remote_host() {
+    [ "${DEPLOYMENT_MODE:-single}" = multi ] || return 0
+    local host
+    host=$(server_of_stack dashboard)
+    [ -n "$host" ] && [ -n "${THIS_SERVER:-}" ] && [ "$host" != "$THIS_SERVER" ] \
+        && [ -n "${SERVER_ADDR[$host]:-}" ] || return 0
+    echo "$host"
+}
+
+# status.json and servers.json into the dashboard volume here, or, when the
+# dashboard is on another server, this server's report to it over SSH. Does
+# nothing when there is no dashboard or the runtime can't be queried.
+write_dashboard_status() {
+    load_config 2>/dev/null || true
+    local remote report
+    remote=$(dashboard_remote_host)
+    [ -n "$remote" ] || engine volume inspect ailab-dashboard-app &>/dev/null || return 0
+    refresh_states --no-sudo
+    [ "$STATES_KNOWN" = true ] && [ "$RT_STATUS" = ok ] || return 0
+    load_config 2>/dev/null || true
+    report=$(_status_report)
+
+    if [ -n "$remote" ]; then
+        server_ssh "$remote" \
+            "cd ${SERVER_REPO[$remote]} && ./scripts/sync-servers.sh --receive-status $THIS_SERVER" \
+            <<< "$report" >/dev/null
+        return
+    fi
+    local json
+    json=$(dashboard_status_json "$(this_server_name)" <<< "$report") || return 1
     printf '%s\n' "$json" | volume_write_file ailab-dashboard-app status.json
     dashboard_servers_json | volume_write_file ailab-dashboard-app servers.json
+}
+
+# Take another server's status report on stdin into status/<name>.json.
+# Usage: receive_dashboard_status <server name>
+receive_dashboard_status() {
+    local name="$1" json
+    load_config 2>/dev/null || true
+    if [ -z "${SERVER_ADDR[$name]:-}" ] || [ "$name" = "${THIS_SERVER:-}" ]; then
+        echo "Rejected: '$name' isn't another server in this list"
+        return 1
+    fi
+    if [ "$(runtime_status)" != ok ] || ! engine volume inspect ailab-dashboard-app &>/dev/null; then
+        echo "Rejected: no dashboard here"
+        return 3
+    fi
+    if ! json=$(head -c 65536 | dashboard_status_json "$name"); then
+        echo "Rejected: not a status report this version reads"
+        return 1
+    fi
+    printf '%s\n' "$json" | volume_write_file ailab-dashboard-app "status/$name.json"
 }
 
 # Best effort: a failed refresh never fails the step that called it.

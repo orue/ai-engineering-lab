@@ -16,6 +16,9 @@
 #   --print           Print this server's registry (used over SSH)
 #   --receive <name>  Take the registry on stdin as server <name> (used over
 #                     SSH by the other servers; refuses an older or conflicting one)
+#   --receive-status <name>
+#                     Take server <name>'s status report on stdin into the
+#                     dashboard here (used over SSH by the other servers)
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -25,7 +28,7 @@ QUADLET_DIR="$HOME/.config/containers/systemd"
 
 source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 
-usage() { sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; }
 
 case "${1:-}" in
     -h|--help) usage; exit 0 ;;
@@ -36,6 +39,14 @@ case "${1:-}" in
         fi
         cat "$AI_ENGINEERING_LAB_SERVERS"
         exit 0 ;;
+    --receive-status)
+        name="${2:-}"
+        if ! registry_field_ok name "$name"; then
+            echo "Usage: $0 --receive-status <server name>" >&2
+            exit 1
+        fi
+        receive_dashboard_status "$name"
+        exit $? ;;
     --receive)
         name="${2:-}"
         if ! registry_field_ok name "$name"; then

@@ -20,7 +20,7 @@ setup() {
 # volume_write_file's last two arguments are the file name and the write mode.
 dashboard_host() {
     use_runtime podman
-    fake_runtime podman "" 'if [ "$1" = run ]; then n=$#; cat > "$VOLUME/${!n:-${@:n-1:1}}"; fi'
+    fake_runtime podman "" 'if [ "$1" = run ]; then n=$#; f="${!n:-${@:n-1:1}}"; mkdir -p "$(dirname "$VOLUME/$f")"; cat > "$VOLUME/$f"; fi'
     stub systemctl 'case "$*" in *"show -p"*) printf "Id=ailab-postgres.service\nLoadState=loaded\nActiveState=active\n\n" ;; esac'
 }
 
@@ -128,5 +128,56 @@ two_servers() {
     stub systemctl
     run lib 'write_dashboard_status'
     assert_success
+    refute_called "podman run"
+}
+
+report() {  # report [extra line...]
+    printf '%s\n' 'schema 1' 'updated 2026-01-31T12:00:00Z' 'lab_version 0.3.0' 'runtime docker' \
+        'host_ram_mb 8000' 'stack monitoring-agent running' 'service ailab-alloy.service running' \
+        'installed_ram_mb 500' "$@"
+}
+
+@test "a server without the dashboard sends its report to the one that has it" {
+    dashboard_host
+    two_servers
+    sed -i 's/^stack llm beta$/stack dashboard beta/' "$HOME/.config/ai-engineering-lab/servers"
+    stub ssh 'cat > "$VOLUME/sent"'
+    run lib 'write_dashboard_status'
+    assert_success
+    assert_called "sync-servers.sh --receive-status alpha"
+    assert_file_contains "$VOLUME/sent" 'stack postgres partial'
+    [ ! -e "$VOLUME/status.json" ]
+}
+
+@test "a received report becomes that server's status file" {
+    dashboard_host
+    two_servers
+    report > "$BATS_TEST_TMPDIR/in"
+    run lib 'receive_dashboard_status beta < "$1"' "$BATS_TEST_TMPDIR/in"
+    assert_success
+    json_valid < "$VOLUME/status/beta.json"
+    assert_file_contains "$VOLUME/status/beta.json" '"this_server":"beta"'
+    assert_file_contains "$VOLUME/status/beta.json" '"monitoring-agent":{"state":"running"'
+}
+
+@test "a report with anything unexpected is rejected whole" {
+    dashboard_host
+    two_servers
+    local bad
+    for bad in 'stack x" running' 'stack llm exploded' 'runtime bash' 'host_ram_mb -1' \
+        'service ../etc.service running' 'surprise 1' 'updated 2026-01-31T12:00:00Z extra words here'; do
+        report "$bad" > "$BATS_TEST_TMPDIR/in"
+        run lib 'dashboard_status_json beta < "$1"' "$BATS_TEST_TMPDIR/in"
+        assert_failure
+        assert_output ""
+    done
+}
+
+@test "a report from a server that isn't in the list is refused" {
+    dashboard_host
+    two_servers
+    report > "$BATS_TEST_TMPDIR/in"
+    run lib 'receive_dashboard_status gamma < "$1"' "$BATS_TEST_TMPDIR/in"
+    assert_failure
     refute_called "podman run"
 }
