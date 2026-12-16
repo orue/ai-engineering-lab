@@ -147,7 +147,7 @@ json_valid() {
         assert_output_contains "\"key\":\"$stack\""
     done
     assert_output_contains '"status":"planned"'
-    assert_output_contains '"port":8978'
+    assert_output_contains '"port":5050'
 }
 
 @test "JSON escaping handles quotes, backslashes and control characters" {
@@ -184,7 +184,7 @@ EOS
     before=$(snapshot)
     run run_script start-fresh.sh --dry-run
     assert_success
-    assert_output_contains "PostgreSQL + CloudBeaver"
+    assert_output_contains "PostgreSQL + pgAdmin"
     assert_output_contains "Dry run: nothing was changed"
     assert_output_contains "install: postgres object-storage llm jupyter dashboard"
     assert_equal "$(snapshot)" "$before"

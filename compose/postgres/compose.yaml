@@ -1,4 +1,4 @@
-# PostgreSQL + CloudBeaver — Docker Compose equivalent of quadlets/postgres/.
+# PostgreSQL + pgAdmin — Docker Compose equivalent of quadlets/postgres/.
 # Deployed by scripts/install-postgres.sh as project "postgres"; .env is a
 # symlink to ~/.config/containers/systemd/.env. Keep names and image tags in
 # sync with the quadlets (scripts/upgrade.sh patches both).
@@ -29,18 +29,22 @@ services:
       driver: journald
     restart: unless-stopped
 
-  ailab-cloudbeaver:
-    image: docker.io/dbeaver/cloudbeaver:26.3.0
-    container_name: ailab-cloudbeaver
+  ailab-pgadmin:
+    image: docker.io/dpage/pgadmin4:9.20
+    container_name: ailab-pgadmin
     ports:
-      - "8978:8978"
+      - "5050:80"
     volumes:
-      - ailab-cloudbeaver-data:/opt/cloudbeaver/workspace
+      - ailab-pgadmin-data:/var/lib/pgadmin
+      - ./pgadmin-servers.json:/pgadmin4/servers.json:ro
     env_file:
       - path: .env
         required: false
+    environment:
+      PGADMIN_CONFIG_SERVER_MODE: "True"
+      PGADMIN_CONFIG_MASTER_PASSWORD_REQUIRED: "False"
     healthcheck:
-      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8978'"]
+      test: ["CMD-SHELL", "wget -qO- http://localhost:80/misc/ping || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 5
@@ -68,5 +72,5 @@ networks:
 volumes:
   ailab-postgres-data:
     name: ailab-postgres-data
-  ailab-cloudbeaver-data:
-    name: ailab-cloudbeaver-data
+  ailab-pgadmin-data:
+    name: ailab-pgadmin-data

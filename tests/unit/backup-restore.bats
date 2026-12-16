@@ -21,9 +21,9 @@ setup() {
 
 # ── Fixtures ──────────────────────────────────────────────────
 
-VOLUMES=(ailab-cloudbeaver-data ailab-dashboard-app ailab-garage-data ailab-garage-meta
-    ailab-jupyter-work ailab-ollama-data ailab-postgres-data)
-SERVICES=(ailab-postgres ailab-cloudbeaver ailab-dashboard ailab-garage ailab-ollama
+VOLUMES=(ailab-dashboard-app ailab-garage-data ailab-garage-meta
+    ailab-jupyter-work ailab-ollama-data ailab-pgadmin-data ailab-postgres-data)
+SERVICES=(ailab-postgres ailab-pgadmin ailab-dashboard ailab-garage ailab-ollama
     ailab-litellm ailab-jupyter)
 
 vol() { echo "$BATS_TEST_TMPDIR/volumes/$1"; }
@@ -290,7 +290,7 @@ esac'
     PICKS=2 fake_gum
     run backup
     assert_success
-    assert_equal "$(ls "$(backups)/$TIMESTAMP")" "ailab-cloudbeaver-data.tar.gz
+    assert_equal "$(ls "$(backups)/$TIMESTAMP")" "ailab-pgadmin-data.tar.gz
 ailab-postgres-data.tar.gz"
 }
 
@@ -516,7 +516,7 @@ $TIMESTAMP"
     PICKS="1 2" fake_gum n
     run restore
     assert_success
-    assert_called "gum confirm This will overwrite PostgreSQL + CloudBeaver volume data."
+    assert_called "gum confirm This will overwrite PostgreSQL + pgAdmin volume data."
     assert_equal "$(data)" "$before"
     refute_called "systemctl --user stop"
 }
@@ -526,13 +526,13 @@ $TIMESTAMP"
     backup --all
     damage
     local others
-    others=$(data | grep -vE 'ailab-postgres-data|ailab-cloudbeaver-data')
+    others=$(data | grep -vE 'ailab-postgres-data|ailab-pgadmin-data')
     : > "$STUB_LOG"
     PICKS="1 2" fake_gum y
     run restore
     assert_success
     assert_equal "$(cat "$(vol ailab-postgres-data)/file")" "ailab-postgres-data original"
-    assert_equal "$(data | grep -vE 'ailab-postgres-data|ailab-cloudbeaver-data')" "$others"
+    assert_equal "$(data | grep -vE 'ailab-postgres-data|ailab-pgadmin-data')" "$others"
     refute_called "garage"
 }
 
@@ -595,15 +595,15 @@ $TIMESTAMP"
 @test "restore: volumes the backup doesn't hold are left alone" {
     server podman
     backup --all
-    rm "$(backups)/$TIMESTAMP"/{ailab-cloudbeaver-data,ailab-garage-data,ailab-garage-meta}.tar.gz
+    rm "$(backups)/$TIMESTAMP"/{ailab-pgadmin-data,ailab-garage-data,ailab-garage-meta}.tar.gz
     damage
     local untouched
-    untouched=$(data | grep -E 'ailab-cloudbeaver-data|ailab-garage-data|ailab-garage-meta')
+    untouched=$(data | grep -E 'ailab-pgadmin-data|ailab-garage-data|ailab-garage-meta')
     : > "$STUB_LOG"
     run restore --from "$(backups)/$TIMESTAMP" --all --yes
     assert_success
-    assert_equal "$(data | grep -E 'ailab-cloudbeaver-data|ailab-garage-data|ailab-garage-meta')" "$untouched"
-    assert_output_contains "Skipping ailab-cloudbeaver-data (not in this backup)"
+    assert_equal "$(data | grep -E 'ailab-pgadmin-data|ailab-garage-data|ailab-garage-meta')" "$untouched"
+    assert_output_contains "Skipping ailab-pgadmin-data (not in this backup)"
     assert_output_contains "No volumes for Object storage (Garage) found in this backup"
     refute_called "systemctl --user stop ailab-garage.service"
 }
@@ -632,7 +632,7 @@ lines_of() { grep -n -- "$1" "$STUB_LOG" | cut -d: -f1; }
     run restore --from "$(backups)/$TIMESTAMP" --all --yes
     assert_success
     local stopped removed written started
-    stopped=$(lines_of 'systemctl --user stop ailab-cloudbeaver.service')
+    stopped=$(lines_of 'systemctl --user stop ailab-pgadmin.service')
     removed=$(lines_of 'podman rm -f ailab-postgres')
     written=$(lines_of '^podman run .*ailab-postgres-data:/data')
     started=$(lines_of 'systemctl --user start ailab-postgres.service')
@@ -650,7 +650,7 @@ lines_of() { grep -n -- "$1" "$STUB_LOG" | cut -d: -f1; }
     run restore --from "$(backups)/$TIMESTAMP" --all --yes
     assert_success
     local stopped written started
-    stopped=$(lines_of 'docker stop ailab-cloudbeaver')
+    stopped=$(lines_of 'docker stop ailab-pgadmin')
     written=$(lines_of '^docker run .*ailab-postgres-data:/data')
     started=$(lines_of 'docker start ailab-postgres')
     [ "$stopped" -lt "$written" ]
@@ -781,9 +781,9 @@ exec '$BATS_RUN_TMPDIR/safe-bin/tar' \"\$@\""
     run backup
     assert_success
     assert_equal "$(ls -A "$(backups)")" "$TIMESTAMP"
-    assert_equal "$(ls -A "$(backups)/$TIMESTAMP")" "ailab-cloudbeaver-data.tar.gz
-ailab-garage-data.tar.gz
+    assert_equal "$(ls -A "$(backups)/$TIMESTAMP")" "ailab-garage-data.tar.gz
 ailab-garage-meta.tar.gz
+ailab-pgadmin-data.tar.gz
 ailab-postgres-data.tar.gz"
 }
 
@@ -920,20 +920,20 @@ before-upgrade"
     echo "not an archive" > "$(backups)/$TIMESTAMP/ailab-postgres-data.tar.gz"
     damage
     local before
-    before=$(data | grep -E 'ailab-postgres-data|ailab-cloudbeaver-data')
+    before=$(data | grep -E 'ailab-postgres-data|ailab-pgadmin-data')
     : > "$STUB_LOG"
     run restore --from "$(backups)/$TIMESTAMP" --all --yes
     assert_failure 1
     assert_output_contains "ailab-postgres-data: can't read its backup"
-    assert_output_contains "PostgreSQL + CloudBeaver left as it is"
+    assert_output_contains "PostgreSQL + pgAdmin left as it is"
     assert_output_contains "Restore finished with errors"
     refute_output_contains "Restore complete"
     # Its whole stack: nothing stopped or written.
-    assert_equal "$(data | grep -E 'ailab-postgres-data|ailab-cloudbeaver-data')" "$before"
+    assert_equal "$(data | grep -E 'ailab-postgres-data|ailab-pgadmin-data')" "$before"
     refute_called "stop ailab-postgres.service"
-    refute_called "stop ailab-cloudbeaver.service"
+    refute_called "stop ailab-pgadmin.service"
     refute_called "ailab-postgres-data:/data"
-    refute_called "ailab-cloudbeaver-data:/data"
+    refute_called "ailab-pgadmin-data:/data"
     # The other stacks are restored.
     assert_equal "$(cat "$(vol ailab-garage-data)/file")" "ailab-garage-data original"
 }
@@ -987,8 +987,8 @@ before-upgrade"
     failing_extraction ailab-postgres-data
     run restore --from "$(backups)/$TIMESTAMP" --all --yes
     assert_failure 1
-    assert_output_contains "ailab-cloudbeaver-data restored"
-    assert_output_contains "PostgreSQL + CloudBeaver was not fully restored"
+    assert_output_contains "ailab-pgadmin-data restored"
+    assert_output_contains "PostgreSQL + pgAdmin was not fully restored"
     assert_output_contains "ailab-postgres-data (may be empty or incomplete)"
     assert_equal "$(data | grep -v ailab-postgres-data)" "$(grep -v ailab-postgres-data <<< "$original")"
     for name in "${SERVICES[@]}"; do [ -e "$(running "$name")" ]; done
@@ -1018,7 +1018,7 @@ before-upgrade"
     assert_failure 1
     assert_output_contains "ailab-postgres.service (didn't start)"
     refute_output_contains "Restore complete"
-    [ -e "$(running ailab-cloudbeaver)" ]
+    [ -e "$(running ailab-pgadmin)" ]
     assert_equal "$(cat "$(vol ailab-garage-data)/file")" "ailab-garage-data original"
 }
 
@@ -1043,12 +1043,12 @@ exec '$BATS_RUN_TMPDIR/safe-bin/cat' \"\$@\""
     server podman
     local old="$BATS_TEST_TMPDIR/rsync-backup" before
     folder_backup "$old" ailab-postgres-data
-    mkdir "$old/ailab-cloudbeaver-data" "$old/ailab-garage-data"
+    mkdir "$old/ailab-pgadmin-data" "$old/ailab-garage-data"
     damage
     before=$(data | grep -v ailab-postgres-data)
     run restore --from "$old" --all --yes
     assert_success
-    assert_output_contains "Skipping ailab-cloudbeaver-data (its folder in this backup is empty)"
+    assert_output_contains "Skipping ailab-pgadmin-data (its folder in this backup is empty)"
     assert_output_contains "No volumes for Object storage"
     assert_equal "$(data | grep -v ailab-postgres-data)" "$before"
     diff -r "$old/ailab-postgres-data" "$(vol ailab-postgres-data)"

@@ -138,7 +138,7 @@ images() { lib 'for s in "${STACK_ORDER[@]}"; do echo "$s ${STACK_IMAGES[$s]}"; 
     run images
     assert_success
     assert_output "$(sed "s|$PG,|$PG_NEW,|; s|$CADDY|$CADDY_NEW|" <<< "$unpinned")"
-    assert_output_contains "postgres $PG_NEW,docker.io/dbeaver/cloudbeaver:"
+    assert_output_contains "postgres $PG_NEW,docker.io/dpage/pgadmin4:"
     assert_output_contains "dashboard $CADDY_NEW"
 }
 
@@ -513,7 +513,7 @@ $PG_NEW"
 
 # ── PostgreSQL's version ──────────────────────────────────────
 
-CLOUDBEAVER=docker.io/dbeaver/cloudbeaver:26.3.0
+PGADMIN=docker.io/dpage/pgadmin4:9.20
 
 @test "upgrade doesn't change PostgreSQL's version" {
     use_runtime podman
@@ -528,12 +528,12 @@ CLOUDBEAVER=docker.io/dbeaver/cloudbeaver:26.3.0
     [ ! -e "$(pins)" ]
 }
 
-@test "upgrading the PostgreSQL stack still upgrades CloudBeaver" {
+@test "upgrading the PostgreSQL stack still upgrades pgAdmin" {
     podman_host
     run upgrade 'upgrade_stack postgres'
     assert_success
-    assert_called "podman pull docker.io/dbeaver/cloudbeaver:latest"
+    assert_called "podman pull docker.io/dpage/pgadmin4:latest"
     refute_called "pgvector:latest"
-    assert_equal "$(cat "$(pins)")" "$CLOUDBEAVER docker.io/dbeaver/cloudbeaver:latest"
+    assert_equal "$(cat "$(pins)")" "$PGADMIN docker.io/dpage/pgadmin4:latest"
     assert_file_contains "$QUADLET_DIR/ailab-postgres.container" "Image=$PG"
 }

@@ -152,7 +152,7 @@ only_installed() {
     only_installed postgres llm
     run destroy q
     assert_success
-    assert_output_contains "1) PostgreSQL + CloudBeaver"
+    assert_output_contains "1) PostgreSQL + pgAdmin"
     assert_output_contains "2) LLM gateway"
     assert_output_contains "3) Destroy ALL installed stacks"
     refute_output_contains "Caddy Proxy"
@@ -238,8 +238,8 @@ esac'
         assert_success
         assert_output_contains "Destroy complete"
         refute_output_contains "Caddy Proxy"
-        assert_equal "$rt: $(removed "$rt" volume | sort)" "$rt: ailab-cloudbeaver-data
-ailab-ollama-data
+        assert_equal "$rt: $(removed "$rt" volume | sort)" "$rt: ailab-ollama-data
+ailab-pgadmin-data
 ailab-postgres-data"
         assert_equal "$(removed "$rt" network | sort)" "ailab-llm
 ailab-postgres"
@@ -277,7 +277,7 @@ ailab-postgres"
         SERVER_2_NAME=beta SERVER_2_IP=10.0.0.2 SERVER_2_STACKS=dashboard,object-storage,llm,jupyter
     run destroy $'6\ny\nYES'
     assert_success
-    assert_equal "$(removed podman volume | sort)" "ailab-cloudbeaver-data
+    assert_equal "$(removed podman volume | sort)" "ailab-pgadmin-data
 ailab-postgres-data"
     [ -e "$QUADLET_DIR/ailab-litellm.container" ]
 }
@@ -541,9 +541,9 @@ unreachable() {
         run reset --yes
         assert_success
         assert_output_contains "Uninstall / reset complete"
-        assert_equal "$rt: $(removed "$rt" volume | sort)" "$rt: $(printf '%s\n' ailab-airflow-dags ailab-airflow-logs ailab-alloy-data ailab-clickhouse-data ailab-cloudbeaver-data \
+        assert_equal "$rt: $(removed "$rt" volume | sort)" "$rt: $(printf '%s\n' ailab-airflow-dags ailab-airflow-logs ailab-alloy-data ailab-clickhouse-data \
             ailab-dashboard-app ailab-garage-data ailab-garage-meta ailab-grafana-data \
-            ailab-jupyter-work ailab-loki-data ailab-ollama-data ailab-postgres-data \
+            ailab-jupyter-work ailab-loki-data ailab-ollama-data ailab-pgadmin-data ailab-postgres-data \
             ailab-prometheus-data ailab-valkey-data)"
         assert_equal "$(removed "$rt" network | sort)" "$(printf 'ailab-%s\n' agent dashboard jupyter langfuse llm monitoring object-storage pipelines postgres)"
         assert_called "$rt rmi docker.io/library/alpine:latest"
@@ -625,7 +625,7 @@ unreachable() {
     run reset --yes
     assert_success
     assert_equal "$(removed podman volume | sort)" "ailab-alloy-data
-ailab-cloudbeaver-data
+ailab-pgadmin-data
 ailab-postgres-data"
     [ -e "$QUADLET_DIR/ailab-litellm.container" ]
 }
