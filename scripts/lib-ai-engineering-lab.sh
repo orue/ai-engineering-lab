@@ -203,7 +203,7 @@ declare -A STACK_IMAGES=(
     [jupyter]="localhost/ailab-jupyter:2026-12-03"
     [langfuse]="docker.io/clickhouse/clickhouse-server:26.3.62.3,docker.io/valkey/valkey:8.1.4-alpine,docker.langfuse.com/langfuse/langfuse-worker:4.95.0,docker.langfuse.com/langfuse/langfuse:4.95.0"
     [pipelines]="localhost/ailab-pipelines:2026-12-09"
-    [dashboard]="docker.io/library/caddy:2.11.2-alpine"
+    [dashboard]="localhost/ailab-dashboard:2026-12-16"
     [monitoring]="quay.io/prometheus/prometheus:v3.16.0,docker.io/grafana/loki:3.7.11,docker.io/grafana/grafana:13.3.2"
     [monitoring-agent]="quay.io/prometheus/node-exporter:v1.13.1,ghcr.io/google/cadvisor:v0.61.1,docker.io/grafana/alloy:v1.22.0"
 )
@@ -392,13 +392,16 @@ declare -A STACK_BOOKS=()
 
 # pull (the default) or build: an image built here from STACK_BUILD_FILES
 # (Dockerfile,lock file), relative to the repository.
-declare -A STACK_BUILD=([jupyter]=build [pipelines]=build)
+declare -A STACK_BUILD=([jupyter]=build [pipelines]=build [dashboard]=build)
 declare -A STACK_BUILD_FILES=(
     [jupyter]="images/jupyter/Dockerfile,images/jupyter/requirements.lock"
     [pipelines]="images/pipelines/Dockerfile,images/pipelines/requirements.lock,images/pipelines/ailab-api"
+    [dashboard]="images/dashboard/Dockerfile,dashboard/package-lock.json"
 )
+# The folder a build reads, when it isn't images/<stack>/.
+declare -A STACK_BUILD_CONTEXT=([dashboard]=dashboard)
 # The image each build starts from, and the one used with a usable NVIDIA GPU.
-declare -A STACK_BASE_IMAGE=([jupyter]="quay.io/jupyter/scipy-notebook:2026-12-03" [pipelines]="docker.io/apache/airflow:3.3.2")
+declare -A STACK_BASE_IMAGE=([jupyter]="quay.io/jupyter/scipy-notebook:2026-12-03" [pipelines]="docker.io/apache/airflow:3.3.2" [dashboard]="docker.io/library/caddy:2.11.2-alpine")
 declare -A STACK_BASE_IMAGE_GPU=([jupyter]="quay.io/jupyter/pytorch-notebook:cuda12-2026-12-03")
 
 declare -A STACK_S3_TESTED=(
@@ -1769,7 +1772,8 @@ build_stack_image() {
     echo "Building ${STACK_IMAGES[$stack]} (the first build takes a few minutes)..."
     # shellcheck disable=SC2086  # $2 is empty or one flag
     engine build ${2:-} --build-arg "BASE=$base" -t "${STACK_IMAGES[$stack]}" \
-        "$PROJECT_DIR/images/$stack"
+        -f "$PROJECT_DIR/images/$stack/Dockerfile" \
+        "$PROJECT_DIR/${STACK_BUILD_CONTEXT[$stack]:-images/$stack}"
 }
 
 # Build the image only if it isn't there, so a stack can be started on a
@@ -2241,22 +2245,14 @@ json_list() {
     printf '[%s]' "$out"
 }
 
-# The site (configs/dashboard) and a fresh catalog.json into ailab-dashboard-app. Also
-# clears what the previous dashboard left there. Shared by install-dashboard.sh
-# and update.sh. Runs in a subshell so its temp dir is always removed. Needs
+# A fresh catalog.json into ailab-dashboard-app; the site itself is in the image.
+# Shared by install-dashboard.sh, update.sh and apply_registry_here. Needs
 # PROJECT_DIR set by the caller.
-seed_dashboard() (
-    local tmp
-    tmp=$(mktemp -d) || { ui_error "Could not create a temp dir"; exit 1; }
-    trap 'rm -rf "$tmp"' EXIT
-    "$PROJECT_DIR/scripts/catalog.sh" > "$tmp/catalog.json" || exit 1
-    cp "$PROJECT_DIR/configs/dashboard/index.html" "$PROJECT_DIR/configs/dashboard/style.css" \
-        "$PROJECT_DIR/configs/dashboard/app.js" "$tmp/"
-    engine run --rm -v ailab-dashboard-app:/data:Z -v "$tmp:/src:ro" "$HELPER_IMAGE" sh -c '
-        cp /src/index.html /src/style.css /src/app.js /src/catalog.json /data/
-        rm -rf /data/marked.min.js /data/purify.min.js /data/config.json /data/docs
-    '
-)
+seed_dashboard() {
+    local catalog
+    catalog=$("$PROJECT_DIR/scripts/catalog.sh") || return 1
+    printf '%s\n' "$catalog" | _dashboard_write catalog.json
+}
 
 # This server's name, the same in status.json and servers.json. Needs load_config.
 this_server_name() { echo "${THIS_SERVER:-$(hostname -s 2>/dev/null || echo local)}"; }

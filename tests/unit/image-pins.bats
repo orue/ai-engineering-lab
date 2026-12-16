@@ -13,8 +13,8 @@ setup() { sandbox_setup; }
 
 PG=docker.io/pgvector/pgvector:0.8.7-pg17-trixie
 PG_NEW=docker.io/pgvector/pgvector:0.8.8-pg17-trixie
-CADDY=docker.io/library/caddy:2.11.2-alpine
-CADDY_NEW=docker.io/library/caddy:2.12.0-alpine
+GARAGE=docker.io/dxflrs/garage:v2.6.0
+GARAGE_NEW=docker.io/dxflrs/garage:v2.7.0
 
 pins() { echo "$HOME/.config/ai-engineering-lab/image-pins"; }
 # write_pins "<default> <chosen>"... — one line each.
@@ -48,7 +48,7 @@ $PG"
 }
 
 @test "a pinned default maps to the chosen ref, and back" {
-    write_pins "$PG $PG_NEW" "$CADDY $CADDY_NEW"
+    write_pins "$PG $PG_NEW" "$GARAGE $GARAGE_NEW"
     run lib 'pinned_image "$1"; pin_default_of "$2"' "$PG" "$PG_NEW"
     assert_output "$PG_NEW
 $PG"
@@ -56,9 +56,9 @@ $PG"
 
 @test "refs without a pin stay as they are" {
     write_pins "$PG $PG_NEW"
-    run lib 'pinned_image "$1"; pin_default_of "$1"; pinned_image "$2"' "$CADDY" "$PG.6"
-    assert_output "$CADDY
-$CADDY
+    run lib 'pinned_image "$1"; pin_default_of "$1"; pinned_image "$2"' "$GARAGE" "$PG.6"
+    assert_output "$GARAGE
+$GARAGE
 $PG.6"
 }
 
@@ -88,20 +88,20 @@ $PG"
 }
 
 @test "set_image_pin replaces a default's pin and keeps the others" {
-    write_pins "$PG old" "$CADDY $CADDY_NEW" "$PG older"
+    write_pins "$PG old" "$GARAGE $GARAGE_NEW" "$PG older"
     run lib 'set_image_pin "$1" "$2"' "$PG" "$PG_NEW"
     assert_success
-    assert_equal "$(cat "$(pins)")" "$CADDY $CADDY_NEW
+    assert_equal "$(cat "$(pins)")" "$GARAGE $GARAGE_NEW
 $PG $PG_NEW"
 }
 
 @test "choosing the default drops its pin" {
-    write_pins "$PG $PG_NEW" "$CADDY $CADDY_NEW"
+    write_pins "$PG $PG_NEW" "$GARAGE $GARAGE_NEW"
     run lib 'set_image_pin "$1" "$1"; pinned_image "$1"' "$PG"
     assert_success
     assert_output "$PG"
-    assert_equal "$(cat "$(pins)")" "$CADDY $CADDY_NEW"
-    run lib 'set_image_pin "$1" "$1"' "$CADDY"
+    assert_equal "$(cat "$(pins)")" "$GARAGE $GARAGE_NEW"
+    run lib 'set_image_pin "$1" "$1"' "$GARAGE"
     assert_success
     assert_equal "$(cat "$(pins)")" ""
 }
@@ -134,12 +134,12 @@ images() { lib 'for s in "${STACK_ORDER[@]}"; do echo "$s ${STACK_IMAGES[$s]}"; 
 @test "loading the library maps STACK_IMAGES through the pins" {
     run images
     local unpinned="$output"
-    write_pins "$PG $PG_NEW" "$CADDY $CADDY_NEW"
+    write_pins "$PG $PG_NEW" "$GARAGE $GARAGE_NEW"
     run images
     assert_success
-    assert_output "$(sed "s|$PG,|$PG_NEW,|; s|$CADDY|$CADDY_NEW|" <<< "$unpinned")"
+    assert_output "$(sed "s|$PG,|$PG_NEW,|; s|$GARAGE|$GARAGE_NEW|" <<< "$unpinned")"
     assert_output_contains "postgres $PG_NEW,docker.io/dpage/pgadmin4:"
-    assert_output_contains "dashboard $CADDY_NEW"
+    assert_output_contains "object-storage $GARAGE_NEW"
 }
 
 @test "a stale pin changes nothing, even one starting where another ends" {
@@ -179,7 +179,7 @@ $PG_NEW"
 }
 
 @test "pinning again changes nothing" {
-    write_pins "$PG $PG_NEW" "$CADDY $CADDY_NEW"
+    write_pins "$PG $PG_NEW" "$GARAGE $GARAGE_NEW"
     run lib 'before=$(declare -p STACK_IMAGES); pin_stack_images; pin_stack_images
         [ "$before" = "$(declare -p STACK_IMAGES)" ]'
     assert_success
@@ -187,9 +187,9 @@ $PG_NEW"
 
 @test "swap_stack_image replaces a whole entry" {
     run lib 'swap_stack_image "$1" "$2"
-        echo "${STACK_IMAGES[dashboard]}"
-        echo "${STACK_IMAGES[postgres]%%,*}"' "$CADDY" "$CADDY_NEW"
-    assert_output "$CADDY_NEW
+        echo "${STACK_IMAGES[object-storage]}"
+        echo "${STACK_IMAGES[postgres]%%,*}"' "$GARAGE" "$GARAGE_NEW"
+    assert_output "$GARAGE_NEW
 $PG"
 }
 
@@ -220,7 +220,7 @@ Image=$PG
     image: "$PG"
     image: '$PG'
 $PG # the database
-$PG,$CADDY
+$PG,$GARAGE
 $PG $PG
 EOF
 }
@@ -244,7 +244,7 @@ EOF
     local dir="$BATS_TEST_TMPDIR/files" before
     deployed "$dir/a.container" "$PG"
     deployed "$dir/b.yaml" "$PG"
-    deployed "$dir/c.container" "$CADDY"
+    deployed "$dir/c.container" "$GARAGE"
     deployed "$dir/d.container" "$PG"
     before=$(md5sum "$dir/c.container" "$dir/d.container")
     run lib 'replace_image_ref "$1" "$2" "$3"/{a.container,b.yaml,c.container,missing}' \
@@ -261,13 +261,13 @@ EOF
 @test "apply_image_pins applies every pin to the files" {
     local dir="$BATS_TEST_TMPDIR/files"
     deployed "$dir/a.container" "$PG"
-    deployed "$dir/b.yaml" "$CADDY"
-    write_pins "$PG $PG_NEW" "$CADDY $CADDY_NEW"
+    deployed "$dir/b.yaml" "$GARAGE"
+    write_pins "$PG $PG_NEW" "$GARAGE $GARAGE_NEW"
     run lib 'apply_image_pins "$1"/*; echo done' "$dir"
     assert_success
     assert_output "done"
     assert_file_contains "$dir/a.container" "Image=$PG_NEW"
-    assert_file_contains "$dir/b.yaml" "image: $CADDY_NEW"
+    assert_file_contains "$dir/b.yaml" "image: $GARAGE_NEW"
 }
 
 @test "the last of several pins for a ref is the one applied to files" {
@@ -334,9 +334,9 @@ EOF
 
 @test "image_base and image_tag split a ref at its tag" {
     run upgrade 'image_base "$1"; image_tag "$1"; image_base "$2"; image_tag "$2"' \
-        "$CADDY" docker.io/library/caddy
-    assert_output "docker.io/library/caddy
-2.11.2-alpine
+        "$GARAGE" docker.io/library/caddy
+    assert_output "docker.io/dxflrs/garage
+v2.6.0
 docker.io/library/caddy
 latest"
     run upgrade 'image_base localhost:5000/app:1; image_tag localhost:5000/app:1'
@@ -367,14 +367,14 @@ latest"
     use_runtime podman
     local quadlet="$QUADLET_DIR/ailab-postgres.container"
     deployed "$quadlet" "$PG"
-    deployed "$QUADLET_DIR/ailab-dashboard.container" "$CADDY"
+    deployed "$QUADLET_DIR/ailab-dashboard.container" "$GARAGE"
     run upgrade 'record_upgrade "$1" "$2"; echo "${STACK_IMAGES[postgres]%%,*}"' "$PG" "$PG_NEW"
     assert_success
     assert_output_contains "Updated $quadlet"
     assert_equal "${lines[-1]}" "$PG_NEW"
     assert_equal "$(cat "$(pins)")" "$PG $PG_NEW"
     assert_file_contains "$quadlet" "Image=$PG_NEW"
-    assert_file_contains "$QUADLET_DIR/ailab-dashboard.container" "Image=$CADDY"
+    assert_file_contains "$QUADLET_DIR/ailab-dashboard.container" "Image=$GARAGE"
 }
 
 @test "recording an upgrade under Docker updates the stacks' compose folders" {
@@ -503,7 +503,7 @@ $PG_NEW"
 @test "a last pin without a newline is applied to files too" {
     local file="$BATS_TEST_TMPDIR/a.container"
     deployed "$file" "$PG"
-    write_pins "$CADDY $CADDY_NEW"
+    write_pins "$GARAGE $GARAGE_NEW"
     printf '%s %s' "$PG" "$PG_NEW" >> "$(pins)"
     run lib 'apply_image_pins "$1"; echo done' "$file"
     assert_success

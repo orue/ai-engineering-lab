@@ -18,7 +18,9 @@ is_stack_installed dashboard && was_installed=true
 echo "Staging stack files..."
 stage_stack "dashboard"
 
-echo "Filling the dashboard volume (site, catalog.json, status.json)..."
+build_stack_image dashboard || { ui_error "The image build failed; see above."; exit 1; }
+
+echo "Filling the dashboard volume (catalog.json)..."
 ensure_stack_volumes "dashboard"
 seed_dashboard
 

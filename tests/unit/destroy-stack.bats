@@ -264,7 +264,7 @@ docker rmi docker.io/dpage/pgadmin4:9.20"
     podman_host
     run destroy dashboard
     assert_success
-    assert_called "podman rmi docker.io/library/caddy:2.11.2-alpine"
+    assert_called "podman rmi localhost/ailab-dashboard:2026-12-16"
     refute_called "rmi -f"
     refute_called "rmi --force"
 }
@@ -463,14 +463,14 @@ docker rmi docker.io/dpage/pgadmin4:9.20"
 
 # ── Shared images ─────────────────────────────────────────────
 
-# A runtime that won't remove the caddy image because a container uses it.
+# A runtime that won't remove the dashboard image because a container uses it.
 # image_held_by <runtime> <name as inspect prints it>
 image_held_by() {
     fake_runtime "$1" "" "case \"\$*\" in
     'rmi '*) exit 1 ;;
-    'image inspect -f '*) echo sha256:caddy ;;
+    'image inspect -f '*) echo sha256:dash ;;
     'ps -aq') printf '%s\\n' c1 c2 ;;
-    'container inspect -f '*' c1 c2') printf '%s\\n' 'sha256:other /unrelated' 'sha256:caddy $2' ;;
+    'container inspect -f '*' c1 c2') printf '%s\\n' 'sha256:other /unrelated' 'sha256:dash $2' ;;
 esac"
 }
 
@@ -481,12 +481,12 @@ esac"
         rm -rf "$HOME/.config"
         use_runtime "$rt"
         # Docker prints a / before the name, Podman doesn't.
-        name=my-caddy
-        [ "$rt" = docker ] && name=/my-caddy
+        name=my-container
+        [ "$rt" = docker ] && name=/my-container
         image_held_by "$rt" "$name"
         run destroy dashboard
         assert_success
-        assert_output_contains "Kept image docker.io/library/caddy:2.11.2-alpine (another container uses it)"
+        assert_output_contains "Kept image localhost/ailab-dashboard:2026-12-16 (another container uses it)"
         assert_output_contains "$(lib 'echo "${STACK_NAMES[dashboard]}"') destroyed."
         refute_called "rmi -f"
         refute_called "rmi --force"
@@ -504,7 +504,7 @@ esac"
         image_held_by "$rt" "$name"
         run destroy dashboard
         assert_failure 2
-        assert_output_contains "Couldn't remove image docker.io/library/caddy:2.11.2-alpine"
+        assert_output_contains "Couldn't remove image localhost/ailab-dashboard:2026-12-16"
         refute_output_contains "Kept image"
     done
 }
