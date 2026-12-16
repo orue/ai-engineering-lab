@@ -312,6 +312,9 @@
     "cobre",
     "Ryzen",
     "nums",
-    "vite"
+    "vite",
+    "awscli",
+    "winget",
+    "libpq"
   ]
 }
