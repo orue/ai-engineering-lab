@@ -124,7 +124,7 @@ profile() {
 
     write_env 'GF_SECURITY_ADMIN_PASSWORD=changeme_grafana'
     fake_runtime podman
-    run lib 'ensure_real_secret GF_SECURITY_ADMIN_PASSWORD ailab-cloudbeaver-data'
+    run lib 'ensure_real_secret GF_SECURITY_ADMIN_PASSWORD ailab-pgadmin-data'
     assert_output_contains 'still the example password'
     assert_file_contains "$(env_file)" changeme_grafana
 }
@@ -135,4 +135,37 @@ profile() {
     fake_runtime podman "" '[ "$1 $2" != "volume inspect" ]'
     run lib 'AI_ENGINEERING_LAB_IN_SWITCH=1; ensure_real_secret POSTGRES_PASSWORD ailab-postgres-data'
     assert_file_contains "$(env_file)" changeme_postgres
+}
+
+@test "preparing pgAdmin removes CloudBeaver and keeps its volume" {
+    podman_host
+    write_env 'POSTGRES_PASSWORD=x'
+    fake_runtime podman "" '[ "$1 $2" != "volume inspect" ]'
+    touch "$QUADLET_DIR"/{ailab-cloudbeaver.container,ailab-cloudbeaver-data.volume}
+    run lib 'prepare_pgadmin'
+    assert_success
+    assert_called "systemctl --user stop ailab-cloudbeaver.service"
+    refute_called "volume rm"
+    [ ! -e "$QUADLET_DIR/ailab-cloudbeaver.container" ]
+    [ ! -e "$QUADLET_DIR/ailab-cloudbeaver-data.volume" ]
+    assert_file_contains "$(env_file)" 'PGADMIN_DEFAULT_EMAIL=admin@example.com'
+    assert_file_contains "$(env_file)" 'PGADMIN_DEFAULT_PASSWORD='
+
+    run lib 'prepare_pgadmin'
+    assert_success
+    refute_output_contains "CloudBeaver"
+}
+
+@test "preparing pgAdmin replaces an old default email and keeps any other" {
+    podman_host
+    fake_runtime podman "" '[ "$1 $2" != "volume inspect" ]'
+    write_env 'PGADMIN_DEFAULT_EMAIL=admin@homelab.local'
+    run lib 'prepare_pgadmin'
+    assert_success
+    assert_file_contains "$(env_file)" 'PGADMIN_DEFAULT_EMAIL=admin@example.com'
+
+    write_env 'PGADMIN_DEFAULT_EMAIL=me@example.org'
+    run lib 'prepare_pgadmin'
+    assert_success
+    assert_file_contains "$(env_file)" 'PGADMIN_DEFAULT_EMAIL=me@example.org'
 }

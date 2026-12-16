@@ -4,7 +4,7 @@ A route through the lab's six learning phases, using only what you can install t
 
 | Phase | Topic | You can install | Coming soon |
 |---|---|---|---|
-| 1-sql | Databases and SQL | PostgreSQL + CloudBeaver, Dashboard | Metabase, MongoDB |
+| 1-sql | Databases and SQL | PostgreSQL + pgAdmin, Dashboard | Metabase, MongoDB |
 | 2-pipelines | Moving and transforming data | Pipelines (not verified) | n8n |
 | 3-lakehouse | Storage for analytics | Object storage | Lakehouse |
 | 4-streaming | Real-time data | nothing | Streaming |
@@ -19,7 +19,7 @@ Follow [Getting started](getting-started.md). Open the Dashboard and find each s
 
 ## 2. SQL (phase 1)
 
-[PostgreSQL + CloudBeaver](../stacks/postgres.md), verified on Docker. In CloudBeaver's SQL editor:
+[PostgreSQL + pgAdmin](../stacks/postgres.md), PostgreSQL verified on Docker. In pgAdmin's Query Tool:
 
 - Create a table, insert rows, query them with `JOIN` and `GROUP BY`.
 - Find slow queries. `pg_stat_statements` is on:

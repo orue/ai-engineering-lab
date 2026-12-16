@@ -8,7 +8,7 @@ Verified means it was installed and used on a real server. Unit tests and CI don
 
 | Stack | Docker (rootful) | Podman |
 |---|---|---|
-| [PostgreSQL + CloudBeaver](../stacks/postgres.md) | Verified | Not verified |
+| [PostgreSQL + pgAdmin](../stacks/postgres.md) | PostgreSQL verified; pgAdmin not | Not verified |
 | [Object storage](../stacks/object-storage.md) | Verified | Not verified (includes the Garage health-check fix) |
 | [LLM gateway](../stacks/llm.md) | Verified | Not verified |
 | [JupyterLab](../stacks/jupyter.md) | Verified | Not verified |

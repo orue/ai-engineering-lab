@@ -253,7 +253,7 @@ stack monitoring-agent unknown"
         'stack object-storage not-installed' 'stack llm running'
     run servers status
     assert_failure 1
-    assert_output_contains "PostgreSQL + CloudBeaver: running"
+    assert_output_contains "PostgreSQL + pgAdmin: running"
     assert_output_contains "LLM gateway (Ollama + LiteLLM): running here, but placed on no server"
     assert_output_contains "serial 3, older (here 4)"
 }

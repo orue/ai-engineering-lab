@@ -137,7 +137,7 @@ declare -A PLANNED_STACK_NAMES=(
 )
 
 declare -A STACK_NAMES=(
-    [postgres]="PostgreSQL + CloudBeaver"
+    [postgres]="PostgreSQL + pgAdmin"
     [object-storage]="Object storage (Garage)"
     [llm]="LLM gateway (Ollama + LiteLLM)"
     [jupyter]="JupyterLab"
@@ -161,7 +161,7 @@ declare -A STACK_DESCRIPTIONS=(
 )
 
 declare -A STACK_SERVICES=(
-    [postgres]="ailab-postgres.service,ailab-cloudbeaver.service"
+    [postgres]="ailab-postgres.service,ailab-pgadmin.service"
     [object-storage]="ailab-garage.service"
     [llm]="ailab-ollama.service,ailab-litellm.service"
     [jupyter]="ailab-jupyter.service"
@@ -173,7 +173,7 @@ declare -A STACK_SERVICES=(
 )
 
 declare -A STACK_QUADLETS=(
-    [postgres]="ailab-postgres.container,ailab-cloudbeaver.container,ailab-postgres-data.volume,ailab-cloudbeaver-data.volume,ailab-postgres.network"
+    [postgres]="ailab-postgres.container,ailab-pgadmin.container,ailab-postgres-data.volume,ailab-pgadmin-data.volume,ailab-postgres.network"
     [object-storage]="ailab-garage.container,ailab-garage-data.volume,ailab-garage-meta.volume,ailab-object-storage.network"
     [llm]="ailab-ollama.container,ailab-litellm.container,ailab-ollama-data.volume,ailab-llm.network"
     [jupyter]="ailab-jupyter.container,ailab-jupyter-work.volume,ailab-jupyter.network"
@@ -185,7 +185,7 @@ declare -A STACK_QUADLETS=(
 )
 
 declare -A STACK_VOLUMES=(
-    [postgres]="ailab-postgres-data,ailab-cloudbeaver-data"
+    [postgres]="ailab-postgres-data,ailab-pgadmin-data"
     [object-storage]="ailab-garage-data,ailab-garage-meta"
     [llm]="ailab-ollama-data"
     [jupyter]="ailab-jupyter-work"
@@ -197,7 +197,7 @@ declare -A STACK_VOLUMES=(
 )
 
 declare -A STACK_IMAGES=(
-    [postgres]="docker.io/pgvector/pgvector:0.8.7-pg17-trixie,docker.io/dbeaver/cloudbeaver:26.3.0"
+    [postgres]="docker.io/pgvector/pgvector:0.8.7-pg17-trixie,docker.io/dpage/pgadmin4:9.20"
     [object-storage]="docker.io/dxflrs/garage:v2.6.0"
     [llm]="docker.io/ollama/ollama:0.40.21,ghcr.io/berriai/litellm:v1.112.2"
     [jupyter]="localhost/ailab-jupyter:2026-12-03"
@@ -213,6 +213,7 @@ declare -A STACK_IMAGES=(
 # their config into a volume instead (dashboard) have no entry
 # here.
 declare -A STACK_CONFIG_FILES=(
+    [postgres]="pgadmin-servers.json"
     [object-storage]="garage.toml"
     [llm]="litellm-config.yaml"
     [jupyter]="10-lab-openai.sh,ailab_storage.py"
@@ -233,7 +234,7 @@ HELPER_IMAGES=("docker.io/library/alpine:3.24.4" "$RCLONE_IMAGE"
 
 # Images earlier versions of the lab pulled and no stack names any more.
 # start-fresh.sh removes them with the rest.
-LEGACY_IMAGES=("docker.io/library/postgres:17" "docker.io/dpage/pgadmin4:9.12" "docker.io/library/alpine:latest")
+LEGACY_IMAGES=("docker.io/library/postgres:17" "docker.io/dpage/pgadmin4:9.12" "docker.io/dbeaver/cloudbeaver:26.3.0" "docker.io/library/alpine:latest")
 
 declare -A STACK_SCRIPTS=(
     [postgres]="install-postgres.sh"
@@ -377,7 +378,7 @@ declare -A STACK_DEPENDS=(
 )
 
 declare -A STACK_WEB_UI=(
-    [postgres]="ailab-cloudbeaver.service"
+    [postgres]="ailab-pgadmin.service"
     [object-storage]="ailab-garage.service"
     [llm]="ailab-litellm.service"
     [jupyter]="ailab-jupyter.service"
@@ -500,7 +501,7 @@ declare -A STACK_DOCS_URL=(
 )
 
 declare -A STACK_SUMMARY=(
-    [postgres]="PostgreSQL 17 with pgvector and pg_stat_statements, plus CloudBeaver to browse it."
+    [postgres]="PostgreSQL 17 with pgvector and pg_stat_statements, plus pgAdmin to manage it."
     [object-storage]="Garage, a single-node S3-compatible store with ready-made buckets."
     [llm]="Ollama runs local models; LiteLLM puts one OpenAI-compatible API in front of them."
     [jupyter]="JupyterLab with DuckDB, dlt, Polars, LangGraph, Pydantic AI, MCP and Ragas, wired to the gateway."
@@ -526,7 +527,7 @@ declare -A STACK_SUMMARY=(
 # Format: "DisplayName:port:protocol" (port empty = internal only)
 declare -A SERVICE_INFO=(
     [ailab-postgres.service]="PostgreSQL:5432:tcp"
-    [ailab-cloudbeaver.service]="CloudBeaver:8978:http"
+    [ailab-pgadmin.service]="pgAdmin:5050:http"
     [ailab-garage.service]="Garage S3:3900:tcp"
     [ailab-ollama.service]="Ollama::none"
     [ailab-litellm.service]="LiteLLM:4000:http"
@@ -551,7 +552,7 @@ declare -A SERVICE_INFO=(
 # UFW port rules per service
 declare -A SERVICE_UFW_PORTS=(
     [ailab-postgres.service]="5432/tcp"
-    [ailab-cloudbeaver.service]="8978/tcp"
+    [ailab-pgadmin.service]="5050/tcp"
     [ailab-garage.service]="3900/tcp"
     [ailab-litellm.service]="4000/tcp"
     [ailab-jupyter.service]="8888/tcp"
@@ -1971,6 +1972,7 @@ copy_stack_config_files() {
     # update (which copies the shipped ones again) never leaves the empty ones.
     case "$stack" in
         monitoring) write_monitoring_targets "$dir" ;;
+        postgres) write_pgadmin_servers "$dir" ;;
         langfuse) write_langfuse_env "$dir" ;;
         pipelines) write_pipelines_env "$dir" ;;
         llm) write_litellm_callbacks "$dir/litellm-config.yaml" ;;
@@ -1979,6 +1981,60 @@ copy_stack_config_files() {
 }
 
 # ── Langfuse ──────────────────────────────────────────────────
+# pgAdmin replaced CloudBeaver: on a server installed earlier, add pgAdmin's
+# settings and remove CloudBeaver. Its data volume is kept. Run before staging
+# the postgres stack. Under Docker, `up --remove-orphans` removes the container.
+prepare_pgadmin() {
+    local qdir="${QUADLET_DIR:-$HOME/.config/containers/systemd}" had=false
+    ensure_env_value PGADMIN_DEFAULT_EMAIL admin@example.com || return 1
+    # pgAdmin rejects .local addresses, which earlier versions' .env.example had.
+    case "$(get_env_value PGADMIN_DEFAULT_EMAIL 2>/dev/null || true)" in
+        admin@homelab.local | admin@ai-engineering-lab.local)
+            _write_key_line "$AI_ENGINEERING_LAB_ENV_FILE" PGADMIN_DEFAULT_EMAIL \
+                PGADMIN_DEFAULT_EMAIL=admin@example.com || return 1
+            echo "  Changed PGADMIN_DEFAULT_EMAIL to admin@example.com"
+            ;;
+    esac
+    ensure_real_secret PGADMIN_DEFAULT_PASSWORD ailab-pgadmin-data || return 1
+    if is_docker; then
+        engine container inspect ailab-cloudbeaver &>/dev/null && had=true
+    elif [ -f "$qdir/ailab-cloudbeaver.container" ]; then
+        had=true
+        systemctl --user stop ailab-cloudbeaver.service 2>/dev/null || true
+        rm -f "$qdir/ailab-cloudbeaver.container" "$qdir/ailab-cloudbeaver-data.volume"
+        systemctl --user daemon-reload || return 1
+    fi
+    [ "$had" = true ] || return 0
+    ui_warning "CloudBeaver is replaced by pgAdmin (port 5050). Its data volume is kept."
+    echo "    When you don't need it: $(is_docker && echo docker || echo podman) volume rm ailab-cloudbeaver-data"
+    echo "    A firewall rule for its port stays too: sudo ufw delete allow 8978/tcp"
+}
+
+# pgadmin-servers.json, in <dir>: the server pgAdmin registers on its first
+# start. It holds no password; pgAdmin asks for it when connecting.
+write_pgadmin_servers() {
+    local f="$1/pgadmin-servers.json" db dbuser
+    db=$(get_env_value POSTGRES_DB 2>/dev/null || true)
+    dbuser=$(get_env_value POSTGRES_USER 2>/dev/null || true)
+    cat > "$f" << JSON
+{
+  "Servers": {
+    "1": {
+      "Name": "AI Engineering Lab (PostgreSQL)",
+      "Group": "Servers",
+      "Host": "ailab-postgres",
+      "Port": 5432,
+      "MaintenanceDB": "${db:-postgres}",
+      "Username": "${dbuser:-postgres}",
+      "SSLMode": "prefer"
+    }
+  }
+}
+JSON
+    # pgAdmin runs as its own user inside the container.
+    chmod 644 "$f"
+}
+
 # langfuse.env, in <dir>, is every setting the four Langfuse containers read,
 # made from .env (the secrets and the S3_* settings) so that update.sh, which
 # copies the shipped file again, never leaves the empty template. Not sourced
@@ -4085,7 +4141,7 @@ validate_env() {
     local warnings=0
 
     # Check required vars are set and non-empty
-    local required_vars="POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB CB_ADMIN_NAME CB_ADMIN_PASSWORD"
+    local required_vars="POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB PGADMIN_DEFAULT_EMAIL PGADMIN_DEFAULT_PASSWORD"
     for var in $required_vars; do
         if [ -z "${!var:-}" ]; then
             echo -e "  ${YELLOW}!${NC} $var is not set in .env"
@@ -4094,7 +4150,7 @@ validate_env() {
     done
 
     # Warn if passwords still use default changeme_ values
-    local password_vars="POSTGRES_PASSWORD CB_ADMIN_PASSWORD"
+    local password_vars="POSTGRES_PASSWORD PGADMIN_DEFAULT_PASSWORD"
     for var in $password_vars; do
         if [[ "${!var:-}" == changeme_* ]]; then
             echo -e "  ${YELLOW}!${NC} $var still uses the default placeholder — change it before production use"

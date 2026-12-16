@@ -36,6 +36,8 @@ sync_repo() {
             continue
         fi
 
+        [ "$stack" != postgres ] || prepare_pgadmin
+
         # Quadlets or compose files, with this server's image pins applied,
         # and the stack's config files (STACK_CONFIG_FILES)
         stage_stack "$stack"

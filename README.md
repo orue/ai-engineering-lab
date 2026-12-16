@@ -26,7 +26,7 @@ The containers (Podman Quadlets or Docker Compose) are only how the tools are pa
 
 | Phase | Tools you can install today | Stands in for |
 |---|---|---|
-| **SQL** | PostgreSQL 17 with pgvector, CloudBeaver | RDS, Cloud SQL |
+| **SQL** | PostgreSQL 17 with pgvector, pgAdmin | RDS, Cloud SQL |
 | **Pipelines** | Airflow 3 with dbt and dlt | MWAA, Cloud Composer |
 | **Lakehouse** | Garage (S3-compatible object storage) | S3, GCS |
 | **AI** | Ollama and LiteLLM (one OpenAI-compatible API), JupyterLab with LangGraph, Pydantic AI, MCP and Ragas, Langfuse | Bedrock, SageMaker Studio, LangSmith |

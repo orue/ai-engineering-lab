@@ -11,7 +11,7 @@ Containers in the same stack share a Podman network and can reach each other by 
 For example, in the PostgreSQL stack both containers are on the `ailab-postgres` network:
 
 ```
-ailab-cloudbeaver → ailab-postgres:5432    (container name, internal port)
+ailab-pgadmin → ailab-postgres:5432    (container name, internal port)
 ```
 
 This is defined by the `Network=` line in each container's quadlet file. Containers on the same network get automatic DNS resolution for sibling container names.
@@ -25,14 +25,14 @@ ContainerName=ailab-postgres
 Network=ailab-postgres.network
 PublishPort=5432:5432
 
-# ailab-cloudbeaver.container
+# ailab-pgadmin.container
 [Container]
-ContainerName=ailab-cloudbeaver
+ContainerName=ailab-pgadmin
 Network=ailab-postgres.network
-PublishPort=8978:8978
+PublishPort=5050:80
 ```
 
-Both containers are on `ailab-postgres.network`, so CloudBeaver connects to Postgres at `ailab-postgres:5432` — no host networking involved.
+Both containers are on `ailab-postgres.network`, so pgAdmin connects to Postgres at `ailab-postgres:5432` — no host networking involved.
 
 ### Cross-Stack (the Shared Network)
 

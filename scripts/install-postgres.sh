@@ -8,7 +8,7 @@ QUADLET_DIR="$HOME/.config/containers/systemd"
 source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 check_server_hint "postgres"
 
-ui_header "PostgreSQL + CloudBeaver Installer"
+ui_header "PostgreSQL + pgAdmin Installer"
 
 check_install_prereqs postgres
 
@@ -23,9 +23,7 @@ if [ ! -f "$QUADLET_DIR/.env" ]; then
     fi
 fi
 
-# CloudBeaver replaced pgAdmin: servers installed earlier lack its settings.
-ensure_env_value CB_ADMIN_NAME cbadmin
-ensure_real_secret CB_ADMIN_PASSWORD ailab-cloudbeaver-data
+prepare_pgadmin
 ensure_real_secret POSTGRES_PASSWORD ailab-postgres-data
 
 was_installed=false
@@ -33,39 +31,9 @@ is_stack_installed postgres && was_installed=true
 
 echo "Staging stack files..."
 stage_stack "postgres"
+copy_stack_config_files "postgres"
 
-# CloudBeaver starts with the database already registered (host, database and
-# user; the password is asked once). An existing connection list is kept.
-echo "Preparing CloudBeaver..."
-ensure_stack_volumes "postgres"
-db=$(get_env_value POSTGRES_DB 2>/dev/null || true)
-dbuser=$(get_env_value POSTGRES_USER 2>/dev/null || true)
-db="${db:-postgres}"
-dbuser="${dbuser:-postgres}"
-volume_write_file ailab-cloudbeaver-data GlobalConfiguration/.dbeaver/data-sources.json --if-missing << JSON
-{
-  "folders": {},
-  "connections": {
-    "postgresql-ai-engineering-lab": {
-      "provider": "postgresql",
-      "driver": "postgres-jdbc",
-      "name": "AI Engineering Lab (PostgreSQL)",
-      "save-password": false,
-      "configuration": {
-        "host": "ailab-postgres",
-        "port": "5432",
-        "database": "$db",
-        "url": "jdbc:postgresql://ailab-postgres:5432/$db",
-        "type": "dev",
-        "auth-model": "native",
-        "user": "$dbuser"
-      }
-    }
-  }
-}
-JSON
-
-echo "Starting PostgreSQL + CloudBeaver..."
+echo "Starting PostgreSQL + pgAdmin..."
 start_stack "postgres"
 # The image, preload setting or settings may have changed under a running service.
 [ "$was_installed" = false ] || apply_stack "postgres"
@@ -89,9 +57,9 @@ else
 fi
 
 echo
-ui_success "PostgreSQL + CloudBeaver installed"
+ui_success "PostgreSQL + pgAdmin installed"
 echo "  PostgreSQL:  localhost:5432"
-echo "  CloudBeaver: http://localhost:8978"
+echo "  pgAdmin:     http://localhost:5050"
 echo
 echo "  LAN access: replace 'localhost' with this server's IP (see docs/LAN-ACCESS.md)"
 echo

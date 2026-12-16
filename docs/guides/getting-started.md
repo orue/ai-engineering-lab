@@ -46,7 +46,7 @@ The menu opens right away, even on a bare server. Then:
 2. **Install all stacks for this server.** Press Enter on the pre-selected Tier 1. Stacks install in dependency order.
 3. **Service URLs** shows where everything is.
 
-Passwords and keys are generated into `~/.config/containers/systemd/.env`, so you don't need to edit it first. The PostgreSQL and CloudBeaver passwords start as `changeme_` in the template. The installer replaces them, but only while the service has no data yet.
+Passwords and keys are generated into `~/.config/containers/systemd/.env`, so you don't need to edit it first. The PostgreSQL and pgAdmin passwords start as `changeme_` in the template. The installer replaces them, but only while the service has no data yet.
 
 Two steps are slow. JupyterLab builds its image on your server and downloads several gigabytes. The LLM gateway pulls its model once, which takes a few minutes.
 
@@ -56,7 +56,7 @@ You're done when each installer ends with a success message, **Health check** sh
 
 | Stack | Guide | Port |
 |---|---|---|
-| PostgreSQL + CloudBeaver | [postgres](../stacks/postgres.md) | 5432, 8978 |
+| PostgreSQL + pgAdmin | [postgres](../stacks/postgres.md) | 5432, 5050 |
 | Object storage | [object-storage](../stacks/object-storage.md) | 3900 |
 | LLM gateway | [llm](../stacks/llm.md) | 4000 |
 | JupyterLab | [jupyter](../stacks/jupyter.md) | 8888 |

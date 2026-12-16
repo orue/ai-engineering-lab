@@ -38,20 +38,20 @@ holding() {
     assert_equal "$(cat "$STUB_LOG")" "systemctl --user stop ailab-postgres.service
 systemctl --user disable ailab-postgres.service
 podman rm -f ailab-postgres
-systemctl --user stop ailab-cloudbeaver.service
-systemctl --user disable ailab-cloudbeaver.service
-podman rm -f ailab-cloudbeaver
+systemctl --user stop ailab-pgadmin.service
+systemctl --user disable ailab-pgadmin.service
+podman rm -f ailab-pgadmin
 systemctl --user stop ailab-postgres-network.service
 podman network inspect ailab-postgres
 podman network rm ailab-postgres
 systemctl --user stop ailab-postgres-data-volume.service
-systemctl --user stop ailab-cloudbeaver-data-volume.service
+systemctl --user stop ailab-pgadmin-data-volume.service
 systemctl --user daemon-reload
 systemctl --user reset-failed
 podman volume rm ailab-postgres-data
-podman volume rm ailab-cloudbeaver-data
+podman volume rm ailab-pgadmin-data
 podman rmi docker.io/pgvector/pgvector:0.8.7-pg17-trixie
-podman rmi docker.io/dbeaver/cloudbeaver:26.3.0"
+podman rmi docker.io/dpage/pgadmin4:9.20"
 }
 
 @test "podman: only the stack's quadlets and config files are deleted" {
@@ -59,8 +59,8 @@ podman rmi docker.io/dbeaver/cloudbeaver:26.3.0"
     add_own_files
     local before expected
     before=$(tree "$QUADLET_DIR")
-    expected=$(grep -vxF -e ailab-postgres.container -e ailab-cloudbeaver.container \
-        -e ailab-postgres-data.volume -e ailab-cloudbeaver-data.volume -e ailab-postgres.network <<< "$before")
+    expected=$(grep -vxF -e ailab-postgres.container -e ailab-pgadmin.container \
+        -e ailab-postgres-data.volume -e ailab-pgadmin-data.volume -e ailab-postgres.network <<< "$before")
     run destroy postgres
     assert_success
     assert_equal "$(tree "$QUADLET_DIR")" "$expected"
@@ -71,8 +71,8 @@ podman rmi docker.io/dbeaver/cloudbeaver:26.3.0"
     add_own_files
     local before expected
     before=$(tree "$QUADLET_DIR")
-    expected=$(grep -vxF -e ailab-postgres.container -e ailab-cloudbeaver.container \
-        -e ailab-postgres-data.volume -e ailab-cloudbeaver-data.volume -e ailab-postgres.network <<< "$before")
+    expected=$(grep -vxF -e ailab-postgres.container -e ailab-pgadmin.container \
+        -e ailab-postgres-data.volume -e ailab-pgadmin-data.volume -e ailab-postgres.network <<< "$before")
     run destroy postgres
     assert_success
     assert_equal "$(tree "$QUADLET_DIR")" "$expected"
@@ -81,7 +81,7 @@ podman rmi docker.io/dbeaver/cloudbeaver:26.3.0"
 @test "podman: systemd reloads after the definitions are gone" {
     podman_host
     stub systemctl "if [ \"\$2\" = daemon-reload ]; then
-    find '$QUADLET_DIR' -name '*.volume' -name 'cloudbeaver*' > '$BATS_TEST_TMPDIR/left'
+    find '$QUADLET_DIR' -name '*.volume' -name 'ailab-pgadmin*' > '$BATS_TEST_TMPDIR/left'
 fi"
     run destroy postgres
     assert_success
@@ -121,7 +121,7 @@ fi"
     stub systemctl '[ "$2" = daemon-reload ]'
     run destroy postgres
     assert_success
-    assert_output_contains "PostgreSQL + CloudBeaver destroyed."
+    assert_output_contains "PostgreSQL + pgAdmin destroyed."
     refute_output_contains "Couldn't"
     run destroy postgres
     assert_success
@@ -148,13 +148,13 @@ fi"
     assert_success
     assert_equal "$(cat "$STUB_LOG")" "docker compose -p postgres --project-directory $dir -f $dir/compose.yaml down --remove-orphans
 docker rm -f ailab-postgres
-docker rm -f ailab-cloudbeaver
+docker rm -f ailab-pgadmin
 docker network inspect ailab-postgres
 docker network rm ailab-postgres
 docker volume rm ailab-postgres-data
-docker volume rm ailab-cloudbeaver-data
+docker volume rm ailab-pgadmin-data
 docker rmi docker.io/pgvector/pgvector:0.8.7-pg17-trixie
-docker rmi docker.io/dbeaver/cloudbeaver:26.3.0"
+docker rmi docker.io/dpage/pgadmin4:9.20"
 }
 
 @test "docker: only the stack's compose folder is deleted" {
@@ -211,7 +211,7 @@ docker rmi docker.io/dbeaver/cloudbeaver:26.3.0"
     fake_runtime docker "" "$NOTHING_THERE"
     run destroy postgres
     assert_success
-    assert_output_contains "PostgreSQL + CloudBeaver destroyed."
+    assert_output_contains "PostgreSQL + pgAdmin destroyed."
     refute_output_contains "Couldn't"
 }
 
@@ -220,11 +220,11 @@ docker rmi docker.io/dbeaver/cloudbeaver:26.3.0"
     fake_runtime docker "" 'exit 1'
     run destroy postgres
     assert_failure 2
-    assert_called "docker rmi docker.io/dbeaver/cloudbeaver:26.3.0"
-    refute_output_contains "PostgreSQL + CloudBeaver destroyed."
+    assert_called "docker rmi docker.io/dpage/pgadmin4:9.20"
+    refute_output_contains "PostgreSQL + pgAdmin destroyed."
     local item
     for item in "container ailab-postgres" "network ailab-postgres" \
-        "volume ailab-cloudbeaver-data" "image docker.io/dbeaver/cloudbeaver:26.3.0"; do
+        "volume ailab-pgadmin-data" "image docker.io/dpage/pgadmin4:9.20"; do
         assert_output_contains "Couldn't remove $item: Docker isn't answering"
     done
     [ -f "$(compose_dir)/postgres/compose.yaml" ]
@@ -307,9 +307,9 @@ docker rmi docker.io/dbeaver/cloudbeaver:26.3.0"
 @test "the confirmation names the stack, its volumes and images" {
     podman_host
     run lib 'destroy_stack postgres <<< n'
-    assert_output_contains "PostgreSQL + CloudBeaver"
-    assert_output_contains "ailab-postgres-data ailab-cloudbeaver-data"
-    assert_output_contains "docker.io/dbeaver/cloudbeaver:26.3.0"
+    assert_output_contains "PostgreSQL + pgAdmin"
+    assert_output_contains "ailab-postgres-data ailab-pgadmin-data"
+    assert_output_contains "docker.io/dpage/pgadmin4:9.20"
 }
 
 @test "declining the confirmation changes nothing" {
@@ -347,8 +347,8 @@ docker rmi docker.io/dbeaver/cloudbeaver:26.3.0"
     podman_host
     run lib 'destroy_stack postgres <<< y'
     assert_success
-    assert_called "podman volume rm ailab-cloudbeaver-data"
-    [ ! -e "$QUADLET_DIR/ailab-cloudbeaver.container" ]
+    assert_called "podman volume rm ailab-pgadmin-data"
+    [ ! -e "$QUADLET_DIR/ailab-pgadmin.container" ]
 }
 
 @test "--no-confirm asks nothing" {
@@ -365,12 +365,12 @@ docker rmi docker.io/dbeaver/cloudbeaver:26.3.0"
 @test "a volume that can't be removed isn't reported as destroyed" {
     podman_host
     # The volume exists, but another container holds it.
-    fake_runtime podman "" '[ "$1 $2 ${3:-}" != "volume rm ailab-cloudbeaver-data" ]'
+    fake_runtime podman "" '[ "$1 $2 ${3:-}" != "volume rm ailab-pgadmin-data" ]'
     run destroy postgres
     assert_failure 2
-    refute_output_contains "PostgreSQL + CloudBeaver destroyed."
-    assert_output_contains "Couldn't remove volume ailab-cloudbeaver-data (still in use?)"
-    assert_output_contains "PostgreSQL + CloudBeaver was not fully destroyed."
+    refute_output_contains "PostgreSQL + pgAdmin destroyed."
+    assert_output_contains "Couldn't remove volume ailab-pgadmin-data (still in use?)"
+    assert_output_contains "PostgreSQL + pgAdmin was not fully destroyed."
     refute_output_contains "Couldn't remove volume ailab-postgres-data"
 }
 
@@ -392,9 +392,9 @@ docker rmi docker.io/dbeaver/cloudbeaver:26.3.0"
             assert_failure 2
             assert_output_contains "Couldn't remove $item (still in use?)"
             assert_equal "$rt $item: $(grep -c "Couldn't" <<< "$output")" "$rt $item: 1"
-            refute_output_contains "PostgreSQL + CloudBeaver destroyed."
-            assert_called "$rt volume rm ailab-cloudbeaver-data"
-            assert_called "$rt rmi docker.io/dbeaver/cloudbeaver:26.3.0"
+            refute_output_contains "PostgreSQL + pgAdmin destroyed."
+            assert_called "$rt volume rm ailab-pgadmin-data"
+            assert_called "$rt rmi docker.io/dpage/pgadmin4:9.20"
         done
     done
 }
@@ -406,18 +406,18 @@ docker rmi docker.io/dbeaver/cloudbeaver:26.3.0"
     assert_failure 2
     assert_output_contains "Couldn't remove container ailab-postgres: Podman isn't answering"
     assert_output_contains "Couldn't remove network ailab-postgres: Podman isn't answering"
-    assert_output_contains "Couldn't remove volume ailab-cloudbeaver-data: Podman isn't answering"
+    assert_output_contains "Couldn't remove volume ailab-pgadmin-data: Podman isn't answering"
     assert_output_contains "Couldn't remove image docker.io/pgvector/pgvector:0.8.7-pg17-trixie: Podman isn't answering"
-    refute_output_contains "PostgreSQL + CloudBeaver destroyed."
+    refute_output_contains "PostgreSQL + pgAdmin destroyed."
 }
 
 @test "podman: a service that can't be stopped is reported" {
     podman_host
-    stub systemctl '[ "$2 $3" != "stop ailab-cloudbeaver.service" ]'
+    stub systemctl '[ "$2 $3" != "stop ailab-pgadmin.service" ]'
     run destroy postgres
     assert_failure 2
-    assert_output_contains "Couldn't stop service ailab-cloudbeaver.service"
-    refute_output_contains "PostgreSQL + CloudBeaver destroyed."
+    assert_output_contains "Couldn't stop service ailab-pgadmin.service"
+    refute_output_contains "PostgreSQL + pgAdmin destroyed."
 }
 
 @test "podman: a failed systemd reload is reported" {
@@ -426,25 +426,25 @@ docker rmi docker.io/dbeaver/cloudbeaver:26.3.0"
     run lib 'destroy_stack --no-confirm postgres || exit $?'
     assert_failure 2
     assert_output_contains "systemd didn't reload"
-    assert_called "podman volume rm ailab-cloudbeaver-data"
-    refute_output_contains "PostgreSQL + CloudBeaver destroyed."
+    assert_called "podman volume rm ailab-pgadmin-data"
+    refute_output_contains "PostgreSQL + pgAdmin destroyed."
 }
 
 @test "podman: a definition that can't be deleted is reported" {
     podman_host
     local real
     real=$(PATH="${PATH#*:}" type -P rm)
-    stub rm "case \"\$*\" in */ailab-cloudbeaver.container) exit 1 ;; esac; exec '$real' \"\$@\""
+    stub rm "case \"\$*\" in */ailab-pgadmin.container) exit 1 ;; esac; exec '$real' \"\$@\""
     run lib 'destroy_stack --no-confirm postgres || exit $?'
     assert_failure 2
-    assert_output_contains "Couldn't remove file $QUADLET_DIR/ailab-cloudbeaver.container"
-    [ ! -e "$QUADLET_DIR/ailab-cloudbeaver-data.volume" ]
+    assert_output_contains "Couldn't remove file $QUADLET_DIR/ailab-pgadmin.container"
+    [ ! -e "$QUADLET_DIR/ailab-pgadmin-data.volume" ]
 }
 
 @test "docker: the compose folder stays while a container, network or volume is left" {
     docker_host
     local cmd
-    for cmd in "rm -f ailab-cloudbeaver" "network rm ailab-postgres" "volume rm ailab-cloudbeaver-data"; do
+    for cmd in "rm -f ailab-pgadmin" "network rm ailab-postgres" "volume rm ailab-pgadmin-data"; do
         fake_runtime docker "" "$(holding "$cmd")"
         run destroy postgres
         assert_failure 2
@@ -455,7 +455,7 @@ docker rmi docker.io/dbeaver/cloudbeaver:26.3.0"
 
 @test "docker: an image left behind doesn't keep the compose folder" {
     docker_host
-    fake_runtime docker "" "$(holding "rmi docker.io/dbeaver/cloudbeaver:26.3.0")"
+    fake_runtime docker "" "$(holding "rmi docker.io/dpage/pgadmin4:9.20")"
     run destroy postgres
     assert_failure 2
     [ ! -e "$(compose_dir)/postgres" ]
@@ -524,7 +524,7 @@ held_volume_host() {
     all=$(($(lib 'echo ${#STACK_ORDER[@]}') + 1))
     run bash "$REPO_ROOT/scripts/destroy.sh" <<< "$all"$'\ny\nYES'
     assert_failure 1
-    assert_called "docker volume rm ailab-cloudbeaver-data"
+    assert_called "docker volume rm ailab-pgadmin-data"
     assert_called "docker volume rm ailab-dashboard-app"
     assert_output_contains "Not fully destroyed:"
     assert_output_contains "Destroy incomplete"
@@ -550,7 +550,7 @@ held_volume_host() {
     held_volume_host
     run run_script reset.sh --yes --keep-settings --keep-firewall
     assert_failure 1
-    assert_called "docker volume rm ailab-cloudbeaver-data"
+    assert_called "docker volume rm ailab-pgadmin-data"
     assert_called "docker volume rm ailab-dashboard-app"
     assert_output_contains "What's left"
     assert_output_contains "Uninstall / reset incomplete"
@@ -582,6 +582,6 @@ esac"
     [ -e "$parked/postgresql/ailab-postgres.container" ]
     [ ! -e "$parked/dashboard" ]
     # The active runtime's stacks are still removed.
-    assert_called "docker volume rm ailab-cloudbeaver-data"
+    assert_called "docker volume rm ailab-pgadmin-data"
     assert_output_contains "Stacks on Podman (inactive)"
 }

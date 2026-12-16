@@ -1,0 +1,6 @@
+# Managed by ai-engineering-lab: ailab-pgadmin-data.volume
+[Volume]
+VolumeName=ailab-pgadmin-data
+
+[Install]
+WantedBy=default.target

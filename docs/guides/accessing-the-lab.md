@@ -17,7 +17,7 @@ Replace `<server>` with the server's address, or `localhost` through a tunnel. V
 | Service | Address | Login |
 |---|---|---|
 | Dashboard | `http://<server>:8090` | none |
-| CloudBeaver | `http://<server>:8978` | `CB_ADMIN_NAME` / `CB_ADMIN_PASSWORD` |
+| pgAdmin | `http://<server>:5050` | `PGADMIN_DEFAULT_EMAIL` / `PGADMIN_DEFAULT_PASSWORD` |
 | PostgreSQL | `<server>:5432` | `POSTGRES_USER` / `POSTGRES_PASSWORD` |
 | JupyterLab | `http://<server>:8888` | `JUPYTER_TOKEN` |
 | LiteLLM | `http://<server>:4000/v1` | `LITELLM_MASTER_KEY` |
@@ -75,7 +75,7 @@ The firewall menu never opens Prometheus, Loki, node-exporter or cAdvisor to eve
 
 **Langfuse and Airflow redirect to `localhost`.** Set `LANGFUSE_URL` and `PIPELINES_URL` in `.env` to the server's address, then run those installers again.
 
-**CloudBeaver asks for the database password.** It doesn't store it. Use `POSTGRES_PASSWORD`.
+**pgAdmin asks for the database password.** The registered server has none saved. Use `POSTGRES_PASSWORD`.
 
 ## Test from your computer
 

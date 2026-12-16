@@ -18,7 +18,7 @@ Guides for the lab. Start with the project [README](../README.md) for what it is
 
 | Stack | Guide |
 |---|---|
-| PostgreSQL + CloudBeaver | [stacks/postgres.md](stacks/postgres.md) |
+| PostgreSQL + pgAdmin | [stacks/postgres.md](stacks/postgres.md) |
 | Object storage (Garage) | [stacks/object-storage.md](stacks/object-storage.md) |
 | LLM gateway | [stacks/llm.md](stacks/llm.md) |
 | JupyterLab | [stacks/jupyter.md](stacks/jupyter.md) |

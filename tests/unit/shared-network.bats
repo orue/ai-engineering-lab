@@ -16,7 +16,7 @@ on_networks() { fake_runtime "$1" "" "case \"\$1 \$2\" in 'container inspect') e
 
 @test "every service another stack calls is on the shared network, in both definitions" {
     local pair stack svc
-    for pair in postgres/postgres postgres/cloudbeaver object-storage/garage llm/litellm \
+    for pair in postgres/postgres postgres/pgadmin object-storage/garage llm/litellm \
         jupyter/jupyter dashboard/dashboard; do
         stack=${pair%/*} svc=ailab-${pair#*/}
         assert_file_contains "$REPO_ROOT/quadlets/$stack/$svc.container" 'Network=ailab-net.network'
