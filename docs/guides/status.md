@@ -12,7 +12,7 @@ Verified means it was installed and used on a real server. Unit tests and CI don
 | [Object storage](../stacks/object-storage.md) | Verified | Not verified (includes the Garage health-check fix) |
 | [LLM gateway](../stacks/llm.md) | Verified | Not verified |
 | [JupyterLab](../stacks/jupyter.md) | Verified | Not verified |
-| [Dashboard](../stacks/dashboard.md) | Not verified since the rewrite | Not verified |
+| [Dashboard](../stacks/dashboard.md) | Not verified since the rewrite | Verified, with several servers |
 | [Langfuse](../stacks/langfuse.md) | Not verified | Not verified |
 | [Pipelines](../stacks/pipelines.md) | Not verified | Not verified |
 | [Monitoring](../stacks/monitoring.md) | Not verified | Not verified |

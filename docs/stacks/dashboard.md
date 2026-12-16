@@ -19,7 +19,7 @@ Learning this? Read top to bottom. Know the tool already? Go to [How it fits](#h
 | RAM | about 100 MB |
 | Depends on | nothing |
 | Cloud equivalent | none |
-| Verified | Not on a server since the rewrite |
+| Verified | Podman yes, with several servers. Docker not since the rewrite |
 
 ## Install
 
