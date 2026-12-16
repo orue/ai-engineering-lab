@@ -6,7 +6,7 @@ Guides for the lab. Start with the project [README](../README.md) for what it is
 
 | You are | Start with | In each stack guide |
 |---|---|---|
-| Learning, and want a server to practise on | [Getting started](guides/getting-started.md), then the [learning path](guides/learning-path.md) | Read top to bottom |
+| Learning, and want a server to practice on | [Getting started](guides/getting-started.md), then the [learning path](guides/learning-path.md) | Read top to bottom |
 | An AI engineer trying ideas | [Getting started](guides/getting-started.md), then [stacks](STACKS.md) | How it fits: ports, `.env` keys, container names |
 | Deploying for others, in-house or in the cloud | [Known limits for production](guides/production-limits.md). The lab isn't production-ready | For production |
 
