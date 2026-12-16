@@ -22,8 +22,8 @@ In this repository: issues, pull requests, reviews, discussions and anything els
 
 ## Reporting and enforcement
 
-Report a problem privately to the maintainer, [orue](https://github.com/orue), through the contact details on their GitHub profile. Don't report it in a public issue. Reports are kept private and taken seriously, and the maintainers decide what to do. That can be a warning, hiding or removing a comment, or blocking someone from the repository.
+Report a problem privately with [the repository's private report form](https://github.com/orue/ai-engineering-lab/security/advisories/new). Choose it even though it is mainly for security problems: only the maintainers can see what you send. Start the title with "Conduct:" so it is read as one. Don't report it in a public issue. Reports are kept private and taken seriously, and the maintainers decide what to do. That can be a warning, hiding or removing a comment, or blocking someone from the repository.
 
-Security problems are a different thing: use the private reporting described in [SECURITY.md](SECURITY.md).
+Security problems use the same form, described in [SECURITY.md](SECURITY.md).
 
 This policy is adapted from the ideas in the [Contributor Covenant](https://www.contributor-covenant.org/).
