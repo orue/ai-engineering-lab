@@ -1,6 +1,7 @@
 import { Moon, Sun } from "lucide-react";
 import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from "react";
-import { Logo } from "./components/Logo";
+import lockupDark from "./assets/ailab-lockup-dark.svg";
+import lockupLight from "./assets/ailab-lockup-light.svg";
 import { StackSheet } from "./components/StackSheet";
 import { StateText } from "./components/state";
 import { installedOn, STATE_LABEL, stateOn, type Lab } from "./model";
@@ -70,8 +71,12 @@ export function App() {
         Skip to content
       </a>
       <header className="mb-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-line py-4">
-        <h1 className="flex items-center gap-2 text-base" translate="no"><Logo />AI Engineering Lab</h1>
-        <nav aria-label="Views" className="flex gap-4">
+        <h1 translate="no">
+          {/* Copies of assets/logo/, which is outside the image's build context. */}
+          <img src={theme === "dark" ? lockupDark : lockupLight} alt="AI Engineering Lab" width={661} height={200}
+            className="-ml-1.5 h-16 w-auto max-w-full" />
+        </h1>
+        <nav aria-label="Views" className="flex gap-4 max-sm:order-last max-sm:w-full">
           {TABS.map(([id, label]) => (
             <a key={id} href={`#/${id}`} aria-current={view === id ? "page" : undefined}
               className={`border-b-2 py-1 ${view === id ? "border-accent font-semibold" : "border-transparent text-muted"}`}>
