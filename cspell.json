@@ -4,6 +4,7 @@
   "ignorePaths": [
     "**/*.min.js",
     "assets/**/*.svg",
+    "dashboard/src/assets/*.svg",
     ".claude/**",
     ".git/**",
     "examples/starter-pipeline/eval/eval_set.jsonl",
@@ -15,6 +16,9 @@
   ],
   "words": [
     "rtrim",
+    "ncat",
+    "netcat",
+    "nmap",
     "jsonplaceholder",
     "typicode",
     "mrreband",

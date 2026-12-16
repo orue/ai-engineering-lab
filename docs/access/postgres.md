@@ -57,3 +57,59 @@ Tunnel, if the ports aren't reachable. Then use `localhost` as the server:
 ```powershell
 ssh -N -L 5050:localhost:5050 -L 5432:localhost:5432 <user>@<server>
 ```
+
+## Debian
+
+Read the passwords:
+
+```bash
+ssh <user>@<server> "grep ^PGADMIN_DEFAULT_PASSWORD= ~/.config/containers/systemd/.env"
+```
+
+```bash
+ssh <user>@<server> "grep ^POSTGRES_PASSWORD= ~/.config/containers/systemd/.env"
+```
+
+Install `psql`, then connect:
+
+```bash
+sudo apt install postgresql-client
+```
+
+```bash
+psql -h <server> -p 5432 -U postgres -d ai_engineering_lab
+```
+
+Tunnel, if the ports aren't reachable. Then use `localhost` as the server:
+
+```bash
+ssh -N -L 5050:localhost:5050 -L 5432:localhost:5432 <user>@<server>
+```
+
+## Fedora
+
+Read the passwords:
+
+```bash
+ssh <user>@<server> "grep ^PGADMIN_DEFAULT_PASSWORD= ~/.config/containers/systemd/.env"
+```
+
+```bash
+ssh <user>@<server> "grep ^POSTGRES_PASSWORD= ~/.config/containers/systemd/.env"
+```
+
+Install `psql`, then connect:
+
+```bash
+sudo dnf install postgresql
+```
+
+```bash
+psql -h <server> -p 5432 -U postgres -d ai_engineering_lab
+```
+
+Tunnel, if the ports aren't reachable. Then use `localhost` as the server:
+
+```bash
+ssh -N -L 5050:localhost:5050 -L 5432:localhost:5432 <user>@<server>
+```

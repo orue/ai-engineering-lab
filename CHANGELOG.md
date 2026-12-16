@@ -8,7 +8,7 @@ The entries under **Breaking** are the latest and override older ones below them
 
 ### Docs in the dashboard
 
-- A **Docs** tab: for each stack, how to use it in the lab, how to reach it from **macOS or Windows** ([docs/access](docs/access/README.md)), and a link to the official documentation. Run **Update containers** to get it. The Windows commands haven't been tried on a real PC.
+- A **Docs** tab: for each stack, how to use it in the lab, how to reach it from **macOS, Windows, Debian or Fedora** ([docs/access](docs/access/README.md)), and a link to the official documentation. Run **Update containers** to get it. The Windows, Debian and Fedora commands haven't been tried on a real machine.
 
 ### New dashboard
 

@@ -9,3 +9,11 @@ See them in Grafana: open the [Monitoring guide](monitoring.md).
 ## Windows
 
 See them in Grafana: open the [Monitoring guide](monitoring.md).
+
+## Debian
+
+See them in Grafana: open the [Monitoring guide](monitoring.md).
+
+## Fedora
+
+See them in Grafana: open the [Monitoring guide](monitoring.md).

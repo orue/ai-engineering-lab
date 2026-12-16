@@ -33,3 +33,31 @@ Tunnel, in PowerShell. Leave it open:
 ```powershell
 ssh -N -L 8085:localhost:8085 <user>@<server>
 ```
+
+## Debian
+
+Read the password or token:
+
+```bash
+ssh <user>@<server> "grep ^AIRFLOW_ADMIN_PASSWORD= ~/.config/containers/systemd/.env"
+```
+
+Tunnel, in a terminal. Leave it open:
+
+```bash
+ssh -N -L 8085:localhost:8085 <user>@<server>
+```
+
+## Fedora
+
+Read the password or token:
+
+```bash
+ssh <user>@<server> "grep ^AIRFLOW_ADMIN_PASSWORD= ~/.config/containers/systemd/.env"
+```
+
+Tunnel, in a terminal. Leave it open:
+
+```bash
+ssh -N -L 8085:localhost:8085 <user>@<server>
+```
