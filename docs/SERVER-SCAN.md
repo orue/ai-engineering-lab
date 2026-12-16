@@ -35,7 +35,7 @@ The header says the scan is out of date when it is 30 days old or more, or when 
 
 ## Exposure
 
-The profile also decides where ports answer before a server's first install: a public IPv4 address, any virtual machine, or no private address counts as exposed. A physical server with a private address doesn't, even with a global IPv6 address from its router. See [Security Notes](../README.md#security-notes).
+The profile also decides where ports answer before a server's first install: a public IPv4 address, any virtual machine, or no private address counts as exposed. A physical server with a private address doesn't, even with a global IPv6 address from its router. See [Security Notes](SECURITY-NOTES.md).
 
 ## Recommendations
 

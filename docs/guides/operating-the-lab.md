@@ -24,7 +24,7 @@ It shows each service's state, health and port. The header's **Checks** section 
 
 Update All runs `git pull --ff-only`, copies each installed stack's definitions and config files, pulls the pinned images and restarts services. A plain `git pull` changes nothing that's running.
 
-A pull can add settings to `.env.example`. Your `.env` isn't touched, so compare the two and copy new variables over ([README](../../README.md#updating)). Update also overwrites deployed config files such as LiteLLM's model list, so edits made only on the server don't last.
+A pull can add settings to `.env.example`. Your `.env` isn't touched, so compare the two and copy new variables over ([details](../OPERATIONS-REFERENCE.md#updating)). Update also overwrites deployed config files such as LiteLLM's model list, so edits made only on the server don't last.
 
 **Upgrade** looks up the newest image versions and records them as pins in `~/.config/ai-engineering-lab/image-pins`, outside the repo, so `git pull` never conflicts. If the repo later ships a different tag for an image, your old pin is ignored. PostgreSQL is never upgraded this way, because a new major version can't start on old data ([PostgreSQL](../stacks/postgres.md)). Under Podman, `podman auto-update` can do updates on a timer ([Auto-update](../AUTO-UPDATE.md)).
 

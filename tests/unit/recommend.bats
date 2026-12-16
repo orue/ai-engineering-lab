@@ -279,8 +279,8 @@ menu() {
     assert_output 'fits in the RAM left'
 }
 
-# The figures in the README come from the catalog and the engine.
-@test "the README's minimum RAM per Tier 1 form matches the engine" {
+# The figures in docs/REQUIREMENTS.md come from the catalog and the engine.
+@test "the documented minimum RAM per Tier 1 form matches the engine" {
     run lib 'gb() { awk -v m="$1" "BEGIN { printf \"%.0f\", m / 1024 + 0.499 }"; }
         mapfile -t t1 < <(stacks_in_tier minimum)
         echo "| Full Tier 1 | $(gb "$(rec_ram_needed_mb "$(stacks_ram_total "${t1[@]}")")") GB |"
@@ -289,6 +289,6 @@ menu() {
     assert_success
     local line
     while IFS= read -r line; do
-        grep -qF "$line" "$BATS_TEST_DIRNAME/../../README.md" || { echo "README lacks: $line"; return 1; }
+        grep -qF "$line" "$BATS_TEST_DIRNAME/../../docs/REQUIREMENTS.md" || { echo "REQUIREMENTS.md lacks: $line"; return 1; }
     done <<< "$output"
 }

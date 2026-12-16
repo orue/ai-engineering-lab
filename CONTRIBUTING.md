@@ -93,7 +93,7 @@ When something fails, the useful output is `systemctl --user status <service>` a
 5. **`scripts/install-<stack>.sh`:** copy `install-postgres.sh` (prerequisites, `stage_stack`, config files or volume seeding, `start_stack`, URLs, `print_status_hint`).
 6. **`scripts/update.sh`:** nothing, unless the stack needs more than pulling its images and restarting (then add an `update_<stack>` function, like `update_dashboard`).
 7. **Where it's shown:** new settings in `.env.example`. The dashboard reads the catalog arrays, so it needs no change.
-8. **Docs:** the stack table in README.md, a CHANGELOG entry, and new words in `cspell.json`.
+8. **Docs:** the stack table in docs/STACKS.md, a CHANGELOG entry, and new words in `cspell.json`.
 
 ## Changing an image version
 
@@ -101,11 +101,11 @@ Change the tag in the quadlet, the compose file and `STACK_IMAGES`. For JupyterL
 
 ## Changing the menu
 
-Menu entries, their help text and destructive markers are in the `MENU` array in `ai-engineering-lab.sh`; `handle_action` maps each key to what it does, and `menu_entry_shown` hides entries that don't apply. When you add, rename or remove an entry, update the **Menu Reference** table in README.md. Keep the menu opening straight away: show problems as header hints, not blocking checks.
+Menu entries, their help text and destructive markers are in the `MENU` array in `ai-engineering-lab.sh`; `handle_action` maps each key to what it does, and `menu_entry_shown` hides entries that don't apply. When you add, rename or remove an entry, update the table in docs/MENU.md. Keep the menu opening straight away: show problems as header hints, not blocking checks.
 
 ## Docs and the changelog
 
-- **README.md** is for people running the lab: install, use, update, uninstall, troubleshoot. Longer guides go in `docs/`; list each one in [docs/README.md](docs/README.md).
+- **README.md** is the short pitch: what the lab is, why, how to start and where to help. Everything longer goes in `docs/`; list each one in [docs/README.md](docs/README.md).
 - **CHANGELOG.md** follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/): add each user-visible change under **Unreleased**, in **Added**, **Changed**, **Fixed** or **Removed**, written for someone running the lab rather than for the code.
 
 ## Commits
