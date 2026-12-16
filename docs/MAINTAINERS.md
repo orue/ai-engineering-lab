@@ -6,7 +6,8 @@ How the GitHub repository is set up and why. The settings live on GitHub, not in
 
 - **Admin** (`orue`): the only person who changes settings, rules and collaborators.
 - **Write** (`mrreband`): opens branches, reviews and approves PRs. Can't change settings or rules.
-- Both are code owners ([`.github/CODEOWNERS`](../.github/CODEOWNERS)). Nobody is exempt from the rules below, and the ruleset has no bypass list.
+- Both are code owners ([`.github/CODEOWNERS`](../.github/CODEOWNERS)). The ruleset below has one exception: the admin role may bypass it **on a pull request only**, so the admin can merge their own PR without a second approval. Nobody can push straight to `main`, the admin included. `mrreband` has no bypass and needs an approval for every merge.
+- The bypass is a convenience for the main developer, not a replacement for review. Ask the other maintainer to review changes to `scripts/`, `quadlets/`, `compose/`, `configs/` and `.github/`, and look at the checks before merging: a bypass also skips failing required checks. Each bypass is recorded on the PR and in the audit log.
 - Both accounts need two-factor authentication, ideally a passkey or hardware key. The rules protect nothing if an account is taken over. GitHub can't show this to us, so check it now and then.
 - Add a maintainer only after you trust them with `sudo` on every server that runs the lab: what they approve gets pulled and run there.
 
@@ -16,7 +17,7 @@ How the GitHub repository is set up and why. The settings live on GitHub, not in
 
 | Rule | Why |
 |---|---|
-| Pull request, 1 approval from a code owner | A second person reads every change. The author can't approve their own PR. |
+| Pull request, 1 approval from a code owner | A second person reads every change. The author can't approve their own PR. The admin can bypass this on a PR (see above). |
 | New commits dismiss approvals; the last push must be approved | Nothing changes after it was approved. |
 | Conversations must be resolved | Review comments aren't skipped. |
 | Required checks: ShellCheck, Unit tests, Example tests, Quadlet files, Spelling (cspell), Compose files | Names must match the jobs in `.github/workflows/lint.yml`. |
@@ -27,7 +28,7 @@ How the GitHub repository is set up and why. The settings live on GitHub, not in
 
 **Renaming or adding a CI job** means changing the required checks in the ruleset in the same sitting, or merging blocks on a check that never runs (or the new check isn't required). Update the JSON export too.
 
-**If the other maintainer is away** and something has to merge, an admin can set the ruleset to disabled, merge, and set it back to active. Settings changes show up in the audit log. Say why in the PR.
+**If the other maintainer is away,** the admin merges their own PRs with the bypass above. If a change to the ruleset itself is needed, or a non-admin's PR has to merge, the admin can set the ruleset to disabled, merge, and set it back to active. Settings changes show up in the audit log. Say why in the PR.
 
 ## Other settings
 

@@ -118,7 +118,7 @@ Menu entries, their help text and destructive markers are in the `MENU` array in
 
 This project installs software and runs `sudo` on servers, so `main` is protected and nothing reaches it without a second person reading it.
 
-- **No direct pushes to `main`.** Work on a branch (or a fork) and open a pull request. This applies to the maintainers too: nobody can bypass it.
+- **No direct pushes to `main`.** Work on a branch (or a fork) and open a pull request. This applies to the maintainers too.
 - **A maintainer must approve.** The maintainers are the code owners in [`.github/CODEOWNERS`](.github/CODEOWNERS). You can't approve your own PR, so each maintainer reviews the other's. New commits after an approval need a fresh one.
 - **CI must pass** (ShellCheck, unit tests, example tests, quadlet check, spelling, compose check), and every review conversation must be resolved.
 - **Merges are squashed**, and GitHub signs the resulting commit, so you don't need to sign yours. Only maintainers merge.
