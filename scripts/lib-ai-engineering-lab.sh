@@ -1987,6 +1987,14 @@ copy_stack_config_files() {
 prepare_pgadmin() {
     local qdir="${QUADLET_DIR:-$HOME/.config/containers/systemd}" had=false
     ensure_env_value PGADMIN_DEFAULT_EMAIL admin@example.com || return 1
+    # pgAdmin rejects .local addresses, which earlier versions' .env.example had.
+    case "$(get_env_value PGADMIN_DEFAULT_EMAIL 2>/dev/null || true)" in
+        admin@homelab.local | admin@ai-engineering-lab.local)
+            _write_key_line "$AI_ENGINEERING_LAB_ENV_FILE" PGADMIN_DEFAULT_EMAIL \
+                PGADMIN_DEFAULT_EMAIL=admin@example.com || return 1
+            echo "  Changed PGADMIN_DEFAULT_EMAIL to admin@example.com"
+            ;;
+    esac
     ensure_real_secret PGADMIN_DEFAULT_PASSWORD ailab-pgadmin-data || return 1
     if is_docker; then
         engine container inspect ailab-cloudbeaver &>/dev/null && had=true

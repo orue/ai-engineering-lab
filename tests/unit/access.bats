@@ -155,3 +155,17 @@ profile() {
     assert_success
     refute_output_contains "CloudBeaver"
 }
+
+@test "preparing pgAdmin replaces an old default email and keeps any other" {
+    podman_host
+    fake_runtime podman "" '[ "$1 $2" != "volume inspect" ]'
+    write_env 'PGADMIN_DEFAULT_EMAIL=admin@homelab.local'
+    run lib 'prepare_pgadmin'
+    assert_success
+    assert_file_contains "$(env_file)" 'PGADMIN_DEFAULT_EMAIL=admin@example.com'
+
+    write_env 'PGADMIN_DEFAULT_EMAIL=me@example.org'
+    run lib 'prepare_pgadmin'
+    assert_success
+    assert_file_contains "$(env_file)" 'PGADMIN_DEFAULT_EMAIL=me@example.org'
+}
