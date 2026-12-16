@@ -8,6 +8,7 @@
     "examples/starter-pipeline/eval/eval_set.jsonl"
   ],
   "words": [
+    "rtrim",
     "jsonplaceholder",
     "typicode",
     "mrreband",
