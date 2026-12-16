@@ -66,7 +66,7 @@ function Body({ lab, stack }: { lab: Lab; stack: Stack }) {
           </>
         )}
         {stack.docs_url.startsWith("https://") && (
-          <li><a className="text-elsewhere underline" href={stack.docs_url} rel="noopener noreferrer">Official documentation ↗</a></li>
+          <li><a className="text-elsewhere underline" href={stack.docs_url} target="_blank" rel="noopener noreferrer">Official documentation ↗</a></li>
         )}
       </ul>
     </>

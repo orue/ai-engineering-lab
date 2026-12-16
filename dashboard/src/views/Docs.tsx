@@ -53,7 +53,7 @@ function components(path: string): Components {
     h2: heading("h2"),
     h3: heading("h3"),
     a: ({ href = "", children }) => {
-      if (/^https?:\/\//.test(href)) return <a href={href} rel="noopener noreferrer">{children}</a>;
+      if (/^https?:\/\//.test(href)) return <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
       // The address bar is the router's, so a jump within the page is a button.
       if (href.startsWith("#"))
         return <button type="button" className="underline" onClick={() => scrollTo(href.slice(1))}>{children}</button>;
@@ -128,7 +128,7 @@ function Index({ lab }: { lab: Lab }) {
 
 function Official({ stack }: { stack: Stack }) {
   if (!stack.docs_url.startsWith("https://")) return null;
-  return <a className="text-elsewhere underline" href={stack.docs_url} rel="noopener noreferrer">Official documentation ↗</a>;
+  return <a className="text-elsewhere underline" href={stack.docs_url} target="_blank" rel="noopener noreferrer">Official documentation ↗</a>;
 }
 
 /** The server's own address. Through a tunnel the browser says localhost, which
