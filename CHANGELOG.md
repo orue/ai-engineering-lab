@@ -6,6 +6,10 @@ Notable changes to this project. The version is in `VERSION`.
 
 The entries under **Breaking** are the latest and override older ones below them.
 
+### Docs in the dashboard
+
+- A **Docs** tab: for each stack, how to use it in the lab, how to reach it from **macOS or Windows** ([docs/access](docs/access/README.md)), and a link to the official documentation. Run **Update containers** to get it. The Windows commands haven't been tried on a real PC.
+
 ### New dashboard
 
 - **Rebuilt in React**, with three views: an overview with every server's RAM drawn to scale, a catalog of which stack is where, and the learning path. Light and dark.

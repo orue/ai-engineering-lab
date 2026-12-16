@@ -58,11 +58,17 @@ function Body({ lab, stack }: { lab: Lab; stack: Stack }) {
         <dt className="text-muted">Skills</dt><dd>{stack.skills.join(", ").replace(/-/g, " ")}</dd>
         <dt className="text-muted">Cloud</dt><dd>{stack.cloud_equivalent}</dd>
       </dl>
-      {stack.docs_url.startsWith("https://") && (
-        <a className="mt-4 inline-block text-elsewhere underline" href={stack.docs_url} rel="noopener noreferrer">
-          Documentation
-        </a>
-      )}
+      <ul className="mt-4 space-y-1">
+        {stack.status === "available" && (
+          <>
+            <li><a className="underline" href={`#/docs/stacks/${stack.key}`}>Use it in the lab</a></li>
+            <li><a className="underline" href={`#/docs/access/${stack.key}`}>From your computer</a></li>
+          </>
+        )}
+        {stack.docs_url.startsWith("https://") && (
+          <li><a className="text-elsewhere underline" href={stack.docs_url} rel="noopener noreferrer">Official documentation ↗</a></li>
+        )}
+      </ul>
     </>
   );
 }

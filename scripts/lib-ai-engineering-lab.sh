@@ -2245,13 +2245,23 @@ json_list() {
     printf '[%s]' "$out"
 }
 
-# A fresh catalog.json into ailab-dashboard-app; the site itself is in the image.
-# Shared by install-dashboard.sh, update.sh and apply_registry_here. Needs
+# A fresh catalog.json and the repo's docs into ailab-dashboard-app; the site
+# itself is in the image. Shared by install-dashboard.sh, update.sh and apply_registry_here. Needs
 # PROJECT_DIR set by the caller.
 seed_dashboard() {
     local catalog
     catalog=$("$PROJECT_DIR/scripts/catalog.sh") || return 1
-    printf '%s\n' "$catalog" | _dashboard_write catalog.json
+    printf '%s\n' "$catalog" | _dashboard_write catalog.json || return 1
+    _dashboard_write_docs
+}
+
+# docs/ into the volume's docs/, swapped in whole so removed pages don't stay.
+_dashboard_write_docs() {
+    # shellcheck disable=SC2016
+    tar -C "$PROJECT_DIR/docs" -cf - . | engine run --rm -i -v "ailab-dashboard-app:/v:Z" "$HELPER_IMAGE" sh -c '
+        rm -rf /v/docs.new && mkdir -p /v/docs.new && tar -C /v/docs.new -xf - &&
+            chmod -R u=rwX,go=rX /v/docs.new && rm -rf /v/docs && mv /v/docs.new /v/docs
+    '
 }
 
 # This server's name, the same in status.json and servers.json. Needs load_config.

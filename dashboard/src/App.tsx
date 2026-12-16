@@ -1,5 +1,6 @@
 import { Moon, Sun } from "lucide-react";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from "react";
+import { Logo } from "./components/Logo";
 import { StackSheet } from "./components/StackSheet";
 import { StateText } from "./components/state";
 import { installedOn, STATE_LABEL, stateOn, type Lab } from "./model";
@@ -10,12 +11,15 @@ import { Overview } from "./views/Overview";
 import { Path } from "./views/Path";
 import { ServerDetail } from "./views/ServerDetail";
 
+// The markdown renderer is only fetched when a doc is opened.
+const Docs = lazy(() => import("./views/Docs"));
+
 const subscribe = (onChange: () => void) => {
   addEventListener("hashchange", onChange);
   return () => removeEventListener("hashchange", onChange);
 };
 
-const TABS = [["", "Overview"], ["catalog", "Catalog"], ["path", "Learning path"]];
+const TABS = [["", "Overview"], ["catalog", "Catalog"], ["path", "Learning path"], ["docs", "Docs"]];
 
 function storedTheme() {
   try {
@@ -56,6 +60,7 @@ export function App() {
   };
   const open = (s: Stack) => { location.hash = hashWith({ stack: s.key }); };
   const close = () => location.replace(hashWith({ stack: "" }));
+  const setParam = (changes: Record<string, string>) => location.replace(hashWith(changes));
   const setFilters = (f: Filters) =>
     location.replace(hashWith({ tier: f.tier, role: f.role, planned: f.planned ? "1" : "" }));
 
@@ -65,7 +70,7 @@ export function App() {
         Skip to content
       </a>
       <header className="mb-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-line py-4">
-        <h1 className="text-base" translate="no">AI Engineering Lab</h1>
+        <h1 className="flex items-center gap-2 text-base" translate="no"><Logo />AI Engineering Lab</h1>
         <nav aria-label="Views" className="flex gap-4">
           {TABS.map(([id, label]) => (
             <a key={id} href={`#/${id}`} aria-current={view === id ? "page" : undefined}
@@ -83,9 +88,14 @@ export function App() {
         {error && <p role="alert" className="mb-4 text-failed">Couldn’t read the lab’s files. {error}</p>}
         {!lab ? !error && <p role="status">Loading…</p> : (
           <>
-            {view !== "server" && <Attention lab={lab} open={open} />}
+            {view !== "server" && view !== "docs" && <Attention lab={lab} open={open} />}
             {view === "catalog" ? <Catalog lab={lab} open={open} filters={filters} setFilters={setFilters} />
               : view === "path" ? <Path lab={lab} open={open} />
+              : view === "docs" ? (
+                <Suspense fallback={<p role="status">Loading…</p>}>
+                  <Docs lab={lab} path={path.split("/").slice(1).join("/")} params={params} setParam={setParam} />
+                </Suspense>
+              )
               : view === "server" ? <ServerDetail lab={lab} name={safeDecode(arg)} open={open} />
               : <Overview lab={lab} open={open} />}
             <StackSheet lab={lab} stack={lab.catalog.stacks.find((s) => s.key === params.get("stack"))} onClose={close} />

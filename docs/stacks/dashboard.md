@@ -9,6 +9,7 @@ It's a React app served by Caddy. No database, no login, no backend, and no acce
 | Overview | One row per server, with a RAM bar drawn to scale. Click a server for its services |
 | Catalog | Which stack is on which server, filtered by tier or role |
 | Learning path | The six phases, what you've installed and what to start next |
+| Docs | Per stack: how to use it in the lab, how to reach it from macOS or Windows, and a link to the official documentation |
 
 Learning this? Read top to bottom. Know the tool already? Go to [How it fits](#how-it-fits). Deploying it for others? Read [For production](#for-production) first.
 
@@ -45,7 +46,8 @@ This should print `200`. There is no login.
 
 - Container `ailab-dashboard`, port 8090, networks `ailab-dashboard` and `ailab-net`.
 - The image (`images/dashboard/`) builds the app in `dashboard/` with Node and serves it with Caddy. Rebuilt on install and **Update containers**.
-- Volume `ailab-dashboard-app`, read-only in the container, holds only the [JSON files](#the-json-files).
+- Volume `ailab-dashboard-app`, read-only in the container, holds the [JSON files](#the-json-files) and a copy of `docs/`.
+- The pages are copied on install and **Update containers**. `<server>` in a page is shown as the address of the server that runs the stack. The official documentation is a link to the project's site, so it needs the internet.
 - A systemd user timer (`ai-engineering-lab-status.timer`) rewrites the status every minute. Menu actions and installers do too. Check it with `./scripts/status-timer.sh`.
 - The page reloads the files every 30 seconds. A server that has been quiet for five minutes is marked.
 
