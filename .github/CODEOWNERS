@@ -1,0 +1,16 @@
+# Every change needs approval from a code owner. The branch ruleset on main
+# enforces it. The author of a PR can't approve their own, so with two owners
+# each reviews the other's changes.
+* @orue @mrreband
+
+# These run as root on servers or decide what a server exposes, or they guard
+# the rules above. Review them most closely.
+/.github/ @orue @mrreband
+/scripts/ @orue @mrreband
+/quadlets/ @orue @mrreband
+/compose/ @orue @mrreband
+/configs/ @orue @mrreband
+/ai-engineering-lab.sh @orue @mrreband
+/.env.example @orue @mrreband
+/SECURITY.md @orue @mrreband
+/CONTRIBUTING.md @orue @mrreband
