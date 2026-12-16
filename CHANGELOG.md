@@ -6,6 +6,10 @@ Notable changes to this project. The version is in `VERSION`.
 
 The entries under **Breaking** are the latest and override older ones below them.
 
+### Dashboard data
+
+- The dashboard volume now has `servers.json` (every server, what's placed on it and its last scan). `status.json` and `catalog.json` carry a `schema` number, and `status.json` adds the release and the last backup. See `docs/stacks/dashboard.md`.
+
 ### Documented and fixed
 
 - **New guides** in `docs/guides/` and `docs/stacks/`: getting started, a learning path, accessing and operating the lab, troubleshooting, what's verified, known limits for production, and a guide for each of the nine stacks.
