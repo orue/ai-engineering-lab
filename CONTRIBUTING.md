@@ -14,6 +14,7 @@ How to work on this project: where changes run, how to check them, the conventio
 - [Changing the menu](#changing-the-menu)
 - [Docs and the changelog](#docs-and-the-changelog)
 - [Commits](#commits)
+- [Pull requests and merging](#pull-requests-and-merging)
 - [Versions](#versions)
 
 ## How changes reach a server
@@ -112,6 +113,19 @@ Menu entries, their help text and destructive markers are in the `MENU` array in
 - One logical change per commit, in the [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) form used in the history: `type(scope): summary`, with types such as `feat`, `fix`, `refactor`, `docs` and `ci`, and a scope such as `menu`, `runtime`, `update` or a stack name.
 - The body explains why, and what a user would notice.
 - Never commit `.env`, `.ai-engineering-lab.conf` or anything else with credentials.
+
+## Pull requests and merging
+
+This project installs software and runs `sudo` on servers, so `main` is protected and nothing reaches it without a second person reading it.
+
+- **No direct pushes to `main`.** Work on a branch (or a fork) and open a pull request. This applies to the maintainers too: nobody can bypass it.
+- **A maintainer must approve.** The maintainers are the code owners in [`.github/CODEOWNERS`](.github/CODEOWNERS). You can't approve your own PR, so each maintainer reviews the other's. New commits after an approval need a fresh one.
+- **CI must pass** (ShellCheck, unit tests, example tests, quadlet check, spelling, compose check), and every review conversation must be resolved.
+- **Commits must be signed** ([how to sign](https://docs.github.com/en/authentication/managing-commit-signature-verification)). Merges are squashed.
+- **Only maintainers change the repository's settings and rules.** If a PR touches `.github/`, `scripts/`, `quadlets/`, `compose/` or `configs/`, expect a close read: those files run as root or decide what a server exposes.
+- **Never put secrets, passwords, tokens, real hostnames or IP addresses in a PR**, in code, tests, docs, commit messages or screenshots. If one slips in, say so right away; it has to be rotated, because deleting it from the PR doesn't remove it from history.
+- **Don't add a dependency, download or `curl | sh` without saying so** in the PR. New images are pinned to a tag, and new GitHub Actions to a commit.
+- **Security problems go through private reporting**, not a PR or an issue. See [SECURITY.md](SECURITY.md).
 
 ## Versions
 

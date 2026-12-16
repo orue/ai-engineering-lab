@@ -6,7 +6,7 @@ Only the latest version on the `main` branch is supported. Fixes are not backpor
 
 ## Reporting a vulnerability
 
-Please don't report security problems in a public issue. Contact the repository owner, [orue on GitHub](https://github.com/orue), privately instead.
+Please don't report security problems in a public issue or pull request. Use [private vulnerability reporting](https://github.com/orue/ai-engineering-lab/security/advisories/new) on this repository instead.
 
 Include:
 
