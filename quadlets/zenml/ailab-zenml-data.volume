@@ -1,0 +1,6 @@
+# Managed by ai-engineering-lab: ailab-zenml-data.volume
+[Volume]
+VolumeName=ailab-zenml-data
+
+[Install]
+WantedBy=default.target
