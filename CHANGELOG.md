@@ -6,10 +6,19 @@ Notable changes to this project. The version is in `VERSION`.
 
 The entries under **Breaking** are the latest and override older ones below them.
 
-### Four new stacks
+### PostgreSQL restarts once on Update All
 
-All optional. Install them with **Install a stack** or their `./scripts/install-<stack>.sh`.
+- **PostgreSQL now runs with `wal_level=logical`**, which Streaming's Debezium needs. Changing it takes a restart, so the next **Update All** restarts PostgreSQL once **on every server that runs it**, whether or not you install Streaming. Apps using PostgreSQL lose their connections for a few seconds. Re-running `./scripts/install-postgres.sh` does the same; **Sync only** doesn't.
+- With Streaming installed, a replication slot may hold back at most 10 GB of WAL (`POSTGRES_MAX_SLOT_WAL_KEEP_SIZE` in `.env`). Past that, PostgreSQL invalidates the slot and the connector has to start over. Its installer sets this without a restart.
 
+### Eight new stacks
+
+All optional. Install them with **Install a stack** or their `./scripts/install-<stack>.sh`. None has been run on a real server yet.
+
+- **MongoDB**, a document database, on port 27017. No web UI: browse it with MongoDB Compass or `mongosh` from your own computer; the [access guide](docs/access/mongodb.md) shows how to install Compass on macOS, Windows, Debian and Fedora. The installer adds `MONGO_INITDB_ROOT_USERNAME` (`admin`) and a generated `MONGO_INITDB_ROOT_PASSWORD` to `.env`, and warns when the CPU is too old for MongoDB (no AVX, or a Raspberry Pi 4). **Upgrade images** never changes its version; [docs/stacks/mongodb.md](docs/stacks/mongodb.md) says how to upgrade by hand.
+- **Streaming** (Kafka + Debezium): Kafka 4 on port 9092, Kafka Connect with the Debezium connectors on 8083, and Kafka UI on 8086 (user `admin`, `KAFKA_UI_PASSWORD` in `.env`). It adds a `debezium` role to PostgreSQL for change data capture. A connector you stop or delete keeps its replication slot, and removing the stack doesn't drop slots: drop them yourself ([docs/stacks/streaming.md](docs/stacks/streaming.md)). Set `KAFKA_ADVERTISED_HOST` when clients reach the server by another address.
+- **MLflow** (port 5000): experiment tracking and a model registry. Runs and models go in a new `mlflow` database in PostgreSQL, logged files in the `mlflow` bucket in object storage. The image is built on the server (the official one plus the PostgreSQL driver and boto3). No login. Adds `MLFLOW_DB_PASSWORD` to `.env`; `MLFLOW_ALLOWED_HOSTS` adds host names it answers to. See [docs/stacks/mlflow.md](docs/stacks/mlflow.md).
+- **Forgejo**: a Git server on port 3003 (SSH on 2222) with its data in PostgreSQL, and an Actions runner the installer registers itself. The installer makes the admin account (`FORGEJO_ADMIN_USER`, `FORGEJO_ADMIN_PASSWORD` in `.env`) and turns sign-up off. The runner uses the lab user's own Podman or rootless Docker socket and never hands it to jobs; under rootful Docker there is no runner, because it would give CI jobs root.
 - **Metabase** (port 3002): charts and dashboards over your data. It keeps its own data in a `metabase` database in PostgreSQL. Make the admin account in the browser on the first visit.
 - **n8n** (port 5678): workflow automation. It keeps its workflows and credentials in a new `n8n` database in PostgreSQL. You make the owner account on your first visit. Its encryption key is `N8N_ENCRYPTION_KEY` in `.env`: lose it and the saved credentials can't be read, so keep `BACKUP_STATE` on.
 - **Open WebUI** (port 8080): a chat page for the models behind the LLM gateway. It talks to LiteLLM only, with its master key; the first account made becomes the admin. Adds `WEBUI_SECRET_KEY` to `.env`.
