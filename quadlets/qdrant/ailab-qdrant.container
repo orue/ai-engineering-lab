@@ -1,0 +1,36 @@
+# Managed by ai-engineering-lab: ailab-qdrant.container
+# The API key is in qdrant.env, which install-qdrant.sh writes from .env.
+# Snapshots go in the data volume too, so a volume backup has them.
+# The image has bash but no curl or wget, so the health check uses /dev/tcp.
+# cspell:words readyz
+[Unit]
+Description=Qdrant vector database
+After=ailab-qdrant-network.service ailab-qdrant-data-volume.service
+Requires=ailab-qdrant-network.service ailab-qdrant-data-volume.service
+
+[Container]
+ContainerName=ailab-qdrant
+Image=docker.io/qdrant/qdrant:v1.20.4
+PublishPort=6333:6333
+PublishPort=6334:6334
+Network=ailab-qdrant.network
+Network=ailab-net.network
+Volume=ailab-qdrant-data.volume:/qdrant/storage:Z
+EnvironmentFile=%h/.config/containers/systemd/qdrant.env
+Environment=QDRANT__STORAGE__SNAPSHOTS_PATH=/qdrant/storage/snapshots
+Environment=QDRANT__TELEMETRY_DISABLED=true
+HealthCmd=bash -c 'exec 3<>/dev/tcp/127.0.0.1/6333 && echo GET /readyz HTTP/1.0 >&3 && echo >&3 && head -n1 <&3 | grep -qw 200'
+HealthInterval=30s
+HealthTimeout=10s
+HealthRetries=5
+HealthStartPeriod=30s
+PodmanArgs=--memory=2g
+AutoUpdate=registry
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=180
+
+[Install]
+WantedBy=default.target
