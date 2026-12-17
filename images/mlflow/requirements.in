@@ -1,0 +1,4 @@
+# What the mlflow image adds to the official MLflow image. requirements.lock holds
+# the exact versions; regenerate it with images/mlflow/lock.sh after editing this.
+boto3
+psycopg[binary]

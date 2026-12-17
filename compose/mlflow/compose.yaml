@@ -1,0 +1,50 @@
+# MLflow — Docker Compose equivalent of quadlets/mlflow/. Deployed by
+# scripts/install-mlflow.sh as project "mlflow"; mlflow.env is written next to
+# this file from .env. The image is built from images/mlflow/. Keep names and
+# image tags in sync with the quadlets.
+name: mlflow
+
+services:
+  ailab-mlflow:
+    image: localhost/ailab-mlflow:3.18.1
+    pull_policy: never
+    container_name: ailab-mlflow
+    ports:
+      - "5000:5000"
+    extra_hosts:
+      - "host.containers.internal:host-gateway"
+    volumes:
+      - ailab-mlflow-data:/mlflow
+    env_file:
+      - path: mlflow.env
+        required: false
+    environment:
+      # The job runner is for GenAI jobs (scheduled scorers, prompt optimization)
+      # and starts about eight more Python processes, over 1 GB of memory. Off.
+      MLFLOW_SERVER_ENABLE_JOB_EXECUTION: "false"
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c 'import sys,urllib.request as u; u.urlopen(sys.argv[1])' http://localhost:5000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+    mem_limit: 1g
+    networks:
+      - default
+      - lab
+    logging:
+      driver: journald
+    restart: unless-stopped
+
+networks:
+  default:
+    name: ailab-mlflow
+    driver: bridge
+  # Shared by the stacks, so they reach each other by container name.
+  lab:
+    name: ailab-net
+    external: true
+
+volumes:
+  ailab-mlflow-data:
+    name: ailab-mlflow-data
