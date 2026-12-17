@@ -1,0 +1,28 @@
+# Lakekeeper's database migration: brings the database up to date with the
+# image, then exits, before Lakekeeper starts (it refuses an older schema).
+# install-lakehouse.sh lists this file in .compose-files, so `up` after an
+# Update or Upgrade migrates first. Keep in sync with
+# quadlets/lakehouse/ailab-lakekeeper-migrate.container.
+# cspell:words lakekeeper
+services:
+  ailab-lakekeeper-migrate:
+    image: quay.io/lakekeeper/catalog:v0.15.3
+    container_name: ailab-lakekeeper-migrate
+    command: migrate
+    extra_hosts:
+      - "host.containers.internal:host-gateway"
+    env_file:
+      - path: lakekeeper.env
+        required: false
+    mem_limit: 256m
+    logging:
+      driver: journald
+    networks:
+      - default
+      - lab
+    restart: "no"
+
+  ailab-lakekeeper:
+    depends_on:
+      ailab-lakekeeper-migrate:
+        condition: service_completed_successfully
