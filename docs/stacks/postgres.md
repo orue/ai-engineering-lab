@@ -6,7 +6,7 @@ Learning this? Read top to bottom. Know the tool already? Go to [How it fits](#h
 
 | | |
 |---|---|
-| Tier / phase | 1 (minimum) / 1-sql |
+| Tier / phase | 1 (minimum) / 1-database |
 | You learn | SQL, data modeling, vector search, query tuning |
 | RAM | about 3 GB |
 | Depends on | nothing |

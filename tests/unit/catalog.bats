@@ -10,7 +10,7 @@ load ../helpers
 
 setup() { sandbox_setup; }
 
-PHASES="1-sql 2-pipelines 3-lakehouse 4-streaming 5-ai 6-mlops"
+PHASES="1-database 2-pipelines 3-lakehouse 4-streaming 5-ai 6-mlops platform"
 
 # ── The catalog arrays ────────────────────────────────────────
 

@@ -255,7 +255,8 @@ declare -A STACK_SCRIPTS=(
 #   STACK_STATUS     available (in STACK_ORDER) | planned (in PLANNED_STACKS)
 #   STACK_TIER       minimum (always offered first) | recommended | optional
 #   STACK_RAM_MB     estimated steady-state RAM of the whole stack
-#   STACK_PHASE      1-sql 2-pipelines 3-lakehouse 4-streaming 5-ai 6-mlops
+#   STACK_PHASE      1-database 2-pipelines 3-lakehouse 4-streaming 5-ai 6-mlops,
+#                    or platform (runs the lab; not a learning phase)
 #   STACK_DEPENDS    stacks that must be installed first (comma-separated; optional)
 #   STACK_ROLE       data | ai | platform (suggests a server in multi-server mode)
 #   STACK_SKILLS     short skill tags (comma-separated)
@@ -340,11 +341,11 @@ declare -A STACK_RAM_MB=(
 )
 
 declare -A STACK_PHASE=(
-    [postgres]="1-sql"
+    [postgres]="1-database"
     [object-storage]="3-lakehouse"
     [llm]="5-ai"
     [jupyter]="5-ai"
-    [dashboard]="1-sql"
+    [dashboard]="platform"
     [langfuse]="5-ai"
     [pipelines]="2-pipelines"
     [monitoring]="6-mlops"
@@ -354,11 +355,11 @@ declare -A STACK_PHASE=(
     [vllm]="5-ai"
     [qdrant]="5-ai"
     [mlflow]="6-mlops"
-    [metabase]="1-sql"
+    [metabase]="1-database"
     [forgejo]="6-mlops"
     [n8n]="2-pipelines"
     [open-webui]="5-ai"
-    [mongodb]="1-sql"
+    [mongodb]="1-database"
     [zenml]="6-mlops"
 )
 

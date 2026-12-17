@@ -17,7 +17,7 @@ Learning this? Read top to bottom. Know the tool already? Go to [How it fits](#h
 
 | | |
 |---|---|
-| Tier / phase | 1 (minimum) / 1-sql |
+| Tier / phase | 1 (minimum) / platform |
 | You learn | Platform engineering and observability (seeing what a system is doing) |
 | RAM | about 100 MB |
 | Depends on | nothing |

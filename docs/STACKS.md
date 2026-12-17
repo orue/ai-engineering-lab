@@ -26,7 +26,7 @@ Tier 1 needs no GPU and no API keys. By the catalog's estimates it uses about 12
 
 Each stack has a guide in [docs/stacks/](stacks/), and [docs/guides/getting-started.md](guides/getting-started.md) walks through a first install. What has been tested on a real server is in [docs/guides/status.md](guides/status.md).
 
-Each stack belongs to one learning phase: `1-sql`, `2-pipelines`, `3-lakehouse`, `4-streaming`, `5-ai`, `6-mlops`. The catalog (status, tier, phase, RAM, dependencies, skills, cloud equivalent, docs link) lives in `scripts/lib-ai-engineering-lab.sh`; `./scripts/catalog.sh` prints it as JSON.
+Each stack belongs to one learning phase: `1-database`, `2-pipelines`, `3-lakehouse`, `4-streaming`, `5-ai`, `6-mlops`. The Dashboard is in `platform`, which runs the lab and isn't a phase. The catalog (status, tier, phase, RAM, dependencies, skills, cloud equivalent, docs link) lives in `scripts/lib-ai-engineering-lab.sh`; `./scripts/catalog.sh` prints it as JSON.
 
 **Tier 1 quick start:** run `./ai-engineering-lab.sh`, set up a runtime, then choose **Install all stacks for this server** and press Enter on the pre-selected Tier 1. Stacks install in dependency order. When it's done:
 

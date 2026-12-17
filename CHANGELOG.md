@@ -8,6 +8,7 @@ The entries under **Breaking** are the latest and override older ones below them
 
 ### Docs in the dashboard
 
+- The SQL phase is now **Database** (`1-database`), and the Dashboard stack is in its own **Platform** group, outside the learning path.
 - The logo links back to the overview, which no longer says that everything is running when it is.
 - The overview shows the mode: single-server or multi-server. A stack's two guides are now called **How to use it** and **How to connect**.
 - Each stack shows its product's icon next to its name.
