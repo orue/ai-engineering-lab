@@ -74,8 +74,10 @@ export function App() {
       <header className="mb-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-line py-4">
         <h1 translate="no">
           {/* Copies of assets/logo/, which is outside the image's build context. */}
-          <img src={theme === "dark" ? lockupDark : lockupLight} alt="AI Engineering Lab" width={661} height={200}
-            className="-ml-1.5 h-16 w-auto max-w-full" />
+          <a href="#/" className="inline-block" aria-label="AI Engineering Lab, go to the overview">
+            <img src={theme === "dark" ? lockupDark : lockupLight} alt="" width={661} height={200}
+              className="-ml-1.5 h-16 w-auto max-w-full" />
+          </a>
         </h1>
         <nav aria-label="Views" className="flex gap-4 max-sm:order-last max-sm:w-full">
           {TABS.map(([id, label]) => (
@@ -128,7 +130,7 @@ function Attention({ lab, open }: { lab: Lab; open: (s: Stack) => void }) {
       .filter((x) => x.state !== "running"));
   if (!wrong.length) {
     const silent = lab.servers.some((s) => !lab.status[s.name]);
-    return <p className="mb-5">{silent ? "Some servers haven’t reported yet." : "Everything installed is running."}</p>;
+    return silent ? <p className="mb-5">Some servers haven’t reported yet.</p> : null;
   }
   return (
     <div className="mb-5 flex flex-wrap gap-x-5 gap-y-1">
