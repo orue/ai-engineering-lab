@@ -1,0 +1,48 @@
+# Open WebUI — Docker Compose equivalent of quadlets/open-webui/.
+# Deployed by scripts/install-open-webui.sh as project "open-webui";
+# open-webui.env is written next to this file from .env. Keep names and image
+# tags in sync with the quadlets.
+name: open-webui
+
+services:
+  ailab-open-webui:
+    image: ghcr.io/open-webui/open-webui:v0.14.0
+    container_name: ailab-open-webui
+    ports:
+      - "8080:8080"
+    extra_hosts:
+      - "host.containers.internal:host-gateway"
+    volumes:
+      - ailab-open-webui-data:/app/backend/data
+    env_file:
+      - path: open-webui.env
+        required: false
+    environment:
+      # Models come from LiteLLM only.
+      ENABLE_OLLAMA_API: "false"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+    mem_limit: 2g
+    networks:
+      - default
+      - lab
+    logging:
+      driver: journald
+    restart: unless-stopped
+
+networks:
+  default:
+    name: ailab-open-webui
+    driver: bridge
+  # Shared by the stacks, so they reach each other by container name.
+  lab:
+    name: ailab-net
+    external: true
+
+volumes:
+  ailab-open-webui-data:
+    name: ailab-open-webui-data
