@@ -1,0 +1,7 @@
+# Managed by ai-engineering-lab: ailab-mlflow.network
+[Network]
+NetworkName=ailab-mlflow
+Driver=bridge
+
+[Install]
+WantedBy=default.target
