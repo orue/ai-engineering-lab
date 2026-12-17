@@ -1,0 +1,37 @@
+# Managed by ai-engineering-lab: ailab-lakekeeper.container
+# cspell:words nonroot
+# Lakekeeper, the Iceberg REST catalog. It keeps the catalog in the
+# "lakekeeper" database in PostgreSQL (settings in lakekeeper.env, which
+# install-lakehouse.sh writes from .env) and the tables in the lakehouse
+# bucket, with the S3 key it was given when the warehouse was made. No login.
+[Unit]
+Description=Lakekeeper Iceberg REST catalog
+After=ailab-lakehouse-network.service ailab-lakekeeper-migrate.service ailab-postgres.service ailab-garage.service
+Requires=ailab-lakehouse-network.service
+Wants=ailab-lakekeeper-migrate.service
+
+[Container]
+ContainerName=ailab-lakekeeper
+Image=quay.io/lakekeeper/catalog:v0.15.3
+Exec=serve
+PublishPort=8181:8181
+Network=ailab-lakehouse.network
+Network=ailab-net.network
+PodmanArgs=--add-host=host.containers.internal:host-gateway
+PodmanArgs=--memory=512m
+EnvironmentFile=%h/.config/containers/systemd/lakekeeper.env
+# The image has no shell; Lakekeeper checks itself.
+HealthCmd=["/home/nonroot/lakekeeper","healthcheck"]
+HealthInterval=30s
+HealthTimeout=10s
+HealthRetries=5
+HealthStartPeriod=30s
+AutoUpdate=registry
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

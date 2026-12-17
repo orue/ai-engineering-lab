@@ -1,0 +1,11 @@
+# Gives vLLM the NVIDIA GPU. Listed in .compose-files by install-vllm.sh, which
+# refuses to install without a GPU the runtime can use.
+services:
+  ailab-vllm:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

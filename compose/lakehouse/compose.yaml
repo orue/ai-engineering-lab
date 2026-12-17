@@ -1,0 +1,121 @@
+# Lakehouse — Docker Compose equivalent of quadlets/lakehouse/. Deployed by
+# scripts/install-lakehouse.sh as project "lakehouse"; lakekeeper.env,
+# lakehouse-s3.env, lakehouse-trino.properties and lakehouse-spark.conf are
+# written next to this file. Lakekeeper's migration runs from compose.migrate.yaml, which the
+# installer lists in .compose-files. Keep names and image tags in sync with the
+# quadlets.
+# cspell:words lakekeeper trino trinodb nonroot
+name: lakehouse
+
+services:
+  # Lakekeeper, the Iceberg REST catalog. The catalog is in the "lakekeeper"
+  # database in PostgreSQL; the tables are in the lakehouse bucket. No login.
+  ailab-lakekeeper:
+    image: quay.io/lakekeeper/catalog:v0.15.3
+    container_name: ailab-lakekeeper
+    command: serve
+    ports:
+      - "8181:8181"
+    extra_hosts:
+      - "host.containers.internal:host-gateway"
+    env_file:
+      - path: lakekeeper.env
+        required: false
+    healthcheck:
+      # The image has no shell; Lakekeeper checks itself.
+      test: ["CMD", "/home/nonroot/lakekeeper", "healthcheck"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    mem_limit: 512m
+    logging:
+      driver: journald
+    networks:
+      - default
+      - lab
+    restart: unless-stopped
+
+  # Trino, SQL over the Iceberg tables. Its one catalog, "iceberg", reads the
+  # S3 key from the environment (lakehouse-s3.env). No login. The JVM takes
+  # 80% of the memory limit.
+  ailab-trino:
+    image: docker.io/trinodb/trino:484
+    container_name: ailab-trino
+    ports:
+      - "8082:8080"
+    extra_hosts:
+      - "host.containers.internal:host-gateway"
+    volumes:
+      - ailab-trino-data:/data/trino
+      - ./lakehouse-trino.properties:/etc/trino/catalog/iceberg.properties:ro
+    env_file:
+      - path: lakehouse-s3.env
+        required: false
+    healthcheck:
+      test: ["CMD-SHELL", "/usr/lib/trino/bin/health-check"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    depends_on:
+      - ailab-lakekeeper
+    mem_limit: 6g
+    logging:
+      driver: journald
+    networks:
+      - default
+      - lab
+    restart: unless-stopped
+
+  # Spark, as a Spark Connect server: notebooks send it work on port 15002,
+  # over ailab-net (not published: Spark Connect has no login and runs code).
+  # Its UI is published on 8087. The Iceberg jars are in ailab-spark-jars
+  # (install-lakehouse.sh downloads them); the catalog is lakehouse-spark.conf.
+  ailab-spark:
+    image: docker.io/library/spark:4.1.4-scala2.13-java21-python3-ubuntu
+    container_name: ailab-spark
+    command: /opt/spark/sbin/start-connect-server.sh
+    ports:
+      - "8087:4040"
+    extra_hosts:
+      - "host.containers.internal:host-gateway"
+    volumes:
+      - ailab-spark-jars:/opt/ailab/jars:ro
+      - ./lakehouse-spark.conf:/opt/spark/conf/spark-defaults.conf:ro
+    env_file:
+      - path: lakehouse-s3.env
+        required: false
+    environment:
+      # In the foreground, so the container lives as long as the server.
+      SPARK_NO_DAEMONIZE: "true"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs -o /dev/null http://localhost:4040/"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    depends_on:
+      - ailab-lakekeeper
+    mem_limit: 8g
+    logging:
+      driver: journald
+    networks:
+      - default
+      - lab
+    restart: unless-stopped
+
+networks:
+  default:
+    name: ailab-lakehouse
+    driver: bridge
+  # Shared by the stacks, so they reach each other by container name.
+  lab:
+    name: ailab-net
+    external: true
+
+volumes:
+  ailab-trino-data:
+    name: ailab-trino-data
+  ailab-spark-jars:
+    name: ailab-spark-jars

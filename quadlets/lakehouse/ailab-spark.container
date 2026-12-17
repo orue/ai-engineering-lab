@@ -1,0 +1,39 @@
+# Managed by ai-engineering-lab: ailab-spark.container
+# Spark, as a Spark Connect server: notebooks send it DataFrame and SQL work
+# on port 15002, over ailab-net (not published: Spark Connect has no login and
+# runs code). Its UI is published on 8087. The Iceberg jars are in the
+# ailab-spark-jars volume (install-lakehouse.sh downloads them); the catalog is
+# lakehouse-spark.conf, and the S3 key comes from lakehouse-s3.env.
+[Unit]
+Description=Spark Connect server
+After=ailab-lakehouse-network.service ailab-spark-jars-volume.service ailab-lakekeeper.service
+Requires=ailab-lakehouse-network.service ailab-spark-jars-volume.service
+
+[Container]
+ContainerName=ailab-spark
+Image=docker.io/library/spark:4.1.4-scala2.13-java21-python3-ubuntu
+Exec=/opt/spark/sbin/start-connect-server.sh
+PublishPort=8087:4040
+Network=ailab-lakehouse.network
+Network=ailab-net.network
+PodmanArgs=--add-host=host.containers.internal:host-gateway
+PodmanArgs=--memory=8g
+Volume=ailab-spark-jars.volume:/opt/ailab/jars:ro,Z
+Volume=%h/.config/containers/systemd/lakehouse-spark.conf:/opt/spark/conf/spark-defaults.conf:ro,Z
+EnvironmentFile=%h/.config/containers/systemd/lakehouse-s3.env
+# In the foreground, so the container lives as long as the server.
+Environment=SPARK_NO_DAEMONIZE=true
+HealthCmd=curl -fs -o /dev/null http://localhost:4040/
+HealthInterval=30s
+HealthTimeout=10s
+HealthRetries=5
+HealthStartPeriod=60s
+AutoUpdate=registry
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

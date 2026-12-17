@@ -1,0 +1,36 @@
+# Managed by ai-engineering-lab: ailab-trino.container
+# cspell:words trinodb
+# Trino, SQL over the Iceberg tables. Its one catalog, "iceberg", is
+# lakehouse-trino.properties: Lakekeeper's warehouse, with the S3 key read
+# from the environment (lakehouse-s3.env, written from .env). No login.
+# The JVM takes 80% of the memory limit.
+[Unit]
+Description=Trino
+After=ailab-lakehouse-network.service ailab-trino-data-volume.service ailab-lakekeeper.service
+Requires=ailab-lakehouse-network.service ailab-trino-data-volume.service
+
+[Container]
+ContainerName=ailab-trino
+Image=docker.io/trinodb/trino:484
+PublishPort=8082:8080
+Network=ailab-lakehouse.network
+Network=ailab-net.network
+PodmanArgs=--add-host=host.containers.internal:host-gateway
+PodmanArgs=--memory=6g
+Volume=ailab-trino-data.volume:/data/trino:Z
+Volume=%h/.config/containers/systemd/lakehouse-trino.properties:/etc/trino/catalog/iceberg.properties:ro,Z
+EnvironmentFile=%h/.config/containers/systemd/lakehouse-s3.env
+HealthCmd=/usr/lib/trino/bin/health-check
+HealthInterval=30s
+HealthTimeout=10s
+HealthRetries=5
+HealthStartPeriod=60s
+AutoUpdate=registry
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target
