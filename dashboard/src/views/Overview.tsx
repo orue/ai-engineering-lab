@@ -6,13 +6,9 @@ import type { Stack } from "@/types";
 export function Overview({ lab, open }: { lab: Lab; open: (s: Stack) => void }) {
   const scale = Math.max(...lab.servers.map((s) => ramOf(lab, s)));
   const next = nextStack(lab);
-  const count = lab.servers.length;
   return (
     <>
-      <p className="mb-4">
-        <strong>{lab.multi ? "Multi-server lab" : "Single-server lab"}</strong>
-        <span className="text-muted"> · {lab.multi ? `${count} ${count === 1 ? "server" : "servers"}` : "everything runs on one machine"}</span>
-      </p>
+      <p className="mb-4">Mode: <strong>{lab.multi ? "Multi-server" : "Single-server"}</strong></p>
       {next && !serverFor(lab, next) && (
         <p className="mb-2">
           Next would be{" "}
