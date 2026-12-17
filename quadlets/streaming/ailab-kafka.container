@@ -1,4 +1,5 @@
 # Managed by ai-engineering-lab: ailab-kafka.container
+# cspell:words OQGD ZIEAR
 # One node that is both broker and controller (KRaft, no ZooKeeper). Two
 # listeners: INTERNAL (29092, not published) for containers, by name;
 # EXTERNAL (9092, published) for the host, the LAN and other servers, at the

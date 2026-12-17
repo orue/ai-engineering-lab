@@ -2,6 +2,7 @@
 # quadlets/streaming/. Deployed by scripts/install-streaming.sh as project
 # "streaming"; kafka.env and kafka-ui.env are written next to this file from
 # .env. Keep names and image tags in sync with the quadlets.
+# cspell:words OQGD ZIEAR kafbat BOOTSTRAPSERVERS KAFKACONNECT
 name: streaming
 
 services:

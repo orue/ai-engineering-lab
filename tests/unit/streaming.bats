@@ -3,6 +3,7 @@
 # from .env by write_streaming_env (scripts/stacks/streaming.sh) whenever the
 # stack's config files are copied; and the address Kafka advertises.
 #
+# cspell:words uipass
 # Single-quoted code runs later, in lib's shell.
 # shellcheck disable=SC2016
 

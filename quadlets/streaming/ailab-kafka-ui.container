@@ -1,4 +1,5 @@
 # Managed by ai-engineering-lab: ailab-kafka-ui.container
+# cspell:words kafbat BOOTSTRAPSERVERS KAFKACONNECT
 # Kafka UI (kafbat). The login is in kafka-ui.env, written from .env.
 [Unit]
 Description=Kafka UI
