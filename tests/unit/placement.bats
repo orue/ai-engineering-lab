@@ -110,6 +110,18 @@ proposal='propose_placement; for s in "${STACK_ORDER[@]}"; do echo "$s=${PLACE[$
     [ ! -e "$PROFILES/b" ]
 }
 
+@test "a core stack is placed before an optional one that would take its room" {
+    server_profile one 8 16000
+    run with_servers one 'recommend_stacks "$PROFILES/one" "" ""
+        PLACEABLE_STACKS=(jupyter postgres)
+        STACK_TIER[jupyter]=optional STACK_TIER[postgres]=minimum
+        STACK_RAM_MB[jupyter]=$((REC_BUDGET_MB - 100)) STACK_RAM_MB[postgres]=200
+        '"$proposal"
+    assert_success
+    assert_output_contains "postgres=one"
+    refute_output_contains "jupyter=one"
+}
+
 @test "two servers of mixed architecture: everything placed, dependencies satisfied" {
     server_profile x86 4 16000
     server_profile arm 4 16000 arch=aarch64
