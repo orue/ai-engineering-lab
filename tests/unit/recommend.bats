@@ -279,6 +279,18 @@ menu() {
     assert_output 'fits in the RAM left'
 }
 
+@test "a GPU under vLLM's minimum VRAM: not supported; an unknown size passes" {
+    profile 16 31900 gpu=nvidia gpu_vram_mb=6144 gpu_toolkit=yes
+    run reason vllm
+    assert_output 'needs 8 GB of GPU memory'
+    profile 16 31900 gpu=nvidia gpu_vram_mb=8188 gpu_toolkit=yes
+    run reason vllm
+    assert_output 'fits in the RAM left'
+    profile 16 31900 gpu=nvidia gpu_toolkit=yes
+    run reason vllm
+    assert_output 'fits in the RAM left'
+}
+
 # The figures in docs/REQUIREMENTS.md come from the catalog and the engine.
 @test "the documented minimum RAM per Tier 1 form matches the engine" {
     run lib 'gb() { awk -v m="$1" "BEGIN { printf \"%.0f\", m / 1024 + 0.499 }"; }
