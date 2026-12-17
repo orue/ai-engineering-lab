@@ -7,7 +7,7 @@
 
 load ../helpers
 
-setup() { sandbox_setup; }
+setup() { sandbox_setup; no_stack_files; }
 
 # ── Fixtures ──────────────────────────────────────────────────
 

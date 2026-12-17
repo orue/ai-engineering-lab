@@ -24,7 +24,7 @@ jobs:
           sudo install "shellcheck-${SHELLCHECK_VERSION}/shellcheck" /usr/local/bin/shellcheck
           shellcheck --version
       - name: Run ShellCheck
-        run: shellcheck ai-engineering-lab.sh scripts/*.sh tests/*.sh tests/helpers.bash tests/unit/*.bats
+        run: shellcheck ai-engineering-lab.sh scripts/*.sh scripts/stacks/*.sh tests/*.sh tests/helpers.bash tests/unit/*.bats
 
   tests:
     name: Unit tests

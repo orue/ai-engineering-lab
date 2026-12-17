@@ -9,6 +9,7 @@ load ../helpers
 
 setup() {
     sandbox_setup
+    no_stack_files
     export REMOTES="$BATS_TEST_TMPDIR/remotes"
     mkdir -p "$REMOTES"
     # A remote answers --print with its "servers" file, --probe with its "probe"

@@ -90,6 +90,8 @@ They can't show that a stack starts, a quadlet is valid or a restore works on a 
 
 `sandbox_setup`, `stub`, `unstub`, `fake_runtime`, `fake_socket`, `write_conf`, `write_env`, `write_state`, `use_runtime`, `lib`, `fns`, `run_script` and `assert_*` are documented in [`helpers.bash`](helpers.bash). Move a fake there once two test files need it.
 
+Tests that name every stack load a fixed set of stack files, so a new stack doesn't change them: `no_stack_files` (the nine built-in stacks only) or `fixture_stack_files` (plus the eleven planned stacks, frozen in `tests/fixtures/stacks/`). `stack-plugins.bats` writes its own fixture stack files.
+
 `run.sh`'s container run works under bats 1.10, and every helper is in use. `image-pins.bats` shows `fns`: it pulls `upgrade.sh`'s pin helpers into a `lib` snippet.
 
 For teardown tests, `helpers.bash` has `podman_host` and `docker_host` (deployed definitions for every stack), `deploy_quadlets`, `deploy_compose`, `compose_dir`, `snapshot` (checksums of everything under `HOME`) and `tree`. Compare the whole `$STUB_LOG` to show nothing else was called. `fake_world` is a runtime that holds containers, networks, volumes and images.

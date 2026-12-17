@@ -15,15 +15,7 @@ PHASES="1-database 2-pipelines 3-lakehouse 4-streaming 5-ai 6-mlops platform"
 # ── The catalog arrays ────────────────────────────────────────
 
 @test "every catalog stack has every catalog field" {
-    run lib '
-        for s in $(catalog_stacks); do
-            for a in STACK_TIER STACK_RAM_MB STACK_PHASE STACK_ROLE STACK_SKILLS \
-                     STACK_CLOUD_EQUIV STACK_DOCS_URL STACK_SUMMARY; do
-                declare -n ref=$a
-                [ -n "${ref[$s]:-}" ] || echo "$a[$s] is missing"
-                unset -n ref
-            done
-        done'
+    run catalog_missing_fields
     assert_success
     assert_output ""
 }
