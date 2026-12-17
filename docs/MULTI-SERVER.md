@@ -24,7 +24,7 @@ There is no primary server: any server can change the registry. Before a change 
 
 A server that can't be reached keeps its old copy. The menu names it under the server list; run **Sync server list** (`./scripts/sync-servers.sh`) once it's back. `./scripts/sync-servers.sh --check` compares every server's copy without changing anything.
 
-Copying needs key-based SSH from each server to the others (`ssh-copy-id`), and the repo cloned at the listed path, up to date with `sync-servers.sh`.
+Copying needs key-based SSH from each server to the others (setup puts the keys in place, see [SSH keys](#ssh-keys)), and the repo cloned at the listed path, up to date with `sync-servers.sh`.
 
 Older versions kept the layout in `.ai-engineering-lab.conf` (`SERVER_COUNT`, `SERVER_<n>_*`), separately on each server. Those still work until you run **Set up multi-server mode** once on any server: it asks for the SSH details the old layout lacks, writes the registry and copies it to the others.
 
@@ -47,13 +47,22 @@ Older versions kept the layout in `.ai-engineering-lab.conf` (`SERVER_COUNT`, `S
 3. Enter this machine's name, address, SSH user and repo path, then the same for every other server (any number, 2 to 64).
 4. Accept the proposed placement, change it, or choose the server for each stack yourself.
 
-The registry is saved and copied to the servers that are already reachable. The others get it when they join.
+Before saving, setup offers to set up SSH with each server that answers. The registry is then saved and copied to the servers that are already reachable. The others get it when they join.
 
 ### Every other server
 
 1. Install a runtime, clone the repo and set up `.env` as above.
 2. Run `./ai-engineering-lab.sh --setup` and choose **Multi-server — join a server list that already exists**.
-3. Give the address, SSH user and repo path of a server that has the registry, then pick which listed server this machine is.
+3. Give the address, SSH user and repo path of a server that has the registry, then pick which listed server this machine is. Setup then sets up SSH with every other listed server.
+
+### SSH keys
+
+Every server must log in to every other one with a key, without a password. **Join**, **create the server list**, **place stacks** and **add a server** check this and offer to fix it:
+
+- **From this machine to the other:** creates a key if you have none and runs `ssh-copy-id`. You type the other account's password once.
+- **From the other back to this one:** adds its public key to `~/.ssh/authorized_keys` here (it asks first), and records this machine's host key there. No password needed. A key is created there if it has none.
+
+Keys are created without a passphrase. If a server refuses password logins, `ssh-copy-id` can't work: add the public key to its `~/.ssh/authorized_keys` yourself.
 
 ### Proposed placement
 
@@ -74,7 +83,7 @@ Install the stacks: **Install all stacks for this server** installs only the one
 - **Place a stack that isn't placed yet:** **Set up multi-server mode → Multi-server — place stacks on the servers**, on any server.
 - **Move a stack with its data:** **Migrate a stack to another server**, on the server that runs it. The registry is updated and copied to every server.
 - Changing a placed stack's server in **Set up multi-server mode** only changes the record, so it is refused for a stack installed on this machine.
-- **Add a server:** **Add, remove or check servers → Add a server**, or `./scripts/servers.sh add <name> <address> [--user <ssh user>] [--repo <path>]`. The new server must already have the repo cloned (current `git pull`) and accept key-based SSH from this one; it gets the list right away and knows which server it is, so it doesn't need to **Join**. `--force` adds one that can't be reached yet; run **Sync server list** once it can. Then place stacks on it and install them there.
+- **Add a server:** **Add, remove or check servers → Add a server**, or `./scripts/servers.sh add <name> <address> [--user <ssh user>] [--repo <path>]`. The new server must already have the repo cloned (current `git pull`) and accept key-based SSH from this one; it gets the list right away and knows which server it is. With three or more servers, also run **Join** on the new one: adding it only sets up SSH keys with the server you add it from, and **Join** sets them up with the rest. `--force` adds one that can't be reached yet; run **Sync server list** once it can. Then place stacks on it and install them there.
 - **Remove a server:** **Add, remove or check servers → Remove a server**, or `./scripts/servers.sh remove <name>`, from any *other* server. It's refused while stacks are placed on the server: migrate them first. If the server is gone for good, `--unplace` (or confirming in the menu) takes its stacks off the list instead; their data stays on that server. The removed server keeps its old copy, which the others refuse; if it's still in use, choose **Set up multi-server mode → Leave multi-server mode** on it.
 - **Check every server:** `./scripts/servers.sh status` asks each one for its runtime, its stacks' states and its copy of the list, and flags a stack running on a server it isn't placed on (for example one a migration left behind).
 - **Remove a server** is also in **Set up multi-server mode** (**Multi-server — remove a server from the list**).
