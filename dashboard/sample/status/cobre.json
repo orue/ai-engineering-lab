@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "updated": "2026-12-17T02:30:45Z",
+ "updated": "2026-12-17T11:04:30Z",
  "lab_version": "0.3.0",
  "runtime": "docker",
  "this_server": "cobre",
@@ -28,13 +28,22 @@
   "metabase": {
    "state": "not-installed"
   },
+  "mongodb": {
+   "state": "not-installed"
+  },
   "n8n": {
+   "state": "not-installed"
+  },
+  "streaming": {
    "state": "not-installed"
   },
   "open-webui": {
    "state": "not-installed"
   },
   "qdrant": {
+   "state": "not-installed"
+  },
+  "mlflow": {
    "state": "not-installed"
   },
   "dashboard": {

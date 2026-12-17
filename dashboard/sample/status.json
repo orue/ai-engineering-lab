@@ -1,14 +1,14 @@
 {
  "schema": 1,
- "updated": "2026-12-17T05:50:45Z",
+ "updated": "2026-12-17T14:24:30Z",
  "lab_version": "0.3.0",
  "runtime": "podman",
  "this_server": "brisa",
  "host_ram_mb": 16000,
  "backup": {
   "result": "ok",
-  "last_run": 1797400245,
-  "last_ok": 1797400245
+  "last_run": 1797431070,
+  "last_ok": 1797431070
  },
  "stacks": {
   "postgres": {
@@ -45,13 +45,22 @@
   "metabase": {
    "state": "not-installed"
   },
+  "mongodb": {
+   "state": "not-installed"
+  },
   "n8n": {
+   "state": "not-installed"
+  },
+  "streaming": {
    "state": "not-installed"
   },
   "open-webui": {
    "state": "not-installed"
   },
   "qdrant": {
+   "state": "not-installed"
+  },
+  "mlflow": {
    "state": "not-installed"
   },
   "dashboard": {
