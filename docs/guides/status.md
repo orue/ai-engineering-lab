@@ -21,6 +21,10 @@ Verified means it was installed and used on a real server. Unit tests and CI don
 | [n8n](../stacks/n8n.md) | Not verified | Not verified |
 | [Open WebUI](../stacks/open-webui.md) | Not verified | Not verified |
 | [Qdrant](../stacks/qdrant.md) | Not verified | Not verified |
+| [MongoDB](../stacks/mongodb.md) | Not verified | Not verified |
+| [Streaming](../stacks/streaming.md) | Not verified | Not verified |
+| [MLflow](../stacks/mlflow.md) | Not verified | Not verified |
+| [Forgejo](../stacks/forgejo.md) | Not verified | Not verified |
 
 ## Features
 
@@ -28,7 +32,7 @@ Not verified: rootless Docker, arm64, NVIDIA GPU, backup and restore, multi-serv
 
 ## Planned, no installer
 
-Lakehouse, Streaming, vLLM, MLflow, Forgejo, MongoDB and ZenML. See [coming soon](../stacks/coming-soon.md).
+Lakehouse, vLLM and ZenML. See [coming soon](../stacks/coming-soon.md).
 
 ## Help verify
 

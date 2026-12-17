@@ -80,5 +80,9 @@ When the database doesn't fit, nothing is recommended.
 | n8n | 512 | 750 | 1 | 3 |
 | Open WebUI | 512 | 1000 | 1 | 5 |
 | Qdrant | 512 | 1500 | 1 | 5 |
+| MongoDB | 512 | 1000 | 1 | 5 |
+| Streaming | 3072 | 4000 | 2 | 10 |
+| MLflow | 512 | 1000 | 1 | 5 |
+| Forgejo | 1024 | 2000 | 2 | 10 |
 
-All images have amd64 and arm64 builds; planned stacks are checked when their images are chosen. No available stack requires a GPU; vLLM (planned) does, with 8 GB of VRAM. The table lists the available stacks and the next tier; the rest are in `scripts/lib-recommend.sh`.
+All images have amd64 and arm64 builds; planned stacks are checked when their images are chosen. No available stack requires a GPU; vLLM (planned) does, with 8 GB of VRAM. MongoDB needs AVX on x86_64 and ARMv8.2 on ARM; the scan doesn't record CPU flags, so only its installer checks. The table lists the available stacks and the next tier; the rest are in `scripts/lib-recommend.sh`.

@@ -4,12 +4,12 @@ For people learning the tools. A route through the lab's six learning phases, us
 
 | Phase | Topic | You can install | Coming soon |
 |---|---|---|---|
-| 1-database | Databases and SQL | PostgreSQL + pgAdmin | Metabase, MongoDB |
-| 2-pipelines | Moving and transforming data | Pipelines (not verified) | n8n |
+| 1-database | Databases and SQL | PostgreSQL + pgAdmin; Metabase, MongoDB (not verified) | |
+| 2-pipelines | Moving and transforming data | Pipelines, n8n (not verified) | |
 | 3-lakehouse | Storage for analytics | Object storage | Lakehouse |
-| 4-streaming | Real-time data | nothing | Streaming |
-| 5-ai | Models, apps, evaluation | LLM gateway, JupyterLab, Langfuse (not verified) | vLLM, Qdrant, Open WebUI |
-| 6-mlops | Running ML for real | Monitoring, Monitoring agent (not verified) | MLflow, Forgejo, ZenML |
+| 4-streaming | Real-time data | Streaming (not verified) | |
+| 5-ai | Models, apps, evaluation | LLM gateway, JupyterLab; Langfuse, Open WebUI, Qdrant (not verified) | vLLM |
+| 6-mlops | Running ML for real | Monitoring, Monitoring agent, MLflow, Forgejo (not verified) | ZenML |
 
 The install order isn't the phase order. JupyterLab needs Object storage and the LLM gateway, so those come early. Follow the steps below.
 
@@ -75,7 +75,7 @@ The Lakehouse stack (Spark, Trino, a catalog) doesn't exist yet. Phase 3 is only
 
 ## Phase 4
 
-Nothing to install. Kafka, Debezium and Kafka UI are planned.
+[Streaming](../stacks/streaming.md), not verified. Install it, follow "Capture a table", and watch a row you change in PostgreSQL arrive in Kafka UI.
 
 ## Then
 

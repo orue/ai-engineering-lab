@@ -26,14 +26,15 @@ The containers (Podman Quadlets or Docker Compose) are only how the tools are pa
 
 | Phase | Tools you can install today | Stands in for |
 |---|---|---|
-| **SQL** | PostgreSQL 17 with pgvector, pgAdmin | RDS, Cloud SQL |
-| **Pipelines** | Airflow 3 with dbt and dlt | MWAA, Cloud Composer |
+| **SQL** | PostgreSQL 17 with pgvector, pgAdmin, Metabase, MongoDB | RDS, Cloud SQL, QuickSight, DocumentDB |
+| **Pipelines** | Airflow 3 with dbt and dlt, n8n | MWAA, Cloud Composer, Step Functions |
+| **Streaming** | Kafka 4, Kafka Connect with Debezium, Kafka UI | MSK, DMS |
 | **Lakehouse** | Garage (S3-compatible object storage) | S3, GCS |
-| **AI** | Ollama and LiteLLM (one OpenAI-compatible API), JupyterLab with LangGraph, Pydantic AI, MCP and Ragas, Langfuse | Bedrock, SageMaker Studio, LangSmith |
-| **MLOps** | Prometheus, Loki and Grafana, plus an agent for every server | CloudWatch |
+| **AI** | Ollama and LiteLLM (one OpenAI-compatible API), JupyterLab with LangGraph, Pydantic AI, MCP and Ragas, Langfuse, Open WebUI, Qdrant | Bedrock, SageMaker Studio, LangSmith, Pinecone |
+| **MLOps** | Prometheus, Loki and Grafana, plus an agent for every server; MLflow; Forgejo with Actions | CloudWatch, SageMaker, GitHub |
 | **Map** | A dashboard of the catalog and what's installed | Cloud console |
 
-On the way: Lakehouse (Iceberg, Spark, Trino), Kafka streaming, vLLM, Qdrant, MLflow, Metabase, n8n, Open WebUI, Forgejo, MongoDB, ZenML. See [all stacks](docs/STACKS.md) and [what's planned](docs/stacks/coming-soon.md).
+On the way: Lakehouse (Iceberg, Spark, Trino), vLLM, ZenML. See [all stacks](docs/STACKS.md) and [what's planned](docs/stacks/coming-soon.md).
 
 The base tier needs no GPU and no API keys. A 16 GB server runs all of it; 8 GB gets a lighter version; 4 GB gets the data stacks.
 
@@ -87,7 +88,7 @@ Every guide is indexed in [docs/README.md](docs/README.md).
 The most valuable help right now:
 
 - **Verify.** Run a stack on your hardware, Podman, arm64 or a GPU, and tell us what happened ([checklist](docs/SERVER-TEST-CHECKLIST.md)).
-- **Add a stack.** Qdrant, MLflow, Open WebUI and the rest of the [planned ones](docs/stacks/coming-soon.md) are open; [CONTRIBUTING.md](CONTRIBUTING.md) has the checklist.
+- **Add a stack.** Lakehouse, vLLM and ZenML, the [planned ones](docs/stacks/coming-soon.md), are open; [CONTRIBUTING.md](CONTRIBUTING.md) has the checklist.
 - **Write a lesson.** A notebook or pipeline in `examples/` that teaches one thing well.
 - **Report what confused you.** Docs that make a newcomer stumble are bugs.
 
