@@ -71,7 +71,9 @@ write_vllm_env() {
 }
 
 # LiteLLM's "vllm" model, appended to the deployed litellm-config.yaml while
-# vLLM is installed on this server. vLLM serves under the fixed name "vllm",
+# vLLM is installed on this server. copy_stack_config_files runs it whenever the
+# llm stack's config is copied (install and update), so the shipped file copied
+# over the deployed one keeps the entry. vLLM serves under the fixed name "vllm",
 # so the entry doesn't change with the model.
 register_vllm_in_litellm() {
     local f="$1"
@@ -88,7 +90,3 @@ register_vllm_in_litellm() {
         { print }
     ' "$f" > "$f.new" && mv -f "$f.new" "$f"
 }
-
-# Runs whenever the llm stack's config files are copied (install and update),
-# so the shipped litellm-config.yaml copied over the deployed one keeps the entry.
-write_llm_env() { register_vllm_in_litellm "$1/litellm-config.yaml"; }

@@ -19,6 +19,7 @@ export function Catalog({ lab, open, filters, setFilters }: {
     (!filters.role || s.role === filters.role));
   const roles = [...new Set(lab.catalog.stacks.map((s) => s.role))];
   const columns = lab.servers.length + 4;
+  const anyPlanned = lab.catalog.stacks.some((s) => s.status === "planned");
 
   return (
     <>
@@ -27,11 +28,13 @@ export function Catalog({ lab, open, filters, setFilters }: {
           options={lab.catalog.tiers.map((t) => [t.id, t.label])} />
         <Select label="Role" value={filters.role} onChange={(role) => setFilters({ ...filters, role })}
           options={roles.map((r) => [r, r])} />
-        <label className="flex items-center gap-2">
-          <input type="checkbox" checked={filters.planned}
-            onChange={(e) => setFilters({ ...filters, planned: e.target.checked })} />
-          Show coming soon
-        </label>
+        {anyPlanned && (
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={filters.planned}
+              onChange={(e) => setFilters({ ...filters, planned: e.target.checked })} />
+            Show coming soon
+          </label>
+        )}
       </div>
       <div className="relative overflow-x-auto rounded-lg border border-line bg-panel">
         <table className="w-full border-collapse text-left [&_td]:border-b [&_td]:border-line [&_td]:px-3 [&_td]:py-2 [&_th]:border-b [&_th]:border-line [&_th]:px-3 [&_th]:py-2 [&_th]:align-top">

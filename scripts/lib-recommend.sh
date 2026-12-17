@@ -84,7 +84,8 @@ declare -A STACK_GPU=(
     [monitoring-agent]=none
 )
 
-# Only where STACK_GPU is required.
+# Only where STACK_GPU is required. Checked against the scan's gpu_vram_mb at
+# 1000 MB per GB, since 8 GB cards report about 8188 MB.
 declare -A STACK_MIN_VRAM_GB=()
 
 # ── Tier 1 lite ───────────────────────────────────────────────
@@ -122,14 +123,17 @@ _rec_min_ram() {
     else echo "${STACK_MIN_RAM_MB[$1]:-0}"; fi
 }
 
-# Why a stack can't run here at all, or nothing. Uses the caller's os_ok, arch, gpu.
+# Why a stack can't run here at all, or nothing. Uses the caller's os_ok, arch,
+# gpu, vram. An unknown VRAM size passes.
 _rec_unsupported() {
-    local s="$1"
+    local s="$1" min_vram="${STACK_MIN_VRAM_GB[$1]:-0}"
     if [ "$os_ok" = no ]; then echo "this OS isn't supported (Ubuntu 24.04 or newer)"
     elif [ "$arch" != amd64 ] && [ "$arch" != arm64 ]; then echo "this CPU architecture isn't supported"
     elif [ "${STACK_ARCH[$s]:-both}" != both ] && [ "${STACK_ARCH[$s]}" != "$arch" ]; then
         echo "no $arch image"
     elif [ "${STACK_GPU[$s]:-none}" = required ] && [ "$gpu" != nvidia ]; then echo "needs an NVIDIA GPU"
+    elif [ "$min_vram" -gt 0 ] && [ "$vram" -gt 0 ] && [ "$vram" -lt $((min_vram * 1000)) ]; then
+        echo "needs $min_vram GB of GPU memory"
     fi
 }
 
@@ -185,7 +189,7 @@ recommend_stacks() {
 
     _rec_get() { server_profile_get "$1" "$file" || true; }
 
-    local total available lab reserve other=0 usable cpus swap disk_left os_ok arch gpu
+    local total available lab reserve other=0 usable cpus swap disk_left os_ok arch gpu vram
     total=$(_rec_get ram_total_mb)
     [[ "$total" =~ ^[0-9]+$ ]] || return 1
     available=$(_rec_num "$(_rec_get ram_available_mb)" "$total")
@@ -213,6 +217,7 @@ recommend_stacks() {
         *) arch=other ;;
     esac
     gpu=$(_rec_get gpu)
+    vram=$(_rec_num "$(_rec_get gpu_vram_mb)" 0)
     [ "$installed" != - ] || installed=$(_rec_get stacks_installed)
 
     local s

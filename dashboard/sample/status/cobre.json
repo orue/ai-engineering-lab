@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "updated": "2026-12-17T11:14:09Z",
+ "updated": "2026-12-17T15:46:40Z",
  "lab_version": "0.3.0",
  "runtime": "docker",
  "this_server": "cobre",
@@ -34,6 +34,9 @@
   "n8n": {
    "state": "not-installed"
   },
+  "lakehouse": {
+   "state": "not-installed"
+  },
   "streaming": {
    "state": "not-installed"
   },
@@ -43,10 +46,16 @@
   "qdrant": {
    "state": "not-installed"
   },
+  "vllm": {
+   "state": "not-installed"
+  },
   "forgejo": {
    "state": "not-installed"
   },
   "mlflow": {
+   "state": "not-installed"
+  },
+  "zenml": {
    "state": "not-installed"
   },
   "dashboard": {
