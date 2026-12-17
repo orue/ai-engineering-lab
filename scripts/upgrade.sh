@@ -77,7 +77,10 @@ upgrade_image() {
     fi
 
     if image_held "$old_image"; then
-        echo -e "  ${YELLOW}Keeping ${old_image}${NC} — a new PostgreSQL major version can't start on the existing data, so Upgrade doesn't change its version."
+        local why="a new PostgreSQL major version can't start on the existing data"
+        [[ "$old_image" == docker.io/library/mongo:* ]] &&
+            why="MongoDB moves one major version at a time, by hand (docs/stacks/mongodb.md)"
+        echo -e "  ${YELLOW}Keeping ${old_image}${NC} — ${why}, so Upgrade doesn't change its version."
         echo -e "  ${DIM}Minor releases arrive through Update (./scripts/update.sh).${NC}"
         echo
         return 0

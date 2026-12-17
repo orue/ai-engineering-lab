@@ -96,7 +96,7 @@ With gum, use the arrow keys and Enter, and Esc to go back (Esc on the main menu
 | | Restart a service | Restart one service or all of them, for example after editing `.env`. |
 | | Resource usage | Disk, memory, image and per-stack volume usage. |
 | Maintenance | Update containers | Re-pull the pinned image versions and restart what changed (`scripts/update.sh`). |
-| | Upgrade images to the latest versions | Look up the newest image versions, record them for this server in `~/.config/ai-engineering-lab/image-pins` (outside the repo, so `git pull` never conflicts), update the deployed stacks and restart. PostgreSQL's version isn't changed (`scripts/upgrade.sh`). |
+| | Upgrade images to the latest versions | Look up the newest image versions, record them for this server in `~/.config/ai-engineering-lab/image-pins` (outside the repo, so `git pull` never conflicts), update the deployed stacks and restart. PostgreSQL's and MongoDB's versions aren't changed (`scripts/upgrade.sh`). |
 | | Back up now | Save stack volumes as `.tar.gz` archives, a PostgreSQL SQL dump and your settings (`.env`, server list), and remove the oldest backups beyond the limit (`scripts/backup.sh`). |
 | | Backup settings & schedule | Set where backups go, how many to keep, which stacks and extras they include, the days and times of the automatic backup, and an off-site copy on another machine over SSH. Shows the last result (`scripts/backup-schedule.sh`, `docs/BACKUP.md`). |
 | | Edit settings (.env) | Open your `.env` in `$VISUAL`/`$EDITOR` (or nano/vim/vi). Creates it from the template if it doesn't exist. |
