@@ -1,0 +1,48 @@
+# Qdrant — Docker Compose equivalent of quadlets/qdrant/.
+# Deployed by scripts/install-qdrant.sh as project "qdrant"; qdrant.env (the API
+# key) is written next to this file from .env. Keep names and image tags in
+# sync with the quadlets.
+name: qdrant
+
+services:
+  ailab-qdrant:
+    image: docker.io/qdrant/qdrant:v1.20.4
+    container_name: ailab-qdrant
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    volumes:
+      - ailab-qdrant-data:/qdrant/storage
+    env_file:
+      - path: qdrant.env
+        required: false
+    environment:
+      QDRANT__STORAGE__SNAPSHOTS_PATH: /qdrant/storage/snapshots
+      QDRANT__TELEMETRY_DISABLED: "true"
+    # The image has bash but no curl or wget. cspell:words readyz
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/6333 && echo GET /readyz HTTP/1.0 >&3 && echo >&3 && head -n1 <&3 | grep -qw 200'"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    mem_limit: 2g
+    networks:
+      - default
+      - lab
+    logging:
+      driver: journald
+    restart: unless-stopped
+
+networks:
+  default:
+    name: ailab-qdrant
+    driver: bridge
+  # Shared by the stacks, so they reach each other by container name.
+  lab:
+    name: ailab-net
+    external: true
+
+volumes:
+  ailab-qdrant-data:
+    name: ailab-qdrant-data
