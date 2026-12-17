@@ -1,6 +1,7 @@
 #!/usr/bin/env bats
 # Stack files (scripts/stacks/<stack>.sh): the loader puts each in STACK_ORDER
-# or PLANNED_STACKS by its STACK_STATUS, and the catalog checks see it.
+# or PLANNED_STACKS by its STACK_STATUS, runs its write_<stack>_env, and the
+# catalog checks see it.
 # Fixture stack files only: the repo's own are covered by catalog.bats.
 #
 # Single-quoted code runs later, in lib's shell.
@@ -114,4 +115,13 @@ CROSS_CALLS+=("my-app postgres 5432")'
     assert_success
     assert_output "256
 my-app postgres 5432"
+}
+
+@test "write_<stack>_env runs when the stack's config files are copied" {
+    podman_host
+    stack_file my-app available 5-ai 'write_my_app_env() { echo "written to $1" > "$1/my-app.env"; }'
+    mkdir -p "$QUADLET_DIR"
+    run lib 'copy_stack_config_files my-app'
+    assert_success
+    assert_file_contains "$QUADLET_DIR/my-app.env" "written to $QUADLET_DIR"
 }

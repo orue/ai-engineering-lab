@@ -1918,10 +1918,12 @@ copy_stack_config_files() {
     case "$stack" in
         monitoring) write_monitoring_targets "$dir" ;;
         postgres) write_pgadmin_servers "$dir" ;;
-        langfuse) write_langfuse_env "$dir" ;;
-        pipelines) write_pipelines_env "$dir" ;;
         llm) write_litellm_callbacks "$dir/litellm-config.yaml" ;;
     esac
+    # write_<stack>_env, for a stack that has one (langfuse, pipelines, and
+    # any stack file's).
+    local writer="write_${stack//-/_}_env"
+    if declare -F "$writer" >/dev/null; then "$writer" "$dir"; fi
     return 0
 }
 
