@@ -72,7 +72,7 @@ echo "Starting vLLM with $model..."
 start_stack "vllm"
 [ "$was_installed" = false ] || apply_stack "vllm"
 
-# Register the "vllm" model in LiteLLM (write_llm_env adds it to the deployed
+# Register the "vllm" model in LiteLLM (register_vllm_in_litellm adds it to the deployed
 # config while vLLM is installed), then restart LiteLLM to read it.
 copy_stack_config_files "llm"
 service_ctl restart ailab-litellm.service || ui_warning "Couldn't restart LiteLLM; restart it to pick up the vllm model."

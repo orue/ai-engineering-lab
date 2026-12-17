@@ -25,6 +25,7 @@ Every service you can reach, and how to get there from a Mac, a Windows PC or a 
 | Lakekeeper | `http://<server>:8181/ui` |
 | Trino | `http://<server>:8082` |
 | Spark UI | `http://<server>:8087` |
+| ZenML | `http://<server>:8237` |
 
 On the same network, open these directly. From elsewhere, or when the lab only listens on the server itself, use an SSH tunnel and put `localhost` in place of `<server>`. More in [Accessing the lab](../guides/accessing-the-lab.md).
 

@@ -46,6 +46,7 @@ Guides for the lab. Start with the project [README](../README.md) for what it is
 | Forgejo | [stacks/forgejo.md](stacks/forgejo.md) |
 | Lakehouse (Lakekeeper, Trino, Spark) | [stacks/lakehouse.md](stacks/lakehouse.md) |
 | vLLM | [stacks/vllm.md](stacks/vllm.md) |
+| ZenML | [stacks/zenml.md](stacks/zenml.md) |
 | Planned stacks | [stacks/coming-soon.md](stacks/coming-soon.md) |
 
 ## Reference

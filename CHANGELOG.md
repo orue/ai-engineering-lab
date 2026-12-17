@@ -16,7 +16,7 @@ The entries under **Breaking** are the latest and override older ones below them
 - **PostgreSQL now runs with `wal_level=logical`**, which Streaming's Debezium needs. Changing it takes a restart, so the next **Update All** restarts PostgreSQL once **on every server that runs it**, whether or not you install Streaming. Apps using PostgreSQL lose their connections for a few seconds. Re-running `./scripts/install-postgres.sh` does the same; **Sync only** doesn't.
 - With Streaming installed, a replication slot may hold back at most 10 GB of WAL (`POSTGRES_MAX_SLOT_WAL_KEEP_SIZE` in `.env`). Past that, PostgreSQL invalidates the slot and the connector has to start over. Its installer sets this without a restart.
 
-### Ten new stacks
+### Eleven new stacks
 
 All optional. Install them with **Install a stack** or their `./scripts/install-<stack>.sh`. None has been run on a real server yet.
 
@@ -29,6 +29,7 @@ All optional. Install them with **Install a stack** or their `./scripts/install-
 - **Open WebUI** (port 8080): a chat page for the models behind the LLM gateway. It talks to LiteLLM only, with its master key; the first account made becomes the admin. Adds `WEBUI_SECRET_KEY` to `.env`.
 - **Lakehouse**: Iceberg tables in the `lakehouse` bucket, with Lakekeeper as the catalog (port 8181, its own `lakekeeper` database in PostgreSQL), Trino for SQL (8082) and a Spark Connect server (UI on 8087; Connect itself only from containers on the server). It needs about 16 GB of RAM. The installer creates the `lakehouse` warehouse and downloads Spark's Iceberg jars, checking their checksums. No login on any of them. Adds `LAKEKEEPER_DB_PASSWORD` and `LAKEKEEPER_ENCRYPTION_KEY` to `.env`. See [docs/stacks/lakehouse.md](docs/stacks/lakehouse.md).
 - **vLLM** serves one model on an NVIDIA GPU, behind the LLM gateway as the model `vllm`; it publishes no port. The installer suggests a model sized to the GPU's memory and saves it as `VLLM_MODEL` in `.env`. Other settings: `VLLM_MAX_MODEL_LEN`, `VLLM_GPU_MEMORY_UTILIZATION`, `VLLM_EXTRA_ARGS`, `HF_TOKEN`. See [docs/stacks/vllm.md](docs/stacks/vllm.md).
+- **ZenML** (port 8237): a server for ML pipelines, their runs and artifacts. It keeps its data in SQLite on its own volume (ZenML's server supports only MySQL and SQLite, not PostgreSQL); artifacts go in a new `zenml` bucket in object storage. **x86_64 only.** Adds `S3_BUCKET_ZENML`, `ZENML_ADMIN_USER`, `ZENML_ADMIN_PASSWORD`, `ZENML_SECRETS_KEY` and `ZENML_JWT_SECRET` to `.env`. See [docs/stacks/zenml.md](docs/stacks/zenml.md).
 - **Qdrant**, a vector database. Web UI at `http://<server>:6333/dashboard`, REST on 6333, gRPC on 6334; its firewall rule opens both. The installer makes `QDRANT_API_KEY` in `.env`; JupyterLab and Pipelines on other servers can reach it on 6333. See [docs/stacks/qdrant.md](docs/stacks/qdrant.md).
 
 ### Docs in the dashboard

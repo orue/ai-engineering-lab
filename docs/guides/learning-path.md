@@ -1,15 +1,15 @@
 # Learning path
 
-For people learning the tools. A route through the lab's six learning phases, using only what you can install today. Some phases are thin or empty because their stacks aren't built yet. Stacks marked *not verified* haven't been run on a real server, so expect rough edges ([status](status.md)).
+For people learning the tools. A route through the lab's six learning phases, using only what you can install today. Stacks marked *not verified* haven't been run on a real server, so expect rough edges ([status](status.md)).
 
-| Phase | Topic | You can install | Coming soon |
-|---|---|---|---|
-| 1-database | Databases and SQL | PostgreSQL + pgAdmin; Metabase, MongoDB (not verified) | |
-| 2-pipelines | Moving and transforming data | Pipelines, n8n (not verified) | |
-| 3-lakehouse | Storage for analytics | Object storage; Lakehouse (not verified) | |
-| 4-streaming | Real-time data | Streaming (not verified) | |
-| 5-ai | Models, apps, evaluation | LLM gateway, JupyterLab; Langfuse, Open WebUI, Qdrant, vLLM (not verified) | |
-| 6-mlops | Running ML for real | Monitoring, Monitoring agent, MLflow, Forgejo (not verified) | ZenML |
+| Phase | Topic | You can install |
+|---|---|---|
+| 1-database | Databases and SQL | PostgreSQL + pgAdmin; Metabase, MongoDB (not verified) |
+| 2-pipelines | Moving and transforming data | Pipelines, n8n (not verified) |
+| 3-lakehouse | Storage for analytics | Object storage; Lakehouse (not verified) |
+| 4-streaming | Real-time data | Streaming (not verified) |
+| 5-ai | Models, apps, evaluation | LLM gateway, JupyterLab; Langfuse, Open WebUI, Qdrant, vLLM (not verified) |
+| 6-mlops | Running ML for real | Monitoring, Monitoring agent, MLflow, ZenML, Forgejo (not verified) |
 
 The install order isn't the phase order. JupyterLab needs Object storage and the LLM gateway, so those come early. Follow the steps below.
 

@@ -1951,7 +1951,16 @@ copy_stack_config_files() {
     case "$stack" in
         monitoring) write_monitoring_targets "$dir" ;;
         postgres) write_pgadmin_servers "$dir" ;;
-        llm) write_litellm_callbacks "$dir/litellm-config.yaml" ;;
+        llm)
+            write_litellm_callbacks "$dir/litellm-config.yaml"
+            # A stack that adds a model to LiteLLM (vllm) defines
+            # register_<stack>_in_litellm <deployed config>.
+            local s fn
+            for s in "${STACK_ORDER[@]}"; do
+                fn="register_${s//-/_}_in_litellm"
+                if declare -F "$fn" >/dev/null; then "$fn" "$dir/litellm-config.yaml"; fi
+            done
+            ;;
     esac
     # write_<stack>_env, for a stack that has one (langfuse, pipelines, and
     # any stack file's).

@@ -86,5 +86,6 @@ When the database doesn't fit, nothing is recommended.
 | Forgejo | 1024 | 2000 | 2 | 10 |
 | Lakehouse | 12288 | 16000 | 4 | 20 |
 | vLLM | 8000 | 8000 | 4 | 30 |
+| ZenML | 512 | 1000 | 1 | 3 |
 
-All images have amd64 and arm64 builds; planned stacks are checked when their images are chosen. Only vLLM requires a GPU: an NVIDIA one with 8 GB of VRAM. When the scan found less (`gpu_vram_mb`), it is not supported here; when it couldn't tell, it isn't held back. MongoDB needs AVX on x86_64 and ARMv8.2 on ARM; the scan doesn't record CPU flags, so only its installer checks. The table lists the available stacks and the next tier; the rest are in `scripts/lib-recommend.sh`.
+All images have amd64 and arm64 builds except ZenML's, which is amd64 only, so ZenML is not supported here on arm64. Only vLLM requires a GPU: an NVIDIA one with 8 GB of VRAM. When the scan found less (`gpu_vram_mb`), it is not supported here; when it couldn't tell, it isn't held back. MongoDB needs AVX on x86_64 and ARMv8.2 on ARM; the scan doesn't record CPU flags, so only its installer checks. The table lists the available stacks and the next tier; the rest are in `scripts/lib-recommend.sh`.

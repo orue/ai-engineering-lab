@@ -31,6 +31,7 @@ For each stack: install it, run `./scripts/health.sh`, open its URL, run **Updat
 | `forgejo` | log in as `ailab`; push over HTTP and SSH (2222); the workflow from its guide passes on the runner; a job can't see `/var/run/docker.sock`; a job with `container.options: --privileged -v /:/host` gets neither (not checked by anyone yet). Under rootful Docker there is no runner | [ ] | [ ] |
 | `lakehouse` | the migrate container runs before Lakekeeper and isn't listed by `health.sh`; the `lakehouse` warehouse is in the UI; the guide's table reads from PyIceberg, Trino and Spark Connect; after a reboot it still reads | [ ] | [ ] |
 | `vllm` | needs an NVIDIA GPU with 8 GB or more. The installer suggests a model for it; `model: vllm` answers through LiteLLM; nothing listens on 8000 on the host; the entry is still in `litellm-config.yaml` after **Update All** | [ ] | [ ] |
+| `zenml` | x86_64 only. Log in as the admin; the guide's pipeline from JupyterLab completes and its artifacts are in the `zenml` bucket; after a restart the run is still there and the client still logged in | [ ] | [ ] |
 
 - [ ] Docker rootless, at least for `monitoring-agent` and `pipelines`.
 - [ ] A server with an NVIDIA GPU: `llm` uses it, and the agent starts the GPU exporter. Skip without one.

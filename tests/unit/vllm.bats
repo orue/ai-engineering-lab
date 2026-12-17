@@ -74,7 +74,7 @@ ENV
     ! grep -q 'model_name: vllm' "$f" || _fail "added while vLLM isn't installed"
 
     run lib 'is_stack_installed() { [ "$1" = vllm ]; }
-        copy_stack_config_files llm; write_llm_env "$QUADLET_DIR"'
+        copy_stack_config_files llm; copy_stack_config_files llm'
     assert_success
     assert_equal "$(grep -c 'model_name: vllm$' "$f")" 1
     assert_file_contains "$f" "model: hosted_vllm/vllm"

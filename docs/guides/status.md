@@ -27,14 +27,11 @@ Verified means it was installed and used on a real server. Unit tests and CI don
 | [Forgejo](../stacks/forgejo.md) | Not verified | Not verified |
 | [Lakehouse](../stacks/lakehouse.md) | Not verified | Not verified |
 | [vLLM](../stacks/vllm.md) | Not verified | Not verified |
+| [ZenML](../stacks/zenml.md) | Not verified | Not verified |
 
 ## Features
 
 Not verified: rootless Docker, arm64, NVIDIA GPU, backup and restore, multi-server, switching runtimes, the starter pipeline, external S3 providers.
-
-## Planned, no installer
-
-ZenML. See [coming soon](../stacks/coming-soon.md).
 
 ## Help verify
 
