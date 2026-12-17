@@ -34,17 +34,8 @@ ensure_env_value LITELLM_MASTER_KEY "sk-$(random_secret 24)"
 
 if [ "$(service_state ailab-postgres.service)" = "running" ]; then
     echo "Preparing the Airflow and lab databases..."
-    for pair in "airflow:$(get_env_value PIPELINES_DB_PASSWORD)" "lab:$(get_env_value LAB_DB_PASSWORD)"; do
-        name=${pair%%:*} pass=${pair#*:}
-        if [ "$(pg_exec postgres "SELECT 1 FROM pg_roles WHERE rolname='$name'")" = "1" ]; then
-            pg_exec postgres "ALTER ROLE $name WITH LOGIN PASSWORD '$pass'" >/dev/null
-        else
-            pg_exec postgres "CREATE ROLE $name WITH LOGIN PASSWORD '$pass'" >/dev/null
-        fi
-        if [ "$(pg_exec postgres "SELECT 1 FROM pg_database WHERE datname='$name'")" != "1" ]; then
-            pg_exec postgres "CREATE DATABASE $name OWNER $name" >/dev/null
-        fi
-    done
+    ensure_pg_database airflow PIPELINES_DB_PASSWORD || exit 1
+    ensure_pg_database lab LAB_DB_PASSWORD || exit 1
     # Embeddings from the starter pipeline go into pgvector.
     pg_exec lab "CREATE EXTENSION IF NOT EXISTS vector" >/dev/null
 fi

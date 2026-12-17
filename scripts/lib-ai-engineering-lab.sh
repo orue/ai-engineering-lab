@@ -1824,6 +1824,31 @@ pg_exec() {
     engine exec -i ailab-postgres psql -v ON_ERROR_STOP=1 -U "${user:-postgres}" -d "$db" -tAq -c "$sql"
 }
 
+# A database and a role of the same name in the PostgreSQL container, the role
+# owning the database: ensure_pg_database <name> <password .env key>. Creates
+# what is missing; an existing role gets the password from .env again.
+ensure_pg_database() {
+    local name="$1" key="$2" pass found
+    if ! [[ "$name" =~ ^[a-z_][a-z0-9_]*$ ]]; then
+        ui_error "ensure_pg_database: '$name' isn't a valid database name"
+        return 1
+    fi
+    pass=$(get_env_value "$key" 2>/dev/null || true)
+    if [ -z "$pass" ]; then
+        ui_error "ensure_pg_database: $key isn't set in .env"
+        return 1
+    fi
+    pass=${pass//\'/\'\'}
+    found=$(pg_exec postgres "SELECT 1 FROM pg_roles WHERE rolname='$name'") || return 1
+    if [ "$found" = 1 ]; then
+        pg_exec postgres "ALTER ROLE $name WITH LOGIN PASSWORD '$pass'" >/dev/null || return 1
+    else
+        pg_exec postgres "CREATE ROLE $name WITH LOGIN PASSWORD '$pass'" >/dev/null || return 1
+    fi
+    found=$(pg_exec postgres "SELECT 1 FROM pg_database WHERE datname='$name'") || return 1
+    [ "$found" = 1 ] || pg_exec postgres "CREATE DATABASE $name OWNER $name" >/dev/null
+}
+
 # Start (or recreate after a change) every service in a staged stack.
 start_stack() {
     local stack="$1"

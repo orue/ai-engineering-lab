@@ -45,17 +45,9 @@ env_has LANGFUSE_URL || ensure_env_value LANGFUSE_URL "http://localhost:3001"
 _write_key_line "$AI_ENGINEERING_LAB_ENV_FILE" LANGFUSE_HOST \
     "LANGFUSE_HOST=http://$(lab_endpoint langfuse ailab-langfuse-web 3000 3001)"
 
-dbpass=$(get_env_value LANGFUSE_DB_PASSWORD)
 if [ "$(service_state ailab-postgres.service)" = "running" ]; then
     echo "Preparing the Langfuse database..."
-    if [ "$(pg_exec postgres "SELECT 1 FROM pg_roles WHERE rolname='langfuse'")" = "1" ]; then
-        pg_exec postgres "ALTER ROLE langfuse WITH LOGIN PASSWORD '$dbpass'" >/dev/null
-    else
-        pg_exec postgres "CREATE ROLE langfuse WITH LOGIN PASSWORD '$dbpass'" >/dev/null
-    fi
-    if [ "$(pg_exec postgres "SELECT 1 FROM pg_database WHERE datname='langfuse'")" != "1" ]; then
-        pg_exec postgres "CREATE DATABASE langfuse OWNER langfuse" >/dev/null
-    fi
+    ensure_pg_database langfuse LANGFUSE_DB_PASSWORD || exit 1
 fi
 
 was_installed=false

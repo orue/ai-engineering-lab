@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # Stack files (scripts/stacks/<stack>.sh): the loader puts each in STACK_ORDER
 # or PLANNED_STACKS by its STACK_STATUS, runs its write_<stack>_env, and the
-# catalog checks see it.
+# catalog checks see it. Also ensure_pg_database, which stack installers share.
 # Fixture stack files only: the repo's own are covered by catalog.bats.
 #
 # Single-quoted code runs later, in lib's shell.
@@ -124,4 +124,68 @@ my-app postgres 5432"
     run lib 'copy_stack_config_files my-app'
     assert_success
     assert_file_contains "$QUADLET_DIR/my-app.env" "written to $QUADLET_DIR"
+}
+
+# ── ensure_pg_database ────────────────────────────────────────
+
+# The PostgreSQL container: a role or database exists when its name is in
+# $BATS_TEST_TMPDIR/roles or /databases.
+fake_postgres() {
+    podman_host
+    : > "$BATS_TEST_TMPDIR/roles"
+    : > "$BATS_TEST_TMPDIR/databases"
+    local body
+    body=$(cat <<'EOS'
+dir=$(dirname "$STUB_LOG") sql="${*: -1}"
+name=$(grep -oE "(rolname|datname)='[^']*'" <<< "$sql" | cut -d"'" -f2)
+case "$sql" in
+    *"FROM pg_roles"*) grep -qx "$name" "$dir/roles" && echo 1 ;;
+    *"FROM pg_database"*) grep -qx "$name" "$dir/databases" && echo 1 ;;
+esac
+exit 0
+EOS
+)
+    fake_runtime podman "" "$body"
+}
+
+@test "ensure_pg_database creates a missing role and database" {
+    fake_postgres
+    write_env "MY_DB_PASSWORD=secret"
+    run lib 'ensure_pg_database my_app MY_DB_PASSWORD'
+    assert_success
+    assert_called "CREATE ROLE my_app WITH LOGIN PASSWORD 'secret'"
+    assert_called "CREATE DATABASE my_app OWNER my_app"
+    refute_called "ALTER ROLE"
+}
+
+@test "ensure_pg_database resets an existing role's password and keeps its database" {
+    fake_postgres
+    echo my_app > "$BATS_TEST_TMPDIR/roles"
+    echo my_app > "$BATS_TEST_TMPDIR/databases"
+    write_env "MY_DB_PASSWORD=it's"
+    run lib 'ensure_pg_database my_app MY_DB_PASSWORD'
+    assert_success
+    assert_called "ALTER ROLE my_app WITH LOGIN PASSWORD 'it''s'"
+    refute_called "CREATE"
+}
+
+@test "ensure_pg_database refuses a bad name or a missing password" {
+    fake_postgres
+    write_env "MY_DB_PASSWORD=secret"
+    run lib 'ensure_pg_database "x; DROP TABLE y" MY_DB_PASSWORD'
+    assert_failure
+    assert_output_contains "isn't a valid database name"
+    run lib 'ensure_pg_database my_app NOT_SET'
+    assert_failure
+    assert_output_contains "NOT_SET isn't set in .env"
+    refute_called "psql"
+}
+
+@test "a failing query stops ensure_pg_database" {
+    podman_host
+    write_env "MY_DB_PASSWORD=secret"
+    fake_runtime podman "" 'exit 1'
+    run lib 'ensure_pg_database my_app MY_DB_PASSWORD'
+    assert_failure
+    refute_called "CREATE"
 }
