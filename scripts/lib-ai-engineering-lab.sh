@@ -1268,15 +1268,22 @@ deployed_stack_files() {
 }
 
 # ──────────────────────────────────────────────────────────────
-# PostgreSQL's version
+# Database versions upgrade.sh leaves alone
 # ──────────────────────────────────────────────────────────────
-# A data directory only works with the major version that created it, and from
-# 18 the official image won't start with the volume where this stack mounts it.
-# So upgrade.sh leaves PostgreSQL on the repo's ref (minor releases arrive
-# through update.sh).
+# PostgreSQL: a data directory only works with the major version that created
+# it, and from 18 the official image won't start with the volume where this
+# stack mounts it. MongoDB: it only moves one major version at a time, after
+# setFeatureCompatibilityVersion, so a jump leaves a volume that won't start.
+# upgrade.sh keeps both on the repo's ref (minor releases arrive through
+# update.sh).
 
 # Is this an image upgrade.sh must not move to another version?
-image_held() { [ "${1%:*}" = "docker.io/pgvector/pgvector" ] || [ "${1%:*}" = "docker.io/library/postgres" ]; }
+image_held() {
+    case "${1%:*}" in
+        docker.io/pgvector/pgvector | docker.io/library/postgres | docker.io/library/mongo) return 0 ;;
+    esac
+    return 1
+}
 
 apply_runtime_settings
 
