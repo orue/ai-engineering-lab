@@ -30,17 +30,6 @@ declare -A STACK_MIN_RAM_MB=(
     [pipelines]=2048
     [monitoring]=768
     [monitoring-agent]=256
-    [lakehouse]=12288
-    [streaming]=3072
-    [vllm]=8000
-    [qdrant]=512
-    [mlflow]=512
-    [metabase]=1024
-    [forgejo]=1024
-    [n8n]=512
-    [open-webui]=512
-    [mongodb]=512
-    [zenml]=512
 )
 
 declare -A STACK_MIN_CPU=(
@@ -53,17 +42,6 @@ declare -A STACK_MIN_CPU=(
     [pipelines]=2
     [monitoring]=2
     [monitoring-agent]=1
-    [lakehouse]=4
-    [streaming]=2
-    [vllm]=4
-    [qdrant]=1
-    [mlflow]=1
-    [metabase]=1
-    [forgejo]=2
-    [n8n]=1
-    [open-webui]=1
-    [mongodb]=1
-    [zenml]=1
 )
 
 # Images and a little data.
@@ -77,17 +55,6 @@ declare -A STACK_DISK_GB=(
     [pipelines]=8
     [monitoring]=5
     [monitoring-agent]=2
-    [lakehouse]=20
-    [streaming]=10
-    [vllm]=30
-    [qdrant]=5
-    [mlflow]=5
-    [metabase]=3
-    [forgejo]=10
-    [n8n]=3
-    [open-webui]=5
-    [mongodb]=5
-    [zenml]=3
 )
 
 # both | amd64 | arm64: an architecture counts only if every image has it.
@@ -102,17 +69,6 @@ declare -A STACK_ARCH=(
     [pipelines]=both
     [monitoring]=both
     [monitoring-agent]=both
-    [lakehouse]=both
-    [streaming]=both
-    [vllm]=both
-    [qdrant]=both
-    [mlflow]=both
-    [metabase]=both
-    [forgejo]=both
-    [n8n]=both
-    [open-webui]=both
-    [mongodb]=both
-    [zenml]=both
 )
 
 # none | optional | required
@@ -126,23 +82,10 @@ declare -A STACK_GPU=(
     [pipelines]=none
     [monitoring]=none
     [monitoring-agent]=none
-    [lakehouse]=none
-    [streaming]=none
-    [vllm]=required
-    [qdrant]=none
-    [mlflow]=none
-    [metabase]=none
-    [forgejo]=none
-    [n8n]=none
-    [open-webui]=none
-    [mongodb]=none
-    [zenml]=none
 )
 
 # Only where STACK_GPU is required.
-declare -A STACK_MIN_VRAM_GB=(
-    [vllm]=8
-)
+declare -A STACK_MIN_VRAM_GB=()
 
 # ── Tier 1 lite ───────────────────────────────────────────────
 # Used when the full Tier 1 is over the machine's budget: a 1B model, and these

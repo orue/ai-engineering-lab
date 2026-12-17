@@ -49,6 +49,36 @@ sandbox_setup() {
     export PATH="$STUB_BIN:$safe"
 }
 
+# no_stack_files — load no scripts/stacks/*.sh, so STACK_ORDER and the catalog
+# hold only the built-in stacks. For tests that list every stack by name.
+no_stack_files() {
+    export AI_ENGINEERING_LAB_STACKS_DIR="$BATS_TEST_TMPDIR/no-stacks"
+    mkdir -p "$AI_ENGINEERING_LAB_STACKS_DIR"
+}
+
+# fixture_stack_files — load the stack files in tests/fixtures/stacks/ (the
+# eleven planned stacks as they were when stack files were introduced) instead
+# of scripts/stacks/, so a stack becoming available doesn't change what a test
+# that names every stack expects.
+fixture_stack_files() {
+    export AI_ENGINEERING_LAB_STACKS_DIR="$REPO_ROOT/tests/fixtures/stacks"
+}
+
+# catalog_missing_fields — "<array>[<stack>] is missing" for each catalog field a
+# catalog stack lacks; prints nothing when every stack has every field.
+catalog_missing_fields() {
+    # shellcheck disable=SC2016  # expanded by the shell lib starts
+    lib '
+        for s in $(catalog_stacks); do
+            for a in STACK_TIER STACK_RAM_MB STACK_PHASE STACK_ROLE STACK_SKILLS \
+                     STACK_CLOUD_EQUIV STACK_DOCS_URL STACK_SUMMARY; do
+                declare -n ref=$a
+                [ -n "${ref[$s]:-}" ] || echo "$a[$s] is missing"
+                unset -n ref
+            done
+        done'
+}
+
 # ── Stubs ─────────────────────────────────────────────────────
 
 # stub <name> [body] — put a fake command on PATH. Each call is logged to

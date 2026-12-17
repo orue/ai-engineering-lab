@@ -99,6 +99,8 @@ fi
 # All comma-separated. Use IFS=',' to split when needed.
 # ──────────────────────────────────────────────────────────────
 
+# The installable stacks, in menu order. A stack file in scripts/stacks/ with
+# STACK_STATUS available is added before dashboard (see "Stack files" below).
 STACK_ORDER=("postgres" "object-storage" "llm" "jupyter" "langfuse" "pipelines" "dashboard" "monitoring" "monitoring-agent")
 
 # Containers a stack deploys only in some setups (an NVIDIA GPU): they are in
@@ -110,31 +112,15 @@ declare -A STACK_OPTIONAL_CONTAINERS=([monitoring-agent]="ailab-gpu-exporter")
 # is_local_stack is always true for them. PLACEABLE_STACKS is STACK_ORDER
 # without them.
 PER_SERVER_STACKS=("monitoring-agent")
-PLACEABLE_STACKS=()
-for _s in "${STACK_ORDER[@]}"; do
-    [[ " ${PER_SERVER_STACKS[*]} " == *" $_s "* ]] || PLACEABLE_STACKS+=("$_s")
-done
-unset _s
+PLACEABLE_STACKS=()  # filled once the stack files are loaded
 stack_per_server() { [[ " ${PER_SERVER_STACKS[*]} " == *" $1 "* ]]; }
 
 # Stacks in the catalog that have no installer yet. They have catalog data
-# (below) and show up as "coming soon", but no install or health code knows
-# them: they are not in STACK_ORDER.
-PLANNED_STACKS=("lakehouse" "streaming" "vllm" "qdrant" "mlflow" "metabase" "forgejo" "n8n" "open-webui" "mongodb" "zenml")
-
-declare -A PLANNED_STACK_NAMES=(
-    [lakehouse]="Lakehouse (Lakekeeper, Spark, Trino)"
-    [streaming]="Streaming (Kafka + Debezium)"
-    [vllm]="vLLM"
-    [qdrant]="Qdrant"
-    [mlflow]="MLflow"
-    [metabase]="Metabase"
-    [forgejo]="Forgejo + runner"
-    [n8n]="n8n"
-    [open-webui]="Open WebUI"
-    [mongodb]="MongoDB"
-    [zenml]="ZenML"
-)
+# and show up as "coming soon", but no install or health code knows them: they
+# are not in STACK_ORDER. Each is a stack file in scripts/stacks/ with
+# STACK_STATUS planned; the loader fills both of these.
+PLANNED_STACKS=()
+declare -A PLANNED_STACK_NAMES=()
 
 declare -A STACK_NAMES=(
     [postgres]="PostgreSQL + pgAdmin"
@@ -281,17 +267,6 @@ declare -A STACK_STATUS=(
     [dashboard]=available
     [monitoring]=available
     [monitoring-agent]=available
-    [lakehouse]=planned
-    [streaming]=planned
-    [vllm]=planned
-    [qdrant]=planned
-    [mlflow]=planned
-    [metabase]=planned
-    [forgejo]=planned
-    [n8n]=planned
-    [open-webui]=planned
-    [mongodb]=planned
-    [zenml]=planned
 )
 
 declare -A STACK_TIER=(
@@ -304,17 +279,6 @@ declare -A STACK_TIER=(
     [pipelines]=recommended
     [monitoring]=recommended
     [monitoring-agent]=recommended
-    [lakehouse]=optional
-    [streaming]=optional
-    [vllm]=optional
-    [qdrant]=optional
-    [mlflow]=optional
-    [metabase]=optional
-    [forgejo]=optional
-    [n8n]=optional
-    [open-webui]=optional
-    [mongodb]=optional
-    [zenml]=optional
 )
 
 declare -A STACK_RAM_MB=(
@@ -327,17 +291,6 @@ declare -A STACK_RAM_MB=(
     [pipelines]=4000
     [monitoring]=2000
     [monitoring-agent]=500
-    [lakehouse]=16000
-    [streaming]=4000
-    [vllm]=8000
-    [qdrant]=1500
-    [mlflow]=1000
-    [metabase]=1500
-    [forgejo]=2000
-    [n8n]=750
-    [open-webui]=1000
-    [mongodb]=1000
-    [zenml]=1000
 )
 
 declare -A STACK_PHASE=(
@@ -350,17 +303,6 @@ declare -A STACK_PHASE=(
     [pipelines]="2-pipelines"
     [monitoring]="6-mlops"
     [monitoring-agent]="6-mlops"
-    [lakehouse]="3-lakehouse"
-    [streaming]="4-streaming"
-    [vllm]="5-ai"
-    [qdrant]="5-ai"
-    [mlflow]="6-mlops"
-    [metabase]="1-database"
-    [forgejo]="6-mlops"
-    [n8n]="2-pipelines"
-    [open-webui]="5-ai"
-    [mongodb]="1-database"
-    [zenml]="6-mlops"
 )
 
 declare -A STACK_DEPENDS=(
@@ -369,13 +311,6 @@ declare -A STACK_DEPENDS=(
     [langfuse]="postgres,object-storage"
     [pipelines]="postgres"
     [monitoring-agent]="monitoring"
-    [lakehouse]="postgres,object-storage"
-    [streaming]="postgres"
-    [vllm]="llm"
-    [mlflow]="postgres,object-storage"
-    [metabase]="postgres"
-    [n8n]="postgres"
-    [open-webui]="llm"
 )
 
 declare -A STACK_WEB_UI=(
@@ -420,17 +355,6 @@ declare -A STACK_ROLE=(
     [pipelines]=data
     [monitoring]=platform
     [monitoring-agent]=platform
-    [lakehouse]=data
-    [streaming]=data
-    [vllm]=ai
-    [qdrant]=ai
-    [mlflow]=ai
-    [metabase]=data
-    [forgejo]=platform
-    [n8n]=data
-    [open-webui]=ai
-    [mongodb]=data
-    [zenml]=ai
 )
 
 declare -A STACK_SKILLS=(
@@ -443,17 +367,6 @@ declare -A STACK_SKILLS=(
     [pipelines]="orchestration,dbt,data-pipelines"
     [monitoring]="metrics,dashboards,logs,alerting"
     [monitoring-agent]="metrics-collection,log-shipping"
-    [lakehouse]="iceberg,spark,trino,catalog"
-    [streaming]="kafka,cdc,stream-processing"
-    [vllm]="gpu-serving,inference"
-    [qdrant]="vector-database,retrieval"
-    [mlflow]="experiment-tracking,model-registry"
-    [metabase]="bi,dashboards,sql"
-    [forgejo]="git,ci-cd"
-    [n8n]="workflow-automation,integration"
-    [open-webui]="chat-ui,prompting"
-    [mongodb]="document-database,nosql"
-    [zenml]="ml-pipelines,mlops"
 )
 
 declare -A STACK_CLOUD_EQUIV=(
@@ -466,17 +379,6 @@ declare -A STACK_CLOUD_EQUIV=(
     [pipelines]="MWAA / Composer"
     [monitoring]="CloudWatch"
     [monitoring-agent]="CloudWatch agent"
-    [lakehouse]="Glue + EMR + Athena"
-    [streaming]="MSK + DMS"
-    [vllm]="SageMaker endpoints"
-    [qdrant]="OpenSearch / Pinecone"
-    [mlflow]="SageMaker / Vertex AI"
-    [metabase]="QuickSight"
-    [forgejo]="GitHub + Actions"
-    [n8n]="Step Functions"
-    [open-webui]="-"
-    [mongodb]="DocumentDB"
-    [zenml]="SageMaker Pipelines"
 )
 
 declare -A STACK_DOCS_URL=(
@@ -489,17 +391,6 @@ declare -A STACK_DOCS_URL=(
     [pipelines]="https://airflow.apache.org/docs/"
     [monitoring]="https://grafana.com/docs/"
     [monitoring-agent]="https://grafana.com/docs/alloy/latest/"
-    [lakehouse]="https://iceberg.apache.org/docs/latest/"
-    [streaming]="https://kafka.apache.org/documentation/"
-    [vllm]="https://docs.vllm.ai/"
-    [qdrant]="https://qdrant.tech/documentation/"
-    [mlflow]="https://mlflow.org/docs/latest/"
-    [metabase]="https://www.metabase.com/docs/"
-    [forgejo]="https://forgejo.org/docs/latest/"
-    [n8n]="https://docs.n8n.io/"
-    [open-webui]="https://docs.openwebui.com/"
-    [mongodb]="https://www.mongodb.com/docs/"
-    [zenml]="https://docs.zenml.io/"
 )
 
 declare -A STACK_SUMMARY=(
@@ -512,17 +403,6 @@ declare -A STACK_SUMMARY=(
     [pipelines]="Airflow 3, dbt Core, dlt and Cosmos for scheduled data pipelines."
     [monitoring]="Prometheus, Grafana and Loki for metrics and logs."
     [monitoring-agent]="node-exporter, cAdvisor and Alloy on every server that monitoring watches."
-    [lakehouse]="An Iceberg lakehouse: Lakekeeper catalog, Spark and Trino."
-    [streaming]="Kafka 4 in KRaft mode, Kafka Connect with Debezium, and Kafka UI."
-    [vllm]="vLLM serves larger models on an NVIDIA GPU."
-    [qdrant]="Qdrant, a dedicated vector database."
-    [mlflow]="MLflow tracking server and model registry."
-    [metabase]="Metabase for charts and dashboards over your data."
-    [forgejo]="A Git server with CI runners."
-    [n8n]="n8n for visual workflow automation."
-    [open-webui]="A chat interface for the models behind the gateway."
-    [mongodb]="MongoDB, a document database."
-    [zenml]="A ZenML server for ML pipelines."
 )
 
 # Service-level data: display name, port, protocol per service
@@ -566,6 +446,69 @@ declare -A SERVICE_UFW_PORTS=(
 # Published but with no password: never opened to everyone. Between servers the
 # server list opens them to the other server's address only (lib-placement.sh).
 SERVICE_UFW_EXEMPT=(ailab-prometheus.service ailab-loki.service ailab-node-exporter.service ailab-cadvisor.service)
+
+# Which runtimes a stack works on, "podman,docker" when unset (stack_supports).
+declare -A STACK_RUNTIMES=()
+
+# ──────────────────────────────────────────────────────────────
+# Stack files — scripts/stacks/<stack>.sh, one per stack that isn't above.
+# Each sets its own keys in the arrays above and in lib-recommend.sh
+# (STACK_NAMES[<stack>]=..., STACK_MIN_RAM_MB[<stack>]=...), may append to
+# CROSS_CALLS (lib-placement.sh) and may define write_<stack>_env (a "-" in
+# the name becomes "_"). STACK_STATUS decides where it goes:
+#   available  into STACK_ORDER, before dashboard, by STACK_PHASE then name
+#   planned    into PLANNED_STACKS (same order); its STACK_NAMES entry moves
+#              to PLANNED_STACK_NAMES
+# Loaded here: after every array is declared, before anything is derived from
+# STACK_ORDER. AI_ENGINEERING_LAB_STACKS_DIR points elsewhere, for tests.
+# ──────────────────────────────────────────────────────────────
+
+AI_ENGINEERING_LAB_STACKS_DIR="${AI_ENGINEERING_LAB_STACKS_DIR:-$_AI_ENGINEERING_LAB_REPO/scripts/stacks}"
+
+# Load the stack files and fill STACK_ORDER, PLANNED_STACKS and
+# PLACEABLE_STACKS. Top-level code, not a function: a stack file's
+# assignments must reach the global arrays.
+_stack_files_available=() _stack_files_planned=()
+for _stack_file in "$AI_ENGINEERING_LAB_STACKS_DIR"/*.sh; do
+    [ -f "$_stack_file" ] || continue
+    _stack_key=$(basename "$_stack_file" .sh)
+    if [[ " ${STACK_ORDER[*]} " == *" $_stack_key "* ]]; then
+        echo "ai-engineering-lab: $_stack_file ignored: $_stack_key is a built-in stack" >&2
+        continue
+    fi
+    # shellcheck source=/dev/null
+    source "$_stack_file"
+    case "${STACK_STATUS[$_stack_key]:-}" in
+        available) _stack_files_available+=("${STACK_PHASE[$_stack_key]:-} $_stack_key") ;;
+        planned)
+            _stack_files_planned+=("${STACK_PHASE[$_stack_key]:-} $_stack_key")
+            if [ -n "${STACK_NAMES[$_stack_key]:-}" ]; then
+                PLANNED_STACK_NAMES[$_stack_key]="${STACK_NAMES[$_stack_key]}"
+                unset "STACK_NAMES[$_stack_key]"
+            fi
+            ;;
+        *) echo "ai-engineering-lab: $_stack_file ignored: STACK_STATUS[$_stack_key] must be available or planned" >&2 ;;
+    esac
+done
+if [ ${#_stack_files_available[@]} -gt 0 ]; then
+    _stack_order=()
+    for _s in "${STACK_ORDER[@]}"; do
+        if [ "$_s" = dashboard ]; then
+            while read -r _ _stack_key; do _stack_order+=("$_stack_key"); done \
+                < <(printf '%s\n' "${_stack_files_available[@]}" | LC_ALL=C sort)
+        fi
+        _stack_order+=("$_s")
+    done
+    STACK_ORDER=("${_stack_order[@]}")
+fi
+if [ ${#_stack_files_planned[@]} -gt 0 ]; then
+    while read -r _ _stack_key; do PLANNED_STACKS+=("$_stack_key"); done \
+        < <(printf '%s\n' "${_stack_files_planned[@]}" | LC_ALL=C sort)
+fi
+for _s in "${STACK_ORDER[@]}"; do
+    [[ " ${PER_SERVER_STACKS[*]} " == *" $_s "* ]] || PLACEABLE_STACKS+=("$_s")
+done
+unset _s _stack_file _stack_key _stack_order _stack_files_available _stack_files_planned
 
 # A stack key written by an earlier version (server list, BACKUP_STACKS).
 current_stack_key() {
@@ -1396,9 +1339,8 @@ reload_runtime_config() {
 # runtime_status for either runtime (run in a subshell; changes nothing here).
 runtime_status_of() { ( act_as_runtime "$1"; runtime_status ); }
 
-# Which runtimes a stack works on (default: both). A stack that only works
-# on one blocks switching away from it while it's installed.
-declare -A STACK_RUNTIMES=()
+# Which runtimes a stack works on (default: both, STACK_RUNTIMES): a stack
+# that only works on one blocks switching away from it while it's installed.
 stack_supports() {  # stack_supports <stack> podman|docker
     [[ ",${STACK_RUNTIMES[$1]:-podman,docker}," == *",$2,"* ]]
 }
