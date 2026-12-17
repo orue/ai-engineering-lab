@@ -1,0 +1,7 @@
+# Managed by ai-engineering-lab: ailab-qdrant.network
+[Network]
+NetworkName=ailab-qdrant
+Driver=bridge
+
+[Install]
+WantedBy=default.target
