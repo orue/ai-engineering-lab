@@ -1,0 +1,6 @@
+# Managed by ai-engineering-lab: ailab-metabase-plugins.volume
+[Volume]
+VolumeName=ailab-metabase-plugins
+
+[Install]
+WantedBy=default.target
