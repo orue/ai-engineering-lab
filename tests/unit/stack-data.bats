@@ -461,16 +461,35 @@ same_command_and_hosts() {
 }
 
 @test "UFW rules cover exactly the services with a port" {
-    local svc port expected
+    local svc port expected rule
     load_stacks podman
     for svc in "${!SERVICE_INFO[@]}"; do
         port=$(service_port_of "${svc%.service}")
         expected="${port:+$port/tcp}"
         [[ " ${SERVICE_UFW_EXEMPT[*]} " != *" $svc "* ]] || expected=""
-        assert_equal "$svc: ${SERVICE_UFW_PORTS[$svc]:-}" "$svc: $expected"
+        rule="${SERVICE_UFW_PORTS[$svc]:-}"
+        # More published ports may follow the service's own (6333,6334/tcp).
+        [ -z "$expected" ] || [[ ! "$rule" =~ ^$port(,[0-9]+)+/tcp$ ]] || rule="$port/tcp"
+        assert_equal "$svc: $rule" "$svc: $expected"
     done
     for svc in "${!SERVICE_UFW_PORTS[@]}"; do
         [ -n "${SERVICE_INFO[$svc]:-}" ] || _fail "UFW rule for unknown service $svc"
+    done
+}
+
+@test "a UFW rule opens only ports its service publishes" {
+    local stack svc rule p published ports
+    load_stacks podman
+    for stack in "${STACK_ORDER[@]}"; do
+        for svc in $(service_stems "$stack"); do
+            rule="${SERVICE_UFW_PORTS[$svc.service]:-}"
+            [ -n "$rule" ] || continue
+            published=$(qvals "$(quadlet "$stack" "$svc.container")" PublishPort | cut -d: -f1)
+            IFS=',' read -ra ports <<< "${rule%/tcp}"
+            for p in "${ports[@]}"; do
+                grep -qx "$p" <<< "$published" || _fail "$svc: UFW opens $p, which it doesn't publish"
+            done
+        done
     done
 }
 
