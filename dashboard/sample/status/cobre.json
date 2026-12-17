@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "updated": "2026-12-16T15:38:22Z",
+ "updated": "2026-12-17T02:30:45Z",
  "lab_version": "0.3.0",
  "runtime": "docker",
  "this_server": "cobre",
@@ -23,6 +23,18 @@
    "state": "elsewhere"
   },
   "pipelines": {
+   "state": "not-installed"
+  },
+  "metabase": {
+   "state": "not-installed"
+  },
+  "n8n": {
+   "state": "not-installed"
+  },
+  "open-webui": {
+   "state": "not-installed"
+  },
+  "qdrant": {
    "state": "not-installed"
   },
   "dashboard": {

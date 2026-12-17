@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "generated": "2026-12-16T18:58:22Z",
+ "generated": "2026-12-17T05:50:45Z",
  "mode": "multi",
  "this_server": "brisa",
  "registry_serial": 7,
@@ -9,7 +9,7 @@
    "name": "atlas",
    "address": "192.168.1.20",
    "profile": {
-    "scanned_at": "2026-12-15T09:38:22Z",
+    "scanned_at": "2026-12-15T20:30:45Z",
     "arch": "x86_64",
     "cpu_model": "AMD Ryzen 7 7700",
     "cpus": 16,
@@ -31,7 +31,7 @@
    "name": "brisa",
    "address": "192.168.1.21",
    "profile": {
-    "scanned_at": "2026-12-15T09:38:22Z",
+    "scanned_at": "2026-12-15T20:30:45Z",
     "arch": "x86_64",
     "cpu_model": "Intel Core i5-12400",
     "cpus": 8,
@@ -56,7 +56,7 @@
    "name": "cobre",
    "address": "192.168.1.22",
    "profile": {
-    "scanned_at": "2026-12-15T09:38:22Z",
+    "scanned_at": "2026-12-15T20:30:45Z",
     "arch": "x86_64",
     "cpu_model": "Intel N100",
     "cpus": 4,
