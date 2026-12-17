@@ -1,0 +1,47 @@
+# vLLM — Docker Compose equivalent of quadlets/vllm/.
+# Deployed by scripts/install-vllm.sh as project "vllm"; vllm.env (written from
+# .env) and vllm-serve.sh are copied next to this file, and the installer lists
+# compose.gpu.yaml in .compose-files. Keep names and image tags in sync with
+# the quadlets.
+name: vllm
+
+services:
+  ailab-vllm:
+    image: docker.io/vllm/vllm-openai:v0.35.0
+    container_name: ailab-vllm
+    entrypoint: ["/bin/sh"]
+    command:
+      - /vllm-serve.sh
+    volumes:
+      - ailab-vllm-cache:/root/.cache/huggingface
+      - ./vllm-serve.sh:/vllm-serve.sh:ro
+    env_file:
+      - path: vllm.env
+        required: false
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c 'import sys,urllib.request as u; u.urlopen(sys.argv[1])' http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 1800s
+    mem_limit: 12g
+    shm_size: 2g
+    networks:
+      - default
+      - lab
+    logging:
+      driver: journald
+    restart: unless-stopped
+
+networks:
+  default:
+    name: ailab-vllm
+    driver: bridge
+  # Shared by the stacks: LiteLLM reaches vLLM here by container name.
+  lab:
+    name: ailab-net
+    external: true
+
+volumes:
+  ailab-vllm-cache:
+    name: ailab-vllm-cache

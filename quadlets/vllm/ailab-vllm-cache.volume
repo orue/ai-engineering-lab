@@ -1,0 +1,6 @@
+# Managed by ai-engineering-lab: ailab-vllm-cache.volume
+[Volume]
+VolumeName=ailab-vllm-cache
+
+[Install]
+WantedBy=default.target
