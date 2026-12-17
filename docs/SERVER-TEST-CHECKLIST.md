@@ -21,6 +21,7 @@ For each stack: install it, run `./scripts/health.sh`, open its URL, run **Updat
 | `monitoring` | all four Grafana dashboards show data | [ ] | [ ] |
 | `monitoring-agent` | logs reach Loki with container names (`./tests/probe-journal.sh` if they don't) | [ ] | [ ] |
 | `pipelines` | all four containers stay up; you can sign in as `admin` | [ ] | [ ] |
+| `qdrant` | the web UI accepts `QDRANT_API_KEY`; without the key the API answers 401 | [ ] | [ ] |
 
 - [ ] Docker rootless, at least for `monitoring-agent` and `pipelines`.
 - [ ] A server with an NVIDIA GPU: `llm` uses it, and the agent starts the GPU exporter. Skip without one.

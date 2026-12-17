@@ -17,6 +17,7 @@ Verified means it was installed and used on a real server. Unit tests and CI don
 | [Pipelines](../stacks/pipelines.md) | Not verified | Not verified |
 | [Monitoring](../stacks/monitoring.md) | Not verified | Not verified |
 | [Monitoring agent](../stacks/monitoring-agent.md) | Not verified | Not verified |
+| [Qdrant](../stacks/qdrant.md) | Not verified | Not verified |
 
 ## Features
 
@@ -24,7 +25,7 @@ Not verified: rootless Docker, arm64, NVIDIA GPU, backup and restore, multi-serv
 
 ## Planned, no installer
 
-Lakehouse, Streaming, vLLM, Qdrant, MLflow, Metabase, Forgejo, n8n, Open WebUI, MongoDB and ZenML. See [coming soon](../stacks/coming-soon.md).
+Lakehouse, Streaming, vLLM, MLflow, Metabase, Forgejo, n8n, Open WebUI, MongoDB and ZenML. See [coming soon](../stacks/coming-soon.md).
 
 ## Help verify
 

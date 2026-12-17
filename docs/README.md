@@ -36,6 +36,7 @@ Guides for the lab. Start with the project [README](../README.md) for what it is
 | Pipelines (Airflow + dbt) | [stacks/pipelines.md](stacks/pipelines.md) |
 | Monitoring | [stacks/monitoring.md](stacks/monitoring.md) |
 | Monitoring agent | [stacks/monitoring-agent.md](stacks/monitoring-agent.md) |
+| Qdrant | [stacks/qdrant.md](stacks/qdrant.md) |
 | Planned stacks | [stacks/coming-soon.md](stacks/coming-soon.md) |
 
 ## Reference
