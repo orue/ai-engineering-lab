@@ -64,10 +64,10 @@ If nothing answers, see [Accessing the lab](../guides/accessing-the-lab.md).
 - Networks: a private `ailab-postgres`, and the shared `ailab-net`. Other containers reach the database at `ailab-postgres:5432`.
 - Volumes: `ailab-postgres-data`, `ailab-pgadmin-data`.
 - Images: `pgvector/pgvector:0.8.7-pg17-trixie`, `dpage/pgadmin4:9.20`.
-- Other stacks create their own database here: `litellm`, `langfuse`, `airflow` and `lab`.
+- Other stacks create their own database here: `litellm`, `langfuse`, `airflow`, `lab`, `metabase`, `n8n`, `mlflow` and `forgejo`. Streaming adds a `debezium` role with replication rights.
 - To use a database on another server, set `POSTGRES_HOST` in `.env` ([Multi-server](../MULTI-SERVER.md)).
 
-PostgreSQL runs with default settings plus `pg_stat_statements`. Nothing is tuned.
+PostgreSQL runs with default settings plus `pg_stat_statements` and `wal_level=logical`, which [Streaming](streaming.md)'s Debezium needs to read changes. Changing `wal_level` takes a restart; **Update All** does it once. With Streaming installed, a replication slot may hold back at most 10 GB of WAL (`max_slot_wal_keep_size`, set by its installer). Nothing else is tuned.
 
 ## Back up and remove
 
