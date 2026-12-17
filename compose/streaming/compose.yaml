@@ -1,0 +1,130 @@
+# Streaming (Kafka + Debezium) — Docker Compose equivalent of
+# quadlets/streaming/. Deployed by scripts/install-streaming.sh as project
+# "streaming"; kafka.env and kafka-ui.env are written next to this file from
+# .env. Keep names and image tags in sync with the quadlets.
+name: streaming
+
+services:
+  # One node that is both broker and controller (KRaft, no ZooKeeper). Two
+  # listeners: INTERNAL (29092, not published) for containers, by name;
+  # EXTERNAL (9092, published) for the host, the LAN and other servers, at the
+  # address in kafka.env.
+  ailab-kafka:
+    image: docker.io/apache/kafka:4.4.0
+    container_name: ailab-kafka
+    ports:
+      - "9092:9092"
+    volumes:
+      - ailab-kafka-data:/var/lib/kafka/data
+    env_file:
+      - path: kafka.env
+        required: false
+    environment:
+      # Fixed, so the data volume always matches it.
+      CLUSTER_ID: OQGD1z8NTmmZIEAR9aKoCA
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:29092,EXTERNAL://:9092,CONTROLLER://localhost:9093
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR: "1"
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: "0"
+      KAFKA_HEAP_OPTS: -Xmx1g
+    healthcheck:
+      test: ["CMD-SHELL", "KAFKA_HEAP_OPTS=-Xmx64m /opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:29092 >/dev/null"]
+      interval: 30s
+      timeout: 20s
+      retries: 5
+      start_period: 60s
+    mem_limit: 1536m
+    logging:
+      driver: journald
+    networks:
+      - default
+      - lab
+    restart: unless-stopped
+
+  # Kafka Connect with Debezium's connectors. Connector settings and offsets
+  # are kept in Kafka topics, so it has no volume. On ailab-net to reach
+  # PostgreSQL.
+  ailab-kafka-connect:
+    image: quay.io/debezium/connect:3.7.1.Final
+    container_name: ailab-kafka-connect
+    ports:
+      - "8083:8083"
+    environment:
+      BOOTSTRAP_SERVERS: ailab-kafka:29092
+      GROUP_ID: ailab-connect
+      CONFIG_STORAGE_TOPIC: ailab_connect_configs
+      OFFSET_STORAGE_TOPIC: ailab_connect_offsets
+      STATUS_STORAGE_TOPIC: ailab_connect_statuses
+      CONNECT_CONFIG_STORAGE_REPLICATION_FACTOR: "1"
+      CONNECT_OFFSET_STORAGE_REPLICATION_FACTOR: "1"
+      CONNECT_STATUS_STORAGE_REPLICATION_FACTOR: "1"
+      ADVERTISED_HOST_NAME: ailab-kafka-connect
+      HEAP_OPTS: -Xmx1g
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:8083/connectors"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 90s
+    mem_limit: 1536m
+    depends_on:
+      - ailab-kafka
+    logging:
+      driver: journald
+    networks:
+      - default
+      - lab
+    restart: unless-stopped
+
+  # Kafka UI (kafbat). The login is in kafka-ui.env, written from .env.
+  ailab-kafka-ui:
+    image: ghcr.io/kafbat/kafka-ui:v1.5.1
+    container_name: ailab-kafka-ui
+    ports:
+      - "8086:8080"
+    env_file:
+      - path: kafka-ui.env
+        required: false
+    environment:
+      KAFKA_CLUSTERS_0_NAME: ailab
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: ailab-kafka:29092
+      KAFKA_CLUSTERS_0_KAFKACONNECT_0_NAME: debezium
+      KAFKA_CLUSTERS_0_KAFKACONNECT_0_ADDRESS: http://ailab-kafka-connect:8083
+      DYNAMIC_CONFIG_ENABLED: "false"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    mem_limit: 768m
+    depends_on:
+      - ailab-kafka
+    logging:
+      driver: journald
+    networks:
+      - default
+    restart: unless-stopped
+
+networks:
+  default:
+    name: ailab-streaming
+    driver: bridge
+  # Shared by the stacks, so they reach each other by container name.
+  lab:
+    name: ailab-net
+    external: true
+
+volumes:
+  ailab-kafka-data:
+    name: ailab-kafka-data

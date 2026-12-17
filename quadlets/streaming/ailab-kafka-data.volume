@@ -1,0 +1,6 @@
+# Managed by ai-engineering-lab: ailab-kafka-data.volume
+[Volume]
+VolumeName=ailab-kafka-data
+
+[Install]
+WantedBy=default.target

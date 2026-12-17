@@ -1,0 +1,50 @@
+# Managed by ai-engineering-lab: ailab-kafka.container
+# One node that is both broker and controller (KRaft, no ZooKeeper). Two
+# listeners: INTERNAL (29092, not published) for containers, by name;
+# EXTERNAL (9092, published) for the host, the LAN and other servers, at the
+# address in kafka.env, which install-streaming.sh writes from .env.
+[Unit]
+Description=Apache Kafka (KRaft)
+After=ailab-streaming-network.service ailab-kafka-data-volume.service
+Requires=ailab-streaming-network.service ailab-kafka-data-volume.service
+
+[Container]
+ContainerName=ailab-kafka
+Image=docker.io/apache/kafka:4.4.0
+PublishPort=9092:9092
+Network=ailab-streaming.network
+Network=ailab-net.network
+Volume=ailab-kafka-data.volume:/var/lib/kafka/data:Z
+EnvironmentFile=%h/.config/containers/systemd/kafka.env
+# Fixed, so the data volume always matches it.
+Environment=CLUSTER_ID=OQGD1z8NTmmZIEAR9aKoCA
+Environment=KAFKA_NODE_ID=1
+Environment=KAFKA_PROCESS_ROLES=broker,controller
+Environment=KAFKA_LISTENERS=INTERNAL://:29092,EXTERNAL://:9092,CONTROLLER://localhost:9093
+Environment=KAFKA_LISTENER_SECURITY_PROTOCOL_MAP=INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+Environment=KAFKA_INTER_BROKER_LISTENER_NAME=INTERNAL
+Environment=KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER
+Environment=KAFKA_CONTROLLER_QUORUM_VOTERS=1@localhost:9093
+Environment=KAFKA_LOG_DIRS=/var/lib/kafka/data
+Environment=KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=1
+Environment=KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR=1
+Environment=KAFKA_TRANSACTION_STATE_LOG_MIN_ISR=1
+Environment=KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR=1
+Environment=KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR=1
+Environment=KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS=0
+Environment=KAFKA_HEAP_OPTS=-Xmx1g
+HealthCmd=KAFKA_HEAP_OPTS=-Xmx64m /opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:29092 >/dev/null
+HealthInterval=30s
+HealthTimeout=20s
+HealthRetries=5
+HealthStartPeriod=60s
+PodmanArgs=--memory=1536m
+AutoUpdate=registry
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=180
+
+[Install]
+WantedBy=default.target
