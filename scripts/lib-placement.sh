@@ -70,10 +70,11 @@ _place_summary() {
 }
 
 # Fill PLACE and PLACE_WHY for every installable stack. A stack installed on a
-# server, or already placed in the registry, stays. The rest go largest first to
-# a server that can run it and has the RAM and disk left, preferring: a GPU for
-# stacks that use one, then a server already holding the same STACK_ROLE, then
-# the most RAM left. Servers without a profile get nothing new.
+# server, or already placed in the registry, stays. The rest go by tier
+# (minimum, recommended, optional), largest first within a tier, to a server
+# that can run it and has the RAM and disk left, preferring: a GPU for stacks
+# that use one, then a server already holding the same STACK_ROLE, then the most
+# RAM left. Servers without a profile get nothing new.
 propose_placement() {
     local name s file installed
     local -A budget=() ram_used=() disk=() cpus_of=() arch_of=() os_of=() gpu_of=() roles=()
@@ -115,10 +116,18 @@ propose_placement() {
         roles[$name]+=" ${STACK_ROLE[$s]}"
     done
 
-    local order
+    # Minimum tier first, then recommended, then optional, so an optional stack
+    # never takes the room a core one needs; largest first within a tier.
+    local order rank
     order=$(for s in "${PLACEABLE_STACKS[@]}"; do
-        [ -n "${PLACE[$s]:-}" ] || stack_external "$s" || echo "${STACK_RAM_MB[$s]} $s"
-    done | sort -s -k1,1nr)
+        [ -n "${PLACE[$s]:-}" ] || stack_external "$s" && continue
+        case $(stack_tier "$s") in
+            minimum) rank=0 ;;
+            recommended) rank=1 ;;
+            *) rank=2 ;;
+        esac
+        echo "$rank ${STACK_RAM_MB[$s]} $s"
+    done | sort -s -k1,1n -k2,2nr | cut -d' ' -f2-)
 
     local ram lite best best_key key left os_ok arch gpu has_role uses_gpu
     while read -r ram s; do
