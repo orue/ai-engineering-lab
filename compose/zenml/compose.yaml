@@ -1,0 +1,49 @@
+# ZenML — Docker Compose equivalent of quadlets/zenml/. Deployed by
+# scripts/install-zenml.sh as project "zenml"; zenml.env is written next to
+# this file from .env. Keep names and image tags in sync with the quadlets.
+name: zenml
+
+services:
+  ailab-zenml:
+    image: docker.io/zenmldocker/zenml-server:0.99.0
+    container_name: ailab-zenml
+    ports:
+      - "8237:8080"
+    extra_hosts:
+      - "host.containers.internal:host-gateway"
+    volumes:
+      # ZenML's default SQLite folder: the database is default_zen_store/zenml.db.
+      - ailab-zenml-data:/zenml/.zenconfig/local_stores
+    env_file:
+      - path: zenml.env
+        required: false
+    environment:
+      ZENML_ANALYTICS_OPT_IN: "false"
+      ZENML_LOGGING_COLORS_DISABLED: "true"
+    healthcheck:
+      # The image has no curl or wget.
+      test: ["CMD-SHELL", "python3 -c 'import sys,urllib.request as u; u.urlopen(sys.argv[1])' http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+    mem_limit: 1g
+    networks:
+      - default
+      - lab
+    logging:
+      driver: journald
+    restart: unless-stopped
+
+networks:
+  default:
+    name: ailab-zenml
+    driver: bridge
+  # Shared by the stacks, so they reach each other by container name.
+  lab:
+    name: ailab-net
+    external: true
+
+volumes:
+  ailab-zenml-data:
+    name: ailab-zenml-data
