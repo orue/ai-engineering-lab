@@ -56,7 +56,7 @@ The scan and the catalog together decide what the install menu pre-selects. The 
 | Recommended | In the lowest tier still incomplete, and it fits with what it depends on |
 | Also fits | Fits in what is left, but isn't the next step. Optional and planned stacks never rank higher |
 | Not recommended | Over the RAM, CPU or disk left, or something it depends on is. Says which, and when swap would help |
-| Not supported here | Unsupported OS or CPU architecture, or a required GPU is missing |
+| Not supported here | Unsupported OS or CPU architecture, or a required GPU is missing or has too little memory |
 
 When the database doesn't fit, nothing is recommended.
 
@@ -84,5 +84,7 @@ When the database doesn't fit, nothing is recommended.
 | Streaming | 3072 | 4000 | 2 | 10 |
 | MLflow | 512 | 1000 | 1 | 5 |
 | Forgejo | 1024 | 2000 | 2 | 10 |
+| Lakehouse | 12288 | 16000 | 4 | 20 |
+| vLLM | 8000 | 8000 | 4 | 30 |
 
-All images have amd64 and arm64 builds; planned stacks are checked when their images are chosen. No available stack requires a GPU; vLLM (planned) does, with 8 GB of VRAM. MongoDB needs AVX on x86_64 and ARMv8.2 on ARM; the scan doesn't record CPU flags, so only its installer checks. The table lists the available stacks and the next tier; the rest are in `scripts/lib-recommend.sh`.
+All images have amd64 and arm64 builds; planned stacks are checked when their images are chosen. Only vLLM requires a GPU: an NVIDIA one with 8 GB of VRAM. When the scan found less (`gpu_vram_mb`), it is not supported here; when it couldn't tell, it isn't held back. MongoDB needs AVX on x86_64 and ARMv8.2 on ARM; the scan doesn't record CPU flags, so only its installer checks. The table lists the available stacks and the next tier; the rest are in `scripts/lib-recommend.sh`.

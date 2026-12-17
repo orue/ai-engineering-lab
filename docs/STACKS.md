@@ -2,13 +2,13 @@
 
 What you can install, what each stack is for, and what to open once Tier 1 is up. Every stack runs on either container runtime, with the same container, volume and network names, all prefixed `ailab-`.
 
-The catalog has 20 stacks in three tiers. 17 can be installed today; the other three are **planned**: they are listed as *coming soon* and can't be selected.
+The catalog has 20 stacks in three tiers. 19 can be installed today; the other one, ZenML, is **planned**: it is listed as *coming soon* and can't be selected.
 
 | Tier | Available | Planned |
 |---|---|---|
 | **1: minimum** | PostgreSQL, Object storage, LLM gateway, JupyterLab, Dashboard | |
 | **2: recommended** | Langfuse, Pipelines (Airflow + dbt), Monitoring, Monitoring agent | |
-| **Optional** | Metabase, n8n, Open WebUI, Qdrant, MongoDB, Streaming, MLflow, Forgejo | Lakehouse, vLLM, ZenML |
+| **Optional** | Metabase, n8n, Open WebUI, Qdrant, MongoDB, Streaming, MLflow, Forgejo, Lakehouse, vLLM | ZenML |
 
 Tier 1 needs no GPU and no API keys. By the catalog's estimates it uses about 12 GB of RAM, so plan on a 16 GB server; an 8 GB one gets **Tier 1 lite** (a smaller model, no JupyterLab), and a 4 GB one only the data stacks and the dashboard.
 
@@ -31,6 +31,8 @@ Tier 1 needs no GPU and no API keys. By the catalog's estimates it uses about 12
 | **Streaming** | ailab-kafka, ailab-kafka-connect, ailab-kafka-ui | 9092, 8083, 8086 | Kafka 4 (KRaft, one node), Kafka Connect with Debezium for change data capture from PostgreSQL, and Kafka UI (login `admin` / `KAFKA_UI_PASSWORD`). Turns on `wal_level=logical` in PostgreSQL | MSK + DMS |
 | **MLflow** | ailab-mlflow | 5000 | Experiment tracking and a model registry, in an image built on the server. Runs and models in PostgreSQL (an `mlflow` database), files in the `mlflow` bucket. No login | SageMaker / Vertex AI |
 | **Forgejo** | ailab-forgejo (+ ailab-forgejo-runner) | 3003, 2222 (SSH) | A Git server with Actions. Data in PostgreSQL (a `forgejo` database). Admin `FORGEJO_ADMIN_USER` / `FORGEJO_ADMIN_PASSWORD` in `.env`; sign-up is off. Actions need Podman or rootless Docker: rootful Docker gets no runner | GitHub + Actions |
+| **Lakehouse** | ailab-lakekeeper, ailab-trino, ailab-spark (+ ailab-lakekeeper-migrate, which runs and exits) | 8181, 8082, 8087 | Iceberg tables in the `lakehouse` bucket. Lakekeeper is the catalog (a `lakekeeper` database in PostgreSQL), Trino runs SQL, Spark Connect runs DataFrame jobs (port 15002, from containers on the server only). No login on any of them. About 16 GB of RAM | Glue + EMR + Athena |
+| **vLLM** | ailab-vllm | none | One model on an NVIDIA GPU with 8 GB or more, behind LiteLLM as the model `vllm`. The installer picks a model that fits the GPU (`VLLM_MODEL` in `.env`) | SageMaker endpoints |
 
 Each stack has a guide in [docs/stacks/](stacks/), and [docs/guides/getting-started.md](guides/getting-started.md) walks through a first install. What has been tested on a real server is in [docs/guides/status.md](guides/status.md).
 

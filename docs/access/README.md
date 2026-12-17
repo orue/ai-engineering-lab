@@ -22,6 +22,9 @@ Every service you can reach, and how to get there from a Mac, a Windows PC or a 
 | Kafka UI | `http://<server>:8086` |
 | MLflow | `http://<server>:5000` |
 | Forgejo | `http://<server>:3003`, SSH on 2222 |
+| Lakekeeper | `http://<server>:8181/ui` |
+| Trino | `http://<server>:8082` |
+| Spark UI | `http://<server>:8087` |
 
 On the same network, open these directly. From elsewhere, or when the lab only listens on the server itself, use an SSH tunnel and put `localhost` in place of `<server>`. More in [Accessing the lab](../guides/accessing-the-lab.md).
 
