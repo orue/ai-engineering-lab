@@ -36,6 +36,10 @@ if ! env_has FORGEJO_URL; then
     ensure_env_value FORGEJO_URL "http://${addr:-localhost}:3003"
 fi
 
+# The runner's registration secret: 40 hex characters, the first 16 naming the
+# runner. Registering again with the same secret updates that runner.
+forgejo_runner_supported && ensure_env_secret FORGEJO_RUNNER_SECRET 20
+
 if [ "$(service_state ailab-postgres.service)" = "running" ]; then
     echo "Preparing the Forgejo database..."
     ensure_pg_database forgejo FORGEJO_DB_PASSWORD || exit 1
@@ -46,8 +50,14 @@ is_stack_installed forgejo && was_installed=true
 
 echo "Staging stack files..."
 stage_stack "forgejo"
-# Also writes forgejo.env from .env.
+# Also writes forgejo.env and forgejo-runner.yaml from .env.
 copy_stack_config_files "forgejo"
+# Under Docker the runner is an extra compose file, used only where Docker is
+# rootless. (Podman is always rootless: its quadlet is always there.)
+if is_docker; then
+    { echo "compose.yaml"; ! forgejo_runner_supported || echo "compose.runner.yaml"; } \
+        > "$COMPOSE_DEPLOY_DIR/forgejo/.compose-files"
+fi
 
 # Forgejo runs as git (uid 1000) and writes app.ini and the repositories
 # into the volume.
@@ -82,12 +92,43 @@ else
         sh "$admin" >/dev/null
 fi
 
+# The Actions runner: registered through Forgejo's CLI with the secret from
+# .env (on stdin, off the command lines), then (re)started so it connects.
+runner=none
+if forgejo_runner_supported; then
+    echo "Registering the Actions runner..."
+    # No trailing newline: Forgejo counts it as part of the 40 characters.
+    if printf '%s' "$(get_env_value FORGEJO_RUNNER_SECRET)" | engine exec -i ailab-forgejo \
+        forgejo forgejo-cli actions register --secret-stdin --name ailab-runner \
+        --labels docker,ubuntu-latest >/dev/null; then
+        if is_docker; then
+            compose_cmd forgejo up -d --force-recreate ailab-forgejo-runner >/dev/null
+        else
+            systemctl --user restart ailab-forgejo-runner.service
+        fi
+        runner=ok
+    else
+        ui_warning "Couldn't register the runner. Run this installer again once Forgejo is up."
+        runner=failed
+    fi
+fi
+
 echo
 ui_success "Forgejo installed"
 echo "  Forgejo:   $(get_env_value FORGEJO_URL)"
 echo "  Log in:    $admin, with FORGEJO_ADMIN_PASSWORD from .env. Sign-up is off: add users as the admin."
 echo "  Git SSH:   port 2222 (add your key under Settings → SSH / GPG keys)"
 echo "  If the URL above isn't how you reach the server, set FORGEJO_URL in .env and run this again."
+case "$runner" in
+    ok) echo "  Actions:   runner 'ailab-runner' registered (Site administration → Actions → Runners)." ;;
+    none)
+        ui_warning "No Actions runner: Docker runs as root here, and a runner would give CI jobs root on this server."
+        echo "    The Git server works. For Actions, use rootless Docker or Podman:"
+        echo "      switch to Podman:      ./scripts/switch-runtime.sh"
+        echo "      or rootless Docker:    remove Docker (menu → Container runtime → Remove runtime),"
+        echo "                             then ./scripts/setup-docker.sh --mode rootless"
+        ;;
+esac
 echo
 print_status_hint "forgejo"
 refresh_dashboard_status
