@@ -28,6 +28,11 @@ ensure_real_secret POSTGRES_PASSWORD ailab-postgres-data
 
 was_installed=false
 is_stack_installed postgres && was_installed=true
+# wal_level=logical (for Debezium, in the streaming stack) needs a restart.
+# Servers installed before it get one below; say so.
+old_wal=""
+[ "$(service_state ailab-postgres.service)" != running ] \
+    || old_wal=$(pg_exec postgres "SHOW wal_level" 2>/dev/null || true)
 
 echo "Staging stack files..."
 stage_stack "postgres"
@@ -51,6 +56,13 @@ if wait_for_container ailab-postgres 120; then
                 || ui_warning "Couldn't create extension $ext in $target"
         done
     done
+    wal=$(pg_exec postgres "SHOW wal_level" 2>/dev/null || true)
+    if [ "$wal" != logical ]; then
+        ui_warning "PostgreSQL still runs with wal_level=${wal:-unknown}; the streaming stack needs logical."
+        echo "  It takes a restart of PostgreSQL. Run this installer again, or: ./scripts/update.sh → Update All"
+    elif [ -n "$old_wal" ] && [ "$old_wal" != logical ]; then
+        echo "  PostgreSQL was restarted to turn on wal_level=logical (for the streaming stack)."
+    fi
 else
     ui_warning "PostgreSQL isn't healthy yet, so the extensions weren't created."
     echo "  Re-run this installer once it is: ./scripts/install-postgres.sh"

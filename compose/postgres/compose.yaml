@@ -7,7 +7,9 @@ name: postgres
 services:
   ailab-postgres:
     image: docker.io/pgvector/pgvector:0.8.7-pg17-trixie
-    command: postgres -c shared_preload_libraries=pg_stat_statements -c pg_stat_statements.track=all
+    # wal_level=logical lets Debezium (the streaming stack) read changes. It
+    # only takes effect when PostgreSQL restarts.
+    command: postgres -c shared_preload_libraries=pg_stat_statements -c pg_stat_statements.track=all -c wal_level=logical
     container_name: ailab-postgres
     ports:
       - "5432:5432"
