@@ -1,0 +1,42 @@
+# n8n — Docker Compose equivalent of quadlets/n8n/. Deployed by
+# scripts/install-n8n.sh as project "n8n"; n8n.env is written next to this
+# file from .env. Keep names and image tags in sync with the quadlets.
+name: n8n
+
+services:
+  ailab-n8n:
+    image: docker.io/n8nio/n8n:3.6.5
+    container_name: ailab-n8n
+    ports:
+      - "5678:5678"
+    volumes:
+      - ailab-n8n-data:/home/node/.n8n
+    env_file:
+      - path: n8n.env
+        required: false
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:5678/healthz"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+    mem_limit: 1g
+    logging:
+      driver: journald
+    networks:
+      - default
+      - lab
+    restart: unless-stopped
+
+networks:
+  default:
+    name: ailab-n8n
+    driver: bridge
+  # Shared by the stacks, so they reach each other by container name.
+  lab:
+    name: ailab-net
+    external: true
+
+volumes:
+  ailab-n8n-data:
+    name: ailab-n8n-data
