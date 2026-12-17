@@ -145,11 +145,16 @@ use_runtime() {
 
 compose_dir() { echo "$HOME/.config/ai-engineering-lab/compose"; }
 
-# Every stack's quadlets and the LLM stack's config file in the quadlet dir, as
-# the installers leave them, and a .env.
+# The built-in stacks' quadlets (and the shared network) and the LLM stack's
+# config file in the quadlet dir, as the installers leave them, and a .env.
+# Stacks from scripts/stacks/ aren't loaded in the tests that use this, so their
+# quadlets would look like leftovers of a removed stack.
 deploy_quadlets() {
+    local dir
     mkdir -p "$QUADLET_DIR"
-    cp "$REPO_ROOT"/quadlets/*/* "$QUADLET_DIR/"
+    for dir in shared postgres object-storage llm jupyter langfuse pipelines dashboard monitoring monitoring-agent; do
+        cp "$REPO_ROOT/quadlets/$dir"/* "$QUADLET_DIR/"
+    done
     cp "$REPO_ROOT"/configs/llm/litellm-config.yaml "$QUADLET_DIR/"
     write_env 'POSTGRES_PASSWORD=secret'
 }
