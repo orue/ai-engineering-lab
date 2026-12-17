@@ -46,7 +46,10 @@ PHASES="1-database 2-pipelines 3-lakehouse 4-streaming 5-ai 6-mlops platform"
 }
 
 @test "planned stacks are not installable and not in STACK_ORDER" {
-    run lib 'for s in "${PLANNED_STACKS[@]}"; do
+    # No real stack is planned any more, so these two tests use the fixtures.
+    fixture_stack_files
+    run lib '[ ${#PLANNED_STACKS[@]} -gt 0 ] || echo "no planned stack"
+    for s in "${PLANNED_STACKS[@]}"; do
         [[ " ${STACK_ORDER[*]} " != *" $s "* ]] || echo "$s is in STACK_ORDER"
         [ -z "${STACK_SCRIPTS[$s]:-}" ] || echo "$s has a script"
         [ -n "${PLANNED_STACK_NAMES[$s]:-}" ] || echo "$s has no name"
@@ -116,6 +119,7 @@ dashboard"
 # ── catalog.sh ────────────────────────────────────────────────
 
 @test "catalog.sh prints valid JSON with every stack" {
+    fixture_stack_files
     run run_script catalog.sh
     assert_success
     printf '%s' "$output" | json_valid
