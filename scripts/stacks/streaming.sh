@@ -64,6 +64,18 @@ streaming_advertised_host() {
     echo "${addr:-localhost}"
 }
 
+# The most WAL a replication slot may hold back before PostgreSQL invalidates it
+# (max_slot_wal_keep_size): POSTGRES_MAX_SLOT_WAL_KEEP_SIZE in .env, 10GB by
+# default. Digits with MB or GB, or -1 for no cap; fails on anything else, so
+# nothing unchecked reaches SQL.
+streaming_slot_wal_cap() {
+    local v
+    v=$(get_env_value POSTGRES_MAX_SLOT_WAL_KEEP_SIZE 2>/dev/null || true)
+    v=${v:-10GB}
+    [[ "$v" =~ ^([0-9]+(MB|GB)|-1)$ ]] || return 1
+    echo "$v"
+}
+
 # kafka.env and kafka-ui.env, in <dir>: the settings made from .env on every
 # install and update (the shipped files are empty templates). Read by the
 # runtimes as environment files, never sourced.

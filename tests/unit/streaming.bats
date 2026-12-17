@@ -69,3 +69,30 @@ setup() {
     assert_file_contains "$REPO_ROOT/quadlets/postgres/ailab-postgres.container" "-c wal_level=logical"
     assert_file_contains "$REPO_ROOT/compose/postgres/compose.yaml" "-c wal_level=logical"
 }
+
+@test "the slot WAL cap is 10GB unless .env sets another" {
+    run lib 'streaming_slot_wal_cap'
+    assert_success
+    assert_output 10GB
+    write_env POSTGRES_MAX_SLOT_WAL_KEEP_SIZE=512MB
+    run lib 'streaming_slot_wal_cap'
+    assert_success
+    assert_output 512MB
+}
+
+@test "the slot WAL cap can be turned off with -1" {
+    write_env POSTGRES_MAX_SLOT_WAL_KEEP_SIZE=-1
+    run lib 'streaming_slot_wal_cap'
+    assert_success
+    assert_output -1
+}
+
+@test "a slot WAL cap that isn't digits with MB or GB is refused" {
+    local bad
+    for bad in 10 10gb 10TB "10GB'; DROP TABLE x; --" " 10GB" -2 GB; do
+        rm -f "$(env_file)"
+        write_env "POSTGRES_MAX_SLOT_WAL_KEEP_SIZE=$bad"
+        run lib 'streaming_slot_wal_cap'
+        assert_failure
+    done
+}

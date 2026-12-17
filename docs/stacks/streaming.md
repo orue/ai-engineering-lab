@@ -25,7 +25,7 @@ PostgreSQL first. Then **Install a stack → Streaming**, or:
 ./scripts/install-streaming.sh
 ```
 
-It generates `DEBEZIUM_DB_PASSWORD` and `KAFKA_UI_PASSWORD` in `.env`, creates a `debezium` role in PostgreSQL that may read the write-ahead log, and starts the three containers.
+It generates `DEBEZIUM_DB_PASSWORD` and `KAFKA_UI_PASSWORD` in `.env`, creates a `debezium` role in PostgreSQL that may read the write-ahead log, caps the WAL a replication slot may keep (below), and starts the three containers.
 
 **PostgreSQL needs `wal_level=logical`**, and changing it takes a restart. New installs have it. On a server where PostgreSQL was installed earlier, the installer offers to restart PostgreSQL (by running `./scripts/install-postgres.sh` again); **Update All** in `./scripts/update.sh` does it too. Apps using PostgreSQL lose their connections for a few seconds.
 
@@ -102,9 +102,23 @@ podman exec -e KAFKA_HEAP_OPTS=-Xmx256m ailab-kafka /opt/kafka/bin/kafka-console
 
 Each event has `op` (`r` for the first snapshot, `c` insert, `u` update, `d` delete) and the row in `after`. To get the old row in `before` too, run `ALTER TABLE customers REPLICA IDENTITY FULL`.
 
-## Replication slots fill the disk
+## Replication slots and disk space
 
-Each connector holds a replication slot in PostgreSQL, and **PostgreSQL keeps all WAL a slot hasn't read**. If a connector stops, or is deleted, the slot stays and WAL grows until the disk is full.
+Each connector holds a replication slot in PostgreSQL, and **PostgreSQL keeps the WAL a slot hasn't read**. If a connector stops, or is deleted, the slot stays and WAL grows.
+
+So the installer caps it: a slot may hold back at most **10 GB** of WAL (`max_slot_wal_keep_size`). Change it with `POSTGRES_MAX_SLOT_WAL_KEEP_SIZE` in `.env` (digits with `MB` or `GB`, or `-1` for no cap), then run the installer again. It takes effect without restarting PostgreSQL. A value in any other form is refused, and the cap is left as it was.
+
+When a slot hits the cap, PostgreSQL invalidates it (`wal_status` becomes `lost`) and frees the WAL. Its connector fails: the changes it missed are gone, and it can't resume. To recover, start it over with a fresh snapshot of the tables:
+
+```bash
+curl -s -X DELETE http://localhost:8083/connectors/customers
+```
+
+```sql
+SELECT pg_drop_replication_slot('customers');
+```
+
+Then register the connector again under a **new name** (its old offsets are kept under the old one). Its first events are a snapshot (`op` `r`) of every row.
 
 When you're done with a connector, delete it and drop its slot:
 
@@ -116,10 +130,10 @@ curl -s -X DELETE http://localhost:8083/connectors/customers
 SELECT pg_drop_replication_slot('customers');
 ```
 
-See the slots and how much WAL each holds:
+See the slots, how much WAL each holds, and whether one was lost:
 
 ```sql
-SELECT slot_name, active, pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)) FROM pg_replication_slots;
+SELECT slot_name, active, wal_status, pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)) FROM pg_replication_slots;
 ```
 
 Removing the streaming stack doesn't drop slots. Drop them first.
@@ -137,7 +151,7 @@ Removing the streaming stack doesn't drop slots. Drop them first.
 
 ## Back up and remove
 
-The backup has the `ailab-kafka-data` volume, saved while Kafka runs: a message written during the backup may be cut off. Connector settings are in that volume too. The `debezium` role is in the PostgreSQL dump. Untested for restore.
+The backup has the `ailab-kafka-data` volume, saved while Kafka runs: a message written during the backup may be cut off. Connector settings are in that volume too. The `debezium` role is in the PostgreSQL dump. The slot cap is in the PostgreSQL volume, not the dump: after restoring from the dump, run the installer again. Untested for restore.
 
 A PostgreSQL restore doesn't bring back replication slots. Afterwards, delete the connectors and register them again under new names, so each starts with a fresh snapshot.
 
@@ -152,7 +166,8 @@ Delete everything removes the volume, but not the `debezium` role or the slots. 
 | "permission denied for table" | `GRANT SELECT ON <table> TO debezium` |
 | A client outside the server times out after connecting | It can't reach the advertised address. Set `KAFKA_ADVERTISED_HOST` in `.env` and run the installer again |
 | A container can't reach `ailab-kafka:29092` | It isn't on `ailab-net`. Use `<server>:9092` |
-| The disk fills up | A replication slot nobody reads. See above |
+| The disk fills up | A replication slot nobody reads, with the cap off or set high. See above |
+| Connector fails with "invalidated" or "requested WAL segment has already been removed" | Its slot hit the cap. Start it over (above) |
 
 ## For production
 

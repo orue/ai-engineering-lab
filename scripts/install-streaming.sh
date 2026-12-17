@@ -52,12 +52,27 @@ if [ "$(service_state ailab-postgres.service)" = running ]; then
     fi
     echo "Preparing the debezium role in PostgreSQL..."
     ensure_pg_replication_role debezium DEBEZIUM_DB_PASSWORD || exit 1
+    # A connector that stops reading keeps WAL for its slot. Cap it, so a
+    # forgotten slot is invalidated instead of filling the disk. This setting only
+    # takes a reload, and ALTER SYSTEM keeps it in the data volume.
+    if cap=$(streaming_slot_wal_cap); then
+        if pg_exec postgres "ALTER SYSTEM SET max_slot_wal_keep_size = '$cap'" >/dev/null \
+            && pg_exec postgres "SELECT pg_reload_conf()" >/dev/null; then
+            echo "  max_slot_wal_keep_size = $cap"
+        else
+            ui_warning "Couldn't set max_slot_wal_keep_size in PostgreSQL."
+        fi
+    else
+        ui_warning "POSTGRES_MAX_SLOT_WAL_KEEP_SIZE in .env isn't valid: use digits with MB or GB (10GB), or -1 for no cap."
+        echo "  max_slot_wal_keep_size was left as it is."
+    fi
 elif is_local_stack postgres; then
     ui_error "PostgreSQL isn't running. Install it first (menu: Install a stack → PostgreSQL), then run this again."
     exit 1
 else
     ui_warning "PostgreSQL runs on another server. There, run install-postgres.sh again (for wal_level=logical)"
     echo "  and create the role yourself: CREATE ROLE debezium WITH LOGIN REPLICATION PASSWORD '<DEBEZIUM_DB_PASSWORD from .env>'"
+    echo "  Cap the WAL a slot may keep there too: ALTER SYSTEM SET max_slot_wal_keep_size = '10GB'; SELECT pg_reload_conf();"
 fi
 
 was_installed=false
