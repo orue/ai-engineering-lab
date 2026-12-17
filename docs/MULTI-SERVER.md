@@ -40,6 +40,10 @@ Older versions kept the layout in `.ai-engineering-lab.conf` (`SERVER_COUNT`, `S
 | **Remove a server from the list** | A server is retired or gone. | While stacks are still placed on it and it's alive: migrate them first. |
 | **Leave multi-server mode** | This machine should run alone again. | To remove a different server: use Remove a server. |
 
+### Adding a second server to a single one
+
+Your current server is the "first server" below. Stacks already installed on it stay where they are, with their data: the proposed placement keeps them there. To move one afterwards, use **Migrate a stack to another server**. `git pull` on both servers first, so they run the same version.
+
 ### First server
 
 1. Install a runtime, clone the repo and copy `.env.example` to `~/.config/containers/systemd/.env` (fill in the passwords).
@@ -76,7 +80,43 @@ You then accept it, change it stack by stack, or put the stacks not yet placed o
 
 ### Then, on each server
 
-Install the stacks: **Install all stacks for this server** installs only the ones placed on it.
+Install the stacks: **Install all stacks for this server** installs only the ones placed on it. Start with the server that runs PostgreSQL, then object storage, the LLM gateway and the rest. Before that, check the [firewall rules](#firewall-rules): a service another server calls can't publish on `127.0.0.1` only.
+
+### Secrets shared between servers
+
+Each server has its own `.env`, and the installers generate any secret that's missing there. When two stacks that talk to each other are on different servers, copy these from the first server's `.env` (`~/.config/containers/systemd/.env`) to the other one, then run the installer there (again):
+
+| Copy | From the server running | To the server running |
+|------|--------------------------|------------------------|
+| `LITELLM_MASTER_KEY` | LLM gateway | JupyterLab, Pipelines |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Object storage | JupyterLab, Langfuse |
+| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST` | Langfuse | LLM gateway |
+
+### Databases when PostgreSQL is on another server
+
+The LLM gateway, Langfuse and Pipelines installers create their databases only when PostgreSQL runs on the same server. Otherwise they warn and carry on, and the service can't connect until you create them:
+
+| Stack | Role and database | Password: in that stack's `.env` |
+|-------|-------------------|----------------------------------|
+| LLM gateway | `litellm` | `LITELLM_DB_PASSWORD` |
+| Langfuse | `langfuse` | `LANGFUSE_DB_PASSWORD` |
+| Pipelines | `airflow` | `PIPELINES_DB_PASSWORD` |
+| Pipelines | `lab` | `LAB_DB_PASSWORD` |
+
+Run the installer once so it generates the password. Then, on the PostgreSQL server, open `psql` (`podman` instead of `docker` under Podman; `POSTGRES_USER` instead of `postgres` if you changed it):
+
+```bash
+docker exec -it ailab-postgres psql -U postgres
+```
+
+For each row, with the name and password from the table:
+
+```sql
+CREATE ROLE litellm WITH LOGIN PASSWORD 'the-password';
+CREATE DATABASE litellm OWNER litellm;
+```
+
+The `lab` database also needs pgvector: `\c lab`, then `CREATE EXTENSION IF NOT EXISTS vector;`. Run the installer again afterwards.
 
 ### Changing the layout
 
@@ -88,6 +128,14 @@ Install the stacks: **Install all stacks for this server** installs only the one
 - **Check every server:** `./scripts/servers.sh status` asks each one for its runtime, its stacks' states and its copy of the list, and flags a stack running on a server it isn't placed on (for example one a migration left behind).
 - **Remove a server** is also in **Set up multi-server mode** (**Multi-server — remove a server from the list**).
 - **Leave multi-server mode — back to a single server** returns this machine to single-server mode. Stacks and data stay as they are; stacks placed on other servers are not moved. It offers to take this server off the other servers' lists too (it asks one of them to remove it, and that server copies the change on). If you decline, or none can be reached, they keep listing it: run `./scripts/servers.sh remove <this server> --unplace` on one of them.
+
+### Cleaning up after leaving or removing a server
+
+Neither option moves or deletes data, and these stay behind:
+
+- **`POSTGRES_HOST` in `.env`** can still point at the other server. Delete the line, then install the stacks that use PostgreSQL again.
+- **UFW rules** added for another server: list them with `sudo ufw status numbered` (their comment starts `ai-engineering-lab: from`) and remove them with `sudo ufw delete <number>`.
+- **SSH keys:** delete the other server's line from `~/.ssh/authorized_keys`.
 
 ## Cross-Server Communication
 
