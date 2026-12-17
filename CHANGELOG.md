@@ -8,6 +8,7 @@ The entries under **Breaking** are the latest and override older ones below them
 
 ### Docs in the dashboard
 
+- The overview says whether this is a single-server or multi-server lab. A stack's two guides are now called **How to use it** and **How to connect**.
 - Each stack shows its product's icon next to its name.
 - The header shows the full AI-LAB logo, Docs comes before Learning path, and links to official documentation open in a new tab.
 - A **Docs** tab: for each stack, how to use it in the lab, how to reach it from **macOS, Windows, Debian or Fedora** ([docs/access](docs/access/README.md)), and a link to the official documentation. Run **Update containers** to get it. The Windows, Debian and Fedora commands haven't been tried on a real machine.

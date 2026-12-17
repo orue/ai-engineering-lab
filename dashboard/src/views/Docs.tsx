@@ -109,8 +109,8 @@ function Index({ lab }: { lab: Lab }) {
           {lab.catalog.stacks.filter((s) => s.status === "available").map((s) => (
             <li key={s.key} className="flex flex-wrap items-baseline gap-x-5 gap-y-1 py-3">
               <span className="w-56 font-mono font-semibold"><StackName stack={s} /></span>
-              <a className="underline" href={`#/docs/stacks/${s.key}`}>Use it in the lab</a>
-              <a className="underline" href={`#/docs/access/${s.key}`}>From your computer</a>
+              <a className="underline" href={`#/docs/stacks/${s.key}`}>How to use it</a>
+              <a className="underline" href={`#/docs/access/${s.key}`}>How to connect</a>
               <Official stack={s} />
             </li>
           ))}
@@ -173,7 +173,7 @@ function Page({ lab, path, params, setParam }: Props) {
       <p className="mb-4"><a className="underline" href="#/docs">All docs</a></p>
       {stack && (
         <nav aria-label={`${stack.name} documentation`} className="mb-5 flex flex-wrap items-baseline gap-x-5 gap-y-2 border-b border-line pb-3">
-          {[["stacks", "Use it in the lab"], ["access", "From your computer"]].map(([id, label]) => (
+          {[["stacks", "How to use it"], ["access", "How to connect"]].map(([id, label]) => (
             <a key={id} href={`#/docs/${id}/${stack.key}`} aria-current={section === id ? "page" : undefined}
               className={section === id ? "border-b-2 border-accent font-semibold" : "text-muted"}>
               {label}

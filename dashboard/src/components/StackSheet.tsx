@@ -62,8 +62,8 @@ function Body({ lab, stack }: { lab: Lab; stack: Stack }) {
       <ul className="mt-4 space-y-1">
         {stack.status === "available" && (
           <>
-            <li><a className="underline" href={`#/docs/stacks/${stack.key}`}>Use it in the lab</a></li>
-            <li><a className="underline" href={`#/docs/access/${stack.key}`}>From your computer</a></li>
+            <li><a className="underline" href={`#/docs/stacks/${stack.key}`}>How to use it</a></li>
+            <li><a className="underline" href={`#/docs/access/${stack.key}`}>How to connect</a></li>
           </>
         )}
         {stack.docs_url.startsWith("https://") && (
