@@ -54,9 +54,10 @@ if ! stack_external object-storage; then
         ui_error "Garage isn't running. Start it (or install object storage), then run this again."
         exit 1
     else
-        ui_warning "Garage runs on another server: create the '$BUCKET' bucket there, if it isn't yet:"
-        echo "  $([ "$AI_ENGINEERING_LAB_RUNTIME" = docker ] && echo docker || echo podman) exec ailab-garage /garage bucket create $BUCKET"
-        echo "  ... exec ailab-garage /garage bucket allow --read --write --owner $BUCKET --key <S3_ACCESS_KEY_ID>"
+        ui_warning "Garage runs on another server: if the '$BUCKET' bucket isn't there yet, create it there"
+        echo "  (docker instead of podman under Docker):"
+        echo "    podman exec ailab-garage /garage bucket create $BUCKET"
+        echo "    podman exec ailab-garage /garage bucket allow --read --write --owner $BUCKET --key <S3_ACCESS_KEY_ID>"
     fi
 fi
 

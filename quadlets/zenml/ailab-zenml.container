@@ -1,4 +1,5 @@
 # Managed by ai-engineering-lab: ailab-zenml.container
+# cspell:words zenml zenmldocker zenconfig
 # The ZenML server keeps pipelines, runs, stacks and secrets in SQLite on
 # ailab-zenml-data (ZenML's server supports only MySQL and SQLite, not
 # PostgreSQL). Artifacts go in the zenml bucket in object storage, written by
