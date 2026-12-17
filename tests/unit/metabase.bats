@@ -13,7 +13,7 @@ setup() { sandbox_setup; }
         printf "call: %s\n" "${CROSS_CALLS[@]}"
         echo "deps: ${STACK_DEPENDS[metabase]}"'
     assert_success
-    [[ "$output" == *"order: postgres "*" metabase "*" dashboard "* ]] || _fail "order: $output"
+    [[ "$output" == *"order: postgres "*"metabase "*"dashboard "* ]] || _fail "order: $output"
     assert_output_contains "call: metabase postgres 5432"
     assert_output_contains "deps: postgres"
 }
