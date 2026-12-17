@@ -2,13 +2,13 @@
 
 What you can install, what each stack is for, and what to open once Tier 1 is up. Every stack runs on either container runtime, with the same container, volume and network names, all prefixed `ailab-`.
 
-The catalog has 20 stacks in three tiers. 13 can be installed today; the other seven are **planned**: they are listed as *coming soon* and can't be selected.
+The catalog has 20 stacks in three tiers. 17 can be installed today; the other three are **planned**: they are listed as *coming soon* and can't be selected.
 
 | Tier | Available | Planned |
 |---|---|---|
 | **1: minimum** | PostgreSQL, Object storage, LLM gateway, JupyterLab, Dashboard | |
 | **2: recommended** | Langfuse, Pipelines (Airflow + dbt), Monitoring, Monitoring agent | |
-| **Optional** | Metabase, n8n, Open WebUI, Qdrant | Lakehouse, Streaming, vLLM, MLflow, Forgejo, MongoDB, ZenML |
+| **Optional** | Metabase, n8n, Open WebUI, Qdrant, MongoDB, Streaming, MLflow, Forgejo | Lakehouse, vLLM, ZenML |
 
 Tier 1 needs no GPU and no API keys. By the catalog's estimates it uses about 12 GB of RAM, so plan on a 16 GB server; an 8 GB one gets **Tier 1 lite** (a smaller model, no JupyterLab), and a 4 GB one only the data stacks and the dashboard.
 
@@ -27,6 +27,10 @@ Tier 1 needs no GPU and no API keys. By the catalog's estimates it uses about 12
 | **n8n** | ailab-n8n | 5678 | Visual workflow automation. Workflows and credentials are in PostgreSQL (an `n8n` database), encrypted with `N8N_ENCRYPTION_KEY` in `.env`: lose it and the credentials can't be read. Make the owner account on the first visit; on a LAN set `N8N_URL` | Step Functions |
 | **Open WebUI** | ailab-open-webui | 8080 | A chat page for the models behind LiteLLM, with its master key. The first account made becomes the admin | none |
 | **Qdrant** | ailab-qdrant | 6333, 6334 (gRPC) | A vector database with a web UI at `/dashboard`. API key: `QDRANT_API_KEY` in `.env` | OpenSearch / Pinecone |
+| **MongoDB** | ailab-mongodb | 27017 | MongoDB 9.0, a document database. No web UI: use Compass or `mongosh` on your own computer. Login `admin`, password `MONGO_INITDB_ROOT_PASSWORD` in `.env`. Needs AVX (x86_64) or ARMv8.2 | DocumentDB |
+| **Streaming** | ailab-kafka, ailab-kafka-connect, ailab-kafka-ui | 9092, 8083, 8086 | Kafka 4 (KRaft, one node), Kafka Connect with Debezium for change data capture from PostgreSQL, and Kafka UI (login `admin` / `KAFKA_UI_PASSWORD`). Turns on `wal_level=logical` in PostgreSQL | MSK + DMS |
+| **MLflow** | ailab-mlflow | 5000 | Experiment tracking and a model registry, in an image built on the server. Runs and models in PostgreSQL (an `mlflow` database), files in the `mlflow` bucket. No login | SageMaker / Vertex AI |
+| **Forgejo** | ailab-forgejo (+ ailab-forgejo-runner) | 3003, 2222 (SSH) | A Git server with Actions. Data in PostgreSQL (a `forgejo` database). Admin `FORGEJO_ADMIN_USER` / `FORGEJO_ADMIN_PASSWORD` in `.env`; sign-up is off. The runner needs Podman or rootless Docker | GitHub + Actions |
 
 Each stack has a guide in [docs/stacks/](stacks/), and [docs/guides/getting-started.md](guides/getting-started.md) walks through a first install. What has been tested on a real server is in [docs/guides/status.md](guides/status.md).
 

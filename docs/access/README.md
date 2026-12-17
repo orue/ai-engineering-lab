@@ -13,6 +13,15 @@ Every service you can reach, and how to get there from a Mac, a Windows PC or a 
 | Langfuse | `http://<server>:3001` |
 | Airflow | `http://<server>:8085` |
 | Grafana | `http://<server>:3000` |
+| Metabase | `http://<server>:3002` |
+| n8n | `http://<server>:5678` |
+| Open WebUI | `http://<server>:8080` |
+| Qdrant | `http://<server>:6333/dashboard` |
+| MongoDB | `<server>:27017` |
+| Kafka | `<server>:9092` |
+| Kafka UI | `http://<server>:8086` |
+| MLflow | `http://<server>:5000` |
+| Forgejo | `http://<server>:3003`, SSH on 2222 |
 
 On the same network, open these directly. From elsewhere, or when the lab only listens on the server itself, use an SSH tunnel and put `localhost` in place of `<server>`. More in [Accessing the lab](../guides/accessing-the-lab.md).
 

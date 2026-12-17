@@ -40,6 +40,10 @@ Guides for the lab. Start with the project [README](../README.md) for what it is
 | n8n | [stacks/n8n.md](stacks/n8n.md) |
 | Open WebUI | [stacks/open-webui.md](stacks/open-webui.md) |
 | Qdrant | [stacks/qdrant.md](stacks/qdrant.md) |
+| MongoDB | [stacks/mongodb.md](stacks/mongodb.md) |
+| Streaming (Kafka + Debezium) | [stacks/streaming.md](stacks/streaming.md) |
+| MLflow | [stacks/mlflow.md](stacks/mlflow.md) |
+| Forgejo | [stacks/forgejo.md](stacks/forgejo.md) |
 | Planned stacks | [stacks/coming-soon.md](stacks/coming-soon.md) |
 
 ## Reference
