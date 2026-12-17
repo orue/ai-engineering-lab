@@ -1,5 +1,7 @@
 # MongoDB
 
+<!-- cspell:words Haswell pymongo -->
+
 A document database. Instead of tables with fixed columns, it stores JSON-like documents, and each one can have its own fields. Good for data whose shape changes, or that arrives as JSON from an API.
 
 **Not verified on a real server.** This page follows the installer and definitions, and a local Docker run.

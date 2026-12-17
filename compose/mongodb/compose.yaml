@@ -2,6 +2,7 @@
 # Deployed by scripts/install-mongodb.sh as project "mongodb"; mongodb.env (the
 # root user and password) is written next to this file from .env. Keep names
 # and image tags in sync with the quadlets.
+# cspell:words configdb tmpfs
 name: mongodb
 
 services:

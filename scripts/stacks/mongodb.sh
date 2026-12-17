@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # mongodb: a document database. Loaded by lib-ai-engineering-lab.sh.
 # shellcheck disable=SC2034
-# cspell:words INITDB
+# cspell:words INITDB Haswell
 
 # Catalog
 STACK_STATUS["mongodb"]=available

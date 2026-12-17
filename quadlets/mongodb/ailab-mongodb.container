@@ -2,6 +2,7 @@
 # The root user and password are in mongodb.env, which install-mongodb.sh
 # writes from .env. MongoDB creates the user only on an empty volume.
 # The ping needs no login, so the health check works without the password.
+# cspell:words configdb tmpfs Tmpfs
 [Unit]
 Description=MongoDB document database
 After=ailab-mongodb-network.service ailab-mongodb-data-volume.service
