@@ -1770,11 +1770,7 @@ backup_remote_menu() {
             1)
                 if [ -z "$remote" ]; then ui_warning "Set the destination first."; continue; fi
                 host="${remote%%:*}"
-                if [ -z "$(ls "$HOME"/.ssh/id_*.pub 2>/dev/null)" ]; then
-                    ui_confirm "No SSH key found. Create one (ed25519, no passphrase)?" "Yes" || continue
-                    mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
-                    ssh-keygen -t ed25519 -N '' -f "$HOME/.ssh/id_ed25519" || continue
-                fi
+                ensure_ssh_key || continue
                 echo "  Copying your key to $host (it asks for that account's password once)..."
                 ssh-copy-id "$host" || ui_error "ssh-copy-id failed — see above."
                 ui_pause ;;

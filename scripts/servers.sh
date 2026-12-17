@@ -194,6 +194,8 @@ cmd_add() {
     local probe k a b their_mode=single their_this=- their_serial=0 rt_status=unknown rt=-
     registry_set_server "$name" "$addr" "$user" "$repo" || exit 1
 
+    [ "$yes" = true ] || link_server "$name" || true
+
     echo "Checking $name ($user@$addr)..."
     if probe=$(server_ssh "$name" "cd $repo && ./scripts/servers.sh --probe" </dev/null 2>/dev/null); then
         while read -r k a b; do
@@ -232,6 +234,8 @@ cmd_add() {
     save_and_push
     echo
     echo "  Next: place stacks on $name (Set up multi-server mode), then install them there."
+    [ ${#SERVER_NAMES[@]} -le 2 ] || \
+        echo "  Also run Join on $name, to set up its SSH keys with the other servers."
 }
 
 # --- remove ---
