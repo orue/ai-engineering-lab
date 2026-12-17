@@ -1,0 +1,6 @@
+# Managed by ai-engineering-lab: ailab-mongodb-data.volume
+[Volume]
+VolumeName=ailab-mongodb-data
+
+[Install]
+WantedBy=default.target
