@@ -1,6 +1,6 @@
 # vLLM
 
-<!-- cspell:words vllm Qwen AWQ Turing -->
+<!-- cspell:words vllm Qwen AWQ Turing huggingface -->
 
 Serves one model on your NVIDIA GPU, faster than Ollama when several requests come at once. You call it through the same LiteLLM gateway as Ollama, as the model `vllm`.
 

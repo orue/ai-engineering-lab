@@ -1,4 +1,5 @@
 # Managed by ai-engineering-lab: ailab-vllm.container
+# cspell:words huggingface
 # Not published: LiteLLM calls it over ailab-net. install-vllm.sh adds
 # AddDevice=nvidia.com/gpu=all to the deployed copy (CDI). Model weights are
 # downloaded into the cache volume on first start, which can take a while.
