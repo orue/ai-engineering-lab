@@ -1,7 +1,7 @@
 # Lakehouse — Docker Compose equivalent of quadlets/lakehouse/. Deployed by
 # scripts/install-lakehouse.sh as project "lakehouse"; lakekeeper.env,
-# lakehouse-s3.env and lakehouse-trino.properties are written next to this
-# file. Lakekeeper's migration runs from compose.migrate.yaml, which the
+# lakehouse-s3.env, lakehouse-trino.properties and lakehouse-spark.conf are
+# written next to this file. Lakekeeper's migration runs from compose.migrate.yaml, which the
 # installer lists in .compose-files. Keep names and image tags in sync with the
 # quadlets.
 # cspell:words lakekeeper trino
@@ -68,6 +68,43 @@ services:
       - lab
     restart: unless-stopped
 
+  # Spark, as a Spark Connect server: notebooks send it work on port 15002,
+  # over ailab-net (not published: Spark Connect has no login and runs code).
+  # Its UI is published on 8087. The Iceberg jars are in ailab-spark-jars
+  # (install-lakehouse.sh downloads them); the catalog is lakehouse-spark.conf.
+  ailab-spark:
+    image: docker.io/library/spark:4.1.4-scala2.13-java21-python3-ubuntu
+    container_name: ailab-spark
+    command: /opt/spark/sbin/start-connect-server.sh
+    ports:
+      - "8087:4040"
+    extra_hosts:
+      - "host.containers.internal:host-gateway"
+    volumes:
+      - ailab-spark-jars:/opt/ailab/jars:ro
+      - ./lakehouse-spark.conf:/opt/spark/conf/spark-defaults.conf:ro
+    env_file:
+      - path: lakehouse-s3.env
+        required: false
+    environment:
+      # In the foreground, so the container lives as long as the server.
+      SPARK_NO_DAEMONIZE: "true"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs -o /dev/null http://localhost:4040/"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    depends_on:
+      - ailab-lakekeeper
+    mem_limit: 8g
+    logging:
+      driver: journald
+    networks:
+      - default
+      - lab
+    restart: unless-stopped
+
 networks:
   default:
     name: ailab-lakehouse
@@ -80,3 +117,5 @@ networks:
 volumes:
   ailab-trino-data:
     name: ailab-trino-data
+  ailab-spark-jars:
+    name: ailab-spark-jars

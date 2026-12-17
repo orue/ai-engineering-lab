@@ -64,7 +64,36 @@ copy_stack_config_files "lakehouse"
 ensure_stack_volumes "lakehouse"
 engine run --rm --user root -v ailab-trino-data:/v:Z "$HELPER_IMAGE" chown 1000:1000 /v
 
-echo "Starting Lakekeeper and Trino..."
+# Spark's Iceberg jars, into their volume: downloaded once, kept when their
+# checksum still matches, and the ones no longer listed removed. A checksum
+# that doesn't match stops the install.
+echo "Fetching Spark's Iceberg jars (about 120 MB the first time)..."
+jar_list=""
+for entry in "${LAKEHOUSE_SPARK_JARS[@]}"; do jar_list+="$entry"$'\n'; done
+if ! printf '%s' "$jar_list" | engine run --rm -i --user root -v ailab-spark-jars:/jars:Z "$HELPER_IMAGE" sh -euc '
+    keep=""
+    while read -r path sum; do
+        [ -n "$path" ] || continue
+        name=${path##*/}
+        keep="$keep $name"
+        if [ -f "/jars/$name" ] && echo "$sum  /jars/$name" | sha256sum -c -s; then continue; fi
+        wget -q -O "/jars/$name.part" "https://repo1.maven.org/maven2/$path"
+        if ! echo "$sum  /jars/$name.part" | sha256sum -c -s; then
+            rm -f "/jars/$name.part"
+            echo "$name: checksum mismatch" >&2
+            exit 1
+        fi
+        mv "/jars/$name.part" "/jars/$name"
+    done
+    for f in /jars/*; do
+        case " $keep " in *" ${f##*/} "*) ;; *) rm -f "$f" ;; esac
+    done
+    chmod 644 /jars/*'; then
+    ui_error "Couldn't fetch Spark's Iceberg jars from Maven Central."
+    exit 1
+fi
+
+echo "Starting Lakekeeper, Trino and Spark..."
 start_stack "lakehouse"
 [ "$was_installed" = false ] || apply_stack "lakehouse"
 
@@ -152,12 +181,17 @@ echo "Waiting for Trino (a minute on the first start)..."
 wait_for_container ailab-trino 240 \
     || ui_warning "Trino isn't healthy yet. Check: $(is_docker && echo 'docker logs ailab-trino' || echo 'journalctl --user -u ailab-trino.service')"
 
+echo "Waiting for Spark..."
+wait_for_container ailab-spark 180 \
+    || ui_warning "Spark isn't healthy yet. Check: $(is_docker && echo 'docker logs ailab-spark' || echo 'journalctl --user -u ailab-spark.service')"
+
 host=$(probe_host)
 echo
 ui_success "Lakehouse installed"
 echo "  Lakekeeper:  http://$host:8181/ui  (the catalog; no login: anyone who can reach it can drop tables)"
 echo "  Iceberg REST catalog: http://$(lab_endpoint lakehouse ailab-lakekeeper 8181 8181)/catalog, warehouse '$LAKEHOUSE_WAREHOUSE'"
 echo "  Trino:       http://$host:8082  (catalog 'iceberg'; any user name, no password)"
+echo "  Spark UI:    http://$host:8087  (Spark Connect: sc://ailab-spark:15002, from containers on ailab-net only)"
 echo "  Tables in:   s3://$bucket/$LAKEHOUSE_KEY_PREFIX/"
 echo "  From JupyterLab: docs/stacks/lakehouse.md"
 echo
