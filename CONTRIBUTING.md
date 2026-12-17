@@ -43,13 +43,13 @@ Deployed files (quadlets, compose files, config files, `.env`) live outside the 
 CI (`.github/workflows/lint.yml`) runs these on every push to main and every pull request. Run them first:
 
 ```bash
-shellcheck ai-engineering-lab.sh scripts/*.sh tests/*.sh tests/helpers.bash tests/unit/*.bats
+shellcheck ai-engineering-lab.sh scripts/*.sh scripts/stacks/*.sh tests/*.sh tests/helpers.bash tests/unit/*.bats
 npx --yes cspell@10.5.2 --config cspell.json --no-progress .
 for d in compose/*/; do (cd "$d" && docker compose config -q) || echo "FAIL $d"; done
 ./tests/run.sh
 ```
 
-Add real words cspell doesn't know to `cspell.json`. CI also checks every quadlet with Podman's generator (`./tests/check-quadlets.sh`), which needs Linux with Podman, so run it there if you have one. It uses the CI runner's Podman, and it doesn't catch a reference to a missing `.network` or `.volume` file (the unit tests do). On a server, check the deployed quadlets with `/usr/libexec/podman/quadlet --dryrun --user`.
+Add real words cspell doesn't know to `cspell.json`, or, in a stack's own files, to a `cspell:words` comment in that file. CI also checks every quadlet with Podman's generator (`./tests/check-quadlets.sh`), which needs Linux with Podman, so run it there if you have one. It uses the CI runner's Podman, and it doesn't catch a reference to a missing `.network` or `.volume` file (the unit tests do). On a server, check the deployed quadlets with `/usr/libexec/podman/quadlet --dryrun --user`.
 
 ## Testing on a server
 
@@ -67,7 +67,7 @@ When something fails, the useful output is `systemctl --user status <service>` a
 
 - **Strict mode:** every executable script starts with `set -euo pipefail`. `scripts/lib-ai-engineering-lab.sh` doesn't, because it's sourced and must not kill the shell that sources it.
 - **Load the library plainly:** `source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"`. Don't add `2>/dev/null || true`; a missing library should stop the script.
-- **Stack data lives in the library.** The `STACK_*` and `SERVICE_*` arrays in `lib-ai-engineering-lab.sh` are the single source of truth. Read them; don't copy them into a script.
+- **Stack data lives in the library.** The `STACK_*` and `SERVICE_*` arrays in `lib-ai-engineering-lab.sh`, `lib-recommend.sh` and the stack files in `scripts/stacks/` are the single source of truth. Read them; don't copy them into a script.
 - **Go through the runtime helpers.** Use `engine`, `service_state`, `service_ctl`, `stage_stack`, `start_stack`, `compose_cmd` and the rest instead of calling `podman`, `docker` or `systemctl` directly, so the code works on both runtimes.
 - **Never guess the runtime.** The active runtime is `RUNTIME=` in `.ai-engineering-lab.conf` and nothing else. Only `switch-runtime.sh` changes it. Only `switch-runtime.sh`, `uninstall-runtime.sh`, `reset.sh` and `update-runtime.sh --runtime` act on the inactive runtime (through `act_as_runtime`).
 - **Keep quadlets and compose files in sync:** ports, volumes, environment, health checks, image tags, and the same container, volume and network names.
@@ -80,20 +80,39 @@ When something fails, the useful output is `systemctl --user status <service>` a
 
 ## Adding a stack
 
-1. **`scripts/lib-ai-engineering-lab.sh`:** add the stack to `STACK_ORDER`, `STACK_NAMES`, `STACK_DESCRIPTIONS`, `STACK_SERVICES`, `STACK_QUADLETS`, `STACK_VOLUMES`, `STACK_IMAGES` and `STACK_SCRIPTS`; to `STACK_CONFIG_FILES` if it copies config files; and each service to `SERVICE_INFO` (name, port, protocol) and, if it has a port, `SERVICE_UFW_PORTS`. If it only works on one runtime, set `STACK_RUNTIMES[<stack>]`.
-   - **The catalog arrays are required for every stack** (the install menu, `catalog.sh` and the dashboard read them; a test fails when one is missing): `STACK_TIER` (`minimum` | `recommended` | `optional`), `STACK_RAM_MB` (steady-state estimate), `STACK_PHASE` (`1-database` … `6-mlops`, or `platform`), `STACK_DEPENDS` (stacks that must be installed first; the install flow adds them and orders by them), `STACK_ROLE` (`data` | `ai` | `platform`), `STACK_SKILLS`, `STACK_CLOUD_EQUIV`, `STACK_DOCS_URL`, `STACK_SUMMARY` (one sentence), `STACK_STATUS` (`available` | `planned`), `STACK_WEB_UI`, `STACK_BOOKS` and `STACK_BUILD` (with `STACK_BUILD_FILES` and `STACK_BASE_IMAGE` for a stack whose image is built on the server). Check the ports against every `SERVICE_INFO` entry.
-   - **So are its requirements** in `scripts/lib-recommend.sh`: `STACK_MIN_RAM_MB`, `STACK_MIN_CPU`, `STACK_DISK_GB`, `STACK_ARCH` and `STACK_GPU`. Check every image's architectures with `docker buildx imagetools inspect <image>` before setting `STACK_ARCH`, and add the stack to the table in `docs/SERVER-SCAN.md`.
-   - A stack with no installer yet can be listed in `PLANNED_STACKS` (with a name in `PLANNED_STACK_NAMES` and the catalog arrays) instead of `STACK_ORDER`: it then shows as planned in the catalog and dashboard, and nothing else knows it.
-   - Pin every image to a tag (never `:latest`), and add a database or secret the stack needs through `ensure_env_value` / `ensure_env_secret` in its installer, so servers installed earlier get it too.
+A stack that isn't one of the nine built-in ones is described by its own file, `scripts/stacks/<stack>.sh`, and lives in folders named after it. Adding one means writing only files with the stack's name in the path, so several stacks can be built at once without touching the same file. The library loads every stack file when it starts (see "Stack files" in `lib-ai-engineering-lab.sh`).
+
+### Files a stack owns
+
+- `scripts/stacks/<stack>.sh`
+- `scripts/install-<stack>.sh`
+- `quadlets/<stack>/`, `compose/<stack>/`, `configs/<stack>/`, `images/<stack>/`
+- `docs/stacks/<stack>.md`, `docs/access/<stack>.md`
+- `tests/unit/<stack>.bats`
+- `changelog.d/<stack>.md`
+
+Don't edit anything else in a stack's PR. If the stack needs a change to a shared file (the library, another stack, `.env.example`, the docs tables), list it in the PR under **Needs a shared change** and leave it for a separate PR.
+
+### Steps
+
+1. **`scripts/stacks/<stack>.sh`.** Set the stack's own keys, one per line, with the key quoted: `STACK_NAMES["<stack>"]="..."`. Start the file with `# shellcheck shell=bash` and `# shellcheck disable=SC2034`, and put words cspell doesn't know in a `# cspell:words ...` line.
+   - `STACK_STATUS`: `planned` lists it in the catalog and dashboard as coming soon and nothing else knows it; `available` makes it installable. Available stacks go into `STACK_ORDER` before the dashboard, by `STACK_PHASE` and then by name.
+   - **Catalog** (required; a test fails when one is missing): `STACK_NAMES`, `STACK_TIER` (`minimum` | `recommended` | `optional`), `STACK_RAM_MB` (steady-state estimate), `STACK_PHASE` (`1-database` … `6-mlops`, or `platform`), `STACK_ROLE` (`data` | `ai` | `platform`), `STACK_SKILLS`, `STACK_CLOUD_EQUIV`, `STACK_DOCS_URL`, `STACK_SUMMARY` (one sentence). Where they apply: `STACK_DEPENDS`, `STACK_WEB_UI`, `STACK_BOOKS`, `STACK_S3_TESTED`, and `STACK_BUILD` with `STACK_BUILD_FILES` and `STACK_BASE_IMAGE` for an image built on the server.
+   - **Requirements** (required; `lib-recommend.sh` reads them): `STACK_MIN_RAM_MB`, `STACK_MIN_CPU`, `STACK_DISK_GB`, `STACK_ARCH`, `STACK_GPU`, and `STACK_MIN_VRAM_GB` when a GPU is required. Check every image's architectures with `docker buildx imagetools inspect <image>` before setting `STACK_ARCH`.
+   - **Once it's available:** `STACK_DESCRIPTIONS`, `STACK_SERVICES`, `STACK_QUADLETS`, `STACK_VOLUMES`, `STACK_IMAGES`, `STACK_SCRIPTS`, `STACK_CONFIG_FILES` if it copies config files, and for each service `SERVICE_INFO` (name, port, protocol) and, if it has a port, `SERVICE_UFW_PORTS`. `STACK_RUNTIMES` if it only works on one runtime. Check the ports against every `SERVICE_INFO` entry.
+   - `CROSS_CALLS+=("<caller> <called> <port>")` for each stack it calls, or that calls it, across servers.
+   - A `write_<stack>_env <dir>` function (a `-` in the name becomes `_`) if it writes a config file from this server's settings; it runs whenever the stack's config files are copied, on install and on update.
 2. **`quadlets/<stack>/`:** `.container`, `.volume` and `.network` files, named like what they create (every container, volume and network is prefixed `ailab-`), with `EnvironmentFile=%h/.config/containers/systemd/.env`. Each starts with `# Managed by ai-engineering-lab: <file name>`; without it, the quadlet can't be cleaned up as a leftover if the stack is dropped.
    - A service other stacks call also gets `Network=ailab-net.network` (compose: `networks: [default, lab]` with the external `lab` network), and its callers use `lab_endpoint`.
    - Write published ports as `PublishPort=<host>:<container>` and `- "<host>:<container>"`, so the publish address can be added when they are deployed.
 3. **`compose/<stack>/compose.yaml`:** the same containers, with matching `container_name`, volume `name:` and network names, and `.env` as an optional `env_file`.
 4. **`configs/<stack>/`** for config files beyond environment variables. A `<name>.docker.<ext>` file replaces `<name>.<ext>` under Docker.
-5. **`scripts/install-<stack>.sh`:** copy `install-postgres.sh` (prerequisites, `stage_stack`, config files or volume seeding, `start_stack`, URLs, `print_status_hint`).
-6. **`scripts/update.sh`:** nothing, unless the stack needs more than pulling its images and restarting (then add an `update_<stack>` function, like `update_dashboard`).
-7. **Where it's shown:** new settings in `.env.example`. The dashboard reads the catalog arrays; for an icon, add the stack to `dashboard/src/components/StackName.tsx` (otherwise it gets a plain box). Add `docs/stacks/<stack>.md` and `docs/access/<stack>.md` (with `## macOS`, `## Windows`, `## Debian` and `## Fedora`); the dashboard shows both.
-8. **Docs:** the stack table in docs/STACKS.md, a CHANGELOG entry, and new words in `cspell.json`.
+5. **`scripts/install-<stack>.sh`:** model it on `install-langfuse.sh` (prerequisites, secrets, `stage_stack`, config files or volume seeding, `start_stack`, URLs, `print_status_hint`). Pin every image to a tag (never `:latest`). Add settings with `ensure_env_value` / `ensure_env_secret`, so servers installed earlier get them too; a password the service stores on first start goes through `ensure_real_secret`. A database in the lab's PostgreSQL: `ensure_pg_database <name> <password .env key>`.
+6. **Docs:** `docs/stacks/<stack>.md` and `docs/access/<stack>.md` (with `## macOS`, `## Windows`, `## Debian` and `## Fedora`); the dashboard shows both. The user-facing change goes in `changelog.d/<stack>.md`, and the `.env` settings it adds in the PR description.
+
+`scripts/update.sh` needs nothing unless the stack needs more than pulling its images and restarting.
+
+Afterwards, in a separate PR: the stack tables in `docs/STACKS.md` and `docs/SERVER-SCAN.md`, `.env.example`, folding `changelog.d/` into `CHANGELOG.md`, and an icon in `dashboard/src/components/StackName.tsx` if it has none.
 
 ## Changing an image version
 
@@ -106,6 +125,7 @@ Menu entries, their help text and destructive markers are in the `MENU` array in
 ## Docs and the changelog
 
 - **README.md** is the short pitch: what the lab is, why, how to start and where to help. Everything longer goes in `docs/`; list each one in [docs/README.md](docs/README.md).
+- **changelog.d/** holds one file per stack being added, `changelog.d/<stack>.md`, with its entry in the same style, so that stack PRs don't all edit CHANGELOG.md. They are folded into CHANGELOG.md, and deleted, after those PRs are merged.
 - **CHANGELOG.md** follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/): add each user-visible change under **Unreleased**, in **Added**, **Changed**, **Fixed** or **Removed**, written for someone running the lab rather than for the code.
 
 ## Commits
