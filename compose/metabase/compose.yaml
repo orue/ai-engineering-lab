@@ -1,0 +1,48 @@
+# Metabase — Docker Compose equivalent of quadlets/metabase/. Deployed by
+# scripts/install-metabase.sh as project "metabase"; metabase.env is written
+# next to this file from .env. Keep names and image tags in sync with the quadlets.
+name: metabase
+
+services:
+  ailab-metabase:
+    image: docker.io/metabase/metabase:v0.66.1.1
+    container_name: ailab-metabase
+    ports:
+      - "3002:3000"
+    extra_hosts:
+      - "host.containers.internal:host-gateway"
+    volumes:
+      - ailab-metabase-plugins:/plugins
+    env_file:
+      - path: metabase.env
+        required: false
+    environment:
+      JAVA_OPTS: -Xmx1g
+      MB_ANON_TRACKING_ENABLED: "false"
+      MB_CHECK_FOR_UPDATES: "false"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:3000/api/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 180s
+    mem_limit: 2g
+    networks:
+      - default
+      - lab
+    logging:
+      driver: journald
+    restart: unless-stopped
+
+networks:
+  default:
+    name: ailab-metabase
+    driver: bridge
+  # Shared by the stacks, so they reach each other by container name.
+  lab:
+    name: ailab-net
+    external: true
+
+volumes:
+  ailab-metabase-plugins:
+    name: ailab-metabase-plugins

@@ -1,0 +1,7 @@
+# Managed by ai-engineering-lab: ailab-metabase.network
+[Network]
+NetworkName=ailab-metabase
+Driver=bridge
+
+[Install]
+WantedBy=default.target

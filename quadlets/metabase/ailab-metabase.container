@@ -1,0 +1,36 @@
+# Managed by ai-engineering-lab: ailab-metabase.container
+# Metabase keeps its questions, dashboards and users in the "metabase" database
+# in PostgreSQL. The MB_DB_* settings are in metabase.env, which
+# install-metabase.sh writes from .env. The volume holds database drivers.
+[Unit]
+Description=Metabase
+After=ailab-metabase-network.service ailab-metabase-plugins-volume.service ailab-postgres.service
+Requires=ailab-metabase-network.service ailab-metabase-plugins-volume.service
+
+[Container]
+ContainerName=ailab-metabase
+Image=docker.io/metabase/metabase:v0.66.1.1
+PublishPort=3002:3000
+Network=ailab-metabase.network
+Network=ailab-net.network
+PodmanArgs=--add-host=host.containers.internal:host-gateway
+Volume=ailab-metabase-plugins.volume:/plugins:Z
+EnvironmentFile=%h/.config/containers/systemd/metabase.env
+Environment=JAVA_OPTS=-Xmx1g
+Environment=MB_ANON_TRACKING_ENABLED=false
+Environment=MB_CHECK_FOR_UPDATES=false
+HealthCmd=curl -fsS http://localhost:3000/api/health || exit 1
+HealthInterval=30s
+HealthTimeout=10s
+HealthRetries=5
+HealthStartPeriod=180s
+PodmanArgs=--memory=2g
+AutoUpdate=registry
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=240
+
+[Install]
+WantedBy=default.target
