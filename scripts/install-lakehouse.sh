@@ -70,6 +70,7 @@ engine run --rm --user root -v ailab-trino-data:/v:Z "$HELPER_IMAGE" chown 1000:
 echo "Fetching Spark's Iceberg jars (about 120 MB the first time)..."
 jar_list=""
 for entry in "${LAKEHOUSE_SPARK_JARS[@]}"; do jar_list+="$entry"$'\n'; done
+# shellcheck disable=SC2016  # the script runs in the helper container
 if ! printf '%s' "$jar_list" | engine run --rm -i --user root -v ailab-spark-jars:/jars:Z "$HELPER_IMAGE" sh -euc '
     keep=""
     while read -r path sum; do

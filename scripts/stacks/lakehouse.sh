@@ -4,7 +4,7 @@
 # Connect server) for DataFrames.
 # Loaded by lib-ai-engineering-lab.sh.
 # shellcheck disable=SC2034
-# cspell:words lakekeeper trino
+# cspell:words lakekeeper trino trinodb nonroot
 
 # Catalog
 STACK_STATUS["lakehouse"]=available

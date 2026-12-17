@@ -4,7 +4,7 @@
 # written next to this file. Lakekeeper's migration runs from compose.migrate.yaml, which the
 # installer lists in .compose-files. Keep names and image tags in sync with the
 # quadlets.
-# cspell:words lakekeeper trino
+# cspell:words lakekeeper trino trinodb nonroot
 name: lakehouse
 
 services:

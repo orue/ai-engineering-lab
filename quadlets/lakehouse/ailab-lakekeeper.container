@@ -1,4 +1,5 @@
 # Managed by ai-engineering-lab: ailab-lakekeeper.container
+# cspell:words nonroot
 # Lakekeeper, the Iceberg REST catalog. It keeps the catalog in the
 # "lakekeeper" database in PostgreSQL (settings in lakekeeper.env, which
 # install-lakehouse.sh writes from .env) and the tables in the lakehouse

@@ -1,4 +1,5 @@
 # Managed by ai-engineering-lab: ailab-trino.container
+# cspell:words trinodb
 # Trino, SQL over the Iceberg tables. Its one catalog, "iceberg", is
 # lakehouse-trino.properties: Lakekeeper's warehouse, with the S3 key read
 # from the environment (lakehouse-s3.env, written from .env). No login.
