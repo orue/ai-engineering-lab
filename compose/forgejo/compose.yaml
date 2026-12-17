@@ -1,0 +1,43 @@
+# Forgejo — Docker Compose equivalent of quadlets/forgejo/. Deployed by
+# scripts/install-forgejo.sh as project "forgejo"; forgejo.env is written next
+# to this file from .env. Keep names and image tags in sync with the quadlets.
+name: forgejo
+
+services:
+  ailab-forgejo:
+    image: data.forgejo.org/forgejo/forgejo:17.0.3-rootless
+    container_name: ailab-forgejo
+    ports:
+      - "3003:3000"
+      - "2222:2222"
+    volumes:
+      - ailab-forgejo-data:/var/lib/gitea
+    env_file:
+      - path: forgejo.env
+        required: false
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:3000/api/healthz"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+    mem_limit: 1g
+    logging:
+      driver: journald
+    networks:
+      - default
+      - lab
+    restart: unless-stopped
+
+networks:
+  default:
+    name: ailab-forgejo
+    driver: bridge
+  # Shared by the stacks, so they reach each other by container name.
+  lab:
+    name: ailab-net
+    external: true
+
+volumes:
+  ailab-forgejo-data:
+    name: ailab-forgejo-data

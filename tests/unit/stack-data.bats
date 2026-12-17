@@ -63,7 +63,8 @@ quadlet_mounts() {
 # A small reader for the layout these files use (two-space indents, block
 # style); the test image has no YAML parser.
 
-compose_file() { echo "$REPO_ROOT/compose/$1/compose.yaml"; }
+# COMPOSE_NAME picks an override file (compose.gpu.yaml, ...) instead.
+compose_file() { echo "$REPO_ROOT/compose/$1/${COMPOSE_NAME:-compose.yaml}"; }
 
 compose_services() {
     awk '/^[^ #]/ { top = $1; next }
@@ -258,11 +259,17 @@ each_shared() {
         assert_equal "podman $stack: $mounted" \
             "podman $stack: $(items "${STACK_CONFIG_FILES[$stack]:-}" | sorted)"
 
-        mounted=$(for svc in $(compose_services "$stack"); do
-            compose_mounts "$stack" "$svc"
-        done | sed -n 's|^\./\([^ ]*\) .*|\1|p' | sorted)
-        mounted=$({ echo "$mounted"; for svc in $(compose_services "$stack"); do
-            compose_field "$stack" "$svc" env_file | sed -n 's/^- path: //p'
+        # Override files count too: the Forgejo runner is only in
+        # compose.runner.yaml (the compose.gpu.yaml files mount no config).
+        mounted=$(for f in "$REPO_ROOT/compose/$stack"/compose*.yaml; do
+            for svc in $(COMPOSE_NAME="${f##*/}" compose_services "$stack"); do
+                COMPOSE_NAME="${f##*/}" compose_mounts "$stack" "$svc"
+            done
+        done | sed -n 's|^\./\([^ ]*\) .*|\1|p' | sort -u | sorted)
+        mounted=$({ echo "$mounted"; for f in "$REPO_ROOT/compose/$stack"/compose*.yaml; do
+            for svc in $(COMPOSE_NAME="${f##*/}" compose_services "$stack"); do
+                COMPOSE_NAME="${f##*/}" compose_field "$stack" "$svc" env_file | sed -n 's/^- path: //p'
+            done
         done | grep -vx '\.env' | sort -u; } | sed '/^$/d' | sorted)
         assert_equal "docker $stack: $mounted" \
             "docker $stack: $(items "${STACK_CONFIG_FILES[$stack]:-}" | sorted)"
@@ -509,12 +516,42 @@ same_command_and_hosts() {
     done
 }
 
+# The one exception is the Forgejo Actions runner, which starts a container
+# per job through the engine. It runs only where the engine is rootless, gets
+# the socket of the user who runs the lab, and never passes it on to jobs
+# (forgejo.bats checks the jobs' settings).
+SOCKET_EXEMPT="ailab-forgejo-runner"
+SOCKET_PATTERN='docker\.sock|podman\.sock|/var/run/docker|/run/podman'
+
 @test "no container mounts a container runtime socket" {
     local f
     for f in "$REPO_ROOT"/quadlets/*/*.container "$REPO_ROOT"/compose/*/*.yaml; do
-        if grep -E 'docker\.sock|podman\.sock|/var/run/docker|/run/podman' "$f" | grep -vq '^ *#'; then
+        # Checked by name below; the file holds nothing else.
+        case "${f##*/}" in "$SOCKET_EXEMPT.container" | compose.runner.yaml) continue ;; esac
+        if grep -E "$SOCKET_PATTERN" "$f" | grep -vq '^ *#'; then
             _fail "$f mounts a runtime socket"
         fi
+    done
+}
+
+@test "the Forgejo runner gets only the user's own socket, and is the only container there" {
+    local f="$REPO_ROOT/quadlets/forgejo/$SOCKET_EXEMPT.container" src
+    local c="$REPO_ROOT/compose/forgejo/compose.runner.yaml"
+    assert_equal "$(qvals "$f" ContainerName)" "$SOCKET_EXEMPT"
+    assert_equal "$(COMPOSE_NAME=compose.runner.yaml compose_services forgejo)" "$SOCKET_EXEMPT"
+    # The host side of every socket mount is the user's runtime directory:
+    # never root's daemon (/var/run/docker.sock, /run/docker.sock).
+    while IFS=: read -r src _; do
+        [[ "$src" =~ $SOCKET_PATTERN ]] || continue
+        [[ "$src" == "%t/"* ]] || _fail "podman: runner socket from $src"
+    done < <(qvals "$f" Volume)
+    while IFS=: read -r src _; do
+        [[ "$src" =~ $SOCKET_PATTERN ]] || continue
+        # shellcheck disable=SC2016  # a literal ${...}, as compose spells it
+        [[ "$src" == '${XDG_RUNTIME_DIR'* ]] || _fail "docker: runner socket from $src"
+    done < <(COMPOSE_NAME=compose.runner.yaml compose_list forgejo "$SOCKET_EXEMPT" volumes)
+    for src in /var/run/docker.sock /run/docker.sock; do
+        ! grep -v '^ *#' "$f" "$c" | grep -E "(=|- )$src:" || _fail "the runner mounts $src"
     done
 }
 

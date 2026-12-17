@@ -1,0 +1,25 @@
+# The Forgejo Actions runner, under rootless Docker only. install-forgejo.sh
+# lists this file in .compose-files there; under rootful Docker the socket is
+# root's, so there is no runner. Keep in sync with
+# quadlets/forgejo/ailab-forgejo-runner.container.
+services:
+  ailab-forgejo-runner:
+    image: data.forgejo.org/forgejo/runner:13.3.0
+    container_name: ailab-forgejo-runner
+    command: ["forgejo-runner", "daemon", "--config", "/data/runner.yaml"]
+    # Root in a rootless Docker container is the user who runs the lab, who
+    # owns the socket. Jobs never get the socket (forgejo-runner.yaml).
+    user: "0:0"
+    environment:
+      DOCKER_HOST: unix:///var/run/docker.sock
+    volumes:
+      - ${XDG_RUNTIME_DIR:?rootless Docker needs XDG_RUNTIME_DIR}/docker.sock:/var/run/docker.sock
+      - ./forgejo-runner.yaml:/data/runner.yaml:ro
+    depends_on:
+      - ailab-forgejo
+    mem_limit: 512m
+    logging:
+      driver: journald
+    networks:
+      - default
+    restart: unless-stopped

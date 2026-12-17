@@ -1,0 +1,33 @@
+# Managed by ai-engineering-lab: ailab-forgejo.container
+# Settings are in forgejo.env, which install-forgejo.sh writes from .env.
+# Users, issues and the like are in the forgejo database in PostgreSQL; the
+# volume keeps the Git repositories, app.ini and attachments.
+[Unit]
+Description=Forgejo Git server
+After=ailab-forgejo-network.service ailab-forgejo-data-volume.service
+Requires=ailab-forgejo-network.service ailab-forgejo-data-volume.service
+
+[Container]
+ContainerName=ailab-forgejo
+Image=data.forgejo.org/forgejo/forgejo:17.0.3-rootless
+PublishPort=3003:3000
+PublishPort=2222:2222
+Network=ailab-forgejo.network
+Network=ailab-net.network
+Volume=ailab-forgejo-data.volume:/var/lib/gitea:Z
+EnvironmentFile=%h/.config/containers/systemd/forgejo.env
+HealthCmd=curl -fsS http://localhost:3000/api/healthz
+HealthInterval=30s
+HealthTimeout=10s
+HealthRetries=5
+HealthStartPeriod=120s
+PodmanArgs=--memory=1g
+AutoUpdate=registry
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target
