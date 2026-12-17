@@ -99,7 +99,7 @@ Keep data keeps the volume. Delete everything removes it.
 | `401 Unauthorized` | Wrong or missing key. It's `QDRANT_API_KEY` in `.env` |
 | `KeyError: 'QDRANT_API_KEY'` in JupyterLab | Recreate JupyterLab ([above](#use-it-from-jupyterlab)) |
 | Killed, or restarts under load | The 2 GB limit. Use smaller collections or on-disk storage |
-| gRPC from your computer fails | Port 6334 isn't opened in the firewall. Use REST, or a tunnel ([access guide](../access/qdrant.md)) |
+| gRPC from your computer fails | Port 6334 isn't open. Open Qdrant again with `./scripts/ufw-setup.sh`: the rule is now `6333,6334/tcp`. An older `6333/tcp` rule can stay. Or use a tunnel ([access guide](../access/qdrant.md)) |
 
 ## For production
 

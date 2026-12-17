@@ -25,7 +25,7 @@ STACK_SCRIPTS["qdrant"]="install-qdrant.sh"
 STACK_CONFIG_FILES["qdrant"]="qdrant.env"
 # 6333 is HTTP (REST API and the web UI), 6334 gRPC.
 SERVICE_INFO["ailab-qdrant.service"]="Qdrant:6333:http"
-SERVICE_UFW_PORTS["ailab-qdrant.service"]="6333/tcp"
+SERVICE_UFW_PORTS["ailab-qdrant.service"]="6333,6334/tcp"
 
 # Hardware requirements (lib-recommend.sh)
 STACK_MIN_RAM_MB["qdrant"]=512

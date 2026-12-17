@@ -2,7 +2,7 @@
 
 Open `http://<server>:6333/dashboard` in a browser. It asks for an API key: paste `QDRANT_API_KEY` from `.env`.
 
-Your own code uses `http://<server>:6333` with the same key. gRPC (port 6334) isn't opened in the firewall, so from your computer use REST, or tunnel both ports.
+Your own code uses `http://<server>:6333` with the same key, or gRPC on port 6334. Opening Qdrant in the firewall (`./scripts/ufw-setup.sh`) opens both ports.
 
 Can't reach it? Use the tunnel below and open `http://localhost:6333/dashboard` instead.
 

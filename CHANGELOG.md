@@ -13,7 +13,7 @@ All optional. Install them with **Install a stack** or their `./scripts/install-
 - **Metabase** (port 3002): charts and dashboards over your data. It keeps its own data in a `metabase` database in PostgreSQL. Make the admin account in the browser on the first visit.
 - **n8n** (port 5678): workflow automation. It keeps its workflows and credentials in a new `n8n` database in PostgreSQL. You make the owner account on your first visit. Its encryption key is `N8N_ENCRYPTION_KEY` in `.env`: lose it and the saved credentials can't be read, so keep `BACKUP_STATE` on.
 - **Open WebUI** (port 8080): a chat page for the models behind the LLM gateway. It talks to LiteLLM only, with its master key; the first account made becomes the admin. Adds `WEBUI_SECRET_KEY` to `.env`.
-- **Qdrant**, a vector database. Web UI at `http://<server>:6333/dashboard`, REST on 6333, gRPC on 6334. The installer makes `QDRANT_API_KEY` in `.env`; JupyterLab and Pipelines on other servers can reach it on 6333. See [docs/stacks/qdrant.md](docs/stacks/qdrant.md).
+- **Qdrant**, a vector database. Web UI at `http://<server>:6333/dashboard`, REST on 6333, gRPC on 6334; its firewall rule opens both. The installer makes `QDRANT_API_KEY` in `.env`; JupyterLab and Pipelines on other servers can reach it on 6333. See [docs/stacks/qdrant.md](docs/stacks/qdrant.md).
 
 ### Docs in the dashboard
 
