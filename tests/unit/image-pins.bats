@@ -537,3 +537,38 @@ PGADMIN=docker.io/dpage/pgadmin4:9.20
     assert_equal "$(cat "$(pins)")" "$PGADMIN docker.io/dpage/pgadmin4:latest"
     assert_file_contains "$QUADLET_DIR/ailab-postgres.container" "Image=$PG"
 }
+
+# ── MongoDB's version ─────────────────────────────────────────
+
+@test "upgrade doesn't change MongoDB's version, and says how to upgrade it" {
+    use_runtime podman
+    local ref
+    ref=$(grep -h '^Image=' "$REPO_ROOT"/quadlets/mongodb/*.container)
+    ref=${ref#Image=}
+    [[ "$ref" == docker.io/library/mongo:* ]]
+    # The stack file and the compose file name the same image.
+    run lib 'echo "${STACK_IMAGES[mongodb]}"'
+    assert_output "$ref"
+    assert_file_contains "$REPO_ROOT/compose/mongodb/compose.yaml" "image: $ref"
+    for ref in "$ref" docker.io/library/mongo:10.0.1; do
+        run upgrade 'upgrade_image "$1"' "$ref"
+        assert_success
+        assert_output_contains "Keeping $ref"
+        assert_output_contains "docs/stacks/mongodb.md"
+    done
+    refute_called "podman pull"
+    [ ! -e "$(pins)" ]
+}
+
+@test "only the database images are held" {
+    run lib 'for r in "$@"; do image_held "$r" && echo "held $r" || echo "free $r"; done' \
+        docker.io/library/mongo:9.0.9 docker.io/library/mongo-express:1.0 \
+        docker.io/library/postgres:17 docker.io/pgvector/pgvector:0.8.7-pg17-trixie \
+        docker.io/dpage/pgadmin4:9.20
+    assert_success
+    assert_output "held docker.io/library/mongo:9.0.9
+free docker.io/library/mongo-express:1.0
+held docker.io/library/postgres:17
+held docker.io/pgvector/pgvector:0.8.7-pg17-trixie
+free docker.io/dpage/pgadmin4:9.20"
+}

@@ -89,6 +89,21 @@ If JupyterLab runs on another server, use `<mongodb server>:27017`.
 - Image `mongo:9.0.9`.
 - The user and password are written from `.env` into `mongodb.env` on each install and update. Edit `.env`, not that file.
 
+## Upgrade MongoDB
+
+**Upgrade images** never changes MongoDB's version. MongoDB can only move up one major version at a time, after its feature compatibility version is set; a bigger jump leaves a volume that won't start. To upgrade by hand, do this for each major version in turn (9.0 → 10.0, then 10.0 → 11.0, …):
+
+1. Back up first ([below](#back-up-and-remove)).
+2. Set the feature compatibility version to the major version running now. In `mongosh`, as admin, the first line shows it and the second sets it:
+   ```js
+   db.adminCommand({ getParameter: 1, featureCompatibilityVersion: 1 })
+   db.adminCommand({ setFeatureCompatibilityVersion: "9.0", confirm: true })
+   ```
+3. In the repo, change the tag to the next major's latest release (`mongo:10.0.x`) in `scripts/stacks/mongodb.sh`, `quadlets/mongodb/ailab-mongodb.container` and `compose/mongodb/compose.yaml`. Commit and push, `git pull` on the server, then run `./scripts/install-mongodb.sh`. Don't use an image pin for this: if the repo's tag later changes, the pin is dropped and the server goes back to the repo's version.
+4. Check it's healthy, then set the feature compatibility version to the new major (`"10.0"`) before the next step.
+
+Read MongoDB's [upgrade notes](https://www.mongodb.com/docs/manual/release-notes/) for each version first.
+
 ## Back up and remove
 
 **Back up now** saves the data volume. Like PostgreSQL's, a volume copied while the database runs may not restore cleanly, and there is no automatic dump for MongoDB. For a clean copy, stop MongoDB first, or make a dump by hand:
