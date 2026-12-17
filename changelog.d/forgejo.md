@@ -1,0 +1,1 @@
+- **Forgejo** can be installed: a Git server on port 3003 (SSH on 2222) with its data in PostgreSQL. The installer makes the admin account (`FORGEJO_ADMIN_USER`, `FORGEJO_ADMIN_PASSWORD` in `.env`) and turns sign-up off.
