@@ -17,7 +17,7 @@ export function Path({ lab, open }: { lab: Lab; open: (s: Stack) => void }) {
   return (
     <div className="grid gap-8 md:grid-cols-[1fr_17rem]">
       <ol>
-        {lab.catalog.phases.map((phase, i) => {
+        {lab.catalog.phases.filter((p) => p !== "platform").map((phase, i) => {
           const all = lab.catalog.stacks.filter((s) => s.phase === phase);
           const installable = all.filter((s) => s.status === "available");
           const done = installable.filter(have);

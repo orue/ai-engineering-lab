@@ -74,7 +74,7 @@ emit_catalog() {
     printf '{"id":"recommended","label":"Tier 2: recommended","note":"The next step, where the server has room."},'
     printf '{"id":"optional","label":"Optional","note":"Never pre-selected."}'
     printf '],'
-    printf '"phases":["1-sql","2-pipelines","3-lakehouse","4-streaming","5-ai","6-mlops"],'
+    printf '"phases":["1-database","2-pipelines","3-lakehouse","4-streaming","5-ai","6-mlops","platform"],'
     printf '"stacks":['
     while read -r s; do
         [ "$first" = true ] || printf ','

@@ -12,8 +12,8 @@ export interface Lab {
 const STALE_AFTER_MS = 5 * 60_000;
 
 export const PHASE_LABEL: Record<string, string> = {
-  "1-sql": "SQL", "2-pipelines": "Pipelines", "3-lakehouse": "Lakehouse",
-  "4-streaming": "Streaming", "5-ai": "AI", "6-mlops": "MLOps",
+  "1-database": "Database", "2-pipelines": "Pipelines", "3-lakehouse": "Lakehouse",
+  "4-streaming": "Streaming", "5-ai": "AI", "6-mlops": "MLOps", platform: "Platform",
 };
 
 export const STATE_LABEL: Record<State, [glyph: string, word: string]> = {

@@ -4,7 +4,7 @@ For people learning the tools. A route through the lab's six learning phases, us
 
 | Phase | Topic | You can install | Coming soon |
 |---|---|---|---|
-| 1-sql | Databases and SQL | PostgreSQL + pgAdmin, Dashboard | Metabase, MongoDB |
+| 1-database | Databases and SQL | PostgreSQL + pgAdmin | Metabase, MongoDB |
 | 2-pipelines | Moving and transforming data | Pipelines (not verified) | n8n |
 | 3-lakehouse | Storage for analytics | Object storage | Lakehouse |
 | 4-streaming | Real-time data | nothing | Streaming |
@@ -17,7 +17,7 @@ The install order isn't the phase order. JupyterLab needs Object storage and the
 
 Follow [Getting started](getting-started.md). Open the Dashboard and find each stack by phase. That's your map.
 
-## 2. SQL (phase 1)
+## 2. Databases (phase 1)
 
 [PostgreSQL + pgAdmin](../stacks/postgres.md), PostgreSQL verified on Docker. In pgAdmin's Query Tool:
 
