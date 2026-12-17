@@ -28,7 +28,7 @@ For each stack: install it, run `./scripts/health.sh`, open its URL, run **Updat
 | `mongodb` | no CPU warning; Compass connects as `admin`; without the password `show dbs` is refused | [ ] | [ ] |
 | `streaming` | `SHOW wal_level` is `logical` after **Update All**; a Debezium connector from its guide is `RUNNING` and an insert shows up in Kafka UI; a Kafka client on another computer can use `<server>:9092` | [ ] | [ ] |
 | `mlflow` | a run logged from JupyterLab shows in the UI with its artifact, which is in the `mlflow` bucket; memory stays under 1 GB | [ ] | [ ] |
-| `forgejo` | log in as `ailab`; push over HTTP and SSH (2222); the workflow from its guide passes on the runner; a job can't see `/var/run/docker.sock`. Under rootful Docker there is no runner | [ ] | [ ] |
+| `forgejo` | log in as `ailab`; push over HTTP and SSH (2222); the workflow from its guide passes on the runner; a job can't see `/var/run/docker.sock`; a job with `container.options: --privileged -v /:/host` gets neither (not checked by anyone yet). Under rootful Docker there is no runner | [ ] | [ ] |
 
 - [ ] Docker rootless, at least for `monitoring-agent` and `pipelines`.
 - [ ] A server with an NVIDIA GPU: `llm` uses it, and the agent starts the GPU exporter. Skip without one.

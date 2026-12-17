@@ -30,7 +30,7 @@ Tier 1 needs no GPU and no API keys. By the catalog's estimates it uses about 12
 | **MongoDB** | ailab-mongodb | 27017 | MongoDB 9.0, a document database. No web UI: use Compass or `mongosh` on your own computer. Login `admin`, password `MONGO_INITDB_ROOT_PASSWORD` in `.env`. Needs AVX (x86_64) or ARMv8.2 | DocumentDB |
 | **Streaming** | ailab-kafka, ailab-kafka-connect, ailab-kafka-ui | 9092, 8083, 8086 | Kafka 4 (KRaft, one node), Kafka Connect with Debezium for change data capture from PostgreSQL, and Kafka UI (login `admin` / `KAFKA_UI_PASSWORD`). Turns on `wal_level=logical` in PostgreSQL | MSK + DMS |
 | **MLflow** | ailab-mlflow | 5000 | Experiment tracking and a model registry, in an image built on the server. Runs and models in PostgreSQL (an `mlflow` database), files in the `mlflow` bucket. No login | SageMaker / Vertex AI |
-| **Forgejo** | ailab-forgejo (+ ailab-forgejo-runner) | 3003, 2222 (SSH) | A Git server with Actions. Data in PostgreSQL (a `forgejo` database). Admin `FORGEJO_ADMIN_USER` / `FORGEJO_ADMIN_PASSWORD` in `.env`; sign-up is off. The runner needs Podman or rootless Docker | GitHub + Actions |
+| **Forgejo** | ailab-forgejo (+ ailab-forgejo-runner) | 3003, 2222 (SSH) | A Git server with Actions. Data in PostgreSQL (a `forgejo` database). Admin `FORGEJO_ADMIN_USER` / `FORGEJO_ADMIN_PASSWORD` in `.env`; sign-up is off. Actions need Podman or rootless Docker: rootful Docker gets no runner | GitHub + Actions |
 
 Each stack has a guide in [docs/stacks/](stacks/), and [docs/guides/getting-started.md](guides/getting-started.md) walks through a first install. What has been tested on a real server is in [docs/guides/status.md](guides/status.md).
 
