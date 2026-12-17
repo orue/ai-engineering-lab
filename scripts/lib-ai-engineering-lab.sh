@@ -431,7 +431,8 @@ declare -A SERVICE_INFO=(
     [ailab-alloy.service]="Alloy::none"
 )
 
-# UFW port rules per service
+# UFW port rules per service: its SERVICE_INFO port, then any more it publishes
+# that need opening, as one ufw port spec ("6333,6334/tcp").
 declare -A SERVICE_UFW_PORTS=(
     [ailab-postgres.service]="5432/tcp"
     [ailab-pgadmin.service]="5050/tcp"

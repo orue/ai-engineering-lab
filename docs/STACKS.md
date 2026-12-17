@@ -2,13 +2,13 @@
 
 What you can install, what each stack is for, and what to open once Tier 1 is up. Every stack runs on either container runtime, with the same container, volume and network names, all prefixed `ailab-`.
 
-The catalog has 20 stacks in three tiers. Nine can be installed today; the other 11 are **planned**: they are listed as *coming soon* and can't be selected.
+The catalog has 20 stacks in three tiers. 13 can be installed today; the other seven are **planned**: they are listed as *coming soon* and can't be selected.
 
 | Tier | Available | Planned |
 |---|---|---|
 | **1: minimum** | PostgreSQL, Object storage, LLM gateway, JupyterLab, Dashboard | |
 | **2: recommended** | Langfuse, Pipelines (Airflow + dbt), Monitoring, Monitoring agent | |
-| **Optional** | | Lakehouse, Streaming, vLLM, Qdrant, MLflow, Metabase, Forgejo, n8n, Open WebUI, MongoDB, ZenML |
+| **Optional** | Metabase, n8n, Open WebUI, Qdrant | Lakehouse, Streaming, vLLM, MLflow, Forgejo, MongoDB, ZenML |
 
 Tier 1 needs no GPU and no API keys. By the catalog's estimates it uses about 12 GB of RAM, so plan on a 16 GB server; an 8 GB one gets **Tier 1 lite** (a smaller model, no JupyterLab), and a 4 GB one only the data stacks and the dashboard.
 
@@ -23,6 +23,10 @@ Tier 1 needs no GPU and no API keys. By the catalog's estimates it uses about 12
 | **Dashboard** | ailab-dashboard | 8090 | The catalog by tier and phase: what is installed, RAM budget, what to install next | Cloud console |
 | **Monitoring** | ailab-prometheus, ailab-loki, ailab-grafana | 9090, 3100, 3000 | Prometheus (15 days of metrics), Loki (7 days of logs) and Grafana with four provisioned dashboards: Hosts, Containers, GPU, Lab stacks. Grafana's admin password is `GF_SECURITY_ADMIN_PASSWORD` in `.env`. Prometheus and Loki have no password: keep them on a private network | CloudWatch |
 | **Monitoring agent** | ailab-node-exporter, ailab-cadvisor, ailab-alloy (+ ailab-gpu-exporter with an NVIDIA GPU) | 9100, 9180, 9835 | Runs on **every** server, never placed or migrated: host and container metrics (cAdvisor reads the cgroups; no container mounts the Docker or Podman socket) and the lab's container logs from the journal to Loki | CloudWatch agent |
+| **Metabase** | ailab-metabase | 3002 | Charts and dashboards over your data. Its own data is in PostgreSQL (a `metabase` database). Make the admin account in the browser on the first visit; until then the setup page is open to anyone who can reach it | QuickSight |
+| **n8n** | ailab-n8n | 5678 | Visual workflow automation. Workflows and credentials are in PostgreSQL (an `n8n` database), encrypted with `N8N_ENCRYPTION_KEY` in `.env`: lose it and the credentials can't be read. Make the owner account on the first visit; on a LAN set `N8N_URL` | Step Functions |
+| **Open WebUI** | ailab-open-webui | 8080 | A chat page for the models behind LiteLLM, with its master key. The first account made becomes the admin | none |
+| **Qdrant** | ailab-qdrant | 6333, 6334 (gRPC) | A vector database with a web UI at `/dashboard`. API key: `QDRANT_API_KEY` in `.env` | OpenSearch / Pinecone |
 
 Each stack has a guide in [docs/stacks/](stacks/), and [docs/guides/getting-started.md](guides/getting-started.md) walks through a first install. What has been tested on a real server is in [docs/guides/status.md](guides/status.md).
 

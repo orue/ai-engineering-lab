@@ -76,5 +76,9 @@ When the database doesn't fit, nothing is recommended.
 | Monitoring | 768 | 2000 | 2 | 5 |
 | Langfuse | 3072 | 4000 | 2 | 10 |
 | Pipelines | 2048 | 3500 | 2 | 8 |
+| Metabase | 1024 | 1500 | 1 | 3 |
+| n8n | 512 | 750 | 1 | 3 |
+| Open WebUI | 512 | 1000 | 1 | 5 |
+| Qdrant | 512 | 1500 | 1 | 5 |
 
 All images have amd64 and arm64 builds; planned stacks are checked when their images are chosen. No available stack requires a GPU; vLLM (planned) does, with 8 GB of VRAM. The table lists the available stacks and the next tier; the rest are in `scripts/lib-recommend.sh`.
