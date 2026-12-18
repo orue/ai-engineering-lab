@@ -8,7 +8,7 @@ Learning this? Read top to bottom. Know the tool already? Go to [How it fits](#h
 
 | | |
 |---|---|
-| Tier / phase | 3 (optional) / 5-ai |
+| Phase | 5-ai |
 | You learn | Vector search, retrieval for RAG |
 | RAM | about 1.5 GB (hard limit 2 GB) |
 | Depends on | nothing |

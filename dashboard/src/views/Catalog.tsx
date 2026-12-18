@@ -3,29 +3,25 @@ import { Backup } from "@/components/Server";
 import { StackName } from "@/components/StackName";
 import { StateText } from "@/components/state";
 import {
-  gb, isInstalled, isStale, machine, nextStack, percent, PHASE_LABEL, ramOf, stateOn, usedRam, type Lab,
+  gb, isInstalled, isStale, machine, percent, PHASE_LABEL, ramOf, stateOn, usedRam, type Lab,
 } from "@/model";
 import type { Stack } from "@/types";
 
-export interface Filters { tier: string; role: string; planned: boolean }
+export interface Filters { role: string; planned: boolean }
 
 export function Catalog({ lab, open, filters, setFilters }: {
   lab: Lab; open: (s: Stack) => void; filters: Filters; setFilters: (f: Filters) => void;
 }) {
-  const next = nextStack(lab);
   const shown = lab.catalog.stacks.filter((s) =>
     (filters.planned || s.status === "available") &&
-    (!filters.tier || s.tier === filters.tier) &&
     (!filters.role || s.role === filters.role));
   const roles = [...new Set(lab.catalog.stacks.map((s) => s.role))];
-  const columns = lab.servers.length + 4;
+  const columns = lab.servers.length + 3;
   const anyPlanned = lab.catalog.stacks.some((s) => s.status === "planned");
 
   return (
     <>
       <div className="mb-3 flex flex-wrap items-center gap-4">
-        <Select label="Tier" value={filters.tier} onChange={(tier) => setFilters({ ...filters, tier })}
-          options={lab.catalog.tiers.map((t) => [t.id, t.label])} />
         <Select label="Role" value={filters.role} onChange={(role) => setFilters({ ...filters, role })}
           options={roles.map((r) => [r, r])} />
         {anyPlanned && (
@@ -58,7 +54,6 @@ export function Catalog({ lab, open, filters, setFilters }: {
                   </th>
                 );
               })}
-              <th scope="col">Tier</th>
               <th scope="col">RAM</th>
               <th scope="col">Cloud equivalent</th>
             </tr>
@@ -74,7 +69,6 @@ export function Catalog({ lab, open, filters, setFilters }: {
                     <tr key={s.key} className={s.status === "planned" ? "text-muted" : ""}>
                       <th scope="row">
                         <button type="button" className="text-left font-semibold underline-offset-4 hover:underline" onClick={() => open(s)}><StackName stack={s} /></button>
-                        {next?.key === s.key && <span className="ml-2 text-accent">next</span>}
                       </th>
                       {lab.servers.map((server) => {
                         const state = stateOn(lab, server, s);
@@ -86,7 +80,6 @@ export function Catalog({ lab, open, filters, setFilters }: {
                           </td>
                         );
                       })}
-                      <td className="text-muted">{s.tier}</td>
                       <td className="font-mono whitespace-nowrap">{gb(s.ram_mb)}</td>
                       <td className="text-muted">{s.cloud_equivalent}</td>
                     </tr>

@@ -5,7 +5,6 @@
 # Catalog
 STACK_STATUS["open-webui"]=planned
 STACK_NAMES["open-webui"]="Open WebUI"
-STACK_TIER["open-webui"]=optional
 STACK_RAM_MB["open-webui"]=1000
 STACK_PHASE["open-webui"]="5-ai"
 STACK_DEPENDS["open-webui"]="llm"

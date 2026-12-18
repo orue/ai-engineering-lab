@@ -6,7 +6,7 @@ Learning this? Read top to bottom. Know the tool already? Go to [How it fits](#h
 
 | | |
 |---|---|
-| Tier / phase | 1 (minimum, not in Tier 1 lite) / 5-ai |
+| Phase | 5-ai |
 | You learn | Python data analysis, agents, evaluating RAG (answering from your own documents) |
 | RAM | about 3 GB (hard limit 3 GB) |
 | Depends on | LLM gateway, PostgreSQL, Object storage |

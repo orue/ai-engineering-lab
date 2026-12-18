@@ -39,7 +39,7 @@ export function App() {
   const [view, arg = ""] = path.split("/");
   const params = new URLSearchParams(query);
   const filters: Filters = {
-    tier: params.get("tier") ?? "", role: params.get("role") ?? "", planned: params.get("planned") === "1",
+    role: params.get("role") ?? "", planned: params.get("planned") === "1",
   };
   const [theme, setTheme] = useState(
     () => storedTheme() ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"),
@@ -64,7 +64,7 @@ export function App() {
   const close = () => location.replace(hashWith({ stack: "" }));
   const setParam = (changes: Record<string, string>) => location.replace(hashWith(changes));
   const setFilters = (f: Filters) =>
-    location.replace(hashWith({ tier: f.tier, role: f.role, planned: f.planned ? "1" : "" }));
+    location.replace(hashWith({ role: f.role, planned: f.planned ? "1" : "" }));
 
   return (
     <div className="mx-auto max-w-6xl px-5 pb-16">

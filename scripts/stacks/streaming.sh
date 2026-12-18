@@ -7,7 +7,6 @@
 # Catalog
 STACK_STATUS["streaming"]=available
 STACK_NAMES["streaming"]="Streaming (Kafka + Debezium)"
-STACK_TIER["streaming"]=optional
 STACK_RAM_MB["streaming"]=4000
 STACK_PHASE["streaming"]="4-streaming"
 STACK_DEPENDS["streaming"]="postgres"

@@ -8,7 +8,7 @@ Kafka holds streams of events in topics. Debezium, running in Kafka Connect, tur
 
 | | |
 |---|---|
-| Tier / phase | optional / 4-streaming |
+| Phase | 4-streaming |
 | You learn | Kafka, change data capture, stream processing |
 | RAM | about 4 GB |
 | Depends on | PostgreSQL |

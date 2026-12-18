@@ -10,7 +10,7 @@ Learning this? Read top to bottom. Know the tools already? Go to [How it fits](#
 
 | | |
 |---|---|
-| Tier / phase | optional / 3-lakehouse |
+| Phase | 3-lakehouse |
 | You learn | Iceberg tables, a REST catalog, SQL and Spark on object storage |
 | RAM | up to about 14.5 GB (Lakekeeper 512 MB, Trino 6 GB, Spark 8 GB) |
 | Depends on | PostgreSQL, object storage |

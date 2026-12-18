@@ -10,7 +10,7 @@ Learning this? Read top to bottom. Know the tool already? Go to [How it fits](#h
 
 | | |
 |---|---|
-| Tier / phase | 3 (optional) / 1-database |
+| Phase | 1-database |
 | You learn | Document databases, NoSQL data modeling |
 | RAM | about 1 GB (hard limit 1.5 GB) |
 | Depends on | nothing |

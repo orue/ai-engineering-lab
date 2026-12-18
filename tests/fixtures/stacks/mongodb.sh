@@ -5,7 +5,6 @@
 # Catalog
 STACK_STATUS["mongodb"]=planned
 STACK_NAMES["mongodb"]="MongoDB"
-STACK_TIER["mongodb"]=optional
 STACK_RAM_MB["mongodb"]=1000
 STACK_PHASE["mongodb"]="1-database"
 STACK_ROLE["mongodb"]=data

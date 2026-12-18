@@ -22,7 +22,6 @@ stack_file() {
     cat > "$AI_ENGINEERING_LAB_STACKS_DIR/$s.sh" <<EOS
 STACK_STATUS["$s"]=$2
 STACK_NAMES["$s"]="Name of $s"
-STACK_TIER["$s"]=optional
 STACK_RAM_MB["$s"]=500
 STACK_PHASE["$s"]="$3"
 STACK_ROLE["$s"]=data

@@ -10,7 +10,7 @@ Learning this? Read top to bottom. Know the tool already? Go to [How it fits](#h
 
 | | |
 |---|---|
-| Tier / phase | 2 (recommended) / 2-pipelines |
+| Phase | 2-pipelines |
 | You learn | Orchestration (running jobs in order, on a schedule), dbt, data pipelines |
 | RAM | about 4 GB |
 | Depends on | PostgreSQL |

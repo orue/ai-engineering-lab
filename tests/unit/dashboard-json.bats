@@ -48,7 +48,7 @@ two_servers() {
     run lib 'write_dashboard_status'
     assert_success
     json_valid < "$VOLUME/status.json"
-    assert_file_contains "$VOLUME/status.json" '{"schema":1,'
+    assert_file_contains "$VOLUME/status.json" '{"schema":2,'
     assert_file_contains "$VOLUME/status.json" "\"lab_version\":\"$(cat "$REPO_ROOT/VERSION")\""
     assert_file_contains "$VOLUME/status.json" '"this_server":"box"'
     assert_file_contains "$VOLUME/status.json" '"backup":null'
@@ -75,7 +75,7 @@ two_servers() {
     run lib 'write_dashboard_status'
     assert_success
     json_valid < "$VOLUME/servers.json"
-    assert_file_contains "$VOLUME/servers.json" '{"schema":1,'
+    assert_file_contains "$VOLUME/servers.json" '{"schema":2,'
     assert_file_contains "$VOLUME/servers.json" '"mode":"single","this_server":"box"'
     assert_file_contains "$VOLUME/servers.json" '{"name":"box","address":null,"placed":[],"profile":null}'
 }
@@ -132,7 +132,7 @@ two_servers() {
 }
 
 report() {  # report [extra line...]
-    printf '%s\n' 'schema 1' 'updated 2026-01-31T12:00:00Z' 'lab_version 0.3.0' 'runtime docker' \
+    printf '%s\n' 'schema 2' 'updated 2026-01-31T12:00:00Z' 'lab_version 0.3.0' 'runtime docker' \
         'host_ram_mb 8000' 'stack monitoring-agent running' 'service ailab-alloy.service running' \
         'installed_ram_mb 500' "$@"
 }

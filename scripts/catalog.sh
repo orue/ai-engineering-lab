@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# catalog.sh — Print the stack catalog as JSON: every stack with its tier,
+# catalog.sh — Print the stack catalog as JSON: every stack with its
 # phase, role, RAM estimate, dependencies, skills, cloud equivalent, docs link,
 # summary, services (with ports), images and volumes. It is built from the
 # STACK_* arrays in lib-ai-engineering-lab.sh and needs nothing but bash.
@@ -39,7 +39,6 @@ json_stack() {
     printf '"key":%s,' "$(json_str "$s")"
     printf '"name":%s,' "$(json_str "$(catalog_name "$s")")"
     printf '"status":%s,' "$(json_str "${STACK_STATUS[$s]}")"
-    printf '"tier":%s,' "$(json_str "$(stack_tier "$s")")"
     printf '"phase":%s,' "$(json_str "${STACK_PHASE[$s]:-}")"
     printf '"role":%s,' "$(json_str "${STACK_ROLE[$s]:-}")"
     printf '"summary":%s,' "$(json_str "${STACK_SUMMARY[$s]:-}")"
@@ -69,11 +68,6 @@ emit_catalog() {
     local s first=true
     printf '{"schema":%s,"version":%s,"generated":%s,' "$DASHBOARD_SCHEMA" "$(json_str "$(cat "$PROJECT_DIR/VERSION" 2>/dev/null || echo unknown)")" \
         "$(json_str "$(date -u +%Y-%m-%dT%H:%M:%SZ)")"
-    printf '"tiers":['
-    printf '{"id":"minimum","label":"Tier 1: minimum","note":"The first step; no GPU or API keys needed."},'
-    printf '{"id":"recommended","label":"Tier 2: recommended","note":"The next step, where the server has room."},'
-    printf '{"id":"optional","label":"Optional","note":"Never pre-selected."}'
-    printf '],'
     printf '"phases":["1-database","2-pipelines","3-lakehouse","4-streaming","5-ai","6-mlops","platform"],'
     printf '"stacks":['
     while read -r s; do

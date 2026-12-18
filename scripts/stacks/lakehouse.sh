@@ -9,7 +9,6 @@
 # Catalog
 STACK_STATUS["lakehouse"]=available
 STACK_NAMES["lakehouse"]="Lakehouse (Lakekeeper, Spark, Trino)"
-STACK_TIER["lakehouse"]=optional
 STACK_RAM_MB["lakehouse"]=16000
 STACK_PHASE["lakehouse"]="3-lakehouse"
 STACK_DEPENDS["lakehouse"]="postgres,object-storage"

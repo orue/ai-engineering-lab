@@ -6,7 +6,7 @@ Builds workflows by connecting boxes in a browser: a trigger (a schedule, a webh
 
 | | |
 |---|---|
-| Tier / phase | optional / 2-pipelines |
+| Phase | 2-pipelines |
 | You learn | Workflow automation, integrations, webhooks |
 | RAM | about 750 MB |
 | Depends on | PostgreSQL |

@@ -727,11 +727,9 @@ print_checks() {
         hints+=("${n_left// /} deployed file(s) no stack uses any more: choose Uninstall / Reset → \"Remove leftovers\"")
     fi
 
-    # First run on a machine with a runtime and no stacks: suggest Tier 1.
+    # First run on a machine with a runtime and no stacks.
     if runtime_in_use && [ "$STATES_KNOWN" = true ] && [ "$RT_STATUS" = ok ] && ! any_stack_installed; then
-        local -a tier1
-        mapfile -t tier1 < <(tier1_for_server)
-        hints+=("No stacks yet: choose \"Install all stacks for this server\" to set up Tier 1 (about $(( $(stacks_ram_total "${tier1[@]}") / 1024 )) GB of RAM)")
+        hints+=("No stacks yet: choose \"Install a stack\" to pick what to set up")
     fi
 
     # The saved server scan. Only checked here: the menu never scans on its own.
@@ -1055,7 +1053,7 @@ load_recommendations() {
     else
         present=-
     fi
-    recommend_stacks "$AI_ENGINEERING_LAB_PROFILE" "$present" "$(stacks_elsewhere)" "$(external_stacks)" "${1:-false}"
+    recommend_stacks "$AI_ENGINEERING_LAB_PROFILE" "$present" "$(stacks_elsewhere)" "$(external_stacks)"
 }
 
 # Several servers: no stack is recommended anywhere. The menu says what
@@ -1083,16 +1081,16 @@ confirm_capacity() {
     [ "$warned" = false ] || ui_confirm "Install anyway?"
 }
 
-# Ask before installing what the recommendations advise against.
-confirm_not_recommended() {
+# Ask before installing what would exceed this server's capacity.
+confirm_over_capacity() {
     local stack
     local -a bad=()
     for stack in "$@"; do
-        [ "${REC_VERDICT[$stack]}" = not-recommended ] && bad+=("$stack")
+        [ "${REC_VERDICT[$stack]}" = over ] && bad+=("$stack")
     done
     [ ${#bad[@]} -gt 0 ] || return 0
     echo
-    ui_warning "Not recommended on this server:"
+    ui_warning "Over this server's capacity:"
     for stack in "${bad[@]}"; do echo "      ${STACK_NAMES[$stack]}: ${REC_REASON[$stack]}"; done
     ui_confirm "Install anyway?"
 }
@@ -1115,7 +1113,7 @@ install_stack_menu() {
     local -a labels=() cands=()
     local stack recommended=false multi=false cant=""
     multi_server_menu && multi=true
-    if load_recommendations "$multi"; then
+    if load_recommendations; then
         recommended=true
         echo
         if [ "$multi" = true ]; then
@@ -1152,7 +1150,7 @@ install_stack_menu() {
     if [ "$recommended" = true ] && [ "$multi" = true ]; then
         confirm_capacity "$stack" || { echo "  Cancelled."; return 0; }
     elif [ "$recommended" = true ]; then
-        confirm_not_recommended "$stack" || { echo "  Cancelled."; return 0; }
+        confirm_over_capacity "$stack" || { echo "  Cancelled."; return 0; }
     fi
     echo
     run_step "$SCRIPT_DIR/${STACK_SCRIPTS[$stack]}"
@@ -1174,16 +1172,12 @@ install_all() {
         is_local_stack "$stack" || continue
         stack_external "$stack" && continue
         cands+=("$stack")
-        local mark=""
         if [ "$recommended" = true ]; then
             labels+=("$(rec_label "$stack")  $(rec_group_short "$stack")")
-            [ "${REC_VERDICT[$stack]}" = recommended ] && mark=x
         else
-            labels+=("$(printf '%-34s %-8s %5s MB%s' "${STACK_NAMES[$stack]}" "$(_rec_tier_label "$stack")" \
+            labels+=("$(printf '%-34s %5s MB%s' "${STACK_NAMES[$stack]}" \
                 "${STACK_RAM_MB[$stack]}" "$(stack_installed "$stack" && echo '  [installed]')")")
-            [ "$(stack_tier "$stack")" = minimum ] && mark=x
         fi
-        [ -n "$mark" ] && preidx+=("$(( ${#cands[@]} - 1 ))")
     done
 
     local host_mb
@@ -1192,8 +1186,6 @@ install_all() {
     if [ "$recommended" = true ]; then
         multi_server_menu && show_server_capacity
         rec_overview local
-        echo
-        echo -e "  ${DIM}Recommended stacks are pre-selected.$([ "$REC_LITE" = true ] && echo ' This server gets Tier 1 lite.')${NC}"
     fi
     if [ ${#cands[@]} -eq 0 ]; then
         ui_warning "Nothing to install here: no supported stack is assigned to this server."
@@ -1250,7 +1242,7 @@ install_all() {
     echo
     if [ "$recommended" = true ]; then
         echo "  Estimated RAM with what is already installed: $total MB of the $REC_BUDGET_MB MB budget"
-        confirm_not_recommended "${todo[@]}" || { echo "  Cancelled."; return 0; }
+        confirm_over_capacity "${todo[@]}" || { echo "  Cancelled."; return 0; }
     elif [ "$host_mb" -gt 0 ]; then
         local pct=$(( total * 100 / host_mb ))
         echo "  Estimated RAM with what is already installed: $(( total / 1024 )) GB of $(( host_mb / 1024 )) GB (${pct}%)"
@@ -1680,8 +1672,8 @@ uninstall_menu() {
     local -a opts=(
         "Preview — list everything that would be removed (dry run, changes nothing)"
         "Uninstall / Reset — remove it all $DESTRUCTIVE_TAG"
-        "Start fresh with Tier 1 — preview (dry run, changes nothing)"
-        "Start fresh with Tier 1 — remove the stacks and images, then install Tier 1 $DESTRUCTIVE_TAG"
+        "Start fresh — preview (dry run, changes nothing)"
+        "Start fresh — remove the stacks and images, then install the same stacks again $DESTRUCTIVE_TAG"
     ) keys=(preview reset fresh_preview fresh)
     # Stacks dropped from the project leave their deployed files behind.
     if [ -n "$(leftover_definitions)" ]; then
@@ -1945,7 +1937,7 @@ show_about() {
 MENU=(
     "#|Stacks|"
     "install|Install a stack|Pick one stack and install or reinstall it. Stacks are grouped by what fits this server (it offers to scan first)."
-    "install_all|Install all stacks for this server|Pick the stacks assigned to this server (grouped by what fits this machine, with the recommended ones pre-selected); what they need is added and everything installs in dependency order."
+    "install_all|Install all stacks for this server|Pick the stacks assigned to this server (grouped by what fits this machine, none pre-selected); what they need is added and everything installs in dependency order."
     "remove|Remove a stack|Remove one stack. Choose whether to keep its data (volumes) or delete it."
     "#|Services|"
     "health|Health check|Show each service's state, health check and port in a table."
@@ -1981,7 +1973,7 @@ MENU=(
     "rt_remove|Remove runtime $DESTRUCTIVE_TAG|Completely uninstall Podman or Docker (shows what goes, then asks you to type its name). Deletes ALL of its containers, images and volumes, including ones made outside this project. The active runtime is blocked while stacks are installed on it; afterwards the menu offers to make the other runtime active. Safe to run again to finish."
     "#|Danger zone|"
     "restore|Restore volumes from backup $DESTRUCTIVE_TAG|Replace a stack's current data with a backup archive."
-    "reset|Uninstall / Reset $DESTRUCTIVE_TAG|Preview (dry run) or remove everything this project created here — stacks, data, images, configs, optionally firewall rules and settings — to start from scratch, or start fresh with Tier 1 (back up, remove the stacks and images, install Tier 1 again). Keeps the runtime, gum and lingering."
+    "reset|Uninstall / Reset $DESTRUCTIVE_TAG|Preview (dry run) or remove everything this project created here — stacks, data, images, configs, optionally firewall rules and settings — to start from scratch, or start fresh (back up, remove the stacks and images, install the same stacks again). Keeps the runtime, gum and lingering."
     "os|Upgrade Ubuntu release $DESTRUCTIVE_TAG|Upgrade to the next Ubuntu release. Stops all stacks and reboots."
     "#|Help|"
     "help|Help|Show what each option does (this list)."

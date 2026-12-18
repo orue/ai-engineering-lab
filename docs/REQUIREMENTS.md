@@ -10,19 +10,11 @@
 
 ### Supported environments
 
-A home server, a single cloud VPS or several servers, on x86_64 or arm64, with or without an NVIDIA GPU. What matters is Ubuntu 24.04 or newer with systemd. All Tier 1 images are published for both architectures.
+A home server, a single cloud VPS or several servers, on x86_64 or arm64, with or without an NVIDIA GPU. What matters is Ubuntu 24.04 or newer with systemd. All images are published for both architectures.
 
-**Memory.** The smallest machine each form of Tier 1 is recommended on, worked out from the catalog's RAM estimates (which are estimates, not measurements) with room left for the operating system and peaks:
+**Memory.** Each stack has a RAM estimate in the catalog (estimates, not measurements). The install menu keeps room for the operating system and for peaks, and compares each stack with what is left: **Fits on this server** or **Over capacity**. Add up the stacks you plan to run and check the total against the budget the scan reports.
 
-| What you get | Machine RAM from |
-|---|---|
-| Full Tier 1 | 15 GB |
-| Tier 1 lite | 6 GB |
-| Data stacks and dashboard | 3 GB |
-
-So a "16 GB" server gets the full Tier 1, an "8 GB" one lite, and a "4 GB" one no model.
-
-**Scan and recommendations.** **Scan this server** reads the machine without root ([docs/SERVER-SCAN.md](SERVER-SCAN.md)), and the install menus then group stacks as **Recommended for this server** (pre-selected), **Also fits**, **Not recommended** (asks first) and **Not supported here**.
+**Scan and capacity.** **Scan this server** reads the machine without root ([docs/SERVER-SCAN.md](SERVER-SCAN.md)), and the install menus then group stacks as **Fits on this server**, **Over capacity** (asks first) and **Not supported here**.
 
 **Security defaults.** A server that may face the internet publishes ports on `127.0.0.1` only until you choose otherwise; see [Security Notes](SECURITY-NOTES.md).
 

@@ -2,7 +2,7 @@ import { Backup, Freshness } from "@/components/Server";
 import { StackName } from "@/components/StackName";
 import { StateText } from "@/components/state";
 import {
-  hostsOf, isExternal, machine, nextStack, percent, PHASE_LABEL, ramOf, stateOn, usedRam, type Lab,
+  hostsOf, isExternal, machine, percent, PHASE_LABEL, ramOf, stateOn, usedRam, type Lab,
 } from "@/model";
 import type { Stack, State } from "@/types";
 
@@ -10,7 +10,6 @@ import type { Stack, State } from "@/types";
 const WORST: State[] = ["failed", "partial", "stopped", "running"];
 
 export function Path({ lab, open }: { lab: Lab; open: (s: Stack) => void }) {
-  const next = nextStack(lab);
   const available = lab.catalog.stacks.filter((s) => s.status === "available");
   const have = (s: Stack) => hostsOf(lab, s).length > 0 || isExternal(lab, s);
 
@@ -43,10 +42,9 @@ export function Path({ lab, open }: { lab: Lab; open: (s: Stack) => void }) {
                     return (
                       <li key={s.key}>
                         <button type="button" onClick={() => open(s)}
-                          className={`grid w-full grid-cols-[1fr_auto] items-baseline gap-3 rounded-md px-2.5 py-2 text-left hover:bg-panel sm:grid-cols-[1fr_9rem_6rem] ${next?.key === s.key ? "border-2 border-dashed border-accent" : ""} ${s.status === "planned" ? "text-muted" : ""}`}>
+                          className={`grid w-full grid-cols-[1fr_auto] items-baseline gap-3 rounded-md px-2.5 py-2 text-left hover:bg-panel sm:grid-cols-[1fr_9rem_6rem] ${s.status === "planned" ? "text-muted" : ""}`}>
                           <span className="min-w-0">
                             <span className="font-mono"><StackName stack={s} /></span>
-                            {next?.key === s.key && <span className="ml-2 text-accent">start this next</span>}
                             <span className="block text-muted">{s.skills.join(", ").replace(/-/g, " ")}</span>
                           </span>
                           <StateText state={state} />

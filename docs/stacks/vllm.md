@@ -8,7 +8,7 @@ Serves one model on your NVIDIA GPU, faster than Ollama when several requests co
 
 | | |
 |---|---|
-| Tier / phase | optional / 5-ai |
+| Phase | 5-ai |
 | You learn | GPU model serving, batching, quantized models |
 | RAM | up to 12 GB (hard limit), plus the GPU's own memory |
 | Needs | an NVIDIA GPU with 8 GB or more, the NVIDIA Container Toolkit, the LLM gateway on this server |

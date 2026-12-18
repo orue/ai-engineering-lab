@@ -44,9 +44,9 @@ class ClampLimit(unittest.TestCase):
 
 class Catalog(unittest.TestCase):
     sample = json.dumps({"stacks": [
-        {"key": "postgres", "name": "PostgreSQL", "status": "available", "tier": "minimum", "phase": "1-database",
+        {"key": "postgres", "name": "PostgreSQL", "status": "available", "phase": "1-database",
          "summary": "db", "services": [{"port": 5432}, {"port": None}]},
-        {"key": "zenml", "name": "ZenML", "status": "planned", "tier": "optional", "phase": "6-mlops",
+        {"key": "zenml", "name": "ZenML", "status": "planned", "phase": "6-mlops",
          "summary": "ml", "services": []},
     ]})
 

@@ -60,7 +60,7 @@ def list_tables() -> str:
 
 @mcp.tool()
 def lab_catalog() -> str:
-    """The lab's stacks: what each is, its tier, learning phase, ports and status."""
+    """The lab's stacks: what each is, its learning phase, ports and status."""
     out = subprocess.run(["bash", os.path.join(REPO, "scripts", "catalog.sh")], capture_output=True, text=True, check=True)
     return json.dumps(guard.summarize_catalog(out.stdout))
 

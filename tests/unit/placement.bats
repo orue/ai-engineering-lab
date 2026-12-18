@@ -87,7 +87,7 @@ proposal='propose_placement; for s in "${STACK_ORDER[@]}"; do echo "$s=${PLACE[$
     run lib 'declare -A REC_VERDICT=([llm]=elsewhere [jupyter]=fits); STACK_SERVER[llm]=beta
         rec_group_short llm; rec_group_short jupyter'
     assert_output_contains "On beta"
-    assert_output_contains "Also fits"
+    assert_output_contains "Fits"
 }
 
 @test "installed and already placed stacks stay" {
@@ -157,12 +157,11 @@ proposal='propose_placement; for s in "${STACK_ORDER[@]}"; do echo "$s=${PLACE[$
     [ ! -e "$PROFILES/b" ]
 }
 
-@test "a core stack is placed before an optional one that would take its room" {
+@test "stacks are placed in menu order, so a stack gets the room before the ones after it" {
     server_profile one 8 16000
     run with_servers one 'recommend_stacks "$PROFILES/one" "" ""
-        PLACEABLE_STACKS=(jupyter postgres)
-        STACK_TIER[jupyter]=optional STACK_TIER[postgres]=minimum
-        STACK_RAM_MB[jupyter]=$((REC_BUDGET_MB - 100)) STACK_RAM_MB[postgres]=200
+        PLACEABLE_STACKS=(postgres jupyter)
+        STACK_RAM_MB[postgres]=200 STACK_RAM_MB[jupyter]=$((REC_BUDGET_MB - 100))
         '"$proposal"
     assert_success
     assert_output_contains "postgres=one"
@@ -241,20 +240,13 @@ proposal='propose_placement; for s in "${STACK_ORDER[@]}"; do echo "$s=${PLACE[$
 }
 
 @test "the capacity view judges a stack placed elsewhere against this server's RAM" {
-    server_profile alpha 4 4096
+    server_profile alpha 4 8192
     run with_servers "beta alpha" 'THIS_SERVER=alpha; STACK_SERVER[postgres]=beta; STACK_SERVER[lakehouse]=beta
-        recommend_stacks "$PROFILES/alpha" - postgres,lakehouse "" true
+        recommend_stacks "$PROFILES/alpha" - postgres,lakehouse ""
         echo "pg=${REC_HERE[postgres]} lake=${REC_HERE[lakehouse]}"
         rec_capacity_label postgres; rec_capacity_label lakehouse'
     assert_output_contains "pg=fits"
     assert_output_contains "lake=over"
     assert_output_contains "Fits (list: beta)"
     assert_output_contains "Over capacity (list: beta)"
-}
-
-@test "capacity-only mode recommends nothing as the next step" {
-    server_profile alpha 8 32768
-    run lib 'recommend_stacks "$1" - "" "" true
-        for s in $(catalog_stacks); do [ "${REC_VERDICT[$s]}" = recommended ] && echo "rec:$s"; done; true' "$PROFILES/alpha"
-    refute_output_contains "rec:"
 }

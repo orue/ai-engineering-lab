@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # start-fresh.sh — Remove every stack installed on this server, and the images
-# the lab pulled, then install Tier 1 again. The container runtime stays
+# the lab pulled, then install the same stacks again. The container runtime stays
 # installed and active; settings (.env, .ai-engineering-lab.conf) are kept.
 #
 # Usage: ./scripts/start-fresh.sh [--dry-run] [--yes] [--keep-data | --delete-data] [--skip-backup]
@@ -12,7 +12,7 @@
 #   --skip-backup  Don't offer the backup
 #
 # Order: show the plan → back up (asked) → keep or delete the volumes (asked)
-# → remove the stacks → remove the images → install Tier 1 in dependency order
+# → remove the stacks → remove the images → install the same stacks in dependency order
 # → refresh the dashboard. Stacks assigned to other servers are not touched.
 set -euo pipefail
 
@@ -35,7 +35,7 @@ for arg in "$@"; do
     esac
 done
 
-ui_header "Start fresh with Tier 1"
+ui_header "Start fresh"
 exit_if_no_runtime "start fresh"
 
 # The runtime has to answer, or its stacks would look absent.
@@ -65,18 +65,12 @@ for stack in "${STACK_ORDER[@]}"; do
     done
 done
 
-# Tier 1 for this server, with what it needs, in install order. A dry run
-# doesn't scan, so without a current profile it shows the full Tier 1.
-[[ " $* " == *" --dry-run "* ]] || ensure_server_profile || true
-tier1=()
-for stack in $(tier1_for_server); do
-    is_local_stack "$stack" && tier1+=("$stack")
-done
-# The dependencies add stacks that don't belong here: filter again.
-mapfile -t resolved < <(stack_deps_resolved "${tier1[@]}")
-tier1=()
+# The stacks installed now, with what they need, in install order: what is
+# installed again after the removal.
+mapfile -t resolved < <(stack_deps_resolved "${installed[@]}")
+reinstall=()
 for stack in "${resolved[@]}"; do
-    if is_local_stack "$stack" && ! stack_external "$stack"; then tier1+=("$stack"); fi
+    if is_local_stack "$stack" && ! stack_external "$stack"; then reinstall+=("$stack"); fi
 done
 
 # Every image the lab may have pulled: all stacks (as pinned here), helpers and
@@ -99,8 +93,8 @@ for stack in "${installed[@]}"; do
     echo -e "      ${DIM}images:  ${STACK_IMAGES[$stack]//,/, }${NC}"
 done
 echo
-echo -e "  ${BOLD}Then Tier 1 is installed${NC} (about $(( $(stacks_ram_total "${tier1[@]}") / 1024 )) GB of RAM; this host has $(( $(host_ram_mb) / 1024 )) GB)"
-for stack in "${tier1[@]}"; do echo "    • ${STACK_NAMES[$stack]}"; done
+echo -e "  ${BOLD}Then these are installed again${NC} (about $(( $(stacks_ram_total "${reinstall[@]}") / 1024 )) GB of RAM; this host has $(( $(host_ram_mb) / 1024 )) GB)"
+for stack in "${reinstall[@]}"; do echo "    • ${STACK_NAMES[$stack]}"; done
 echo
 echo "  ${#images[@]} image names are removed (images another container still uses are kept)."
 echo
@@ -110,13 +104,13 @@ if [ "$dry_run" = true ]; then
     [ "$skip_backup" = true ] || echo "    1. offer a backup of every volume"
     echo "    2. ask whether to keep the data volumes (default) or delete them"
     echo "    3. remove the stacks above and the images"
-    echo "    4. install: ${tier1[*]}"
+    echo "    4. install: ${reinstall[*]}"
     echo "    5. refresh the dashboard"
     exit 0
 fi
 
 if [ "$assume_yes" = false ]; then
-    ui_confirm "Remove ${#installed[@]} stack(s) and reinstall Tier 1?" || { echo "  Cancelled."; exit 0; }
+    ui_confirm "Remove ${#installed[@]} stack(s) and install them again?" || { echo "  Cancelled."; exit 0; }
 fi
 
 # --- Backup ---
@@ -162,10 +156,10 @@ for img in "${images[@]}"; do
     engine rmi "$img" >/dev/null 2>&1 && echo "  Removed $img"
 done
 
-# --- Install Tier 1 ---
+# --- Install the same stacks again ---
 install_failed=()
 echo
-for stack in "${tier1[@]}"; do
+for stack in "${reinstall[@]}"; do
     ui_section "── ${STACK_NAMES[$stack]} ──"
     "$SCRIPT_DIR/${STACK_SCRIPTS[$stack]}" || install_failed+=("${STACK_NAMES[$stack]}")
 done
@@ -174,14 +168,14 @@ refresh_dashboard_status
 refresh_states
 echo
 unhealthy=()
-for stack in "${tier1[@]}"; do
+for stack in "${reinstall[@]}"; do
     for svc in $(tr ',' ' ' <<< "${STACK_SERVICES[$stack]}"); do
         [ "${SVC_STATE[$svc]:-}" = running ] || unhealthy+=("$svc")
     done
 done
 
 if [ ${#failed[@]} -eq 0 ] && [ ${#install_failed[@]} -eq 0 ] && [ ${#unhealthy[@]} -eq 0 ]; then
-    ui_success "Tier 1 is running. Dashboard: http://localhost:8090"
+    ui_success "The stacks are running. Dashboard: http://localhost:8090"
     exit 0
 fi
 [ ${#failed[@]} -eq 0 ] || ui_error "Not fully removed: ${failed[*]}"

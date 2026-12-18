@@ -5,7 +5,6 @@
 # Catalog
 STACK_STATUS["metabase"]=planned
 STACK_NAMES["metabase"]="Metabase"
-STACK_TIER["metabase"]=optional
 STACK_RAM_MB["metabase"]=1500
 STACK_PHASE["metabase"]="1-database"
 STACK_DEPENDS["metabase"]="postgres"

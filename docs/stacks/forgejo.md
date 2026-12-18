@@ -8,7 +8,7 @@ A Git server you run yourself: repositories, issues, pull requests and a contain
 
 | | |
 |---|---|
-| Tier / phase | optional / 6-mlops |
+| Phase | 6-mlops |
 | You learn | Git hosting, CI/CD |
 | RAM | about 2 GB with the runner |
 | Depends on | PostgreSQL |

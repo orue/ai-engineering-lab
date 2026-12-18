@@ -30,22 +30,10 @@ server_profile_save || saved=false
 row() { printf '  %-12s %s\n' "$1" "$2"; }
 gb() { [[ "$1" =~ ^[0-9]+$ ]] && awk -v m="$1" 'BEGIN { printf "%.1f GB", m / 1024 }' || echo unknown; }
 
-# What Tier 1 means on this machine.
+# What this machine can hold: the RAM budget for stacks.
 advice() {
-    local full lite
-    local -a tier1
     [ "$saved" = true ] && recommend_stacks "$AI_ENGINEERING_LAB_PROFILE" - "$(stacks_elsewhere)" "$(external_stacks)" || return 0
-    mapfile -t tier1 < <(stacks_in_tier minimum)
-    full=$(rec_ram_needed_mb "$(stacks_ram_total "${tier1[@]}")")
-    # With the lite estimates the engine uses, without the stacks lite leaves out.
-    lite=$(rec_ram_needed_mb "$((STACK_LITE_RAM_MB[postgres] + STACK_LITE_RAM_MB[object-storage] + STACK_LITE_RAM_MB[llm] + STACK_LITE_RAM_MB[dashboard]))")
-    if [ "$REC_TOO_SMALL" = true ]; then
-        ui_warning "Too small for Tier 1: ${REC_REASON[postgres]}. Tier 1 lite needs about $(gb "$lite"), the full Tier 1 $(gb "$full")."
-    elif [ "$REC_LITE" = true ]; then
-        echo "  Room for Tier 1 lite (smaller model, no JupyterLab). The full Tier 1 needs about $(gb "$full")."
-    else
-        echo "  Room for the full Tier 1."
-    fi
+    echo "  RAM budget for stacks: $(gb "$REC_BUDGET_MB") (after the OS reserve and a margin for peaks)."
     echo
 }
 

@@ -6,6 +6,15 @@ Notable changes to this project. The version is in `VERSION`.
 
 The entries under **Breaking** are the latest and override older ones below them.
 
+### Breaking: no tiers, no recommendations
+
+- Tier 1, Tier 2 and Optional are gone, and so is **Tier 1 lite**. No stack is recommended or pre-selected in any mode: **Install a stack** and **Install all stacks** list every stack as **Fits on this server**, **Over capacity** or **Not supported here**, judged one by one against the RAM, CPU and disk this server has left, and warn before an install that would exceed it.
+- **Start fresh** (was **Start fresh with Tier 1**) reinstalls the stacks that were installed. **Remove leftovers** no longer offers to install Tier 1. The first-run hint says to choose **Install a stack**.
+- The placement proposal fills servers in menu order and has no smaller form of a stack.
+- The LLM gateway still defaults to a smaller model (`qwen3:1.7b`) when the RAM budget can't hold the database and the model together.
+- Dashboard: `schema` is now `2` (the `tier` and `tiers` fields are gone from `catalog.json`). Update every server before the dashboard shows a server that still reports `1`. The dashboard no longer suggests a next stack or a server for it, and has no tier filter or column.
+- `STACK_TIER` is no longer a catalog field: remove it from stack files in `scripts/stacks/`.
+
 ### The install menu stops recommending in multi-server mode
 
 - **Install a stack** lists every stack with a capacity label (**Fits**, **Over capacity**, **Installed**) judged against this server's RAM, plus **(list: <server>)** when the server list has it elsewhere. Nothing is recommended and no server is suggested.
