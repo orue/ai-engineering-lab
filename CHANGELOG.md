@@ -211,6 +211,10 @@ All optional. Install them with **Install a stack** or their `./scripts/install-
 - pgAdmin (see Changed).
 - `IMPLEMENTATION-PLAN.md`, the finished plan for the menu overhaul. Every step was done; it stays in the git history.
 
+### Changed
+
+- CI runs the lint checks in one job, skips draft pull requests and cancels runs that a newer push replaces.
+
 ## 0.3.0 — 2026-11-23
 
 ### Changed

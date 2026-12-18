@@ -4,80 +4,100 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read
 
+# A new push to a PR cancels that PR's older run. Runs on main always finish.
+concurrency:
+  group: lint-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  shellcheck:
-    name: ShellCheck
+  lint:
+    name: Lint
+    # Skip draft PRs; ready_for_review runs it when the PR leaves draft.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     env:
       SHELLCHECK_VERSION: v0.11.0
     steps:
+      # One checkout for all the checks.
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 24
+
       # A pinned release, so a new ShellCheck version can't fail the build on
       # its own. .shellcheckrc lets it follow `source` into lib-ai-engineering-lab.sh.
       - name: Install ShellCheck ${{ env.SHELLCHECK_VERSION }}
         run: |
-          curl -fsSL "https://github.com/koalaman/shellcheck/releases/download/${SHELLCHECK_VERSION}/shellcheck-${SHELLCHECK_VERSION}.linux.x86_64.tar.xz" | tar -xJ
-          sudo install "shellcheck-${SHELLCHECK_VERSION}/shellcheck" /usr/local/bin/shellcheck
+          # Extracted outside the workspace so cspell doesn't scan its README.
+          curl -fsSL "https://github.com/koalaman/shellcheck/releases/download/${SHELLCHECK_VERSION}/shellcheck-${SHELLCHECK_VERSION}.linux.x86_64.tar.xz" | tar -xJ -C "$RUNNER_TEMP"
+          sudo install "$RUNNER_TEMP/shellcheck-${SHELLCHECK_VERSION}/shellcheck" /usr/local/bin/shellcheck
           shellcheck --version
-      - name: Run ShellCheck
+
+      # !cancelled() on every check after the first runs them all even if an
+      # earlier one failed, so one run reports all the problems.
+      - name: ShellCheck
         run: shellcheck ai-engineering-lab.sh scripts/*.sh scripts/stacks/*.sh tests/*.sh tests/helpers.bash tests/unit/*.bats
 
-  tests:
-    name: Unit tests
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Spelling (cspell)
+        if: ${{ !cancelled() }}
+        run: npx --yes cspell@10.5.2 --config cspell.json --no-progress .
+
+      # Parses and validates each stack's compose file; no daemon needed. The
+      # .env they use is optional (required: false), so none is created here.
+      - name: Compose files
+        if: ${{ !cancelled() }}
+        run: |
+          failed=0
+          for dir in compose/*/; do
+            echo "Checking $dir"
+            (cd "$dir" && docker compose config -q) || failed=1
+          done
+          exit "$failed"
+
       # --docker runs them in the same Ubuntu container as on a developer's
       # machine: no network, the repo read-only and none of the runner's tools.
-      - name: Run unit tests
+      - name: Unit tests
+        if: ${{ !cancelled() }}
         run: ./tests/run.sh --docker
 
-  examples:
-    name: Example tests
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       # Standard library only: the MCP server's query rules and the eval runner.
-      - name: Run example tests
+      - name: Example tests
+        if: ${{ !cancelled() }}
         run: |
           python3 -m unittest discover -s examples/mcp-lab-server -v
           python3 -m unittest discover -s examples/starter-pipeline/eval -v
 
-  dashboard:
-    name: Dashboard build
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
-        with:
-          node-version: 24
       # Type check and build, installed the way the image does it.
-      - name: Build
+      - name: Dashboard build
+        if: ${{ !cancelled() }}
         working-directory: dashboard
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           npm run build
 
-  quadlets:
-    name: Quadlet files
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       # The generator that turns quadlets into systemd units on a server. The
       # runner's Podman may be older than a server's.
       - name: Install Podman if the runner lacks it
+        if: ${{ !cancelled() }}
         run: |
           if [ ! -x /usr/libexec/podman/quadlet ]; then
             sudo apt-get update
             sudo apt-get install -y --no-install-recommends podman
           fi
           podman --version
+
       # A check that can't fail proves nothing, so show it rejects a bad file.
       - name: Reject a broken quadlet
+        if: ${{ !cancelled() }}
         run: |
           bad=$(mktemp -d)
           printf '[Container]\nImage=docker.io/library/alpine:latest\nNotAKey=1\n' > "$bad/broken.container"
@@ -85,30 +105,7 @@ jobs:
             echo "The check accepted a broken quadlet." >&2
             exit 1
           fi
-      - name: Check quadlet files
+
+      - name: Quadlet files
+        if: ${{ !cancelled() }}
         run: ./tests/check-quadlets.sh
-
-  spelling:
-    name: Spelling (cspell)
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
-        with:
-          node-version: 22
-      - name: Run cspell
-        run: npx --yes cspell@10.5.2 --config cspell.json --no-progress .
-
-  compose:
-    name: Compose files
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      # Parses and validates each stack's compose file; no daemon needed. The
-      # .env they use is optional (required: false), so none is created here.
-      - name: Validate compose files
-        run: |
-          for dir in compose/*/; do
-            echo "Checking $dir"
-            (cd "$dir" && docker compose config -q)
-          done
