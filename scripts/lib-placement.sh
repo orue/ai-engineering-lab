@@ -70,14 +70,16 @@ _place_summary() {
 }
 
 # Fill PLACE and PLACE_WHY for every installable stack. A stack installed on a
-# server, or already placed in the registry, stays. The rest go by tier
-# (minimum, recommended, optional), largest first within a tier, to a server
-# that can run it and has the RAM and disk left, preferring: a GPU for stacks
-# that use one, then a server already holding the same STACK_ROLE, then the most
-# RAM left. Servers without a profile get nothing new.
+# server, or already placed in the registry, stays; with PLACE_REBALANCE=true
+# only an installed one does (a server whose installed stacks are unknown keeps
+# what is placed on it). The rest go by tier (minimum, recommended, optional),
+# largest first within a tier, to a server that can run it and has the RAM and
+# disk left, preferring: a GPU for stacks that use one, then the server with the
+# largest share of its RAM budget still free after the stack, so servers fill up
+# evenly. Servers without a profile get nothing new.
 propose_placement() {
     local name s file installed
-    local -A budget=() ram_used=() disk=() cpus_of=() arch_of=() os_of=() gpu_of=() roles=()
+    local -A budget=() ram_used=() disk=() cpus_of=() arch_of=() os_of=() gpu_of=() unknown=()
     PLACE=() PLACE_WHY=()
 
     for name in "${SERVER_NAMES[@]}"; do
@@ -95,6 +97,7 @@ propose_placement() {
         os_of[$name]=$(server_profile_get os_supported "$file" || true)
         gpu_of[$name]=$(server_profile_get gpu "$file" || true)
         installed=$(server_profile_get stacks_installed "$file" || true)
+        [ "$installed" != unknown ] || unknown[$name]=1
         for s in "${PLACEABLE_STACKS[@]}"; do
             [[ ",$installed," == *",$s,"* ]] || continue
             [ -z "${PLACE[$s]:-}" ] || continue
@@ -103,7 +106,9 @@ propose_placement() {
     done
 
     for s in "${PLACEABLE_STACKS[@]}"; do
-        if [ -z "${PLACE[$s]:-}" ] && [ -n "${STACK_SERVER[$s]:-}" ]; then
+        if [ -z "${PLACE[$s]:-}" ] && [ -n "${STACK_SERVER[$s]:-}" ] \
+            && { [ "${PLACE_REBALANCE:-false}" != true ] || [ -n "${unknown[${STACK_SERVER[$s]}]:-}" ] \
+                || [ -z "${budget[${STACK_SERVER[$s]}]:-}" ]; }; then
             PLACE[$s]=${STACK_SERVER[$s]} PLACE_WHY[$s]="already placed there"
         fi
         # An external provider is on no server, unless Garage is still installed.
@@ -113,7 +118,6 @@ propose_placement() {
         name=${PLACE[$s]:-}
         [ -n "$name" ] || continue
         ram_used[$name]=$((ram_used[$name] + ${STACK_RAM_MB[$s]}))
-        roles[$name]+=" ${STACK_ROLE[$s]}"
     done
 
     # Minimum tier first, then recommended, then optional, so an optional stack
@@ -129,7 +133,7 @@ propose_placement() {
         echo "$rank ${STACK_RAM_MB[$s]} $s"
     done | sort -s -k1,1n -k2,2nr | cut -d' ' -f2-)
 
-    local ram lite best best_key key left os_ok arch gpu has_role uses_gpu
+    local ram lite best best_key key left os_ok arch gpu uses_gpu share
     while read -r ram s; do
         [ -n "$s" ] || continue
         best="" lite=false
@@ -142,10 +146,11 @@ propose_placement() {
                 [ "${cpus_of[$name]}" -ge "${STACK_MIN_CPU[$s]:-1}" ] || continue
                 left=$((budget[$name] - ram_used[$name]))
                 [ "$ram" -le "$left" ] && [ "${STACK_DISK_GB[$s]:-0}" -le "${disk[$name]}" ] || continue
-                uses_gpu=0 has_role=0
+                uses_gpu=0
                 [ "${STACK_GPU[$s]:-none}" != none ] && [ "$gpu" = nvidia ] && uses_gpu=1
-                [[ " ${roles[$name]:-} " == *" ${STACK_ROLE[$s]} "* ]] && has_role=1
-                key=$(printf '%d%d%09d' "$uses_gpu" "$has_role" "$left")
+                # Per mille of this server's budget left once the stack is on it.
+                share=$(((left - ram) * 1000 / budget[$name]))
+                key=$(printf '%d%04d' "$uses_gpu" "$share")
                 # The first server in the registry wins a tie.
                 if [[ "$key" > "$best_key" ]]; then best=$name best_key=$key; fi
             done
@@ -161,11 +166,9 @@ propose_placement() {
         ram_used[$best]=$((ram_used[$best] + ram))
         disk[$best]=$((disk[$best] - ${STACK_DISK_GB[$s]:-0}))
         if [[ "$best_key" == 1* ]]; then PLACE_WHY[$s]="has the GPU"
-        elif [[ " ${roles[$best]:-} " == *" ${STACK_ROLE[$s]} "* ]]; then PLACE_WHY[$s]="with the other ${STACK_ROLE[$s]} stacks"
-        else PLACE_WHY[$s]="most RAM free"
+        else PLACE_WHY[$s]="most room left ($((10#${best_key:1} / 10))% of its budget free after)"
         fi
         [ "$lite" = false ] || PLACE_WHY[$s]+=", smaller form"
-        roles[$best]+=" ${STACK_ROLE[$s]}"
     done <<< "$order"
 }
 

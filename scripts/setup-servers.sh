@@ -133,11 +133,16 @@ choose_placement() {
         return
     fi
     propose_placement
-    ui_section "Proposed placement"
-    placement_overview
-    echo
-    choice=$(ui_choose "Use this placement?" "Accept the proposal" "Change it stack by stack" \
-        "Put the stacks not yet placed on one server") || cancelled
+    while true; do
+        ui_section "Proposed placement"
+        placement_overview
+        echo
+        choice=$(ui_choose "Use this placement?" "Accept the proposal" "Change it stack by stack" \
+            "Put the stacks not yet placed on one server" \
+            "Spread the stacks that aren't installed yet over the servers") || cancelled
+        [[ "$choice" == Spread* ]] || break
+        PLACE_REBALANCE=true propose_placement
+    done
     case "$choice" in
         "Put the stacks"*)
             for name in "${SERVER_NAMES[@]}"; do labels+=("$name (${SERVER_ADDR[$name]})"); done

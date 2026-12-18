@@ -1085,7 +1085,7 @@ install_stack_menu() {
         echo
         mapfile -t cands < <(rec_selectable)
         for stack in "${cands[@]}"; do
-            labels+=("$(rec_label "$stack")  ${REC_GROUP_SHORT[${REC_VERDICT[$stack]}]}")
+            labels+=("$(rec_label "$stack")  $(rec_group_short "$stack")")
         done
         if [ ${#cands[@]} -eq 0 ]; then
             ui_warning "No stack is supported on this server (see above)."
@@ -1122,7 +1122,7 @@ install_all() {
         cands+=("$stack")
         local mark=""
         if [ "$recommended" = true ]; then
-            labels+=("$(rec_label "$stack")  ${REC_GROUP_SHORT[${REC_VERDICT[$stack]}]}")
+            labels+=("$(rec_label "$stack")  $(rec_group_short "$stack")")
             [ "${REC_VERDICT[$stack]}" = recommended ] && mark=x
         else
             labels+=("$(printf '%-34s %-8s %5s MB%s' "${STACK_NAMES[$stack]}" "$(_rec_tier_label "$stack")" \

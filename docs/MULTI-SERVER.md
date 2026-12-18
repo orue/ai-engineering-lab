@@ -72,11 +72,11 @@ Keys are created without a passphrase. If a server refuses password logins, `ssh
 
 **Set up multi-server mode** offers to scan every server over SSH (`scripts/scan-server.sh --profile` there; the answers are kept in `~/.config/ai-engineering-lab/server-profiles/`) and to propose where each stack goes:
 
-1. A stack installed on a server, or already placed in the registry, stays there.
+1. A stack installed on a server, or already placed in the registry, stays there. (**Spread the stacks that aren't installed yet** ignores the registry and keeps only the installed ones.)
 2. The others are placed largest first, only on a server that supports them and has the CPUs, RAM and disk left (the same budget as the install menus, see [SERVER-SCAN.md](SERVER-SCAN.md)).
-3. Among those: a server with an NVIDIA GPU for the stacks that use one, then one already holding stacks of the same role (data, AI, platform), then the one with the most RAM left.
+3. Among those: a server with an NVIDIA GPU for the stacks that use one, then the server with the largest share of its own RAM budget still free once the stack is on it. Servers therefore fill up evenly in proportion to their size, and the list shows for each stack where it goes and how much room that leaves.
 
-You then accept it, change it stack by stack, or put the stacks not yet placed on one server. A much larger server can end up with everything; change it if you want them spread out. A server that can't be scanned (not reachable, or its repo is older) gets nothing new. If a scan can't tell which stacks a server has installed, it says so: check those placements. The RAM figures are estimates.
+You then accept it, change it stack by stack, put the stacks not yet placed on one server, or spread the ones that aren't installed yet over all the servers again. A stack installed on another server shows as **On <server>** in the install menu, so you can see where it belongs. A server that can't be scanned (not reachable, or its repo is older) gets nothing new. If a scan can't tell which stacks a server has installed, it says so: check those placements. The RAM figures are estimates.
 
 ### Then, on each server
 

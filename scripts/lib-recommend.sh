@@ -366,6 +366,16 @@ declare -A REC_GROUP_SHORT=(
     [installed]="Installed" [elsewhere]="Elsewhere" [external]="External"
 )
 
+# The short verdict for a picker line: stacks assigned to another server name it.
+rec_group_short() {
+    local server=""
+    if [ "${REC_VERDICT[$1]}" = elsewhere ]; then
+        server=$(server_of_stack "$1" 2>/dev/null || true)
+        [ -z "$server" ] || { echo "On $server"; return; }
+    fi
+    echo "${REC_GROUP_SHORT[${REC_VERDICT[$1]}]}"
+}
+
 _rec_tier_label() {
     case "$(stack_tier "$1")" in
         minimum) echo "Tier 1" ;; recommended) echo "Tier 2" ;; *) echo "Optional" ;;
