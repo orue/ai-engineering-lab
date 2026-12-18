@@ -88,13 +88,13 @@ Each server has its own `.env`, and the installers generate any secret that's mi
 
 | Copy | From the server running | To the server running |
 |------|--------------------------|------------------------|
-| `LITELLM_MASTER_KEY` | LLM gateway | JupyterLab, Pipelines |
-| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Object storage | JupyterLab, Langfuse |
+| `LITELLM_MASTER_KEY` | LLM gateway | JupyterLab, Pipelines, Open WebUI |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Object storage | JupyterLab, Langfuse, Lakehouse, MLflow, ZenML |
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST` | Langfuse | LLM gateway |
 
 ### Databases when PostgreSQL is on another server
 
-The LLM gateway, Langfuse and Pipelines installers create their databases only when PostgreSQL runs on the same server. Otherwise they warn and carry on, and the service can't connect until you create them:
+Installers create their databases only when PostgreSQL runs on the same server. Otherwise they warn and carry on, and the service can't connect until you create them:
 
 | Stack | Role and database | Password: in that stack's `.env` |
 |-------|-------------------|----------------------------------|
@@ -102,6 +102,11 @@ The LLM gateway, Langfuse and Pipelines installers create their databases only w
 | Langfuse | `langfuse` | `LANGFUSE_DB_PASSWORD` |
 | Pipelines | `airflow` | `PIPELINES_DB_PASSWORD` |
 | Pipelines | `lab` | `LAB_DB_PASSWORD` |
+| Forgejo | `forgejo` | `FORGEJO_DB_PASSWORD` |
+| Lakehouse | `lakekeeper` | `LAKEKEEPER_DB_PASSWORD` |
+| Metabase | `metabase` | `METABASE_DB_PASSWORD` |
+| MLflow | `mlflow` | `MLFLOW_DB_PASSWORD` |
+| n8n | `n8n` | `N8N_DB_PASSWORD` |
 
 Run the installer once so it generates the password. Then, on the PostgreSQL server, open `psql` (`podman` instead of `docker` under Podman; `POSTGRES_USER` instead of `postgres` if you changed it):
 
@@ -116,7 +121,7 @@ CREATE ROLE litellm WITH LOGIN PASSWORD 'the-password';
 CREATE DATABASE litellm OWNER litellm;
 ```
 
-The `lab` database also needs pgvector: `\c lab`, then `CREATE EXTENSION IF NOT EXISTS vector;`. Run the installer again afterwards.
+The `lab` database also needs pgvector: `\c lab`, then `CREATE EXTENSION IF NOT EXISTS vector;`. Run the installer again afterwards. Streaming needs a replication role and a server setting instead, and ZenML may need its bucket created on the object storage server: both installers print the commands.
 
 ### Changing the layout
 
