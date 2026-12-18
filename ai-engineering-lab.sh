@@ -553,7 +553,7 @@ print_servers() {
         return 0
     fi
     hdr_line "Servers"
-    hdr_more "${DIM}${GREEN}●${NC}${DIM} running  ${YELLOW}●${NC}${DIM} partial  ${YELLOW}○${NC}${DIM} stopped  ${RED}✗${NC}${DIM} failed${NC}"
+    hdr_more "${DIM}${GREEN}●${NC}${DIM} running  ${YELLOW}●${NC}${DIM} partial (some services down)  ${YELLOW}○${NC}${DIM} stopped  ${RED}✗${NC}${DIM} failed (crashed)${NC}"
     peer_states_fresh
     local cols=${COLUMNS:-$(tput cols 2>/dev/null || echo 80)}
     local name stack state icon cell mark ram total used n running other note maxlen colw per i
@@ -621,7 +621,7 @@ print_servers() {
         for (( i=0; i<${#rows[@]}; i++ )); do
             IFS='|' read -r icon stack state <<< "${rows[$i]}"
             local tag=""
-            [ "$state" = partial ] && tag=" partial"
+            [ "$state" = running ] || tag=" $state"
             line+="$(printf '%b %s%b%*s' "$icon" "$stack" "${DIM}${tag}${NC}" $((colw - ${#stack} - ${#tag} - 2)) '')"
             if [ $(( (i + 1) % per )) -eq 0 ] || [ "$i" -eq $(( ${#rows[@]} - 1 )) ]; then
                 hdr_more "  ${line}"
