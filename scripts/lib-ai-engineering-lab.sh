@@ -3263,9 +3263,14 @@ server_probe() {
 # with the servers that have it installed, running or not, and
 # REMOTE_UNREACHABLE with the ones that didn't answer. Read-only.
 declare -gA STACK_REMOTE=()
+declare -gA PEER_STATE=()      # "<server>:<stack>" -> running|partial|stopped|not-installed|unknown
+declare -gA PEER_ANSWERED=()   # <server> -> 1 when its probe came back
+PEER_PROBED_AT=0
 REMOTE_UNREACHABLE=""
 probe_other_stacks() {
     STACK_REMOTE=()
+    PEER_STATE=()
+    PEER_ANSWERED=()
     REMOTE_UNREACHABLE=""
     local dir name k a b
     dir=$(mktemp -d) || return 0
@@ -3281,15 +3286,25 @@ probe_other_stacks() {
             REMOTE_UNREACHABLE+="${REMOTE_UNREACHABLE:+, }$name"
             continue
         fi
+        PEER_ANSWERED[$name]=1
         while read -r k a b; do
             [ "$k" = stack ] || continue
+            PEER_STATE[$name:$a]="$b"
             case "$b" in
                 running | partial | stopped) STACK_REMOTE[$a]+="${STACK_REMOTE[$a]:+, }$name" ;;
             esac
         done < "$dir/$name"
     done
+    PEER_PROBED_AT=$(date +%s)
     rm -rf "$dir"
     return 0
+}
+
+# probe_other_stacks again only when the last answer is older than <seconds>
+# (default 90), so redrawing the menu doesn't ask the servers every time.
+peer_states_fresh() {
+    local max="${1:-90}"
+    [ $(( $(date +%s) - PEER_PROBED_AT )) -lt "$max" ] || probe_other_stacks
 }
 
 # Fetch the registry of another server (sync-servers.sh --print there) into
