@@ -76,18 +76,20 @@ Keys are created without a passphrase. If a server refuses password logins, `ssh
 2. The others are placed largest first, only on a server that supports them and has the CPUs, RAM and disk left (the same budget as the install menus, see [SERVER-SCAN.md](SERVER-SCAN.md)).
 3. Among those: a server with an NVIDIA GPU for the stacks that use one, then the server with the largest share of its own RAM budget still free once the stack is on it. Servers therefore fill up evenly in proportion to their size, and the list shows for each stack where it goes and how much room that leaves.
 
-You then accept it, change it stack by stack, put the stacks not yet placed on one server, or spread the ones that aren't installed yet over all the servers again. A stack installed on another server shows as **On <server>** in the install menu, so you can see where it belongs. A server that can't be scanned (not reachable, or its repo is older) gets nothing new. If a scan can't tell which stacks a server has installed, it says so: check those placements. The RAM figures are estimates.
+You then accept it, change it stack by stack, put the stacks not yet placed on one server, or spread the ones that aren't installed yet over all the servers again. A server that can't be scanned (not reachable, or its repo is older) gets nothing new. If a scan can't tell which stacks a server has installed, it says so: check those placements. The RAM figures are estimates.
 
 ### Reading the install menu
 
-In multi-server mode **Install a stack** recommends nothing and doesn't say where a stack should go. It shows this server's RAM budget, how much the installed stacks use and how much is free, then lists every stack that can run here with one label:
+The menu asks the other servers over SSH what they have installed each time **Install a stack** or **Install all stacks for this server** opens, so it takes a moment. They need a current checkout (`git pull`) to answer.
+
+In multi-server mode **Install a stack** recommends nothing and doesn't say where a stack should go. It shows this server's RAM budget, how much the installed stacks use and how much is free, then lists every stack that can run here with a label and, when another server has it, where:
 
 - **Fits**: it fits in the RAM this server has left.
 - **Over capacity**: installing it would exceed what this server can run.
 - **Installed**: already here.
 - **installed on <server>**, in a second column: that server already has the stack installed (running or not), found by asking it over SSH when the menu opens. Nothing is shown for a stack no other server has. A server that doesn't answer is named above the list. Installing it here doesn't change the server list.
 
-Stacks this machine can't run at all (architecture, GPU, disk) are named above the list. Picking an **Over capacity** stack, or one the list puts on another server, shows a warning first (this server may run out of memory, or the stack and the ones already running may slow down or be stopped) and asks before installing.
+Stacks this machine can't run at all (architecture, GPU, disk) are named above the list. Picking an **Over capacity** stack, or one the server list places on another server (the menu doesn't show the list's placement, only this warning), shows a warning first (this server may run out of memory, or the stack and the ones already running may slow down or be stopped) and asks before installing.
 
 The other servers' load is in **Set up multi-server mode → place stacks**, where **RAM planned per server** shows each server's budget against what is placed on it (this server uses its own scan; a missing one is fetched over SSH).
 
