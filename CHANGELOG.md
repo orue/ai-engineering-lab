@@ -15,6 +15,12 @@ The entries under **Breaking** are the latest and override older ones below them
 - Dashboard: `schema` is now `2` (the `tier` and `tiers` fields are gone from `catalog.json`). Update every server before the dashboard shows a server that still reports `1`. The dashboard no longer suggests a next stack or a server for it, and has no tier filter or column.
 - `STACK_TIER` is no longer a catalog field: remove it from stack files in `scripts/stacks/`.
 
+### Servers section and a RAM and disk panel
+
+- In multi-server mode the main menu shows **Servers** instead of **Services**: one block per server with its address, how many stacks run, the planned RAM, and each installed stack with its state. Other servers are asked over SSH and cached for 90 seconds; one that doesn't answer says why. Single-server mode is unchanged.
+- **Install a stack** and **Install all stacks** open with a panel of this server's RAM and disk as bars: installed stacks, free for new stacks, and what is held back or kept free, plus what the lab uses right now.
+- **Can't run on this server** lists each unsupported stack with its own reason, and says what the server has: `this server has none` or `this server's GPU has 6 GB`.
+
 ### The install menu stops recommending in multi-server mode
 
 - **Install a stack** lists every stack with a capacity label (**Fits**, **Over capacity**, **Installed**) judged against this server's RAM, plus an **installed on <server>** column when another server already has the stack installed (asked over SSH when the menu opens; nothing is shown otherwise, and the server list's placement is no longer shown). Nothing is recommended and no server is suggested.
