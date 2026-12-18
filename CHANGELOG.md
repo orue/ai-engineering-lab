@@ -8,6 +8,7 @@ The entries under **Breaking** are the latest and override older ones below them
 
 ### The install menu shows each server's room
 
+- Stacks placed on other servers are grouped under the server they are on (**Placed on ziggy: install them there**). This server's own scan is used, and a missing one is fetched over SSH, instead of showing **not scanned**.
 - **Install a stack** and **Install all stacks** list **RAM planned per server** in multi-server mode, and flag a server that has more placed on it than its RAM holds. The placement proposal shows it too.
 - A stack placed on no server is **Not placed on any server** (with how much RAM it needs against the most any server has free), no longer **Assigned to another server**, and it isn't counted as running elsewhere when recommending the others.
 - When nothing more fits, the menu says so.

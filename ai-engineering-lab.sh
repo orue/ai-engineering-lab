@@ -1077,7 +1077,7 @@ confirm_not_recommended() {
 show_server_load() {
     LOAD_FREE_MAX_MB="" LOAD_FREE_MAX_SERVER=""
     [ "${DEPLOYMENT_MODE:-}" = multi ] && [ "$REGISTRY_SOURCE" = file ] || return 0
-    placement_load_overview registry && echo
+    PLACEMENT_FETCH_MISSING=true placement_load_overview registry && echo
     return 0
 }
 

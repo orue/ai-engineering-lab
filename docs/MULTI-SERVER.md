@@ -80,13 +80,13 @@ You then accept it, change it stack by stack, put the stacks not yet placed on o
 
 ### Reading the install menu
 
-In multi-server mode **Install a stack** starts with **RAM planned per server**: for each server, the RAM of the stacks placed on it against its budget (from the last scan in **Set up multi-server mode**), and how much is free. A server marked **over by** has more placed on it than it can run: its extra stacks show as **On <server>** on the other servers and can't all be installed there. Fix it with **Set up multi-server mode → place stacks → Spread the stacks that aren't installed yet**.
+In multi-server mode **Install a stack** starts with **RAM planned per server**: for each server, the RAM of the stacks placed on it against its budget (from the last scan in **Set up multi-server mode**; this server uses its own, and a missing one is fetched over SSH), and how much is free. A server that can't be scanned shows as **not scanned**, and the menu doesn't claim there's no room on it. A server marked **over by** has more placed on it than it can run: its extra stacks show as **On <server>** on the other servers and can't all be installed there. Fix it with **Set up multi-server mode → place stacks → Spread the stacks that aren't installed yet**.
 
 The groups below it:
 
 - **Recommended for this server** and **Also fits**: placed here, or not placed, and they fit.
 - **Not recommended**: placed here, but this server hasn't the RAM left.
-- **Assigned to another server**: placed on the server named in the pick list (**On ziggy**). Install them there.
+- **Placed on <server>: install them there**: one group per other server, and **On <server>** in the pick list.
 - **Not placed on any server**: no server could take them when the layout was made, or they are newer than it. They can't be picked here; the line says how much RAM they need against the most any server has free. Place them with **Set up multi-server mode**.
 
 When nothing is recommended and nothing fits, the menu says **Nothing more fits on this server**.
