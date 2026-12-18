@@ -606,7 +606,7 @@ print_servers() {
             else summary="${DIM}${running} of ${n} running · ${ram}"
             fi
         fi
-        hdr_more "${BOLD}$(printf '%-12s' "$name")${NC} $(printf '%-15s' "${SERVER_ADDR[$name]}") ${summary}${NC}${mark}"
+        hdr_more "${BOLD}${name}:${NC}  ${SERVER_ADDR[$name]}  ${summary}${NC}${mark}"
         [ "$n" -gt 0 ] || continue
         maxlen=0
         for cell in "${rows[@]}"; do
