@@ -213,7 +213,7 @@ All optional. Install them with **Install a stack** or their `./scripts/install-
 
 ### Changed
 
-- CI runs the lint checks in one job, skips draft pull requests and cancels runs that a newer push replaces.
+- CI runs the lint checks in one job and the unit tests in a second, parallel one. It skips draft pull requests and cancels runs that a newer push replaces.
 
 ## 0.3.0 — 2026-11-23
 

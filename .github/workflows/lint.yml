@@ -63,12 +63,6 @@ jobs:
           done
           exit "$failed"
 
-      # --docker runs them in the same Ubuntu container as on a developer's
-      # machine: no network, the repo read-only and none of the runner's tools.
-      - name: Unit tests
-        if: ${{ !cancelled() }}
-        run: ./tests/run.sh --docker
-
       # Standard library only: the MCP server's query rules and the eval runner.
       - name: Example tests
         if: ${{ !cancelled() }}
@@ -109,3 +103,19 @@ jobs:
       - name: Quadlet files
         if: ${{ !cancelled() }}
         run: ./tests/check-quadlets.sh
+
+  # Its own job: the slowest check, so it runs in parallel with the others.
+  tests:
+    name: Unit tests
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      # --docker runs them in the same Ubuntu container as on a developer's
+      # machine: no network, the repo read-only and none of the runner's tools.
+      - name: Run unit tests
+        run: ./tests/run.sh --docker

@@ -40,7 +40,7 @@ Deployed files (quadlets, compose files, config files, `.env`) live outside the 
 
 ## Checks before you push
 
-CI (`.github/workflows/lint.yml`) runs once per push to main and per PR update, in a single `Lint` job. Draft PRs are skipped, a new push cancels the PR's older run, and `[skip ci]` in the commit message skips CI for that push. Run the checks first:
+CI (`.github/workflows/lint.yml`) runs once per push to main and per PR update, in two parallel jobs, `Lint` and `Unit tests`. Draft PRs are skipped, a new push cancels the PR's older run, and `[skip ci]` in the commit message skips CI for that push. Run the checks first:
 
 ```bash
 shellcheck ai-engineering-lab.sh scripts/*.sh scripts/stacks/*.sh tests/*.sh tests/helpers.bash tests/unit/*.bats
@@ -141,7 +141,7 @@ This project installs software and runs `sudo` on servers, so `main` is protecte
 
 - **No direct pushes to `main`.** Work on a branch (or a fork) and open a pull request. This applies to the maintainers too.
 - **A maintainer must approve.** The maintainers are the code owners in [`.github/CODEOWNERS`](.github/CODEOWNERS). You can't approve your own PR, so each maintainer reviews the other's. New commits after an approval need a fresh one.
-- **CI must pass** (the `Lint` job: ShellCheck, unit tests, example tests, dashboard build, quadlet check, spelling, compose check), and every review conversation must be resolved.
+- **CI must pass** (the `Lint` and `Unit tests` jobs: ShellCheck, unit tests, example tests, dashboard build, quadlet check, spelling, compose check), and every review conversation must be resolved.
 - **Merges are squashed**, and GitHub signs the resulting commit, so you don't need to sign yours. Only maintainers merge.
 - **Only maintainers change the repository's settings and rules.** If a PR touches `.github/`, `scripts/`, `quadlets/`, `compose/` or `configs/`, expect a close read: those files run as root or decide what a server exposes.
 - **Never put secrets, passwords, tokens, real hostnames or IP addresses in a PR**, in code, tests, docs, commit messages or screenshots. If one slips in, say so right away; it has to be rotated, because deleting it from the PR doesn't remove it from history.
