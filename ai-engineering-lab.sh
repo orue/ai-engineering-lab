@@ -606,7 +606,7 @@ print_servers() {
             else summary="${DIM}${running} of ${n} running · ${ram}"
             fi
         fi
-        [ "$name" = "${SERVER_NAMES[0]}" ] || { echo; echo; }
+        [ "$name" = "${SERVER_NAMES[0]}" ] || echo
         hdr_more "${BOLD}${name}:${NC}  ${SERVER_ADDR[$name]}  ${summary}${NC}${mark}"
         [ "$n" -gt 0 ] || continue
         maxlen=0
