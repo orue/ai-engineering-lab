@@ -18,7 +18,7 @@ The entries under **Breaking** are the latest and override older ones below them
 
 ### The install menu stops recommending in multi-server mode
 
-- **Install a stack** lists every stack with a capacity label (**Fits**, **Over capacity**, **Installed**) judged against this server's RAM, plus **(list: <server>)** when the server list has it elsewhere. Nothing is recommended and no server is suggested.
+- **Install a stack** lists every stack with a capacity label (**Fits**, **Over capacity**, **Installed**) judged against this server's RAM, plus an **installed on <server>** column when another server already has the stack installed (asked over SSH when the menu opens; nothing is shown otherwise, and the server list's placement is no longer shown). Nothing is recommended and no server is suggested.
 - Installing a stack that would exceed this server's capacity, or that the list puts on another server, warns first and asks to continue.
 - Placement still shows **RAM planned per server**; a server's own scan is used, and a missing one is fetched over SSH.
 

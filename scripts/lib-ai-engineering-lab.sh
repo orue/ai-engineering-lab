@@ -3258,6 +3258,40 @@ server_probe() {
     done
 }
 
+# Which stacks are installed on the other servers, asked over SSH (one probe
+# per server, in parallel, a few seconds at most). Fills STACK_REMOTE[<stack>]
+# with the servers that have it installed, running or not, and
+# REMOTE_UNREACHABLE with the ones that didn't answer. Read-only.
+declare -gA STACK_REMOTE=()
+REMOTE_UNREACHABLE=""
+probe_other_stacks() {
+    STACK_REMOTE=()
+    REMOTE_UNREACHABLE=""
+    local dir name k a b
+    dir=$(mktemp -d) || return 0
+    for name in "${SERVER_NAMES[@]}"; do
+        [ "$name" = "${THIS_SERVER:-}" ] && continue
+        server_ssh "$name" "cd ${SERVER_REPO[$name]} && ./scripts/servers.sh --probe" \
+            </dev/null > "$dir/$name" 2>/dev/null &
+        echo $! > "$dir/$name.pid"
+    done
+    for name in "${SERVER_NAMES[@]}"; do
+        [ "$name" = "${THIS_SERVER:-}" ] && continue
+        if ! wait "$(cat "$dir/$name.pid")" 2>/dev/null; then
+            REMOTE_UNREACHABLE+="${REMOTE_UNREACHABLE:+, }$name"
+            continue
+        fi
+        while read -r k a b; do
+            [ "$k" = stack ] || continue
+            case "$b" in
+                running | partial | stopped) STACK_REMOTE[$a]+="${STACK_REMOTE[$a]:+, }$name" ;;
+            esac
+        done < "$dir/$name"
+    done
+    rm -rf "$dir"
+    return 0
+}
+
 # Fetch the registry of another server (sync-servers.sh --print there) into
 # <out>, checked. Usage: fetch_registry <ssh user> <address> <repo path> <out>
 fetch_registry() {
