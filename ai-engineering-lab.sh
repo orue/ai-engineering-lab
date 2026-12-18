@@ -520,8 +520,31 @@ render_header() {
     fi
 }
 
-# Multi-server mode: one row per server, at the top of the scrolling area
-# (kept out of the pinned header so its height never changes).
+# The state of a stack on this server from refresh_states: running, partial,
+# failed or stopped; empty when it isn't installed.
+local_stack_state() {
+    local svc st n=0 run=0 failed=0
+    local -a svcs
+    IFS=',' read -ra svcs <<< "${STACK_SERVICES[$1]}"
+    for svc in "${svcs[@]}"; do
+        st="${SVC_STATE[$svc]:-}"
+        [ -n "$st" ] || continue
+        n=$((n + 1))
+        [ "$st" = running ] && run=$((run + 1))
+        [ "$st" = failed ] && failed=$((failed + 1))
+    done
+    if [ "$n" -eq 0 ]; then echo ""
+    elif [ "$failed" -gt 0 ]; then echo failed
+    elif [ "$run" -eq "${#svcs[@]}" ]; then echo running
+    elif [ "$run" -gt 0 ]; then echo partial
+    else echo stopped
+    fi
+}
+
+# Multi-server mode: one section per server with the stacks installed on it and
+# their state, like the dashboard's overview, at the top of the scrolling area
+# (kept out of the pinned header so its height never changes). The other
+# servers are asked over SSH, at most every 90 seconds.
 print_servers() {
     [ "${DEPLOYMENT_MODE:-}" = "multi" ] || return 0
     if [ -n "${REGISTRY_ERROR:-}" ]; then
@@ -529,36 +552,90 @@ print_servers() {
         echo
         return 0
     fi
-    local name cols=${COLUMNS:-$(tput cols 2>/dev/null || echo 80)}
-    local pad="${HDR_INDENT}  " width
-    width=$((cols - ${#pad} - 2))
-    [ "$width" -ge 30 ] || width=30
+    hdr_line "Servers"
+    hdr_more "${GREEN}●${NC} running  ${YELLOW}●${NC} partial  ${YELLOW}○${NC} stopped  ${RED}✗${NC} failed"
+    peer_states_fresh
+    local cols=${COLUMNS:-$(tput cols 2>/dev/null || echo 80)}
+    local name stack state icon cell mark ram total used n running other note longest col_width per i
     for name in "${SERVER_NAMES[@]}"; do
-        local marker="" sk n=0 line="" word
-        [ "$name" = "${THIS_SERVER:-}" ] && marker="  ${GREEN}← this server${NC}"
-        local -a keys=() lines=()
-        IFS=',' read -ra keys <<< "$(stacks_on_server "$name")"
-        # One entry per stack, wrapped on the stack boundary (never inside a name).
-        for sk in "${keys[@]}"; do
-            [ -n "$sk" ] || continue
-            n=$((n + 1))
-            word="${STACK_NAMES[$sk]:-$sk}"
-            if [ -z "$line" ]; then line="$word"
-            elif [ $((${#line} + ${#word} + 2)) -le "$width" ]; then line+=", $word"
-            else lines+=("$line,"); line="$word"; fi
+        local -a rows=()
+        n=0 running=0 used=0 total=0 note="" other=0
+        mark=""
+        [ "$name" = "${THIS_SERVER:-}" ] && mark="  ${GREEN}← this server${NC}"
+        if [ "$name" = "${THIS_SERVER:-}" ]; then
+            total=$(host_ram_mb)
+            if [ "$STATES_KNOWN" = false ]; then note="${YELLOW}states unknown${NC} ${DIM}— ${STATES_REASON}"; fi
+        else
+            if [ -z "${PEER_ANSWERED[$name]:-}" ]; then
+                note="${RED}no answer${NC} ${DIM}— SSH as ${SERVER_SSH_USER[$name]}, or no current repo at ${SERVER_REPO[$name]}"
+            else
+                total=$(sed -n 's/^ram_total_mb=//p' "$AI_ENGINEERING_LAB_SERVER_PROFILES/$name" 2>/dev/null | head -1)
+                [[ "$total" =~ ^[0-9]+$ ]] || total=0
+            fi
+        fi
+        if [ -z "$note" ]; then
+            for stack in "${STACK_ORDER[@]}"; do
+                if [ "$name" = "${THIS_SERVER:-}" ]; then
+                    state=$(local_stack_state "$stack")
+                else
+                    state="${PEER_STATE[$name:$stack]:-}"
+                    case "$state" in running | partial | stopped) ;; *) state="" ;; esac
+                fi
+                [ -n "$state" ] || continue
+                n=$((n + 1))
+                [ "$state" = running ] && running=$((running + 1))
+                used=$((used + ${STACK_RAM_MB[$stack]:-0}))
+                case "$state" in
+                    running) icon="${GREEN}●${NC}" ;;
+                    failed) icon="${RED}✗${NC}" ;;
+                    partial) icon="${YELLOW}●${NC}" ;;
+                    *) icon="${YELLOW}○${NC}" ;;
+                esac
+                rows+=("${icon}|${STACK_NAMES[$stack]:-$stack}|$state")
+            done
+        fi
+        ram=""
+        if [ -z "$note" ] && [ "$n" -gt 0 ]; then
+            ram="$(_gb "$used") GB"
+            [ "${total:-0}" -gt 0 ] && ram+=" of $(_gb "$total") GB"
+            ram+=" RAM (estimated)"
+        fi
+        local summary="$note"
+        if [ -z "$note" ]; then
+            if [ "$n" -eq 0 ]; then summary="${DIM}no stacks installed"
+            else summary="${DIM}${running} of ${n} running · ${ram}"
+            fi
+        fi
+        [ "$name" = "${SERVER_NAMES[0]}" ] || echo
+        hdr_more "${BOLD}${name}:${NC}  ${SERVER_ADDR[$name]}  ${summary}${NC}${mark}"
+        [ "$n" -gt 0 ] || continue
+        longest=0
+        for cell in "${rows[@]}"; do
+            IFS='|' read -r icon stack state <<< "$cell"
+            [ "${#stack}" -gt "$longest" ] && longest=${#stack}
         done
-        [ -z "$line" ] || lines+=("$line")
-        local count="no stacks placed"
-        if [ "$n" -eq 1 ]; then count="1 stack"; elif [ "$n" -gt 1 ]; then count="$n stacks"; fi
-        hdr_more "${BOLD}$(printf '%-12s' "$name")${NC} $(printf '%-15s' "${SERVER_ADDR[$name]}") ${DIM}${count}${NC}${marker}"
-        for line in "${lines[@]}"; do echo -e "${pad}${DIM}${line}${NC}"; done
+        col_width=$((longest + 3))
+        per=$(( (cols - ${#HDR_INDENT} - 4) / col_width ))
+        [ "$per" -ge 1 ] || per=1
+        [ "$per" -le 3 ] || per=3
+        local line=""
+        for (( i=0; i<${#rows[@]}; i++ )); do
+            IFS='|' read -r icon stack state <<< "${rows[$i]}"
+            local tag=""
+            [ "$state" = running ] || tag=" $state"
+            line+="$(printf '%b %s%b%*s' "$icon" "$stack" "${DIM}${tag}${NC}" $((col_width - ${#stack} - ${#tag} - 2)) '')"
+            if [ $(( (i + 1) % per )) -eq 0 ] || [ "$i" -eq $(( ${#rows[@]} - 1 )) ]; then
+                hdr_more "  ${line}"
+                line=""
+            fi
+        done
     done
+    local unsynced
     if ! this_server_listed; then
         hdr_more "${YELLOW}This server (${THIS_SERVER:-not set}) isn't in the server list:${NC} Set up multi-server mode → Join"
     elif [ "${REGISTRY_SOURCE:-}" = legacy ]; then
         hdr_more "${YELLOW}Older server layout:${NC} Set up multi-server mode once to share it with the other servers"
     fi
-    local unsynced
     unsynced=$(get_state REGISTRY_UNSYNCED 2>/dev/null || true)
     [ -z "$unsynced" ] || hdr_more "${YELLOW}Server list not copied to:${NC} ${unsynced} — Sync server list"
     echo
@@ -2217,8 +2294,11 @@ main_menu() {
         print_servers
         print_checks
         echo
-        print_services
-        echo
+        # Multi-server mode lists every server's stacks in print_servers.
+        if [ "${DEPLOYMENT_MODE:-}" != multi ] || [ -n "${REGISTRY_ERROR:-}" ]; then
+            print_services
+            echo
+        fi
 
         if [ "$HAS_GUM" = true ]; then
             choose_action_gum || quit
