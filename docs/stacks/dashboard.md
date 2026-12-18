@@ -7,7 +7,7 @@ It's a React app served by Caddy. No database, no login, no backend, and no acce
 | View | Shows |
 |---|---|
 | Overview | One row per server, with a RAM bar drawn to scale. Click a server for its services |
-| Catalog | Which stack is on which server, filtered by tier or role |
+| Catalog | Which stack is on which server, filtered by role |
 | Docs | Per stack: how to use it in the lab, how to reach it from macOS, Windows, Debian or Fedora, and a link to the official documentation |
 | Learning path | The six phases, what you've installed and what to start next |
 
@@ -17,7 +17,7 @@ Learning this? Read top to bottom. Know the tool already? Go to [How it fits](#h
 
 | | |
 |---|---|
-| Tier / phase | 1 (minimum) / platform |
+| Phase | platform |
 | You learn | Platform engineering and observability (seeing what a system is doing) |
 | RAM | about 100 MB |
 | Depends on | nothing |
@@ -70,12 +70,12 @@ The page is built from these, and anything else that reads the lab (a TUI, say) 
 
 | File | What's in it | Written |
 |---|---|---|
-| `catalog.json` | Every stack: tier, phase, needs, ports, docs link | Install, **Update containers** |
+| `catalog.json` | Every stack: phase, needs, ports, docs link | Install, **Update containers** |
 | `status.json` | What's installed and running on the dashboard's server | Every minute, menu actions, installers |
 | `status/<server>.json` | The same for each other server, as it sent it | Every minute |
 | `servers.json` | Every server, what's placed on it and its last scan | With `status.json` |
 
-Each starts with `schema` (now `1`). It goes up when a field is removed, renamed or changes meaning. New fields don't change it, so ignore what you don't know. `version` in `catalog.json` and `lab_version` in `status.json` are the lab release, not the schema. Times are UTC, such as `2026-01-31T12:00:00Z`; backup times are Unix seconds.
+Each starts with `schema` (now `2`). It goes up when a field is removed, renamed or changes meaning. New fields don't change it, so ignore what you don't know. `version` in `catalog.json` and `lab_version` in `status.json` are the lab release, not the schema. Times are UTC, such as `2026-01-31T12:00:00Z`; backup times are Unix seconds.
 
 `status.json`:
 

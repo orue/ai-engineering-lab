@@ -10,7 +10,7 @@ Learning this? Read top to bottom. Know the tool already? Go to [How it fits](#h
 
 | | |
 |---|---|
-| Tier / phase | optional / 5-ai |
+| Phase | 5-ai |
 | You learn | Prompting, comparing models, chat over your own files |
 | RAM | about 1 GB (hard limit 2 GB) |
 | Depends on | LLM gateway |

@@ -72,8 +72,7 @@ _place_summary() {
 # Fill PLACE and PLACE_WHY for every installable stack. A stack installed on a
 # server, or already placed in the registry, stays; with PLACE_REBALANCE=true
 # only an installed one does (a server whose installed stacks are unknown keeps
-# what is placed on it). The rest go by tier (minimum, recommended, optional),
-# largest first within a tier, to a server that can run it and has the RAM and
+# what is placed on it). The rest go in menu order, to a server that can run it and has the RAM and
 # disk left, preferring: a GPU for stacks that use one, then the server with the
 # largest share of its RAM budget still free after the stack, so servers fill up
 # evenly. Servers without a profile get nothing new.
@@ -120,23 +119,17 @@ propose_placement() {
         ram_used[$name]=$((ram_used[$name] + ${STACK_RAM_MB[$s]}))
     done
 
-    # Minimum tier first, then recommended, then optional, so an optional stack
-    # never takes the room a core one needs; largest first within a tier.
-    local order rank
+    # In menu order, which has what a stack needs before it.
+    local order
     order=$(for s in "${PLACEABLE_STACKS[@]}"; do
         [ -n "${PLACE[$s]:-}" ] || stack_external "$s" && continue
-        case $(stack_tier "$s") in
-            minimum) rank=0 ;;
-            recommended) rank=1 ;;
-            *) rank=2 ;;
-        esac
-        echo "$rank ${STACK_RAM_MB[$s]} $s"
-    done | sort -s -k1,1n -k2,2nr | cut -d' ' -f2-)
+        echo "${STACK_RAM_MB[$s]} $s"
+    done)
 
-    local ram lite best best_key key left os_ok arch gpu uses_gpu share
+    local ram best best_key key left os_ok arch gpu uses_gpu share
     while read -r ram s; do
         [ -n "$s" ] || continue
-        best="" lite=false
+        best="" best_key=""
         while true; do
             best_key=""
             for name in "${SERVER_NAMES[@]}"; do
@@ -154,9 +147,7 @@ propose_placement() {
                 # The first server in the registry wins a tie.
                 if [[ "$key" > "$best_key" ]]; then best=$name best_key=$key; fi
             done
-            # Nowhere in full: try the smaller form, if the stack has one.
-            [ -z "$best" ] && [ "$lite" = false ] && [ -n "${STACK_LITE_RAM_MB[$s]:-}" ] || break
-            lite=true ram=${STACK_LITE_RAM_MB[$s]}
+            break
         done
         if [ -z "$best" ]; then
             PLACE[$s]="" PLACE_WHY[$s]="no scanned server can take it"
@@ -168,7 +159,6 @@ propose_placement() {
         if [[ "$best_key" == 1* ]]; then PLACE_WHY[$s]="has the GPU"
         else PLACE_WHY[$s]="most room left ($((10#${best_key:1} / 10))% of its budget free after)"
         fi
-        [ "$lite" = false ] || PLACE_WHY[$s]+=", smaller form"
     done <<< "$order"
 }
 

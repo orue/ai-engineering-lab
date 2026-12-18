@@ -10,7 +10,7 @@ Learning this? Read top to bottom. Know the tool already? Go to [How it fits](#h
 
 | | |
 |---|---|
-| Tier / phase | 2 (recommended) / 6-mlops |
+| Phase | 6-mlops |
 | You learn | Metrics, logs and dashboards. No alerts are set up |
 | RAM | about 2 GB |
 | Depends on | nothing, but you need the agent for data |

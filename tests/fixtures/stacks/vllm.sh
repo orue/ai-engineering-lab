@@ -5,7 +5,6 @@
 # Catalog
 STACK_STATUS["vllm"]=planned
 STACK_NAMES["vllm"]="vLLM"
-STACK_TIER["vllm"]=optional
 STACK_RAM_MB["vllm"]=8000
 STACK_PHASE["vllm"]="5-ai"
 STACK_DEPENDS["vllm"]="llm"

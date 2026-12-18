@@ -7,7 +7,6 @@
 # Catalog
 STACK_STATUS["zenml"]=available
 STACK_NAMES["zenml"]="ZenML"
-STACK_TIER["zenml"]=optional
 STACK_RAM_MB["zenml"]=1000
 STACK_PHASE["zenml"]="6-mlops"
 # Not postgres: the ZenML server supports only MySQL and SQLite (0.99.0's

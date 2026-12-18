@@ -5,7 +5,6 @@
 # Catalog
 STACK_STATUS["mlflow"]=planned
 STACK_NAMES["mlflow"]="MLflow"
-STACK_TIER["mlflow"]=optional
 STACK_RAM_MB["mlflow"]=1000
 STACK_PHASE["mlflow"]="6-mlops"
 STACK_DEPENDS["mlflow"]="postgres,object-storage"

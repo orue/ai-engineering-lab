@@ -6,7 +6,6 @@
 STACK_STATUS["qdrant"]=available
 STACK_NAMES["qdrant"]="Qdrant"
 STACK_DESCRIPTIONS["qdrant"]="Vector database for embeddings and search"
-STACK_TIER["qdrant"]=optional
 STACK_RAM_MB["qdrant"]=1500
 STACK_PHASE["qdrant"]="5-ai"
 STACK_ROLE["qdrant"]=ai

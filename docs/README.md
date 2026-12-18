@@ -53,7 +53,7 @@ Guides for the lab. Start with the project [README](../README.md) for what it is
 
 | Guide | What it covers |
 |---|---|
-| [STACKS.md](STACKS.md) | Every stack: tier, ports, what it is, its cloud equivalent, and what to open after the first install |
+| [STACKS.md](STACKS.md) | Every stack: ports, what it is, its cloud equivalent, and what to open after the first install |
 | [MENU.md](MENU.md) | Every menu option, the pinned header and the environment variables |
 | [REQUIREMENTS.md](REQUIREMENTS.md) | OS, runtime and memory needs, supported environments, how the scan recommends stacks |
 | [OPERATIONS-REFERENCE.md](OPERATIONS-REFERENCE.md) | Service, update, backup, firewall and uninstall commands by hand, and troubleshooting snippets |

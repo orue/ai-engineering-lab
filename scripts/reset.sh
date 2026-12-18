@@ -301,16 +301,6 @@ if [ "$leftovers_only" = true ]; then
     echo
     clear_leftovers
     ui_success "Leftovers removed"
-    if [ "$assume_yes" != true ] && [ "$HAVE_RUNTIME" = true ] && [ -t 0 ] \
-        && ui_confirm "Install the Tier 1 stacks now?"; then
-        # shellcheck disable=SC2046  # stack keys, split on purpose
-        mapfile -t tier1 < <(stack_deps_resolved $(tier1_for_server))
-        for stack in "${tier1[@]}"; do
-            if is_local_stack "$stack" && ! stack_external "$stack"; then
-                "$SCRIPT_DIR/${STACK_SCRIPTS[$stack]}" || ui_warning "${STACK_NAMES[$stack]} didn't install."
-            fi
-        done
-    fi
     exit 0
 fi
 

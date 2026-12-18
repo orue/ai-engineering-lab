@@ -13,7 +13,7 @@ For people learning the tools. A route through the lab's six learning phases, us
 
 The install order isn't the phase order. JupyterLab needs Object storage and the LLM gateway, so those come early. Follow the steps below.
 
-## 1. Install Tier 1
+## 1. Install the first stacks
 
 Follow [Getting started](getting-started.md). Open the Dashboard and find each stack by phase. That's your map.
 

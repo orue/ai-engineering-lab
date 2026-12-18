@@ -8,7 +8,7 @@ Learning this? Read top to bottom. Know the tool already? Go to [How it fits](#h
 
 | | |
 |---|---|
-| Tier / phase | 1 (minimum) / 3-lakehouse |
+| Phase | 3-lakehouse |
 | You learn | Object storage, the S3 API, how a data lake is laid out |
 | RAM | about 500 MB |
 | Depends on | nothing |

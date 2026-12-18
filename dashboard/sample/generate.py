@@ -36,7 +36,7 @@ machines = {"atlas": ("192.168.1.20", profile(16, 32000, "AMD Ryzen 7 7700", "RT
 servers = [{"name": n, "address": a, "profile": p,
             "placed": [k for k in installed[n] if k != "monitoring-agent"]} for n, (a, p) in machines.items()]
 (here / "servers.json").write_text(json.dumps(
-    {"schema": 1, "generated": stamp(), "mode": "multi", "this_server": "brisa",
+    {"schema": 2, "generated": stamp(), "mode": "multi", "this_server": "brisa",
      "registry_serial": 7, "servers": servers}, indent=1) + "\n")
 
 (here / "status").mkdir(exist_ok=True)
@@ -56,7 +56,7 @@ for name, states in installed.items():
             if state == "partial":
                 stacks[key]["services"][units[0]] = "stopped"
     day_ago = int(now.timestamp()) - 86400
-    status = {"schema": 1, "updated": stamp(200 if name == "cobre" else 0), "lab_version": catalog["version"],
+    status = {"schema": 2, "updated": stamp(200 if name == "cobre" else 0), "lab_version": catalog["version"],
               "runtime": "docker" if name == "cobre" else "podman", "this_server": name,
               "host_ram_mb": machines[name][1]["ram_total_mb"],
               "backup": None if name == "cobre" else {

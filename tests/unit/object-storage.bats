@@ -131,7 +131,7 @@ flow"
         echo "${REC_VERDICT[object-storage]} ${REC_VERDICT[jupyter]}"
         rec_selectable local | grep -c object-storage || true' "$profile"
     assert_success
-    assert_output "external recommended
+    assert_output "external fits
 0"
 }
 

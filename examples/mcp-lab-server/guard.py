@@ -64,7 +64,6 @@ def summarize_catalog(catalog_json: str, installed_only: list[str] | None = None
             "key": s["key"],
             "name": s.get("name"),
             "status": s.get("status"),
-            "tier": s.get("tier"),
             "phase": s.get("phase"),
             "summary": s.get("summary"),
             "ports": [x["port"] for x in s.get("services", []) if x.get("port")],

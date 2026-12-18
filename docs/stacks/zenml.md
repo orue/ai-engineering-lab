@@ -10,7 +10,7 @@ Learning this? Read top to bottom. Know the tool already? Go to [How it fits](#h
 
 | | |
 |---|---|
-| Tier / phase | optional / 6-mlops |
+| Phase | 6-mlops |
 | You learn | ML pipelines, artifact tracking |
 | RAM | about 400 MB (capped at 1 GB) |
 | Depends on | object storage |

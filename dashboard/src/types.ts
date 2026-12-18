@@ -1,6 +1,6 @@
 // The JSON contract: docs/stacks/dashboard.md. Fields may be added at the same
 // schema number, so nothing here rejects what it doesn't know.
-export const SCHEMA = 1;
+export const SCHEMA = 2;
 
 export type State =
   | "running" | "partial" | "failed" | "stopped"
@@ -10,7 +10,6 @@ export interface Stack {
   key: string;
   name: string;
   status: "available" | "planned";
-  tier: "minimum" | "recommended" | "optional";
   phase: string;
   role: string;
   summary: string;
@@ -25,7 +24,6 @@ export interface Stack {
 export interface Catalog {
   schema: number;
   version: string;
-  tiers: { id: Stack["tier"]; label: string; note: string }[];
   phases: string[];
   stacks: Stack[];
 }

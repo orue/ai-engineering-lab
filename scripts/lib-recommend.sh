@@ -88,23 +88,14 @@ declare -A STACK_GPU=(
 # 1000 MB per GB, since 8 GB cards report about 8188 MB.
 declare -A STACK_MIN_VRAM_GB=()
 
-# ── Tier 1 lite ───────────────────────────────────────────────
-# Used when the full Tier 1 is over the machine's budget: a 1B model, and these
-# stacks are left out.
-declare -A STACK_LITE_RAM_MB=([postgres]=1500 [object-storage]=300 [llm]=2500 [dashboard]=50)
-declare -A STACK_LITE_MIN_RAM_MB=([llm]=2048)
-LITE_EXCLUDED=(jupyter)
-
 # ── Results of recommend_stacks ───────────────────────────────
-declare -A REC_VERDICT=()  # installed | elsewhere | external | recommended | fits | not-recommended | unsupported
+declare -A REC_VERDICT=()  # installed | elsewhere | external | fits | over | unsupported
 declare -A REC_REASON=()
 # What installing each stack on this server would do to its RAM, whatever the
 # server list says about it: installed | fits | over | unsupported | external.
 declare -A REC_HERE=()
 declare -A REC_HERE_WHY=()
 REC_BUDGET_MB=0
-REC_LITE=false
-REC_TOO_SMALL=false
 
 _rec_in() { # _rec_in <word> <word>...
     local w="$1" x
@@ -117,14 +108,12 @@ _rec_num() { # the value if it is a number, else the fallback
     [[ "$1" =~ ^[0-9]+$ ]] && echo "$1" || echo "$2"
 }
 
-_rec_ram() { # RAM_MB of a stack, in the current (lite or full) form
-    if [ "$REC_LITE" = true ] && [ -n "${STACK_LITE_RAM_MB[$1]:-}" ]; then echo "${STACK_LITE_RAM_MB[$1]}"
-    else echo "${STACK_RAM_MB[$1]:-0}"; fi
+_rec_ram() { # RAM_MB of a stack
+    echo "${STACK_RAM_MB[$1]:-0}"
 }
 
 _rec_min_ram() {
-    if [ "$REC_LITE" = true ] && [ -n "${STACK_LITE_MIN_RAM_MB[$1]:-}" ]; then echo "${STACK_LITE_MIN_RAM_MB[$1]}"
-    else echo "${STACK_MIN_RAM_MB[$1]:-0}"; fi
+    echo "${STACK_MIN_RAM_MB[$1]:-0}"
 }
 
 # Why a stack can't run here at all, or nothing. Uses the caller's os_ok, arch,
@@ -156,9 +145,6 @@ _rec_check() {
         local dep_of=""
         [ "$d" = "$s" ] || dep_of="needs $(catalog_name "$d"): "
         why=$(_rec_unsupported "$d")
-        if [ -z "$why" ] && [ "$REC_LITE" = true ] && _rec_in "$d" "${LITE_EXCLUDED[@]}"; then
-            why="left out of Tier 1 lite"
-        fi
         if [ -z "$why" ] && [ "$cpus" -lt "${STACK_MIN_CPU[$d]:-1}" ]; then
             why="needs ${STACK_MIN_CPU[$d]} CPUs, this server has $cpus"
         fi
@@ -182,18 +168,18 @@ _rec_check() {
     return 0
 }
 
-# recommend_stacks [profile file] [installed, comma-separated | -] [elsewhere] [external] [capacity only]
+# recommend_stacks [profile file] [installed, comma-separated | -] [elsewhere] [external]
 # "-" (the default) takes the installed stacks from the profile. Stacks
 # "elsewhere" run on another server: they satisfy dependencies and use no RAM
-# here. So do "external" ones, provided from outside the lab. With "capacity
-# only" set to true nothing is recommended as the next step: only what is
-# installed counts against the RAM, and every stack is judged on its own.
-# Fills REC_VERDICT and REC_REASON for every catalog stack, REC_HERE and
-# REC_HERE_WHY (also for the "elsewhere" ones), REC_BUDGET_MB,
-# REC_LITE and REC_TOO_SMALL. Fails when the profile can't tell the RAM.
+# here. So do "external" ones, provided from outside the lab. Nothing is
+# recommended: only what is installed counts against the RAM, and every stack
+# is judged on its own, with what it needs. Fills REC_VERDICT and REC_REASON
+# for every catalog stack (installed, elsewhere, external, fits, over or
+# unsupported), REC_HERE and REC_HERE_WHY (also for the "elsewhere" ones: would
+# it fit here?) and REC_BUDGET_MB. Fails when the profile can't tell the RAM.
 recommend_stacks() {
-    local file="${1:-$AI_ENGINEERING_LAB_PROFILE}" installed="${2:--}" elsewhere="${3:-}" external="${4:-}" capacity_only="${5:-false}"
-    REC_VERDICT=() REC_REASON=() REC_HERE=() REC_HERE_WHY=() REC_BUDGET_MB=0 REC_LITE=false REC_TOO_SMALL=false
+    local file="${1:-$AI_ENGINEERING_LAB_PROFILE}" installed="${2:--}" elsewhere="${3:-}" external="${4:-}"
+    REC_VERDICT=() REC_REASON=() REC_HERE=() REC_HERE_WHY=() REC_BUDGET_MB=0
 
     _rec_get() { server_profile_get "$1" "$file" || true; }
 
@@ -228,14 +214,7 @@ recommend_stacks() {
     vram=$(_rec_num "$(_rec_get gpu_vram_mb)" 0)
     [ "$installed" != - ] || installed=$(_rec_get stacks_installed)
 
-    local s
-    local -a tier1=()
-    for s in $(stacks_in_tier minimum); do
-        [[ ",$elsewhere,$external," == *",$s,"* ]] || tier1+=("$s")
-    done
-    [ "$(stacks_ram_total "${tier1[@]}")" -le "$REC_BUDGET_MB" ] || REC_LITE=true
-
-    local used_mb=0 need_mb need_gb why next_tier="" tier d
+    local s used_mb=0 need_mb need_gb why d
     local -a bundle order
     local -A taken=()
     mapfile -t order < <(catalog_stacks)
@@ -258,33 +237,6 @@ recommend_stacks() {
         REC_VERDICT[$s]=installed REC_REASON[$s]="installed"
     done
 
-    # The next step: the lowest tier that still misses a stack this server can have.
-    for tier in minimum recommended; do
-        for s in $(stacks_in_tier "$tier"); do
-            [ -z "${taken[$s]:-}" ] && [ -z "$(_rec_unsupported "$s")" ] || continue
-            [ "$REC_LITE" = true ] && _rec_in "$s" "${LITE_EXCLUDED[@]}" && continue
-            next_tier=$tier
-            break 2
-        done
-    done
-    # A server with no room for the database has no next step.
-    if [ -z "${taken[postgres]:-}" ] && ! _rec_check postgres; then next_tier=""; fi
-    [ "$capacity_only" != true ] || next_tier=""
-
-    for s in "${order[@]}"; do
-        [ -n "$next_tier" ] && [ -z "${taken[$s]:-}" ] || continue
-        _rec_in "$s" "${STACK_ORDER[@]}" && [ "$(stack_tier "$s")" = "$next_tier" ] || continue
-        _rec_check "$s" || continue
-        for d in "${bundle[@]}"; do
-            taken[$d]=1
-            REC_VERDICT[$d]=recommended
-            REC_REASON[$d]="next step: Tier $([ "$next_tier" = minimum ] && echo 1 || echo 2)"
-            [ "$REC_LITE" = true ] && REC_REASON[$d]+=" (lite)"
-        done
-        used_mb=$((used_mb + need_mb))
-        disk_left=$((disk_left - need_gb))
-    done
-
     for s in "${order[@]}"; do
         [ -z "${REC_VERDICT[$s]:-}" ] || continue
         why=$(_rec_unsupported "$s")
@@ -301,16 +253,15 @@ recommend_stacks() {
         elif _rec_check "$s"; then
             REC_VERDICT[$s]=fits REC_REASON[$s]="fits in the RAM left"
         else
-            REC_VERDICT[$s]=not-recommended REC_REASON[$s]=$why
+            REC_VERDICT[$s]=over REC_REASON[$s]=$why
         fi
     done
 
-    case "${REC_VERDICT[postgres]}" in not-recommended | unsupported) REC_TOO_SMALL=true ;; esac
     for s in $(catalog_stacks); do
         case "${REC_VERDICT[$s]:-}" in
             installed | external | unsupported) REC_HERE[$s]=${REC_VERDICT[$s]} ;;
-            recommended | fits) REC_HERE[$s]=fits ;;
-            not-recommended) REC_HERE[$s]=over REC_HERE_WHY[$s]=${REC_REASON[$s]} ;;
+            fits) REC_HERE[$s]=fits ;;
+            over) REC_HERE[$s]=over REC_HERE_WHY[$s]=${REC_REASON[$s]} ;;
         esac
     done
     # A stack the server list puts elsewhere: would it fit here?
@@ -359,30 +310,13 @@ stacks_elsewhere() {
     echo "$out"
 }
 
-# Tier 1 as it suits this server: without the stacks lite leaves out. Doesn't
-# scan; without a current profile it is the full Tier 1.
-tier1_for_server() {
-    local s
-    REC_LITE=false
-    if [ "$(server_profile_status)" = ok ]; then
-        recommend_stacks "$AI_ENGINEERING_LAB_PROFILE" - "$(stacks_elsewhere)" "$(external_stacks)" || REC_LITE=false
-    fi
-    for s in $(stacks_in_tier minimum); do
-        [ "$REC_LITE" = true ] && _rec_in "$s" "${LITE_EXCLUDED[@]}" && continue
-        stack_external "$s" && continue
-        echo "$s"
-    done
-    return 0
-}
-
 # ── For the install menus ─────────────────────────────────────
 
 # The order the install menus show the verdicts in.
-REC_GROUPS=(recommended fits not-recommended unsupported installed elsewhere external)
+REC_GROUPS=(fits over unsupported installed elsewhere external)
 declare -A REC_GROUP_TITLES=(
-    [recommended]="Recommended for this server"
-    [fits]="Also fits"
-    [not-recommended]="Not recommended"
+    [fits]="Fits on this server"
+    [over]="Over capacity"
     [unsupported]="Not supported here"
     [installed]="Installed"
     [elsewhere]="Assigned to another server"
@@ -391,7 +325,7 @@ declare -A REC_GROUP_TITLES=(
 
 # Short forms for the picker lines, which have to fit in 80 columns.
 declare -A REC_GROUP_SHORT=(
-    [recommended]="Recommended" [fits]="Also fits" [not-recommended]="Not recommended"
+    [fits]="Fits" [over]="Over capacity"
     [installed]="Installed" [elsewhere]="Elsewhere" [external]="External"
 )
 
@@ -405,15 +339,9 @@ rec_group_short() {
     echo "${REC_GROUP_SHORT[${REC_VERDICT[$1]}]}"
 }
 
-_rec_tier_label() {
-    case "$(stack_tier "$1")" in
-        minimum) echo "Tier 1" ;; recommended) echo "Tier 2" ;; *) echo "Optional" ;;
-    esac
-}
-
-# One menu line for a stack: name, tier and RAM.
+# One menu line for a stack: name and RAM.
 rec_label() {
-    printf '%-34s %-8s %5s MB' "$(catalog_name "$1")" "$(_rec_tier_label "$1")" "$(_rec_ram "$1")"
+    printf '%-34s %5s MB' "$(catalog_name "$1")" "$(_rec_ram "$1")"
 }
 
 # RAM, in MB, of the given stacks in the form this server would run them.
@@ -447,7 +375,7 @@ rec_overview() {
     done
     local any=false
     for s in $(catalog_stacks); do
-        case "${REC_VERDICT[$s]:-}" in recommended | fits) any=true ;; esac
+        case "${REC_VERDICT[$s]:-}" in fits) any=true ;; esac
     done
     if [ "$any" = false ]; then
         echo
@@ -508,7 +436,8 @@ default_ollama_model() {
     if [ "$(server_profile_get gpu_toolkit || true)" = yes ] \
         && [ "$(_rec_num "$vram" 0)" -ge "$REC_GPU_MODEL_VRAM_MB" ]; then
         echo qwen3.5:4b-q4_K_M
-    elif recommend_stacks "$AI_ENGINEERING_LAB_PROFILE" - "$(stacks_elsewhere)" "$(external_stacks)" && [ "$REC_LITE" = true ]; then
+    elif recommend_stacks "$AI_ENGINEERING_LAB_PROFILE" - "$(stacks_elsewhere)" "$(external_stacks)" \
+        && [ "$REC_BUDGET_MB" -lt $((${STACK_RAM_MB[postgres]} + ${STACK_RAM_MB[llm]})) ]; then
         echo qwen3:1.7b
     else
         echo qwen3:4b-instruct-2507-q4_K_M

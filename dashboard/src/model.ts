@@ -67,30 +67,6 @@ export const clock = (iso: string) =>
 export const day = (seconds: number) =>
   new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" }).format(new Date(seconds * 1000));
 
-/** The first stack nobody runs, by tier; what it needs comes first. */
-export function nextStack(lab: Lab): Stack | null {
-  const byKey = new Map(lab.catalog.stacks.map((s) => [s.key, s]));
-  const rank = { minimum: 0, recommended: 1, optional: 2 };
-  const missing = (s: Stack) => s.status === "available" && !hostsOf(lab, s).length && !isExternal(lab, s);
-  let next = lab.catalog.stacks.filter(missing).sort((a, b) => rank[a.tier] - rank[b.tier])[0];
-  const seen = new Set<string>();
-  while (next && !seen.has(next.key)) {
-    seen.add(next.key);
-    const need = next.depends.map((k) => byKey.get(k)).find((d) => d && missing(d));
-    if (!need) break;
-    next = need;
-  }
-  return next ?? null;
-}
-
-/** Where to put it: where it's placed, else the most free RAM it fits in. */
-export function serverFor(lab: Lab, stack: Stack): Server | null {
-  const placed = lab.servers.find((v) => v.placed.includes(stack.key));
-  if (placed) return placed;
-  const free = (v: Server) => ramOf(lab, v) - usedRam(lab, v);
-  return lab.servers.filter((v) => lab.status[v.name] && free(v) >= stack.ram_mb).sort((a, b) => free(b) - free(a))[0] ?? null;
-}
-
 export function machine(server: Server): string {
   const p = server.profile;
   if (!p) return "Not scanned yet";

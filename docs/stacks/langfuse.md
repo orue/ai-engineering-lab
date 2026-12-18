@@ -8,7 +8,7 @@ Learning this? Read top to bottom. Know the tool already? Go to [How it fits](#h
 
 | | |
 |---|---|
-| Tier / phase | 2 (recommended) / 5-ai |
+| Phase | 5-ai |
 | You learn | Tracing and evaluating LLM apps |
 | RAM | about 6 GB |
 | Depends on | PostgreSQL, Object storage |

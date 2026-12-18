@@ -7,7 +7,6 @@
 STACK_STATUS["mongodb"]=available
 STACK_NAMES["mongodb"]="MongoDB"
 STACK_DESCRIPTIONS["mongodb"]="Document database (use Compass or mongosh to browse it)"
-STACK_TIER["mongodb"]=optional
 STACK_RAM_MB["mongodb"]=1000
 STACK_PHASE["mongodb"]="1-database"
 STACK_ROLE["mongodb"]=data

@@ -1,6 +1,6 @@
 # Server test checklist
 
-What the unit tests and CI can't show about the tiered catalog: none of the items below has been verified on a server unless it's ticked. Commands run from the repository on the server, after `git pull`.
+What the unit tests and CI can't show about the catalog: none of the items below has been verified on a server unless it's ticked. Commands run from the repository on the server, after `git pull`.
 
 Note the runtime, OS, CPU architecture and RAM of each server you use. For a failure, keep the output of `systemctl --user status <service>` and `journalctl --user -xeu <service>` (Podman) or `docker logs <container>` (Docker).
 

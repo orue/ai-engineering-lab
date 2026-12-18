@@ -7,7 +7,6 @@
 # Catalog
 STACK_STATUS["n8n"]=available
 STACK_NAMES["n8n"]="n8n"
-STACK_TIER["n8n"]=optional
 STACK_RAM_MB["n8n"]=750
 STACK_PHASE["n8n"]="2-pipelines"
 STACK_DEPENDS["n8n"]="postgres"

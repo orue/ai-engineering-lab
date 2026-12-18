@@ -6,7 +6,7 @@ A small [MCP](https://modelcontextprotocol.io) server for the lab, so an AI clie
 |---|---|
 | `query_lab(sql, limit)` | One read-only `SELECT` on the `lab` database (the one the starter pipeline fills). At most 500 rows. |
 | `list_tables()` | The tables and views in that database |
-| `lab_catalog()` | The lab's stacks: tier, phase, ports, status (from `scripts/catalog.sh`) |
+| `lab_catalog()` | The lab's stacks: phase, ports, status (from `scripts/catalog.sh`) |
 
 Queries are checked first (`guard.py`: one statement, `SELECT`/`WITH` only, no writes, DDL or `pg_sleep`) and then run in a read-only session with a 10 second timeout, as the `lab` role.
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# The stack catalog: the metadata arrays, the tier and dependency helpers,
+# The stack catalog: the metadata arrays, the dependency helpers,
 # catalog.sh's JSON, and start-fresh.sh's dry run. Nothing is faked except the
 # runtime: these tests read the repo's own files.
 #
@@ -20,10 +20,9 @@ PHASES="1-database 2-pipelines 3-lakehouse 4-streaming 5-ai 6-mlops platform"
     assert_output ""
 }
 
-@test "tiers, phases, roles and RAM have valid values" {
+@test "phases, roles and RAM have valid values" {
     run lib '
         for s in $(catalog_stacks); do
-            case "${STACK_TIER[$s]}" in minimum|recommended|optional) ;; *) echo "$s tier ${STACK_TIER[$s]}" ;; esac
             case "${STACK_ROLE[$s]}" in data|ai|platform) ;; *) echo "$s role ${STACK_ROLE[$s]}" ;; esac
             case " $1 " in *" ${STACK_PHASE[$s]} "*) ;; *) echo "$s phase ${STACK_PHASE[$s]}" ;; esac
             [[ "${STACK_RAM_MB[$s]}" =~ ^[0-9]+$ ]] || echo "$s ram ${STACK_RAM_MB[$s]}"
@@ -58,23 +57,7 @@ PHASES="1-database 2-pipelines 3-lakehouse 4-streaming 5-ai 6-mlops platform"
     assert_output ""
 }
 
-# ── Tiers and RAM ─────────────────────────────────────────────
-
-@test "Tier 1 is the five stacks, in menu order" {
-    run lib 'stacks_in_tier minimum'
-    assert_success
-    assert_output "postgres
-object-storage
-llm
-jupyter
-dashboard"
-}
-
-@test "Tier 1 fits in 12 GB by the catalog's own estimate" {
-    run lib 'stacks_ram_total $(stacks_in_tier minimum)'
-    assert_success
-    [ "$output" -le 12288 ]
-}
+# ── RAM ───────────────────────────────────────────────────────
 
 @test "host RAM comes from /proc/meminfo unless overridden" {
     run lib 'AI_ENGINEERING_LAB_HOST_RAM_MB=2048 host_ram_mb'
@@ -123,7 +106,7 @@ dashboard"
     run run_script catalog.sh
     assert_success
     printf '%s' "$output" | json_valid
-    assert_output_contains '{"schema":1,"version":'
+    assert_output_contains '{"schema":2,"version":'
     local stack
     for stack in $(lib 'catalog_stacks'); do
         assert_output_contains "\"key\":\"$stack\""
@@ -168,7 +151,7 @@ EOS
     assert_success
     assert_output_contains "PostgreSQL + pgAdmin"
     assert_output_contains "Dry run: nothing was changed"
-    assert_output_contains "install: postgres object-storage llm jupyter dashboard"
+    assert_output_contains "install: postgres"
     assert_equal "$(snapshot)" "$before"
     refute_called "podman rm"
     refute_called "podman rmi"

@@ -5,7 +5,6 @@
 # Catalog
 STACK_STATUS["zenml"]=planned
 STACK_NAMES["zenml"]="ZenML"
-STACK_TIER["zenml"]=optional
 STACK_RAM_MB["zenml"]=1000
 STACK_PHASE["zenml"]="6-mlops"
 STACK_ROLE["zenml"]=ai

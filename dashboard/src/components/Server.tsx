@@ -1,7 +1,7 @@
 import { StackName } from "./StackName";
 import { StateText } from "./state";
 import {
-  clock, day, gb, installedOn, isStale, machine, nextStack, percent, ramOf, serverFor, stateColor, stateOn,
+  clock, day, gb, installedOn, isStale, machine, percent, ramOf, stateColor, stateOn,
   STATE_LABEL, usedRam, type Lab,
 } from "@/model";
 import type { Server, Stack } from "@/types";
@@ -27,8 +27,6 @@ export function Lane({ lab, server, scale, open }: { lab: Lab; server: Server; s
   const total = ramOf(lab, server);
   const used = usedRam(lab, server);
   const stacks = installedOn(lab, server);
-  const next = nextStack(lab);
-  const nextHere = next && serverFor(lab, next)?.name === server.name ? next : null;
   const status = lab.status[server.name];
   const width = total && scale ? (total / scale) * 100 : 100;
   const share = (mb: number) => (total ? (mb / total) * 100 : 0);
@@ -71,24 +69,12 @@ export function Lane({ lab, server, scale, open }: { lab: Lab; server: Server; s
                 </button>
               );
             })}
-            {nextHere && (
-              <button
-                type="button"
-                onClick={() => open(nextHere)}
-                aria-label={`Next: ${nextHere.name}, about ${gb(nextHere.ram_mb)}`}
-                className="overflow-hidden rounded-sm border-2 border-dashed border-accent font-mono text-xs font-semibold whitespace-nowrap text-accent"
-                style={{ width: `${share(nextHere.ram_mb)}%` }}
-              >
-                <span className="max-md:hidden">+ {nextHere.key}</span>
-              </button>
-            )}
           </div>
         </div>
         <div className="mt-1.5 mb-2.5 flex flex-wrap justify-between gap-x-4 text-sm">
           <span className="font-mono">
             {total ? `${gb(used)} of ${gb(total)} (${percent(used, total)}%) estimated` : `${gb(used)} estimated`}
           </span>
-          {nextHere && <span className="text-accent">Next: <StackName stack={nextHere} /> fits here</span>}
         </div>
         <ul className="flex flex-wrap gap-2">
           {stacks.map((s) => {

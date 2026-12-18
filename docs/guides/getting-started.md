@@ -12,10 +12,10 @@ A **container** is a packaged program that runs apart from the rest of the serve
 - A normal user with `sudo` (the right to run administrator commands), and `git`. You work over SSH, a remote terminal.
 - x86_64 or arm64 (arm64 is untested). No GPU (graphics card) needed.
 
-| Server RAM | What fits |
+| Server RAM | What fits (about) |
 |---|---|
-| 16 GB | Full Tier 1: PostgreSQL, Object storage, LLM gateway, JupyterLab, Dashboard (about 12 GB) |
-| 8 GB | Tier 1 lite: a smaller model (`qwen3:1.7b`), no JupyterLab |
+| 16 GB | PostgreSQL, Object storage, LLM gateway, JupyterLab and the Dashboard (about 12 GB) |
+| 8 GB | The same with a smaller model (`qwen3:1.7b`) and no JupyterLab |
 | 4 GB | PostgreSQL, Object storage and the Dashboard, no model |
 
 The real cut-offs are 15, 6 and 3 GB, and the RAM figures are estimates.
@@ -45,7 +45,7 @@ cd ai-engineering-lab
 The menu opens right away, even on a bare server. Then:
 
 1. **Container runtime → Set up runtime.** Pick Docker or Podman. It asks for your `sudo` password.
-2. **Install all stacks for this server.** Press Enter on the pre-selected Tier 1. Stacks install in dependency order.
+2. **Install all stacks for this server.** Pick the stacks you want (PostgreSQL, Object storage, the LLM gateway, JupyterLab and the Dashboard make a good first set). Stacks install in dependency order.
 3. **Service URLs** shows where everything is.
 
 Passwords and keys are generated into `~/.config/containers/systemd/.env`, so you don't need to edit it first. The PostgreSQL and pgAdmin passwords start as `changeme_` in the template. The installer replaces them, but only while the service has no data yet.

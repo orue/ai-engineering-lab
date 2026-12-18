@@ -4,7 +4,7 @@ How the toolbox is put together. The containers are only the mechanism: each sta
 
 ## Design in short
 
-- **One catalog, many tools.** Every stack is described once, in `scripts/lib-ai-engineering-lab.sh`: tier, learning phase, RAM, dependencies, skills practiced, cloud equivalent. The menu, the dashboard, the recommendations and `./scripts/catalog.sh` all read it.
+- **One catalog, many tools.** Every stack is described once, in `scripts/lib-ai-engineering-lab.sh`: learning phase, RAM, dependencies, skills practiced, cloud equivalent. The menu, the dashboard, the recommendations and `./scripts/catalog.sh` all read it.
 - **Two runtimes, one active.** Each stack is defined for Podman Quadlets and Docker Compose with the same names. Exactly one runtime is active; see [CONTAINER-RUNTIME.md](CONTAINER-RUNTIME.md).
 - **The menu is the front door.** `ai-engineering-lab.sh` opens straight into a menu; every option is also a script you can run alone.
 - **Everything is bash and YAML.** No build step, no package manager. You can read what runs on your server.

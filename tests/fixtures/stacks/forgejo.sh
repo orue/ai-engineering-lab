@@ -5,7 +5,6 @@
 # Catalog
 STACK_STATUS["forgejo"]=planned
 STACK_NAMES["forgejo"]="Forgejo + runner"
-STACK_TIER["forgejo"]=optional
 STACK_RAM_MB["forgejo"]=2000
 STACK_PHASE["forgejo"]="6-mlops"
 STACK_ROLE["forgejo"]=platform

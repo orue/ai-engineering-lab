@@ -70,7 +70,7 @@ catalog_missing_fields() {
     # shellcheck disable=SC2016  # expanded by the shell lib starts
     lib '
         for s in $(catalog_stacks); do
-            for a in STACK_TIER STACK_RAM_MB STACK_PHASE STACK_ROLE STACK_SKILLS \
+            for a in STACK_RAM_MB STACK_PHASE STACK_ROLE STACK_SKILLS \
                      STACK_CLOUD_EQUIV STACK_DOCS_URL STACK_SUMMARY; do
                 declare -n ref=$a
                 [ -n "${ref[$s]:-}" ] || echo "$a[$s] is missing"

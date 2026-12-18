@@ -6,9 +6,9 @@ Learning this? Read top to bottom. Know the tool already? Go to [How it fits](#h
 
 | | |
 |---|---|
-| Tier / phase | 1 (minimum) / 5-ai |
+| Phase | 5-ai |
 | You learn | Serving a model, putting one API in front of it, routing between models |
-| RAM | about 5 GB (Tier 1 lite about 2.5 GB) |
+| RAM | about 5 GB |
 | Depends on | PostgreSQL |
 | Needed by | JupyterLab. Langfuse hooks into it |
 | Cloud equivalent | Bedrock / Azure OpenAI |
@@ -31,7 +31,7 @@ The model is `OLLAMA_DEFAULT_MODEL` from `.env` if set. If not, the installer pi
 | Server | Model |
 |---|---|
 | CPU | `qwen3:4b-instruct-2507-q4_K_M` |
-| Tier 1 lite (8 GB) | `qwen3:1.7b` |
+| Small RAM budget (under about 8 GB for the database and the model) | `qwen3:1.7b` |
 | NVIDIA GPU, 8 GB+ memory, toolkit set up | `qwen3.5:4b-q4_K_M` |
 
 To change it, set `OLLAMA_DEFAULT_MODEL` and run the installer again.
@@ -91,7 +91,7 @@ The models in `ailab-ollama-data` can be downloaded again. What's worth backing 
 | `Couldn't pull <model>` | Check the network and disk, run the installer again |
 | 401 | Wrong key. Use `LITELLM_MASTER_KEY` |
 | First request times out | The model is still loading. Retry, or use a smaller model |
-| Server freezes or the model is killed | Out of memory. Use a smaller model or Tier 1 lite |
+| Server freezes or the model is killed | Out of memory. Use a smaller model |
 | GPU not used | The container toolkit isn't set up. The installer prints a hint |
 
 ## For production

@@ -36,7 +36,7 @@ The containers (Podman Quadlets or Docker Compose) are only how the tools are pa
 
 See [all stacks](docs/STACKS.md).
 
-The base tier needs no GPU and no API keys. A 16 GB server runs all of it; 8 GB gets a lighter version; 4 GB gets the data stacks.
+Nothing needs a GPU or an API key except vLLM. The install menu shows what fits in the server's RAM; the catalog's estimates are in [docs/STACKS.md](docs/STACKS.md).
 
 ## Try it in five minutes
 
@@ -50,7 +50,7 @@ cd ai-engineering-lab
 ./ai-engineering-lab.sh
 ```
 
-Then: **Edit settings (.env)** → **Install all stacks for this server** → press Enter on the pre-selected base tier. When it finishes:
+Then: **Edit settings (.env)** → **Install all stacks for this server** → pick the stacks you want (what each needs is added). When it finishes:
 
 - Open JupyterLab at `http://<server>:8888` and run `work/quickstart.ipynb`: a chat call to a local model, Parquet in object storage, an Iceberg table.
 - Call the gateway from any OpenAI client at `http://<server>:4000/v1`.

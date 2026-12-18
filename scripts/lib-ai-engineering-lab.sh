@@ -239,7 +239,6 @@ declare -A STACK_SCRIPTS=(
 # dashboard. Every stack in STACK_ORDER and PLANNED_STACKS needs an entry in
 # each array, except where noted.
 #   STACK_STATUS     available (in STACK_ORDER) | planned (in PLANNED_STACKS)
-#   STACK_TIER       minimum (always offered first) | recommended | optional
 #   STACK_RAM_MB     estimated steady-state RAM of the whole stack
 #   STACK_PHASE      1-database 2-pipelines 3-lakehouse 4-streaming 5-ai 6-mlops,
 #                    or platform (runs the lab; not a learning phase)
@@ -267,18 +266,6 @@ declare -A STACK_STATUS=(
     [dashboard]=available
     [monitoring]=available
     [monitoring-agent]=available
-)
-
-declare -A STACK_TIER=(
-    [postgres]=minimum
-    [object-storage]=minimum
-    [llm]=minimum
-    [jupyter]=minimum
-    [dashboard]=minimum
-    [langfuse]=recommended
-    [pipelines]=recommended
-    [monitoring]=recommended
-    [monitoring-agent]=recommended
 )
 
 declare -A STACK_RAM_MB=(
@@ -523,17 +510,6 @@ catalog_stacks() { printf '%s\n' "${STACK_ORDER[@]}" "${PLANNED_STACKS[@]}"; }
 
 # The catalog name of a stack, installable or planned.
 catalog_name() { echo "${STACK_NAMES[$1]:-${PLANNED_STACK_NAMES[$1]:-$1}}"; }
-
-stack_tier() { echo "${STACK_TIER[$1]:-optional}"; }
-
-# Installable stacks of a tier (minimum|recommended|optional), in menu order.
-stacks_in_tier() {
-    local s
-    for s in "${STACK_ORDER[@]}"; do
-        [ "$(stack_tier "$s")" = "$1" ] && echo "$s"
-    done
-    return 0
-}
 
 # Visit one stack after its dependencies. Uses the caller's `state` and `out`.
 _deps_visit() {
@@ -2203,7 +2179,7 @@ write_agent_container_names() {
 
 # The version of the dashboard's JSON files (docs/stacks/dashboard.md). Raise it
 # when a field is removed, renamed or changes meaning; adding one doesn't.
-DASHBOARD_SCHEMA=1
+DASHBOARD_SCHEMA=2
 
 # json_str <text> — the text as a JSON string, escaped.
 json_str() {
