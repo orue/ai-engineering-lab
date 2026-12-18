@@ -184,15 +184,14 @@ placement_overview() {
 # What each server's RAM budget is against what is placed on it, from the saved
 # scans: one line per server, then advice when a server is over. "proposal"
 # reads PLACE (after propose_placement) instead of the registry. Sets
-# LOAD_FREE_MAX_MB / LOAD_FREE_MAX_SERVER (the most RAM free on one server) and
-# LOAD_UNSCANNED (servers whose room is unknown) for the install menus. A server
+# LOAD_UNSCANNED (servers whose room is unknown). A server
 # with no saved scan uses its own profile when it is this one; with
 # PLACEMENT_FETCH_MISSING=true another one is scanned over SSH. Fails when no
 # server has a scan.
 placement_load_overview() {
     local from="${1:-registry}" name s file srv used budget free mark any=1
     local -a crowded=()
-    LOAD_FREE_MAX_MB="" LOAD_FREE_MAX_SERVER="" LOAD_UNSCANNED=""
+    LOAD_UNSCANNED=""
     echo -e "  ${BOLD}RAM planned per server${NC}"
     for name in "${SERVER_NAMES[@]}"; do
         mark=""
@@ -222,11 +221,8 @@ placement_load_overview() {
         else
             echo -e "    $(printf '%-14s %s of %s GB' "$name" "$(_gb "$used")" "$(_gb "$budget")")  ${GREEN}$(_gb "$free") GB free${NC}${mark}"
         fi
-        if [ -z "$LOAD_FREE_MAX_MB" ] || [ "$free" -gt "$LOAD_FREE_MAX_MB" ]; then
-            LOAD_FREE_MAX_MB=$free LOAD_FREE_MAX_SERVER=$name
-        fi
     done
-    if [ "$any" = 1 ]; then LOAD_FREE_MAX_MB="" LOAD_FREE_MAX_SERVER=""; return 1; fi
+    [ "$any" = 0 ] || return 1
     if [ -n "$LOAD_UNSCANNED" ]; then
         echo -e "  ${DIM}Scan ${LOAD_UNSCANNED} from Set up multi-server mode to see its room.${NC}"
     fi

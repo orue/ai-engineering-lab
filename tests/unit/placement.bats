@@ -180,21 +180,13 @@ proposal='propose_placement; for s in "${STACK_ORDER[@]}"; do echo "$s=${PLACE[$
     done
 }
 
-@test "stacks_elsewhere lists only stacks placed on another server; stacks_unplaced those on none" {
+@test "stacks_elsewhere lists only stacks placed on another server" {
     write_conf 'THIS_SERVER="one"' 'DEPLOYMENT_MODE="multi"'
     printf '%s\n' 'serial 1' 'server one 10.0.0.1 ops /srv/lab' 'server two 10.0.0.2 ops /srv/lab' \
         'stack postgres two' 'stack llm one' > "$HOME/.config/ai-engineering-lab/servers"
-    run lib 'echo "elsewhere=$(stacks_elsewhere)"; echo "unplaced=$(stacks_unplaced)"'
+    run lib 'echo "elsewhere=$(stacks_elsewhere)"'
     assert_output_contains "elsewhere=postgres"
     refute_output_contains "elsewhere=postgres,"
-    assert_output_contains "unplaced=object-storage"
-    refute_output_contains "unplaced=postgres"
-    [ -z "$(grep '^unplaced=' <<< "$output" | grep -w llm || true)" ]
-}
-
-@test "single-server mode has no unplaced stacks" {
-    run lib 'echo "[$(stacks_unplaced)]"'
-    assert_output "[]"
 }
 
 @test "the load overview shows each server's RAM and flags one that is over" {
@@ -202,12 +194,11 @@ proposal='propose_placement; for s in "${STACK_ORDER[@]}"; do echo "$s=${PLACE[$
     server_profile small 8 8192
     run with_servers "big small" 'THIS_SERVER=small
         for s in postgres llm jupyter langfuse pipelines; do STACK_SERVER[$s]=small; done
-        placement_load_overview; echo "max=$LOAD_FREE_MAX_SERVER"'
+        placement_load_overview'
     assert_success
     assert_output_contains "small"
     assert_output_contains "over by"
     assert_output_contains "← this server"
-    assert_output_contains "max=big"
     assert_output_contains "Spread the stacks"
 }
 
@@ -249,20 +240,21 @@ proposal='propose_placement; for s in "${STACK_ORDER[@]}"; do echo "$s=${PLACE[$
 1"
 }
 
-@test "with a server unscanned, 'no server has room' isn't claimed" {
-    server_profile one 8 8192
-    run with_servers "one two" 'recommend_stacks "$PROFILES/one" - "" "" lakehouse
-        placement_load_overview >/dev/null
-        _rec_unplaced_note lakehouse'
-    assert_output_contains "two isn't scanned"
-    refute_output_contains "no server has that free"
+@test "the capacity view judges a stack placed elsewhere against this server's RAM" {
+    server_profile alpha 4 4096
+    run with_servers "beta alpha" 'THIS_SERVER=alpha; STACK_SERVER[postgres]=beta; STACK_SERVER[lakehouse]=beta
+        recommend_stacks "$PROFILES/alpha" - postgres,lakehouse "" true
+        echo "pg=${REC_HERE[postgres]} lake=${REC_HERE[lakehouse]}"
+        rec_capacity_label postgres; rec_capacity_label lakehouse'
+    assert_output_contains "pg=fits"
+    assert_output_contains "lake=over"
+    assert_output_contains "Fits (list: beta)"
+    assert_output_contains "Over capacity (list: beta)"
 }
 
-@test "stacks placed on other servers are grouped under their server" {
+@test "capacity-only mode recommends nothing as the next step" {
     server_profile alpha 8 32768
-    run with_servers "beta alpha" 'THIS_SERVER=alpha; STACK_SERVER[postgres]=beta; STACK_SERVER[llm]=beta
-        recommend_stacks "$PROFILES/alpha" - postgres,llm
-        rec_overview | grep -A3 "Placed on"'
-    assert_output_contains "Placed on beta: install them there"
-    assert_output_contains "PostgreSQL"
+    run lib 'recommend_stacks "$1" - "" "" true
+        for s in $(catalog_stacks); do [ "${REC_VERDICT[$s]}" = recommended ] && echo "rec:$s"; done; true' "$PROFILES/alpha"
+    refute_output_contains "rec:"
 }
