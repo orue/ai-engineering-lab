@@ -238,6 +238,24 @@ menu() {
     assert_output_contains 'cancelled'
 }
 
+@test "the capacity panel shows the room left for RAM and disk, and what the lab takes" {
+    profile 8 32000 disk_free_storage_gb=200
+    local defs
+    defs=$(fns ai-engineering-lab.sh _capacity_bar show_server_capacity)
+    run lib "$defs"$'\n''NC="" BLUE="" GREEN="" RED="" DIM="" BOLD=""
+        AI_ENGINEERING_LAB_PROFILE="$1"; recommend_stacks "$1" postgres,object-storage; show_server_capacity' "$BATS_TEST_TMPDIR/profile"
+    assert_success
+    assert_output_contains "room for new stacks"
+    assert_output_contains "RAM"
+    assert_output_contains "installed stacks ≈ 3.4 GB"
+    assert_output_contains "free for new stacks"
+    assert_output_contains "held back"
+    assert_output_contains "Disk"
+    assert_output_contains "installed stacks ≈ 5 GB"
+    assert_output_contains "free for new stacks 190 GB"
+    assert_output_contains "kept free 10 GB"
+}
+
 @test "picker lines leave room for gum's cursor in 80 columns" {
     run lib 'for s in "${STACK_ORDER[@]}"; do
         for g in "${REC_GROUP_SHORT[@]}"; do

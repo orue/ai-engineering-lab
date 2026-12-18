@@ -1110,15 +1110,63 @@ confirm_over_capacity() {
     ui_confirm "Install anyway?"
 }
 
-# Multi-server menus: this server's RAM budget against what the installed
-# stacks use. After recommend_stacks. The other servers' room is in Set up
-# multi-server mode, which scans them.
-show_server_capacity() {
-    local stack used=0
-    for stack in "${STACK_ORDER[@]}"; do
-        [ "${REC_HERE[$stack]:-}" = installed ] && used=$((used + $(_rec_ram "$stack")))
+# One bar of <width> cells split into segments: "<char> <color> <value>"
+# triples. A segment with a value gets at least one cell; the last takes the rest.
+_capacity_bar() {
+    local width="$1"; shift
+    local -a ch=() col=() val=()
+    local total=0 i used=0 cells out=""
+    while [ $# -ge 3 ]; do ch+=("$1"); col+=("$2"); val+=("$3"); total=$((total + $3)); shift 3; done
+    [ "$total" -gt 0 ] || total=1
+    for (( i=0; i<${#val[@]}; i++ )); do
+        if [ "$i" -eq $(( ${#val[@]} - 1 )) ]; then
+            cells=$((width - used))
+        else
+            cells=$(( (val[i] * width + total / 2) / total ))
+            [ "${val[$i]}" -le 0 ] || [ "$cells" -ge 1 ] || cells=1
+        fi
+        [ "$cells" -ge 0 ] || cells=0
+        used=$((used + cells))
+        out+="${col[$i]}$(printf '%*s' "$cells" '' | sed "s/ /${ch[$i]}/g")${NC}"
     done
-    echo -e "  ${BOLD}This server${NC}: RAM budget $(_gb "$REC_BUDGET_MB") GB, $(_gb "$used") GB used by installed stacks, $(_gb $((REC_BUDGET_MB > used ? REC_BUDGET_MB - used : 0))) GB free."
+    echo -e "$out"
+}
+
+# What this server has for new stacks and what the lab already takes, as a bar
+# each for RAM and disk. After recommend_stacks. The other servers' room is in
+# Set up multi-server mode, which scans them.
+show_server_capacity() {
+    local stack ram_used=0 disk_used=0 total free held over="" width=40
+    local disk_free disk_keep disk_avail
+    for stack in "${STACK_ORDER[@]}"; do
+        if [ "${REC_HERE[$stack]:-${REC_VERDICT[$stack]:-}}" = installed ]; then
+            ram_used=$((ram_used + $(_rec_ram "$stack")))
+            disk_used=$((disk_used + ${STACK_DISK_GB[$stack]:-0}))
+        fi
+    done
+    total=$(server_profile_get ram_total_mb "$AI_ENGINEERING_LAB_PROFILE" 2>/dev/null || echo 0)
+    [[ "$total" =~ ^[0-9]+$ ]] || total=0
+    [ "$total" -ge "$REC_BUDGET_MB" ] || total=$REC_BUDGET_MB
+    free=$((REC_BUDGET_MB > ram_used ? REC_BUDGET_MB - ram_used : 0))
+    [ "$ram_used" -le "$REC_BUDGET_MB" ] || over="  ${RED}over by $(_gb $((ram_used - REC_BUDGET_MB))) GB${NC}"
+    held=$((total - free - (ram_used < REC_BUDGET_MB ? ram_used : REC_BUDGET_MB)))
+    echo
+    echo -e "  ${BOLD}This server: room for new stacks${NC}"
+    echo -e "  ${BOLD}RAM ${NC} $(_capacity_bar "$width" '█' "$BLUE" "$((ram_used < REC_BUDGET_MB ? ram_used : REC_BUDGET_MB))" '█' "$GREEN" "$free" '░' "$DIM" "$held")  ${DIM}$(_gb "$total") GB${NC}"
+    local lab_now now=""
+    lab_now=$(server_profile_get ram_lab_mb "$AI_ENGINEERING_LAB_PROFILE" 2>/dev/null || echo "")
+    [[ "$lab_now" =~ ^[0-9]+$ ]] && [ "$lab_now" -gt 0 ] && now=" (using $(_gb "$lab_now") GB now)"
+    echo -e "       ${BLUE}█${NC} installed stacks ≈ $(_gb "$ram_used") GB${now}   ${GREEN}█${NC} free for new stacks $(_gb "$free") GB   ${DIM}░ held back $(_gb "$held") GB (system and a margin)${NC}${over}"
+
+    disk_free=$(server_profile_get disk_free_storage_gb "$AI_ENGINEERING_LAB_PROFILE" 2>/dev/null || echo "")
+    if [[ "$disk_free" =~ ^[0-9]+$ ]]; then
+        disk_keep=$REC_DISK_RESERVE_GB
+        [ "$disk_free" -ge "$disk_keep" ] || disk_keep=$disk_free
+        disk_avail=$((disk_free - disk_keep))
+        echo -e "  ${BOLD}Disk${NC} $(_capacity_bar "$width" '█' "$BLUE" "$disk_used" '█' "$GREEN" "$disk_avail" '░' "$DIM" "$disk_keep")  ${DIM}$((disk_used + disk_free)) GB for containers${NC}"
+        echo -e "       ${BLUE}█${NC} installed stacks ≈ ${disk_used} GB   ${GREEN}█${NC} free for new stacks ${disk_avail} GB   ${DIM}░ kept free ${disk_keep} GB${NC}"
+    fi
+    echo
 }
 
 # Ask the other servers which stacks they have installed (the "installed on"
@@ -1155,6 +1203,7 @@ install_stack_menu() {
                 labels+=("$(rec_label "$stack")  $(rec_capacity_label "$stack")")
             done
         else
+            show_server_capacity
             rec_overview
             echo
             mapfile -t cands < <(rec_selectable)
@@ -1231,6 +1280,7 @@ install_all() {
             echo -e "  ${DIM}Fits: it fits in the RAM this server has left. Over capacity: installing it would exceed what it can run.${NC}"
             show_remote_installs
         else
+            show_server_capacity
             rec_overview local
         fi
     fi
