@@ -556,7 +556,7 @@ print_servers() {
     hdr_more "${GREEN}●${NC} running  ${YELLOW}●${NC} partial  ${YELLOW}○${NC} stopped  ${RED}✗${NC} failed"
     peer_states_fresh
     local cols=${COLUMNS:-$(tput cols 2>/dev/null || echo 80)}
-    local name stack state icon cell mark ram total used n running other note maxlen colw per i
+    local name stack state icon cell mark ram total used n running other note longest col_width per i
     for name in "${SERVER_NAMES[@]}"; do
         local -a rows=()
         n=0 running=0 used=0 total=0 note="" other=0
@@ -609,13 +609,13 @@ print_servers() {
         [ "$name" = "${SERVER_NAMES[0]}" ] || echo
         hdr_more "${BOLD}${name}:${NC}  ${SERVER_ADDR[$name]}  ${summary}${NC}${mark}"
         [ "$n" -gt 0 ] || continue
-        maxlen=0
+        longest=0
         for cell in "${rows[@]}"; do
             IFS='|' read -r icon stack state <<< "$cell"
-            [ "${#stack}" -gt "$maxlen" ] && maxlen=${#stack}
+            [ "${#stack}" -gt "$longest" ] && longest=${#stack}
         done
-        colw=$((maxlen + 3))
-        per=$(( (cols - ${#HDR_INDENT} - 4) / colw ))
+        col_width=$((longest + 3))
+        per=$(( (cols - ${#HDR_INDENT} - 4) / col_width ))
         [ "$per" -ge 1 ] || per=1
         [ "$per" -le 3 ] || per=3
         local line=""
@@ -623,7 +623,7 @@ print_servers() {
             IFS='|' read -r icon stack state <<< "${rows[$i]}"
             local tag=""
             [ "$state" = running ] || tag=" $state"
-            line+="$(printf '%b %s%b%*s' "$icon" "$stack" "${DIM}${tag}${NC}" $((colw - ${#stack} - ${#tag} - 2)) '')"
+            line+="$(printf '%b %s%b%*s' "$icon" "$stack" "${DIM}${tag}${NC}" $((col_width - ${#stack} - ${#tag} - 2)) '')"
             if [ $(( (i + 1) % per )) -eq 0 ] || [ "$i" -eq $(( ${#rows[@]} - 1 )) ]; then
                 hdr_more "  ${line}"
                 line=""
