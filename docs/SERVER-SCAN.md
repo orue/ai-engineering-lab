@@ -39,7 +39,7 @@ The profile also decides where ports answer before a server's first install: a p
 
 ## Recommendations
 
-The scan and the catalog together decide what the install menu pre-selects. The same profile always gives the same answer. The numbers are in `scripts/lib-recommend.sh`, and the per-stack requirements are estimates, not measurements.
+The scan and the catalog together decide how each stack is labelled in the install menus (Fits, Over capacity, Not supported here); nothing is pre-selected. The same profile always gives the same answer. The numbers are in `scripts/lib-recommend.sh`, and the per-stack requirements are estimates, not measurements.
 
 **RAM budget**
 
@@ -65,13 +65,14 @@ Nothing is recommended or pre-selected: each stack is judged on its own against 
 
 | Stack | Minimum RAM MB | Typical RAM MB | Minimum CPUs | Disk GB |
 |---|---|---|---|---|
-| PostgreSQL | 512 | 1500 | 1 | 3 |
-| Object storage | 128 | 300 | 1 | 2 |
+| PostgreSQL | 512 | 3000 | 1 | 3 |
+| Object storage | 128 | 500 | 1 | 2 |
 | LLM gateway | 3072 | 5000 | 2 | 10 |
-| JupyterLab | 1024 | 2500 | 1 | 8 |
-| Dashboard | 32 | 50 | 1 | 1 |
+| JupyterLab | 1024 | 3000 | 1 | 8 |
+| Dashboard | 32 | 100 | 1 | 1 |
 | Monitoring | 768 | 2000 | 2 | 5 |
-| Langfuse | 3072 | 4000 | 2 | 10 |
+| Monitoring agent | 256 | 500 | 1 | 2 |
+| Langfuse | 3072 | 6000 | 2 | 10 |
 | Pipelines | 2048 | 3500 | 2 | 8 |
 | Metabase | 1024 | 1500 | 1 | 3 |
 | n8n | 512 | 750 | 1 | 3 |
