@@ -55,7 +55,7 @@ The scan and the catalog together decide how each stack is labelled in the insta
 |---|---|
 | Fits | Fits in what is left, with what it depends on |
 | Over capacity | Over the RAM, CPU or disk left, or something it depends on is. Says which, and when swap would help |
-| Not supported here | Unsupported OS or CPU architecture, or a required GPU is missing or has too little memory |
+| Not supported here | Unsupported OS or CPU architecture, or a required GPU is missing or has too little memory. The reason names what the server has ("this server has none", "this server's GPU has 6 GB") |
 
 Nothing is recommended or pre-selected: each stack is judged on its own against what the installed ones leave. The LLM gateway's default model is a small one (`qwen3:1.7b`) when the budget can't hold the database and the model together.
 
