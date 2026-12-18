@@ -20,7 +20,7 @@ How the GitHub repository is set up and why. The settings live on GitHub, not in
 | Pull request, 1 approval from a code owner | A second person reads every change. The author can't approve their own PR. The admin can bypass this on a PR (see above). |
 | New commits dismiss approvals; the last push must be approved | Nothing changes after it was approved. |
 | Conversations must be resolved | Review comments aren't skipped. |
-| Required checks: ShellCheck, Unit tests, Example tests, Quadlet files, Spelling (cspell), Compose files | Names must match the jobs in `.github/workflows/lint.yml`. |
+| Required check: Lint | Must match the job name in `.github/workflows/lint.yml`. |
 | Branch up to date before merging | The checks ran on what will actually be on `main`. |
 | Squash merge only, linear history | One reviewed commit per change. |
 | Signed commits | Applies to what lands on `main`. GitHub signs a squash merge made in its web UI, so contributors don't need to sign their own commits. |
