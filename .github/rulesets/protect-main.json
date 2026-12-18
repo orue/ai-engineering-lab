@@ -53,6 +53,9 @@
         "required_status_checks": [
           {
             "context": "Lint"
+          },
+          {
+            "context": "Unit tests"
           }
         ]
       }
