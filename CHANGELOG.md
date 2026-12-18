@@ -6,6 +6,10 @@ Notable changes to this project. The version is in `VERSION`.
 
 The entries under **Breaking** are the latest and override older ones below them.
 
+### Multi-server setup puts the SSH keys in place
+
+- **Join**, **Create the server list**, **Place stacks** and **Add a server** now check key login between servers in both directions and offer to set it up. You type the other account's password once. It asks before letting another server log in here. See [SSH keys](docs/MULTI-SERVER.md#ssh-keys).
+
 ### vLLM needs an NVIDIA GPU; keep it out of backups
 
 - **vLLM needs an NVIDIA GPU with 8 GB of memory or more**, with the NVIDIA Container Toolkit set up for your runtime. Without one, the menu lists it as not supported here and its installer stops before changing anything.

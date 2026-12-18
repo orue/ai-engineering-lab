@@ -3299,6 +3299,130 @@ fetch_registry() {
 }
 
 # ──────────────────────────────────────────────────────────────
+# SSH keys between servers
+# The lab's SSH calls never prompt (BatchMode), so multi-server setup
+# puts the keys in place first.
+# ──────────────────────────────────────────────────────────────
+
+# Can a password or a host key question be answered here?
+ssh_can_prompt() { [ -t 0 ]; }
+
+# Make this user an SSH key when there is none (asks first).
+ensure_ssh_key() {
+    compgen -G "$HOME/.ssh/id_*.pub" >/dev/null && return 0
+    ui_confirm "No SSH key found. Create one (ed25519, no passphrase)?" Yes || return 1
+    mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh" || return 1
+    ssh-keygen -t ed25519 -N '' -f "$HOME/.ssh/id_ed25519"
+}
+
+# Make key login from this machine to <user>@<address> work, copying our key
+# there when it doesn't (the account's password is asked once). Returns 0 when
+# it works, 1 when it was refused and couldn't be fixed, and 2 for any other
+# failure (no answer), which is left to the caller's own command to report.
+# Usage: ensure_ssh_access <ssh user> <address>
+ensure_ssh_access() {
+    local target="$1@$2" err
+    local -a probe=(ssh -o BatchMode=yes -o ConnectTimeout=5 "$target" true)
+    err=$("${probe[@]}" 2>&1 </dev/null) && return 0
+    case "$err" in
+        *"IDENTIFICATION HAS CHANGED"*)
+            ui_error "The host key of $2 has changed, so SSH refuses to connect."
+            echo "    If the server was reinstalled: ssh-keygen -R $2"
+            return 1 ;;
+        *"Permission denied"*|*"Host key verification failed"*) ;;
+        *) return 2 ;;
+    esac
+    echo
+    echo "  SSH from this machine to $target isn't set up yet."
+    if ssh_can_prompt; then
+        # A first connection asks to confirm the other server's fingerprint.
+        if [[ "$err" == *"Host key verification failed"* ]]; then
+            ssh -o ConnectTimeout=5 "$target" true || true
+            "${probe[@]}" >/dev/null 2>&1 </dev/null && return 0
+        fi
+        if ensure_ssh_key && ui_confirm "Copy this machine's SSH key to $target (asks for its password once)?" Yes; then
+            ssh-copy-id "$target" || ui_error "ssh-copy-id failed — see above."
+            if "${probe[@]}" >/dev/null 2>&1 </dev/null; then
+                echo -e "  ${GREEN}✓${NC} SSH to $target"
+                return 0
+            fi
+        fi
+    fi
+    ui_error "No SSH key login to $target."
+    echo "    On this machine: ssh-copy-id $target"
+    echo "    If $2 refuses passwords, add the line from ~/.ssh/id_*.pub here"
+    echo "    to ~/.ssh/authorized_keys there. A key with a passphrase needs ssh-agent."
+    return 1
+}
+
+# Add the public keys on stdin to authorized_keys here. Only plain
+# "type key comment" lines are taken: options from another machine never are.
+authorize_keys() {
+    local type key comment file="$HOME/.ssh/authorized_keys" n=0
+    mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh" && touch "$file" && chmod 600 "$file" || return 1
+    while read -r type key comment; do
+        [[ "$type" =~ ^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521))$ ]] || continue
+        [[ "$key" =~ ^[A-Za-z0-9+/]+=*$ ]] || continue
+        [[ "$comment" =~ ^[A-Za-z0-9._@-]*$ ]] || comment=""
+        n=$((n + 1))
+        grep -qF -- "$key" "$file" && continue
+        # Don't join onto a last line that has no newline.
+        [ -z "$(tail -c1 "$file")" ] || echo >> "$file"
+        echo "$type $key${comment:+ $comment}" >> "$file"
+    done
+    [ "$n" -gt 0 ]
+}
+
+# Make key login work both ways between this server and registry server <name>.
+# The way back needs no password: over the connection we have, read its public
+# key, authorize it here and give it our host key. Best effort: says what's
+# left to do and returns 1; a server that doesn't answer is left alone.
+# Usage: link_server <name>
+link_server() {
+    local name="$1" me="${THIS_SERVER:-}" back keys hostkeys="" f type key _ rc=0
+    local my_addr my_user
+    [ -n "$me" ] && [ "$name" != "$me" ] || return 0
+    ssh_can_prompt || return 0
+    ensure_ssh_access "${SERVER_SSH_USER[$name]}" "${SERVER_ADDR[$name]}" || rc=$?
+    [ "$rc" != 2 ] || return 0
+    [ "$rc" = 0 ] || return 1
+    my_addr="${SERVER_ADDR[$me]}" my_user="${SERVER_SSH_USER[$me]}"
+    back="ssh -o BatchMode=yes -o ConnectTimeout=5 $my_user@$my_addr true"
+    server_ssh "$name" "$back" </dev/null >/dev/null 2>&1 && return 0
+    echo
+    echo "  $name must also reach this machine over SSH."
+    ui_confirm "Let $name log in here as $my_user (adds its public key to ~/.ssh/authorized_keys)?" Yes || return 1
+    # shellcheck disable=SC2016  # $HOME expands on the other server
+    keys=$(server_ssh "$name" 'mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh" || exit 1
+ls "$HOME"/.ssh/id_*.pub >/dev/null 2>&1 || ssh-keygen -q -t ed25519 -N "" -f "$HOME/.ssh/id_ed25519" >/dev/null || exit 1
+cat "$HOME"/.ssh/id_*.pub' </dev/null) || keys=""
+    authorize_keys <<< "$keys" || { ui_error "Couldn't get an SSH key from $name."; return 1; }
+    for f in "${AI_ENGINEERING_LAB_SCAN_ROOT:-}"/etc/ssh/ssh_host_*_key.pub; do
+        [ -r "$f" ] || continue
+        read -r type key _ < "$f"
+        hostkeys+="$my_addr $type $key"$'\n'
+    done
+    # An entry it already has for this address is left as it is.
+    printf '%s' "$hostkeys" | server_ssh "$name" \
+        "ssh-keygen -F $my_addr >/dev/null 2>&1 || cat >> \"\$HOME/.ssh/known_hosts\"" || true
+    if server_ssh "$name" "$back" </dev/null >/dev/null 2>&1; then
+        echo -e "  ${GREEN}✓${NC} SSH from $name to this machine"
+        return 0
+    fi
+    ui_warning "$name still can't log in here. On $name run: ssh-copy-id $my_user@$my_addr"
+    return 1
+}
+
+# link_server for every other server in the registry.
+link_servers() {
+    local name rc=0
+    for name in "${SERVER_NAMES[@]}"; do
+        link_server "$name" || rc=1
+    done
+    return "$rc"
+}
+
+# ──────────────────────────────────────────────────────────────
 # Install-script helpers
 # Shared by every scripts/install-<stack>.sh to avoid re-implementing
 # the same prereq checks and quadlet-copy loop in each one.

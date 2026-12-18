@@ -162,6 +162,9 @@ choose_placement() {
 # Save the registry here, apply it, and copy it to the other servers.
 save_and_push() {
     echo
+    echo "Setting up SSH with the other servers..."
+    link_servers || true
+    echo
     echo "Checking the other servers..."
     if ! check_servers_reachable; then
         echo
@@ -322,17 +325,20 @@ setup_edit() {
 
 # Another server already has the registry: copy it and say which server this is.
 setup_join() {
-    local addr user repo tmp choice name default=""
+    local addr user repo tmp choice name default="" rc=0
     local -a labels=()
     detect_host
     echo
     echo "Copy the server list from a server that already has it (over SSH)."
+    echo "If SSH keys aren't set up yet, you're asked for that account's password once."
     echo
     addr=$(ask_registry_field addr "Its address") || cancelled
     user=$(ask_registry_field user "SSH user there" "${USER:-}") || cancelled
     repo=$(ask_registry_field path "Repo path there" "$PROJECT_DIR") || cancelled
     tmp=$(mktemp)
     trap 'rm -f "$tmp"' EXIT
+    ensure_ssh_access "$user" "$addr" || rc=$?
+    [ "$rc" != 1 ] || exit 1
     fetch_registry "$user" "$addr" "$repo" "$tmp" || exit 1
 
     parse_registry "$tmp"
@@ -358,6 +364,8 @@ setup_join() {
     if receive_registry "$tmp" "$name"; then
         save_runtime_config
         echo -e "${GREEN}Joined as $name.${NC}"
+        load_config
+        link_servers || true
     else
         ui_error "The server list wasn't taken (see above)."
         exit 1
@@ -406,6 +414,7 @@ else
 fi
 echo "  Join                Run on each OTHER server, after the list exists. It copies the"
 echo "                      list from a server that has it and asks which entry is this machine."
+echo "                      Sets up the SSH keys between the servers (asks for passwords)."
 echo "                      Don't use it on the first server, and don't create a second list."
 if [ "${DEPLOYMENT_MODE:-}" = multi ] && [ "$REGISTRY_SOURCE" = file ]; then
     echo "  Remove a server     Take another server off the list on all servers (its stacks must"

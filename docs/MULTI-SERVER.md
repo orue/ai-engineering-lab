@@ -24,7 +24,7 @@ There is no primary server: any server can change the registry. Before a change 
 
 A server that can't be reached keeps its old copy. The menu names it under the server list; run **Sync server list** (`./scripts/sync-servers.sh`) once it's back. `./scripts/sync-servers.sh --check` compares every server's copy without changing anything.
 
-Copying needs key-based SSH from each server to the others (`ssh-copy-id`), and the repo cloned at the listed path, up to date with `sync-servers.sh`.
+Copying needs key-based SSH from each server to the others (setup puts the keys in place, see [SSH keys](#ssh-keys)), and the repo cloned at the listed path, up to date with `sync-servers.sh`.
 
 Older versions kept the layout in `.ai-engineering-lab.conf` (`SERVER_COUNT`, `SERVER_<n>_*`), separately on each server. Those still work until you run **Set up multi-server mode** once on any server: it asks for the SSH details the old layout lacks, writes the registry and copies it to the others.
 
@@ -40,6 +40,10 @@ Older versions kept the layout in `.ai-engineering-lab.conf` (`SERVER_COUNT`, `S
 | **Remove a server from the list** | A server is retired or gone. | While stacks are still placed on it and it's alive: migrate them first. |
 | **Leave multi-server mode** | This machine should run alone again. | To remove a different server: use Remove a server. |
 
+### Adding a second server to a single one
+
+Your current server is the "first server" below. Stacks already installed on it stay where they are, with their data: the proposed placement keeps them there. To move one afterwards, use **Migrate a stack to another server**. `git pull` on both servers first, so they run the same version.
+
 ### First server
 
 1. Install a runtime, clone the repo and copy `.env.example` to `~/.config/containers/systemd/.env` (fill in the passwords).
@@ -47,13 +51,22 @@ Older versions kept the layout in `.ai-engineering-lab.conf` (`SERVER_COUNT`, `S
 3. Enter this machine's name, address, SSH user and repo path, then the same for every other server (any number, 2 to 64).
 4. Accept the proposed placement, change it, or choose the server for each stack yourself.
 
-The registry is saved and copied to the servers that are already reachable. The others get it when they join.
+Before saving, setup offers to set up SSH with each server that answers. The registry is then saved and copied to the servers that are already reachable. The others get it when they join.
 
 ### Every other server
 
 1. Install a runtime, clone the repo and set up `.env` as above.
 2. Run `./ai-engineering-lab.sh --setup` and choose **Multi-server — join a server list that already exists**.
-3. Give the address, SSH user and repo path of a server that has the registry, then pick which listed server this machine is.
+3. Give the address, SSH user and repo path of a server that has the registry, then pick which listed server this machine is. Setup then sets up SSH with every other listed server.
+
+### SSH keys
+
+Every server must log in to every other one with a key, without a password. **Join**, **create the server list**, **place stacks** and **add a server** check this and offer to fix it:
+
+- **From this machine to the other:** creates a key if you have none and runs `ssh-copy-id`. You type the other account's password once.
+- **From the other back to this one:** adds its public key to `~/.ssh/authorized_keys` here (it asks first), and records this machine's host key there. No password needed. A key is created there if it has none.
+
+Keys are created without a passphrase. If a server refuses password logins, `ssh-copy-id` can't work: add the public key to its `~/.ssh/authorized_keys` yourself.
 
 ### Proposed placement
 
@@ -67,18 +80,67 @@ You then accept it, change it stack by stack, or put the stacks not yet placed o
 
 ### Then, on each server
 
-Install the stacks: **Install all stacks for this server** installs only the ones placed on it.
+Install the stacks: **Install all stacks for this server** installs only the ones placed on it. Start with the server that runs PostgreSQL, then object storage, the LLM gateway and the rest. Before that, check the [firewall rules](#firewall-rules): a service another server calls can't publish on `127.0.0.1` only.
+
+### Secrets shared between servers
+
+Each server has its own `.env`, and the installers generate any secret that's missing there. When two stacks that talk to each other are on different servers, copy these from the first server's `.env` (`~/.config/containers/systemd/.env`) to the other one, then run the installer there (again):
+
+| Copy | From the server running | To the server running |
+|------|--------------------------|------------------------|
+| `LITELLM_MASTER_KEY` | LLM gateway | JupyterLab, Pipelines, Open WebUI |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Object storage | JupyterLab, Langfuse, Lakehouse, MLflow, ZenML |
+| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST` | Langfuse | LLM gateway |
+
+### Databases when PostgreSQL is on another server
+
+Installers create their databases only when PostgreSQL runs on the same server. Otherwise they warn and carry on, and the service can't connect until you create them:
+
+| Stack | Role and database | Password: in that stack's `.env` |
+|-------|-------------------|----------------------------------|
+| LLM gateway | `litellm` | `LITELLM_DB_PASSWORD` |
+| Langfuse | `langfuse` | `LANGFUSE_DB_PASSWORD` |
+| Pipelines | `airflow` | `PIPELINES_DB_PASSWORD` |
+| Pipelines | `lab` | `LAB_DB_PASSWORD` |
+| Forgejo | `forgejo` | `FORGEJO_DB_PASSWORD` |
+| Lakehouse | `lakekeeper` | `LAKEKEEPER_DB_PASSWORD` |
+| Metabase | `metabase` | `METABASE_DB_PASSWORD` |
+| MLflow | `mlflow` | `MLFLOW_DB_PASSWORD` |
+| n8n | `n8n` | `N8N_DB_PASSWORD` |
+
+Run the installer once so it generates the password. Then, on the PostgreSQL server, open `psql` (`podman` instead of `docker` under Podman; `POSTGRES_USER` instead of `postgres` if you changed it):
+
+```bash
+docker exec -it ailab-postgres psql -U postgres
+```
+
+For each row, with the name and password from the table:
+
+```sql
+CREATE ROLE litellm WITH LOGIN PASSWORD 'the-password';
+CREATE DATABASE litellm OWNER litellm;
+```
+
+The `lab` database also needs pgvector: `\c lab`, then `CREATE EXTENSION IF NOT EXISTS vector;`. Run the installer again afterwards. Streaming needs a replication role and a server setting instead, and ZenML may need its bucket created on the object storage server: both installers print the commands.
 
 ### Changing the layout
 
 - **Place a stack that isn't placed yet:** **Set up multi-server mode → Multi-server — place stacks on the servers**, on any server.
 - **Move a stack with its data:** **Migrate a stack to another server**, on the server that runs it. The registry is updated and copied to every server.
 - Changing a placed stack's server in **Set up multi-server mode** only changes the record, so it is refused for a stack installed on this machine.
-- **Add a server:** **Add, remove or check servers → Add a server**, or `./scripts/servers.sh add <name> <address> [--user <ssh user>] [--repo <path>]`. The new server must already have the repo cloned (current `git pull`) and accept key-based SSH from this one; it gets the list right away and knows which server it is, so it doesn't need to **Join**. `--force` adds one that can't be reached yet; run **Sync server list** once it can. Then place stacks on it and install them there.
+- **Add a server:** **Add, remove or check servers → Add a server**, or `./scripts/servers.sh add <name> <address> [--user <ssh user>] [--repo <path>]`. The new server must already have the repo cloned (current `git pull`) and accept key-based SSH from this one; it gets the list right away and knows which server it is. With three or more servers, also run **Join** on the new one: adding it only sets up SSH keys with the server you add it from, and **Join** sets them up with the rest. `--force` adds one that can't be reached yet; run **Sync server list** once it can. Then place stacks on it and install them there.
 - **Remove a server:** **Add, remove or check servers → Remove a server**, or `./scripts/servers.sh remove <name>`, from any *other* server. It's refused while stacks are placed on the server: migrate them first. If the server is gone for good, `--unplace` (or confirming in the menu) takes its stacks off the list instead; their data stays on that server. The removed server keeps its old copy, which the others refuse; if it's still in use, choose **Set up multi-server mode → Leave multi-server mode** on it.
 - **Check every server:** `./scripts/servers.sh status` asks each one for its runtime, its stacks' states and its copy of the list, and flags a stack running on a server it isn't placed on (for example one a migration left behind).
 - **Remove a server** is also in **Set up multi-server mode** (**Multi-server — remove a server from the list**).
 - **Leave multi-server mode — back to a single server** returns this machine to single-server mode. Stacks and data stay as they are; stacks placed on other servers are not moved. It offers to take this server off the other servers' lists too (it asks one of them to remove it, and that server copies the change on). If you decline, or none can be reached, they keep listing it: run `./scripts/servers.sh remove <this server> --unplace` on one of them.
+
+### Cleaning up after leaving or removing a server
+
+Neither option moves or deletes data, and these stay behind:
+
+- **`POSTGRES_HOST` in `.env`** can still point at the other server. Delete the line, then install the stacks that use PostgreSQL again.
+- **UFW rules** added for another server: list them with `sudo ufw status numbered` (their comment starts `ai-engineering-lab: from`) and remove them with `sudo ufw delete <number>`.
+- **SSH keys:** delete the other server's line from `~/.ssh/authorized_keys`.
 
 ## Cross-Server Communication
 
