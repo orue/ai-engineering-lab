@@ -84,9 +84,9 @@ proposal='propose_placement; for s in "${STACK_ORDER[@]}"; do echo "$s=${PLACE[$
 }
 
 @test "the picker names the server a stack runs on" {
-    run lib 'declare -A REC_VERDICT=([llm]=elsewhere [jupyter]=fits); STACK_SERVER[llm]=ziggy
+    run lib 'declare -A REC_VERDICT=([llm]=elsewhere [jupyter]=fits); STACK_SERVER[llm]=beta
         rec_group_short llm; rec_group_short jupyter'
-    assert_output_contains "On ziggy"
+    assert_output_contains "On beta"
     assert_output_contains "Also fits"
 }
 
@@ -259,10 +259,10 @@ proposal='propose_placement; for s in "${STACK_ORDER[@]}"; do echo "$s=${PLACE[$
 }
 
 @test "stacks placed on other servers are grouped under their server" {
-    server_profile azul 8 32768
-    run with_servers "ziggy azul" 'THIS_SERVER=azul; STACK_SERVER[postgres]=ziggy; STACK_SERVER[llm]=ziggy
-        recommend_stacks "$PROFILES/azul" - postgres,llm
+    server_profile alpha 8 32768
+    run with_servers "beta alpha" 'THIS_SERVER=alpha; STACK_SERVER[postgres]=beta; STACK_SERVER[llm]=beta
+        recommend_stacks "$PROFILES/alpha" - postgres,llm
         rec_overview | grep -A3 "Placed on"'
-    assert_output_contains "Placed on ziggy: install them there"
+    assert_output_contains "Placed on beta: install them there"
     assert_output_contains "PostgreSQL"
 }

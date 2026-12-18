@@ -321,9 +321,9 @@ menu() {
 @test "unplaced stacks are not selectable and say why" {
     profile 4 12000
     run lib 'recommend_stacks "$1" - "" "" langfuse; rec_selectable | grep -c "^langfuse$" || true
-        LOAD_FREE_MAX_MB=800 LOAD_FREE_MAX_SERVER=ziggy; rec_overview | grep -A1 "Not placed"' "$BATS_TEST_TMPDIR/profile"
+        LOAD_FREE_MAX_MB=800 LOAD_FREE_MAX_SERVER=beta; rec_overview | grep -A1 "Not placed"' "$BATS_TEST_TMPDIR/profile"
     assert_output_contains "0"
-    assert_output_contains "no server has that free (most: 800 MB on ziggy)"
+    assert_output_contains "no server has that free (most: 800 MB on beta)"
 }
 
 @test "the overview says when nothing more fits" {
