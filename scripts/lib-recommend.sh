@@ -96,7 +96,7 @@ declare -A STACK_LITE_MIN_RAM_MB=([llm]=2048)
 LITE_EXCLUDED=(jupyter)
 
 # ── Results of recommend_stacks ───────────────────────────────
-declare -A REC_VERDICT=()  # installed | elsewhere | external | recommended | fits | not-recommended | unsupported
+declare -A REC_VERDICT=()  # installed | elsewhere | unplaced | external | recommended | fits | not-recommended | unsupported
 declare -A REC_REASON=()
 REC_BUDGET_MB=0
 REC_LITE=false
@@ -178,13 +178,15 @@ _rec_check() {
     return 0
 }
 
-# recommend_stacks [profile file] [installed, comma-separated | -] [elsewhere] [external]
+# recommend_stacks [profile file] [installed, comma-separated | -] [elsewhere] [external] [unplaced]
 # "-" (the default) takes the installed stacks from the profile. Stacks
 # "elsewhere" run on another server: they satisfy dependencies and use no RAM
-# here. So do "external" ones, provided from outside the lab. Fills REC_VERDICT and REC_REASON for every catalog stack, REC_BUDGET_MB,
+# here. So do "external" ones, provided from outside the lab. "unplaced" ones
+# (multi-server: on no server) are neither: they get no recommendation, and
+# the verdict "unplaced" unless installed here. Fills REC_VERDICT and REC_REASON for every catalog stack, REC_BUDGET_MB,
 # REC_LITE and REC_TOO_SMALL. Fails when the profile can't tell the RAM.
 recommend_stacks() {
-    local file="${1:-$AI_ENGINEERING_LAB_PROFILE}" installed="${2:--}" elsewhere="${3:-}" external="${4:-}"
+    local file="${1:-$AI_ENGINEERING_LAB_PROFILE}" installed="${2:--}" elsewhere="${3:-}" external="${4:-}" unplaced="${5:-}"
     REC_VERDICT=() REC_REASON=() REC_BUDGET_MB=0 REC_LITE=false REC_TOO_SMALL=false
 
     _rec_get() { server_profile_get "$1" "$file" || true; }
@@ -264,6 +266,7 @@ recommend_stacks() {
 
     for s in "${order[@]}"; do
         [ -n "$next_tier" ] && [ -z "${taken[$s]:-}" ] || continue
+        [[ ",$unplaced," != *",$s,"* ]] || continue
         _rec_in "$s" "${STACK_ORDER[@]}" && [ "$(stack_tier "$s")" = "$next_tier" ] || continue
         _rec_check "$s" || continue
         for d in "${bundle[@]}"; do
@@ -297,6 +300,10 @@ recommend_stacks() {
     done
 
     case "${REC_VERDICT[postgres]}" in not-recommended | unsupported) REC_TOO_SMALL=true ;; esac
+    for s in ${unplaced//,/ }; do
+        [ "${REC_VERDICT[$s]:-}" != installed ] || continue
+        REC_VERDICT[$s]=unplaced REC_REASON[$s]="not placed on any server"
+    done
     unset -f _rec_get
     return 0
 }
@@ -325,7 +332,23 @@ ensure_server_profile() {
 stacks_elsewhere() {
     local s out=""
     for s in "${STACK_ORDER[@]}"; do
-        is_local_stack "$s" || out+="${out:+,}$s"
+        is_local_stack "$s" || [ -z "$(server_of_stack "$s")" ] || out+="${out:+,}$s"
+    done
+    echo "$out"
+}
+
+# The stacks the registry places on no server (multi-server only), comma-separated:
+# nothing could take them, or they are newer than the server list. An external
+# provider isn't a server either, but it isn't missing.
+stacks_unplaced() {
+    local s out=""
+    load_config 2>/dev/null || return 0
+    [ "${DEPLOYMENT_MODE:-single}" = multi ] || return 0
+    for s in "${STACK_ORDER[@]}"; do
+        stack_per_server "$s" && continue
+        [ -z "$(server_of_stack "$s")" ] || continue
+        stack_external "$s" && continue
+        out+="${out:+,}$s"
     done
     echo "$out"
 }
@@ -349,7 +372,7 @@ tier1_for_server() {
 # ── For the install menus ─────────────────────────────────────
 
 # The order the install menus show the verdicts in.
-REC_GROUPS=(recommended fits not-recommended unsupported installed elsewhere external)
+REC_GROUPS=(recommended fits not-recommended unsupported installed elsewhere unplaced external)
 declare -A REC_GROUP_TITLES=(
     [recommended]="Recommended for this server"
     [fits]="Also fits"
@@ -357,13 +380,14 @@ declare -A REC_GROUP_TITLES=(
     [unsupported]="Not supported here"
     [installed]="Installed"
     [elsewhere]="Assigned to another server"
+    [unplaced]="Not placed on any server"
     [external]="Provided externally"
 )
 
 # Short forms for the picker lines, which have to fit in 80 columns.
 declare -A REC_GROUP_SHORT=(
     [recommended]="Recommended" [fits]="Also fits" [not-recommended]="Not recommended"
-    [installed]="Installed" [elsewhere]="Elsewhere" [external]="External"
+    [installed]="Installed" [elsewhere]="Elsewhere" [unplaced]="Not placed" [external]="External"
 )
 
 # The short verdict for a picker line: stacks assigned to another server name it.
@@ -408,11 +432,35 @@ rec_overview() {
                 shown=true
             fi
             note=""
-            case "$group" in installed | elsewhere | external) ;; *) note=${REC_REASON[$s]} ;; esac
+            case "$group" in
+                installed | elsewhere | external) ;;
+                unplaced) note="$(_rec_unplaced_note "$s")" ;;
+                *) note=${REC_REASON[$s]} ;;
+            esac
             _rec_in "$s" "${PLANNED_STACKS[@]}" && note="coming soon; $note"
             echo -e "    $(rec_label "$s")  ${DIM}${note}${NC}"
         done
     done
+    local any=false
+    for s in $(catalog_stacks); do
+        case "${REC_VERDICT[$s]:-}" in recommended | fits) any=true ;; esac
+    done
+    if [ "$any" = false ]; then
+        echo
+        echo -e "  ${YELLOW}Nothing more fits on this server${NC} (${REC_BUDGET_MB} MB RAM budget, all of it taken or promised)."
+    fi
+}
+
+# Why a stack on no server can't just be picked: what it needs against the most
+# any server has free (placement_load_overview sets that), and what to do.
+_rec_unplaced_note() {
+    local ram
+    ram=$(_rec_ram "$1")
+    if [ -n "${LOAD_FREE_MAX_MB:-}" ] && [ "$ram" -gt "$LOAD_FREE_MAX_MB" ]; then
+        echo "needs about $ram MB; no server has that free (most: $((LOAD_FREE_MAX_MB > 0 ? LOAD_FREE_MAX_MB : 0)) MB on ${LOAD_FREE_MAX_SERVER})"
+    else
+        echo "place it first: Set up multi-server mode → place stacks"
+    fi
 }
 
 # The stacks that can be picked, in group order: installable and supported.
@@ -421,7 +469,7 @@ rec_overview() {
 rec_selectable() {
     local only="${1:-}" group s
     for group in "${REC_GROUPS[@]}"; do
-        [ "$group" = unsupported ] && continue
+        [ "$group" = unsupported ] || [ "$group" = unplaced ] && continue
         [ "$only" = local ] && { [ "$group" = elsewhere ] || [ "$group" = external ]; } && continue
         for s in "${STACK_ORDER[@]}"; do
             [ "${REC_VERDICT[$s]}" = "$group" ] && echo "$s"

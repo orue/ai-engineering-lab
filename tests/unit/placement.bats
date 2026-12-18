@@ -179,3 +179,49 @@ proposal='propose_placement; for s in "${STACK_ORDER[@]}"; do echo "$s=${PLACE[$
         [[ "$output" =~ "$s="(x86|arm) ]] || { echo "$s not placed: $output"; return 1; }
     done
 }
+
+@test "stacks_elsewhere lists only stacks placed on another server; stacks_unplaced those on none" {
+    write_conf 'THIS_SERVER="one"' 'DEPLOYMENT_MODE="multi"'
+    printf '%s\n' 'serial 1' 'server one 10.0.0.1 ops /srv/lab' 'server two 10.0.0.2 ops /srv/lab' \
+        'stack postgres two' 'stack llm one' > "$HOME/.config/ai-engineering-lab/servers"
+    run lib 'echo "elsewhere=$(stacks_elsewhere)"; echo "unplaced=$(stacks_unplaced)"'
+    assert_output_contains "elsewhere=postgres"
+    refute_output_contains "elsewhere=postgres,"
+    assert_output_contains "unplaced=object-storage"
+    refute_output_contains "unplaced=postgres"
+    [ -z "$(grep '^unplaced=' <<< "$output" | grep -w llm || true)" ]
+}
+
+@test "single-server mode has no unplaced stacks" {
+    run lib 'echo "[$(stacks_unplaced)]"'
+    assert_output "[]"
+}
+
+@test "the load overview shows each server's RAM and flags one that is over" {
+    server_profile big 16 32768
+    server_profile small 8 8192
+    run with_servers "big small" 'THIS_SERVER=small
+        for s in postgres llm jupyter langfuse pipelines; do STACK_SERVER[$s]=small; done
+        placement_load_overview; echo "max=$LOAD_FREE_MAX_SERVER"'
+    assert_success
+    assert_output_contains "small"
+    assert_output_contains "over by"
+    assert_output_contains "← this server"
+    assert_output_contains "max=big"
+    assert_output_contains "Spread the stacks"
+}
+
+@test "the load overview works on a proposal" {
+    server_profile one 8 32768
+    server_profile two 8 32768
+    run with_servers "one two" 'propose_placement; placement_load_overview proposal'
+    assert_success
+    assert_output_contains "GB free"
+    refute_output_contains "over by"
+}
+
+@test "a server without a scan is shown as unknown" {
+    server_profile one 8 32768
+    run with_servers "one two" 'placement_load_overview'
+    assert_output_contains "not scanned"
+}

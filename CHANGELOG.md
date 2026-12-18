@@ -6,6 +6,12 @@ Notable changes to this project. The version is in `VERSION`.
 
 The entries under **Breaking** are the latest and override older ones below them.
 
+### The install menu shows each server's room
+
+- **Install a stack** and **Install all stacks** list **RAM planned per server** in multi-server mode, and flag a server that has more placed on it than its RAM holds. The placement proposal shows it too.
+- A stack placed on no server is **Not placed on any server** (with how much RAM it needs against the most any server has free), no longer **Assigned to another server**, and it isn't counted as running elsewhere when recommending the others.
+- When nothing more fits, the menu says so.
+
 ### Stacks are spread over the servers
 
 - The proposed placement now balances the servers by the share of their RAM budget still free, instead of keeping each role on one server, which put almost everything on the largest one. **Spread the stacks that aren't installed yet** re-proposes a layout already saved (installed stacks stay). The install menu names the server a stack belongs to (**On ziggy**) instead of **Elsewhere**.
