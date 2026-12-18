@@ -424,6 +424,7 @@ rec_overview() {
     local only="${1:-}" group s note shown
     for group in "${REC_GROUPS[@]}"; do
         [ "$only" = local ] && [ "$group" = elsewhere ] && continue
+        if [ "$group" = elsewhere ]; then _rec_overview_elsewhere; continue; fi
         shown=false
         for s in $(catalog_stacks); do
             [ "${REC_VERDICT[$s]}" = "$group" ] || continue
@@ -457,10 +458,31 @@ _rec_unplaced_note() {
     local ram
     ram=$(_rec_ram "$1")
     if [ -n "${LOAD_FREE_MAX_MB:-}" ] && [ "$ram" -gt "$LOAD_FREE_MAX_MB" ]; then
-        echo "needs about $ram MB; no server has that free (most: $((LOAD_FREE_MAX_MB > 0 ? LOAD_FREE_MAX_MB : 0)) MB on ${LOAD_FREE_MAX_SERVER})"
+        if [ -n "${LOAD_UNSCANNED:-}" ]; then
+            echo "needs about $ram MB; ${LOAD_FREE_MAX_SERVER} has $((LOAD_FREE_MAX_MB > 0 ? LOAD_FREE_MAX_MB : 0)) MB free, ${LOAD_UNSCANNED} isn't scanned"
+        else
+            echo "needs about $ram MB; no server has that free (most: $((LOAD_FREE_MAX_MB > 0 ? LOAD_FREE_MAX_MB : 0)) MB on ${LOAD_FREE_MAX_SERVER})"
+        fi
     else
         echo "place it first: Set up multi-server mode → place stacks"
     fi
+}
+
+# The stacks placed on other servers, under the server each one is on.
+_rec_overview_elsewhere() {
+    local name s shown
+    for name in "${SERVER_NAMES[@]}"; do
+        [ "$name" != "${THIS_SERVER:-}" ] || continue
+        shown=false
+        for s in $(catalog_stacks); do
+            [ "${REC_VERDICT[$s]:-}" = elsewhere ] && [ "$(server_of_stack "$s")" = "$name" ] || continue
+            if [ "$shown" = false ]; then
+                echo -e "  ${BOLD}Placed on ${name}: install them there${NC}"
+                shown=true
+            fi
+            echo -e "    $(rec_label "$s")"
+        done
+    done
 }
 
 # The stacks that can be picked, in group order: installable and supported.

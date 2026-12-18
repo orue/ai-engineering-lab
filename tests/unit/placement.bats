@@ -84,9 +84,9 @@ proposal='propose_placement; for s in "${STACK_ORDER[@]}"; do echo "$s=${PLACE[$
 }
 
 @test "the picker names the server a stack runs on" {
-    run lib 'declare -A REC_VERDICT=([llm]=elsewhere [jupyter]=fits); STACK_SERVER[llm]=ziggy
+    run lib 'declare -A REC_VERDICT=([llm]=elsewhere [jupyter]=fits); STACK_SERVER[llm]=beta
         rec_group_short llm; rec_group_short jupyter'
-    assert_output_contains "On ziggy"
+    assert_output_contains "On beta"
     assert_output_contains "Also fits"
 }
 
@@ -224,4 +224,45 @@ proposal='propose_placement; for s in "${STACK_ORDER[@]}"; do echo "$s=${PLACE[$
     server_profile one 8 32768
     run with_servers "one two" 'placement_load_overview'
     assert_output_contains "not scanned"
+}
+
+@test "this server's own scan is used when no scan of it is saved" {
+    server_profile one 8 32768
+    mv "$PROFILES/one" "$BATS_TEST_TMPDIR/mine"
+    server_profile two 8 32768
+    run with_servers "one two" 'THIS_SERVER=one; AI_ENGINEERING_LAB_PROFILE='"$BATS_TEST_TMPDIR"'/mine
+        server_profile_status() { echo ok; }
+        placement_load_overview'
+    assert_success
+    refute_output_contains "one             not scanned"
+    assert_output_contains "GB free"
+}
+
+@test "a missing scan is fetched only when asked to" {
+    server_profile one 8 32768
+    cp "$PROFILES/one" "$BATS_TEST_TMPDIR/src"
+    rm "$PROFILES/one"
+    run with_servers "one" 'fetch_server_profile() { cp "'"$BATS_TEST_TMPDIR"'/src" "$AI_ENGINEERING_LAB_SERVER_PROFILES/$1"; }
+        placement_load_overview | grep -c "not scanned" || true
+        PLACEMENT_FETCH_MISSING=true placement_load_overview | grep -c "GB free"'
+    assert_output "1
+1"
+}
+
+@test "with a server unscanned, 'no server has room' isn't claimed" {
+    server_profile one 8 8192
+    run with_servers "one two" 'recommend_stacks "$PROFILES/one" - "" "" lakehouse
+        placement_load_overview >/dev/null
+        _rec_unplaced_note lakehouse'
+    assert_output_contains "two isn't scanned"
+    refute_output_contains "no server has that free"
+}
+
+@test "stacks placed on other servers are grouped under their server" {
+    server_profile alpha 8 32768
+    run with_servers "beta alpha" 'THIS_SERVER=alpha; STACK_SERVER[postgres]=beta; STACK_SERVER[llm]=beta
+        recommend_stacks "$PROFILES/alpha" - postgres,llm
+        rec_overview | grep -A3 "Placed on"'
+    assert_output_contains "Placed on beta: install them there"
+    assert_output_contains "PostgreSQL"
 }
