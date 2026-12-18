@@ -529,14 +529,29 @@ print_servers() {
         echo
         return 0
     fi
-    local name
+    local name cols=${COLUMNS:-$(tput cols 2>/dev/null || echo 80)}
+    local pad="${HDR_INDENT}  " width
+    width=$((cols - ${#pad} - 2))
+    [ "$width" -ge 30 ] || width=30
     for name in "${SERVER_NAMES[@]}"; do
-        local marker="" sk joined=""
+        local marker="" sk n=0 line="" word
         [ "$name" = "${THIS_SERVER:-}" ] && marker="  ${GREEN}← this server${NC}"
-        local -a keys=()
+        local -a keys=() lines=()
         IFS=',' read -ra keys <<< "$(stacks_on_server "$name")"
-        for sk in "${keys[@]}"; do joined+="${STACK_NAMES[$sk]:-$sk}, "; done
-        hdr_more "$(printf '%-14s %-16s' "$name" "${SERVER_ADDR[$name]}")${DIM}${joined%, }${NC}${marker}"
+        # One entry per stack, wrapped on the stack boundary (never inside a name).
+        for sk in "${keys[@]}"; do
+            [ -n "$sk" ] || continue
+            n=$((n + 1))
+            word="${STACK_NAMES[$sk]:-$sk}"
+            if [ -z "$line" ]; then line="$word"
+            elif [ $((${#line} + ${#word} + 2)) -le "$width" ]; then line+=", $word"
+            else lines+=("$line,"); line="$word"; fi
+        done
+        [ -z "$line" ] || lines+=("$line")
+        local count="no stacks placed"
+        if [ "$n" -eq 1 ]; then count="1 stack"; elif [ "$n" -gt 1 ]; then count="$n stacks"; fi
+        hdr_more "${BOLD}$(printf '%-12s' "$name")${NC} $(printf '%-15s' "${SERVER_ADDR[$name]}") ${DIM}${count}${NC}${marker}"
+        for line in "${lines[@]}"; do echo -e "${pad}${DIM}${line}${NC}"; done
     done
     if ! this_server_listed; then
         hdr_more "${YELLOW}This server (${THIS_SERVER:-not set}) isn't in the server list:${NC} Set up multi-server mode → Join"
