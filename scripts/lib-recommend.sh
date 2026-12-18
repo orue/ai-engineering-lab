@@ -437,7 +437,7 @@ default_ollama_model() {
         && [ "$(_rec_num "$vram" 0)" -ge "$REC_GPU_MODEL_VRAM_MB" ]; then
         echo qwen3.5:4b-q4_K_M
     elif recommend_stacks "$AI_ENGINEERING_LAB_PROFILE" - "$(stacks_elsewhere)" "$(external_stacks)" \
-        && [ "$REC_BUDGET_MB" -lt $((${STACK_RAM_MB[postgres]} + ${STACK_RAM_MB[llm]})) ]; then
+        && [ "$REC_BUDGET_MB" -lt "$(rec_ram_total postgres llm)" ]; then
         echo qwen3:1.7b
     else
         echo qwen3:4b-instruct-2507-q4_K_M
