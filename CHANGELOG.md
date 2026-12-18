@@ -6,6 +6,10 @@ Notable changes to this project. The version is in `VERSION`.
 
 The entries under **Breaking** are the latest and override older ones below them.
 
+### Stacks are spread over the servers
+
+- The proposed placement now balances the servers by the share of their RAM budget still free, instead of keeping each role on one server, which put almost everything on the largest one. **Spread the stacks that aren't installed yet** re-proposes a layout already saved (installed stacks stay). The install menu names the server a stack belongs to (**On ziggy**) instead of **Elsewhere**.
+
 ### Multi-server setup puts the SSH keys in place
 
 - **Join**, **Create the server list**, **Place stacks** and **Add a server** now check key login between servers in both directions and offer to set it up. You type the other account's password once. It asks before letting another server log in here. See [SSH keys](docs/MULTI-SERVER.md#ssh-keys).

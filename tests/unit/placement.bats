@@ -32,15 +32,62 @@ with_servers() { # with_servers "<names>" <snippet>
 
 proposal='propose_placement; for s in "${STACK_ORDER[@]}"; do echo "$s=${PLACE[$s]:-}"; done'
 
-@test "a GPU server gets the stacks that use a GPU, roles stay together" {
+@test "a GPU server gets the stacks that use a GPU" {
     server_profile data 8 32768
     server_profile gpu 8 32768 gpu=nvidia
     run with_servers "data gpu" "$proposal"
     assert_success
     assert_output_contains "llm=gpu"
     assert_output_contains "jupyter=gpu"
-    # The data stacks stay on one server.
-    assert_equal "$(grep '^postgres=' <<< "$output" | cut -d= -f2)" "$(grep '^object-storage=' <<< "$output" | cut -d= -f2)"
+}
+
+@test "two equal servers share the stacks instead of one taking them all" {
+    server_profile one 8 32768
+    server_profile two 8 32768
+    run with_servers "one two" "$proposal"
+    assert_success
+    assert_output_contains "=one"
+    assert_output_contains "=two"
+}
+
+@test "a larger server takes more, but not everything" {
+    server_profile big 16 65536
+    server_profile small 8 16384
+    run with_servers "big small" "$proposal"
+    assert_success
+    assert_output_contains "=small"
+    [ "$(grep -c '=big$' <<< "$output")" -gt "$(grep -c '=small$' <<< "$output")" ]
+}
+
+@test "the reason names the room left" {
+    server_profile one 8 32768
+    server_profile two 8 32768
+    run with_servers "one two" 'propose_placement; echo "${PLACE_WHY[postgres]}"'
+    assert_output_contains "most room left ("
+}
+
+@test "rebalancing moves placed stacks that aren't installed, and keeps installed ones" {
+    server_profile big 16 65536 stacks_installed=postgres
+    server_profile small 16 65536
+    run with_servers "big small" 'for s in "${STACK_ORDER[@]}"; do STACK_SERVER[$s]=big; done
+        PLACE_REBALANCE=true; '"$proposal"
+    assert_success
+    assert_output_contains "postgres=big"
+    assert_output_contains "=small"
+}
+
+@test "rebalancing keeps what is placed on a server whose installed stacks are unknown" {
+    server_profile big 16 65536 stacks_installed=unknown
+    server_profile small 16 65536
+    run with_servers "big small" 'STACK_SERVER[llm]=big; PLACE_REBALANCE=true; '"$proposal"
+    assert_output_contains "llm=big"
+}
+
+@test "the picker names the server a stack runs on" {
+    run lib 'declare -A REC_VERDICT=([llm]=elsewhere [jupyter]=fits); STACK_SERVER[llm]=ziggy
+        rec_group_short llm; rec_group_short jupyter'
+    assert_output_contains "On ziggy"
+    assert_output_contains "Also fits"
 }
 
 @test "installed and already placed stacks stay" {
