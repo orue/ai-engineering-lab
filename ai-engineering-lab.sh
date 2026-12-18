@@ -1121,6 +1121,15 @@ show_server_capacity() {
     echo -e "  ${BOLD}This server${NC}: RAM budget $(_gb "$REC_BUDGET_MB") GB, $(_gb "$used") GB used by installed stacks, $(_gb $((REC_BUDGET_MB > used ? REC_BUDGET_MB - used : 0))) GB free."
 }
 
+# Ask the other servers which stacks they have installed (the "installed on"
+# column of the capacity labels) and say which didn't answer.
+show_remote_installs() {
+    echo -e "  ${DIM}Asking the other servers what they have installed...${NC}"
+    probe_other_stacks
+    echo -e "  ${DIM}Installed on: stacks another server already runs; nothing is shown for the rest.${NC}"
+    [ -z "$REMOTE_UNREACHABLE" ] || echo -e "  ${YELLOW}!${NC} No answer from ${REMOTE_UNREACHABLE}: what it has installed isn't shown."
+}
+
 install_stack_menu() {
     prepare_install_runtime || return 0
     load_config 2>/dev/null || true
@@ -1139,6 +1148,7 @@ install_stack_menu() {
             done
             [ -z "$cant" ] || echo -e "  ${DIM}Can't run here: ${cant}${NC}"
             echo -e "  ${DIM}Fits: it fits in the RAM this server has left. Over capacity: installing it would exceed what it can run.${NC}"
+            show_remote_installs
             echo
             mapfile -t cands < <(rec_capacity_candidates)
             for stack in "${cands[@]}"; do
@@ -1219,6 +1229,7 @@ install_all() {
             [ -z "$cant" ] || echo -e "  ${DIM}Can't run here: ${cant}${NC}"
             [ "$n_else" -eq 0 ] || echo -e "  ${DIM}${n_else} stacks are assigned to other servers and aren't listed (Set up multi-server mode changes that).${NC}"
             echo -e "  ${DIM}Fits: it fits in the RAM this server has left. Over capacity: installing it would exceed what it can run.${NC}"
+            show_remote_installs
         else
             rec_overview local
         fi

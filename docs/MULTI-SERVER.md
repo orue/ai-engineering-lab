@@ -85,7 +85,7 @@ In multi-server mode **Install a stack** recommends nothing and doesn't say wher
 - **Fits**: it fits in the RAM this server has left.
 - **Over capacity**: installing it would exceed what this server can run.
 - **Installed**: already here.
-- **(list: <server>)** after a label: the server list has the stack on another server. Installing it here doesn't change the list.
+- **installed on <server>**, in a second column: that server already has the stack installed (running or not), found by asking it over SSH when the menu opens. Nothing is shown for a stack no other server has. A server that doesn't answer is named above the list. Installing it here doesn't change the server list.
 
 Stacks this machine can't run at all (architecture, GPU, disk) are named above the list. Picking an **Over capacity** stack, or one the list puts on another server, shows a warning first (this server may run out of memory, or the stack and the ones already running may slow down or be stopped) and asks before installing.
 

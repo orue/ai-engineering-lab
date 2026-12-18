@@ -247,6 +247,18 @@ proposal='propose_placement; for s in "${STACK_ORDER[@]}"; do echo "$s=${PLACE[$
         rec_capacity_label postgres; rec_capacity_label lakehouse'
     assert_output_contains "pg=fits"
     assert_output_contains "lake=over"
-    assert_output_contains "Fits (list: beta)"
-    assert_output_contains "Over capacity (list: beta)"
+    assert_output_contains "Fits"
+    assert_output_contains "Over capacity"
+    refute_output_contains "list:"
+}
+
+@test "the capacity label names the other servers that have the stack installed, and only those" {
+    server_profile alpha 4 8192
+    run with_servers "beta alpha" 'THIS_SERVER=alpha
+        recommend_stacks "$PROFILES/alpha" - "" ""
+        STACK_REMOTE[postgres]=beta
+        rec_capacity_label postgres; rec_capacity_label metabase'
+    assert_output_contains "Fits           installed on beta"
+    refute_output_contains "metabase"
+    [ "$(printf '%s\n' "$output" | grep -c 'installed on')" = 1 ]
 }

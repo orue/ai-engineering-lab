@@ -384,21 +384,21 @@ rec_overview() {
 }
 
 # Multi-server install menu: what installing a stack here would do to this
-# server's RAM, and where the server list has it when that isn't here. After
-# recommend_stacks. No recommendation: the list isn't one.
+# server's RAM, and which other servers already have it installed. After
+# recommend_stacks. No recommendation: nothing here is one.
 rec_capacity_label() {
-    local s="$1" label where
+    local s="$1" label
     case "${REC_HERE[$s]:-}" in
         installed) label="Installed" ;;
         fits) label="Fits" ;;
         over) label="Over capacity" ;;
         *) label="" ;;
     esac
-    where=$(server_of_stack "$s" 2>/dev/null || true)
-    if [ -n "$where" ] && [ "$where" != "${THIS_SERVER:-}" ] && [ "${REC_HERE[$s]:-}" != installed ]; then
-        label+=" (list: $where)"
-    fi
-    echo "$label"
+    # A second column: where else the stack is installed, when it is (after
+    # probe_other_stacks). Nothing is shown for a stack that isn't.
+    printf '%-13s' "$label"
+    [ -z "${STACK_REMOTE[$s]:-}" ] || printf '  installed on %s' "${STACK_REMOTE[$s]}"
+    echo
 }
 
 # The stacks the multi-server menu offers: all that can run here, the ones that
