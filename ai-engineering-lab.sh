@@ -553,7 +553,7 @@ print_servers() {
         return 0
     fi
     hdr_line "Servers"
-    hdr_more "${GREEN}●${NC} running  ${YELLOW}●${NC} partial (some services down)  ${YELLOW}○${NC} stopped  ${RED}✗${NC} failed (crashed)"
+    hdr_more "${GREEN}●${NC} running  ${YELLOW}●${NC} partial  ${YELLOW}○${NC} stopped  ${RED}✗${NC} failed"
     peer_states_fresh
     local cols=${COLUMNS:-$(tput cols 2>/dev/null || echo 80)}
     local name stack state icon cell mark ram total used n running other note maxlen colw per i
