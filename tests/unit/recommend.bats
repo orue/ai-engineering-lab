@@ -305,27 +305,6 @@ menu() {
     done <<< "$output"
 }
 
-@test "stacks placed on no server are 'unplaced', neither elsewhere nor recommended" {
-    profile 4 12000
-    run lib 'recommend_stacks "$1" - "" "" langfuse,vllm
-        echo "${REC_VERDICT[langfuse]} ${REC_VERDICT[vllm]} ${REC_REASON[langfuse]}"' "$BATS_TEST_TMPDIR/profile"
-    assert_output "unplaced unplaced not placed on any server"
-}
-
-@test "an unplaced stack that is installed here stays installed" {
-    profile 4 12000 stacks_installed=postgres
-    run lib 'recommend_stacks "$1" - "" "" postgres,langfuse; echo "${REC_VERDICT[postgres]} ${REC_VERDICT[langfuse]}"' "$BATS_TEST_TMPDIR/profile"
-    assert_output "installed unplaced"
-}
-
-@test "unplaced stacks are not selectable and say why" {
-    profile 4 12000
-    run lib 'recommend_stacks "$1" - "" "" langfuse; rec_selectable | grep -c "^langfuse$" || true
-        LOAD_FREE_MAX_MB=800 LOAD_FREE_MAX_SERVER=beta; rec_overview | grep -A1 "Not placed"' "$BATS_TEST_TMPDIR/profile"
-    assert_output_contains "0"
-    assert_output_contains "no server has that free (most: 800 MB on beta)"
-}
-
 @test "the overview says when nothing more fits" {
     profile 4 4000
     run lib 'recommend_stacks "$1" - postgres,object-storage,llm,jupyter,dashboard,langfuse,pipelines,monitoring,monitoring-agent ""

@@ -1055,7 +1055,32 @@ load_recommendations() {
     else
         present=-
     fi
-    recommend_stacks "$AI_ENGINEERING_LAB_PROFILE" "$present" "$(stacks_elsewhere)" "$(external_stacks)" "$(stacks_unplaced)"
+    recommend_stacks "$AI_ENGINEERING_LAB_PROFILE" "$present" "$(stacks_elsewhere)" "$(external_stacks)" "${1:-false}"
+}
+
+# Several servers: no stack is recommended anywhere. The menu says what
+# installing each would do to this server's RAM, and warns before it exceeds it.
+multi_server_menu() { [ "${DEPLOYMENT_MODE:-}" = multi ] && [ "${REGISTRY_SOURCE:-}" = file ]; }
+
+# Warn when installing a stack here would exceed this server's capacity (or
+# when the server list has it somewhere else); ask before going on.
+confirm_capacity() {
+    local stack="$1" name="${STACK_NAMES[$1]}" where warned=false
+    where=$(server_of_stack "$stack")
+    if [ "${REC_HERE[$stack]:-}" = over ]; then
+        echo
+        ui_warning "Installing $name on this server would exceed its capacity:"
+        echo "      ${REC_HERE_WHY[$stack]}"
+        echo "  This server may run out of memory, or $name and the stacks already running here may slow down or be stopped."
+        warned=true
+    fi
+    if [ -n "$where" ] && [ "$where" != "${THIS_SERVER:-}" ]; then
+        echo
+        ui_warning "The server list has $name on $where, not here."
+        echo "  Installing it here doesn't change the list."
+        warned=true
+    fi
+    [ "$warned" = false ] || ui_confirm "Install anyway?"
 }
 
 # Ask before installing what the recommendations advise against.
@@ -1072,13 +1097,15 @@ confirm_not_recommended() {
     ui_confirm "Install anyway?"
 }
 
-# Multi-server: how full each server's RAM budget is, from the saved scans. Also
-# sets what the overview says about stacks no server has room for.
-show_server_load() {
-    LOAD_FREE_MAX_MB="" LOAD_FREE_MAX_SERVER=""
-    [ "${DEPLOYMENT_MODE:-}" = multi ] && [ "$REGISTRY_SOURCE" = file ] || return 0
-    PLACEMENT_FETCH_MISSING=true placement_load_overview registry && echo
-    return 0
+# Multi-server menus: this server's RAM budget against what the installed
+# stacks use. After recommend_stacks. The other servers' room is in Set up
+# multi-server mode, which scans them.
+show_server_capacity() {
+    local stack used=0
+    for stack in "${STACK_ORDER[@]}"; do
+        [ "${REC_HERE[$stack]:-}" = installed ] && used=$((used + $(_rec_ram "$stack")))
+    done
+    echo -e "  ${BOLD}This server${NC}: RAM budget $(_gb "$REC_BUDGET_MB") GB, $(_gb "$used") GB used by installed stacks, $(_gb $((REC_BUDGET_MB > used ? REC_BUDGET_MB - used : 0))) GB free."
 }
 
 install_stack_menu() {
@@ -1086,17 +1113,32 @@ install_stack_menu() {
     load_config 2>/dev/null || true
     refresh_states --no-sudo
     local -a labels=() cands=()
-    local stack recommended=false
-    if load_recommendations; then
+    local stack recommended=false multi=false cant=""
+    multi_server_menu && multi=true
+    if load_recommendations "$multi"; then
         recommended=true
         echo
-        show_server_load
-        rec_overview
-        echo
-        mapfile -t cands < <(rec_selectable)
-        for stack in "${cands[@]}"; do
-            labels+=("$(rec_label "$stack")  $(rec_group_short "$stack")")
-        done
+        if [ "$multi" = true ]; then
+            show_server_capacity
+            for stack in "${STACK_ORDER[@]}"; do
+                [ "${REC_HERE[$stack]:-}" = unsupported ] || continue
+                cant+="${cant:+; }${STACK_NAMES[$stack]} (${REC_HERE_WHY[$stack]:-${REC_REASON[$stack]:-}})"
+            done
+            [ -z "$cant" ] || echo -e "  ${DIM}Can't run here: ${cant}${NC}"
+            echo -e "  ${DIM}Fits: it fits in the RAM this server has left. Over capacity: installing it would exceed what it can run.${NC}"
+            echo
+            mapfile -t cands < <(rec_capacity_candidates)
+            for stack in "${cands[@]}"; do
+                labels+=("$(rec_label "$stack")  $(rec_capacity_label "$stack")")
+            done
+        else
+            rec_overview
+            echo
+            mapfile -t cands < <(rec_selectable)
+            for stack in "${cands[@]}"; do
+                labels+=("$(rec_label "$stack")  $(rec_group_short "$stack")")
+            done
+        fi
         if [ ${#cands[@]} -eq 0 ]; then
             ui_warning "No stack is supported on this server (see above)."
             return 0
@@ -1107,7 +1149,9 @@ install_stack_menu() {
     fi
     pick "Install which stack?" "${labels[@]}" || return 0
     stack="${cands[$PICK]}"
-    if [ "$recommended" = true ]; then
+    if [ "$recommended" = true ] && [ "$multi" = true ]; then
+        confirm_capacity "$stack" || { echo "  Cancelled."; return 0; }
+    elif [ "$recommended" = true ]; then
         confirm_not_recommended "$stack" || { echo "  Cancelled."; return 0; }
     fi
     echo
@@ -1146,7 +1190,7 @@ install_all() {
     host_mb=$(host_ram_mb)
     echo
     if [ "$recommended" = true ]; then
-        show_server_load
+        multi_server_menu && show_server_capacity
         rec_overview local
         echo
         echo -e "  ${DIM}Recommended stacks are pre-selected.$([ "$REC_LITE" = true ] && echo ' This server gets Tier 1 lite.')${NC}"

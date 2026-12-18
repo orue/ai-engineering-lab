@@ -6,12 +6,11 @@ Notable changes to this project. The version is in `VERSION`.
 
 The entries under **Breaking** are the latest and override older ones below them.
 
-### The install menu shows each server's room
+### The install menu stops recommending in multi-server mode
 
-- Stacks placed on other servers are grouped under the server they are on (**Placed on beta: install them there**). This server's own scan is used, and a missing one is fetched over SSH, instead of showing **not scanned**.
-- **Install a stack** and **Install all stacks** list **RAM planned per server** in multi-server mode, and flag a server that has more placed on it than its RAM holds. The placement proposal shows it too.
-- A stack placed on no server is **Not placed on any server** (with how much RAM it needs against the most any server has free), no longer **Assigned to another server**, and it isn't counted as running elsewhere when recommending the others.
-- When nothing more fits, the menu says so.
+- **Install a stack** lists every stack with a capacity label (**Fits**, **Over capacity**, **Installed**) judged against this server's RAM, plus **(list: <server>)** when the server list has it elsewhere. Nothing is recommended and no server is suggested.
+- Installing a stack that would exceed this server's capacity, or that the list puts on another server, warns first and asks to continue.
+- Placement still shows **RAM planned per server**; a server's own scan is used, and a missing one is fetched over SSH.
 
 ### Stacks are spread over the servers
 

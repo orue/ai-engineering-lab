@@ -80,16 +80,16 @@ You then accept it, change it stack by stack, put the stacks not yet placed on o
 
 ### Reading the install menu
 
-In multi-server mode **Install a stack** starts with **RAM planned per server**: for each server, the RAM of the stacks placed on it against its budget (from the last scan in **Set up multi-server mode**; this server uses its own, and a missing one is fetched over SSH), and how much is free. A server that can't be scanned shows as **not scanned**, and the menu doesn't claim there's no room on it. A server marked **over by** has more placed on it than it can run: its extra stacks show as **On <server>** on the other servers and can't all be installed there. Fix it with **Set up multi-server mode → place stacks → Spread the stacks that aren't installed yet**.
+In multi-server mode **Install a stack** recommends nothing and doesn't say where a stack should go. It shows this server's RAM budget, how much the installed stacks use and how much is free, then lists every stack that can run here with one label:
 
-The groups below it:
+- **Fits**: it fits in the RAM this server has left.
+- **Over capacity**: installing it would exceed what this server can run.
+- **Installed**: already here.
+- **(list: <server>)** after a label: the server list has the stack on another server. Installing it here doesn't change the list.
 
-- **Recommended for this server** and **Also fits**: placed here, or not placed, and they fit.
-- **Not recommended**: placed here, but this server hasn't the RAM left.
-- **Placed on <server>: install them there**: one group per other server, and **On <server>** in the pick list.
-- **Not placed on any server**: no server could take them when the layout was made, or they are newer than it. They can't be picked here; the line says how much RAM they need against the most any server has free. Place them with **Set up multi-server mode**.
+Stacks this machine can't run at all (architecture, GPU, disk) are named above the list. Picking an **Over capacity** stack, or one the list puts on another server, shows a warning first (this server may run out of memory, or the stack and the ones already running may slow down or be stopped) and asks before installing.
 
-When nothing is recommended and nothing fits, the menu says **Nothing more fits on this server**.
+The other servers' load is in **Set up multi-server mode → place stacks**, where **RAM planned per server** shows each server's budget against what is placed on it (this server uses its own scan; a missing one is fetched over SSH).
 
 ### Then, on each server
 
