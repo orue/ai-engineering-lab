@@ -181,6 +181,51 @@ placement_overview() {
     done
 }
 
+# What each server's RAM budget is against what is placed on it, from the saved
+# scans: one line per server, then advice when a server is over. "proposal"
+# reads PLACE (after propose_placement) instead of the registry. Sets
+# LOAD_FREE_MAX_MB / LOAD_FREE_MAX_SERVER (the most RAM free on one server) for
+# the install menus. Fails when no server has a scan.
+placement_load_overview() {
+    local from="${1:-registry}" name s file srv used budget free mark any=1
+    local -a crowded=()
+    LOAD_FREE_MAX_MB="" LOAD_FREE_MAX_SERVER=""
+    echo -e "  ${BOLD}RAM planned per server${NC}"
+    for name in "${SERVER_NAMES[@]}"; do
+        mark=""
+        [ "$name" != "${THIS_SERVER:-}" ] || mark="  ← this server"
+        file="$AI_ENGINEERING_LAB_SERVER_PROFILES/$name"
+        if [ ! -r "$file" ] || ! budget=$(recommend_stacks "$file" "" "" >/dev/null 2>&1 && echo "$REC_BUDGET_MB"); then
+            echo -e "    $(printf '%-14s' "$name") ${DIM}not scanned: its room is unknown${mark}${NC}"
+            continue
+        fi
+        any=0 used=0
+        for s in "${PLACEABLE_STACKS[@]}"; do
+            if [ "$from" = proposal ]; then srv=${PLACE[$s]:-}; else srv=${STACK_SERVER[$s]:-}; fi
+            [ "$srv" = "$name" ] && used=$((used + ${STACK_RAM_MB[$s]}))
+        done
+        free=$((budget - used))
+        if [ "$free" -lt 0 ]; then
+            echo -e "    ${RED}$(printf '%-14s %s of %s GB' "$name" "$(_gb "$used")" "$(_gb "$budget")")  over by $(_gb $((-free))) GB${NC}${mark}"
+            crowded+=("$name")
+        else
+            echo -e "    $(printf '%-14s %s of %s GB' "$name" "$(_gb "$used")" "$(_gb "$budget")")  ${GREEN}$(_gb "$free") GB free${NC}${mark}"
+        fi
+        if [ -z "$LOAD_FREE_MAX_MB" ] || [ "$free" -gt "$LOAD_FREE_MAX_MB" ]; then
+            LOAD_FREE_MAX_MB=$free LOAD_FREE_MAX_SERVER=$name
+        fi
+    done
+    if [ "$any" = 1 ]; then LOAD_FREE_MAX_MB="" LOAD_FREE_MAX_SERVER=""; return 1; fi
+    if [ ${#crowded[@]} -gt 0 ]; then
+        echo -e "  ${YELLOW}More is placed on ${crowded[*]} than its RAM holds, so not all of it can be installed there.${NC}"
+        echo "  Set up multi-server mode → place stacks → Spread the stacks that aren't installed yet."
+    fi
+    return 0
+}
+
+# MB as GB with one decimal.
+_gb() { echo "$(($1 * 10 / 1024 / 10)).$(($1 * 10 / 1024 % 10))"; }
+
 # The ports the registry's layout needs between servers, one per line:
 # "<server that listens> <server that calls> <port>".
 cross_server_ports() {

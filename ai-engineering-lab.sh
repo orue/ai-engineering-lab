@@ -1055,7 +1055,7 @@ load_recommendations() {
     else
         present=-
     fi
-    recommend_stacks "$AI_ENGINEERING_LAB_PROFILE" "$present" "$(stacks_elsewhere)" "$(external_stacks)"
+    recommend_stacks "$AI_ENGINEERING_LAB_PROFILE" "$present" "$(stacks_elsewhere)" "$(external_stacks)" "$(stacks_unplaced)"
 }
 
 # Ask before installing what the recommendations advise against.
@@ -1072,6 +1072,15 @@ confirm_not_recommended() {
     ui_confirm "Install anyway?"
 }
 
+# Multi-server: how full each server's RAM budget is, from the saved scans. Also
+# sets what the overview says about stacks no server has room for.
+show_server_load() {
+    LOAD_FREE_MAX_MB="" LOAD_FREE_MAX_SERVER=""
+    [ "${DEPLOYMENT_MODE:-}" = multi ] && [ "$REGISTRY_SOURCE" = file ] || return 0
+    placement_load_overview registry && echo
+    return 0
+}
+
 install_stack_menu() {
     prepare_install_runtime || return 0
     load_config 2>/dev/null || true
@@ -1081,6 +1090,7 @@ install_stack_menu() {
     if load_recommendations; then
         recommended=true
         echo
+        show_server_load
         rec_overview
         echo
         mapfile -t cands < <(rec_selectable)
@@ -1136,6 +1146,7 @@ install_all() {
     host_mb=$(host_ram_mb)
     echo
     if [ "$recommended" = true ]; then
+        show_server_load
         rec_overview local
         echo
         echo -e "  ${DIM}Recommended stacks are pre-selected.$([ "$REC_LITE" = true ] && echo ' This server gets Tier 1 lite.')${NC}"

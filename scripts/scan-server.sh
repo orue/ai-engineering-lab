@@ -34,7 +34,7 @@ gb() { [[ "$1" =~ ^[0-9]+$ ]] && awk -v m="$1" 'BEGIN { printf "%.1f GB", m / 10
 advice() {
     local full lite
     local -a tier1
-    [ "$saved" = true ] && recommend_stacks "$AI_ENGINEERING_LAB_PROFILE" - "$(stacks_elsewhere)" "$(external_stacks)" || return 0
+    [ "$saved" = true ] && recommend_stacks "$AI_ENGINEERING_LAB_PROFILE" - "$(stacks_elsewhere)" "$(external_stacks)" "$(stacks_unplaced)" || return 0
     mapfile -t tier1 < <(stacks_in_tier minimum)
     full=$(rec_ram_needed_mb "$(stacks_ram_total "${tier1[@]}")")
     # With the lite estimates the engine uses, without the stacks lite leaves out.

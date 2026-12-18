@@ -137,6 +137,8 @@ choose_placement() {
         ui_section "Proposed placement"
         placement_overview
         echo
+        placement_load_overview proposal || true
+        echo
         choice=$(ui_choose "Use this placement?" "Accept the proposal" "Change it stack by stack" \
             "Put the stacks not yet placed on one server" \
             "Spread the stacks that aren't installed yet over the servers") || cancelled

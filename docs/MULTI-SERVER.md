@@ -78,6 +78,19 @@ Keys are created without a passphrase. If a server refuses password logins, `ssh
 
 You then accept it, change it stack by stack, put the stacks not yet placed on one server, or spread the ones that aren't installed yet over all the servers again. A stack installed on another server shows as **On <server>** in the install menu, so you can see where it belongs. A server that can't be scanned (not reachable, or its repo is older) gets nothing new. If a scan can't tell which stacks a server has installed, it says so: check those placements. The RAM figures are estimates.
 
+### Reading the install menu
+
+In multi-server mode **Install a stack** starts with **RAM planned per server**: for each server, the RAM of the stacks placed on it against its budget (from the last scan in **Set up multi-server mode**), and how much is free. A server marked **over by** has more placed on it than it can run: its extra stacks show as **On <server>** on the other servers and can't all be installed there. Fix it with **Set up multi-server mode → place stacks → Spread the stacks that aren't installed yet**.
+
+The groups below it:
+
+- **Recommended for this server** and **Also fits**: placed here, or not placed, and they fit.
+- **Not recommended**: placed here, but this server hasn't the RAM left.
+- **Assigned to another server**: placed on the server named in the pick list (**On ziggy**). Install them there.
+- **Not placed on any server**: no server could take them when the layout was made, or they are newer than it. They can't be picked here; the line says how much RAM they need against the most any server has free. Place them with **Set up multi-server mode**.
+
+When nothing is recommended and nothing fits, the menu says **Nothing more fits on this server**.
+
 ### Then, on each server
 
 Install the stacks: **Install all stacks for this server** installs only the ones placed on it. Start with the server that runs PostgreSQL, then object storage, the LLM gateway and the rest. Before that, check the [firewall rules](#firewall-rules): a service another server calls can't publish on `127.0.0.1` only.
