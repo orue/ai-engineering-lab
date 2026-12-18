@@ -241,19 +241,33 @@ menu() {
 @test "the capacity panel shows the room left for RAM and disk, and what the lab takes" {
     profile 8 32000 disk_free_storage_gb=200
     local defs
-    defs=$(fns ai-engineering-lab.sh _capacity_bar show_server_capacity)
+    defs=$(fns ai-engineering-lab.sh _capacity_bar _capacity_row show_server_capacity)
     run lib "$defs"$'\n''NC="" BLUE="" GREEN="" RED="" DIM="" BOLD=""
         AI_ENGINEERING_LAB_PROFILE="$1"; recommend_stacks "$1" postgres,object-storage; show_server_capacity' "$BATS_TEST_TMPDIR/profile"
     assert_success
     assert_output_contains "room for new stacks"
     assert_output_contains "RAM"
-    assert_output_contains "installed stacks ≈ 3.4 GB"
-    assert_output_contains "free for new stacks"
-    assert_output_contains "held back"
+    grep -Eq "Installed stacks +3.4 GB" <<< "$output"
+    grep -Eq "Free for new stacks +21.4 GB" <<< "$output"
+    grep -Eq "Held back +6.3 GB" <<< "$output"
     assert_output_contains "Disk"
-    assert_output_contains "installed stacks ≈ 5 GB"
-    assert_output_contains "free for new stacks 190 GB"
-    assert_output_contains "kept free 10 GB"
+    grep -Eq "Installed stacks +5 GB" <<< "$output"
+    grep -Eq "Free for new stacks +190 GB" <<< "$output"
+    grep -Eq "Kept free +10 GB" <<< "$output"
+}
+
+@test "the stacks that can't run here are listed one per line with why" {
+    profile 8 32000
+    local defs
+    defs=$(fns ai-engineering-lab.sh show_unsupported)
+    run lib "$defs"$'\n''NC="" RED="" DIM="" BOLD=""
+        is_local_stack() { true; }
+        STACK_ARCH[postgres]=arm64
+        AI_ENGINEERING_LAB_PROFILE="$1"; recommend_stacks "$1" -; show_unsupported' "$BATS_TEST_TMPDIR/profile"
+    assert_success
+    assert_output_contains "Can't run on this server"
+    assert_output_contains "PostgreSQL + pgAdmin"
+    assert_output_contains "no amd64 image"
 }
 
 @test "picker lines leave room for gum's cursor in 80 columns" {
@@ -279,7 +293,7 @@ menu() {
 @test "a GPU under vLLM's minimum VRAM: not supported; an unknown size passes" {
     profile 16 31900 gpu=nvidia gpu_vram_mb=6144 gpu_toolkit=yes
     run reason vllm
-    assert_output 'needs 8 GB of GPU memory'
+    assert_output "needs an NVIDIA GPU with 8 GB of memory; this server's GPU has 6 GB"
     profile 16 31900 gpu=nvidia gpu_vram_mb=8188 gpu_toolkit=yes
     run reason vllm
     assert_output 'fits in the RAM left'

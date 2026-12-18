@@ -1150,23 +1150,51 @@ show_server_capacity() {
     free=$((REC_BUDGET_MB > ram_used ? REC_BUDGET_MB - ram_used : 0))
     [ "$ram_used" -le "$REC_BUDGET_MB" ] || over="  ${RED}over by $(_gb $((ram_used - REC_BUDGET_MB))) GB${NC}"
     held=$((total - free - (ram_used < REC_BUDGET_MB ? ram_used : REC_BUDGET_MB)))
-    echo
-    echo -e "  ${BOLD}This server: room for new stacks${NC}"
-    echo -e "  ${BOLD}RAM ${NC} $(_capacity_bar "$width" '█' "$BLUE" "$((ram_used < REC_BUDGET_MB ? ram_used : REC_BUDGET_MB))" '█' "$GREEN" "$free" '░' "$DIM" "$held")  ${DIM}$(_gb "$total") GB${NC}"
     local lab_now now=""
     lab_now=$(server_profile_get ram_lab_mb "$AI_ENGINEERING_LAB_PROFILE" 2>/dev/null || echo "")
-    [[ "$lab_now" =~ ^[0-9]+$ ]] && [ "$lab_now" -gt 0 ] && now=" (using $(_gb "$lab_now") GB now)"
-    echo -e "       ${BLUE}█${NC} installed stacks ≈ $(_gb "$ram_used") GB${now}   ${GREEN}█${NC} free for new stacks $(_gb "$free") GB   ${DIM}░ held back $(_gb "$held") GB (system and a margin)${NC}${over}"
+    [[ "$lab_now" =~ ^[0-9]+$ ]] && [ "$lab_now" -gt 0 ] && now="$(_gb "$lab_now") GB in use right now"
+    echo
+    echo -e "  ${BOLD}This server: room for new stacks${NC}"
+    echo
+    echo -e "  ${BOLD}RAM${NC}   ${DIM}$(_gb "$total") GB in the machine${NC}"
+    echo -e "        $(_capacity_bar "$width" '█' "$BLUE" "$((ram_used < REC_BUDGET_MB ? ram_used : REC_BUDGET_MB))" '█' "$GREEN" "$free" '░' "$DIM" "$held")"
+    _capacity_row "$BLUE" '█' "Installed stacks" "$(_gb "$ram_used") GB" "${now}${over}"
+    _capacity_row "$GREEN" '█' "Free for new stacks" "$(_gb "$free") GB" ""
+    _capacity_row "$DIM" '░' "Held back" "$(_gb "$held") GB" "for the system and a safety margin"
 
     disk_free=$(server_profile_get disk_free_storage_gb "$AI_ENGINEERING_LAB_PROFILE" 2>/dev/null || echo "")
     if [[ "$disk_free" =~ ^[0-9]+$ ]]; then
         disk_keep=$REC_DISK_RESERVE_GB
         [ "$disk_free" -ge "$disk_keep" ] || disk_keep=$disk_free
         disk_avail=$((disk_free - disk_keep))
-        echo -e "  ${BOLD}Disk${NC} $(_capacity_bar "$width" '█' "$BLUE" "$disk_used" '█' "$GREEN" "$disk_avail" '░' "$DIM" "$disk_keep")  ${DIM}$((disk_used + disk_free)) GB for containers${NC}"
-        echo -e "       ${BLUE}█${NC} installed stacks ≈ ${disk_used} GB   ${GREEN}█${NC} free for new stacks ${disk_avail} GB   ${DIM}░ kept free ${disk_keep} GB${NC}"
+        echo
+        echo -e "  ${BOLD}Disk${NC}  ${DIM}$((disk_used + disk_free)) GB for containers${NC}"
+        echo -e "        $(_capacity_bar "$width" '█' "$BLUE" "$disk_used" '█' "$GREEN" "$disk_avail" '░' "$DIM" "$disk_keep")"
+        _capacity_row "$BLUE" '█' "Installed stacks" "${disk_used} GB" ""
+        _capacity_row "$GREEN" '█' "Free for new stacks" "${disk_avail} GB" ""
+        _capacity_row "$DIM" '░' "Kept free" "${disk_keep} GB" "so the disk never fills up"
     fi
     echo
+}
+
+# One legend row under a bar: a colored block, a label, a value and a note.
+_capacity_row() {  # _capacity_row <color> <char> <label> <value> <note>
+    echo -e "        ${1}${2}${NC} $(printf '%-22s %9s' "$3" "$4")${5:+   ${DIM}$5${NC}}"
+}
+
+# The stacks this server can't run, one line each with why and what it has.
+# After recommend_stacks.
+show_unsupported() {
+    local stack n=0 line
+    for stack in "${STACK_ORDER[@]}"; do
+        [ "${REC_HERE[$stack]:-${REC_VERDICT[$stack]:-}}" = unsupported ] || continue
+        is_local_stack "$stack" || continue
+        [ "$n" -gt 0 ] || { echo -e "  ${BOLD}Can't run on this server${NC}"; }
+        n=$((n + 1))
+        line="${REC_HERE_WHY[$stack]:-${REC_REASON[$stack]:-}}"
+        echo -e "    ${RED}✗${NC} ${STACK_NAMES[$stack]}  ${DIM}${line}${NC}"
+    done
+    [ "$n" -eq 0 ] || echo
 }
 
 # Ask the other servers which stacks they have installed (the "installed on"
@@ -1183,18 +1211,14 @@ install_stack_menu() {
     load_config 2>/dev/null || true
     refresh_states --no-sudo
     local -a labels=() cands=()
-    local stack recommended=false multi=false cant=""
+    local stack recommended=false multi=false
     multi_server_menu && multi=true
     if load_recommendations; then
         recommended=true
         echo
         if [ "$multi" = true ]; then
             show_server_capacity
-            for stack in "${STACK_ORDER[@]}"; do
-                [ "${REC_HERE[$stack]:-}" = unsupported ] || continue
-                cant+="${cant:+; }${STACK_NAMES[$stack]} (${REC_HERE_WHY[$stack]:-${REC_REASON[$stack]:-}})"
-            done
-            [ -z "$cant" ] || echo -e "  ${DIM}Can't run here: ${cant}${NC}"
+            show_unsupported
             echo -e "  ${DIM}Fits: it fits in the RAM this server has left. Over capacity: installing it would exceed what it can run.${NC}"
             show_remote_installs
             echo
@@ -1267,15 +1291,12 @@ install_all() {
     echo
     if [ "$recommended" = true ]; then
         if [ "$multi" = true ]; then
-            local cant="" n_else=0
+            local n_else=0
             show_server_capacity
             for stack in "${STACK_ORDER[@]}"; do
-                if [ "${REC_HERE[$stack]:-}" = unsupported ] && is_local_stack "$stack"; then
-                    cant+="${cant:+; }${STACK_NAMES[$stack]} (${REC_HERE_WHY[$stack]:-${REC_REASON[$stack]:-}})"
-                fi
                 is_local_stack "$stack" || n_else=$((n_else + 1))
             done
-            [ -z "$cant" ] || echo -e "  ${DIM}Can't run here: ${cant}${NC}"
+            show_unsupported
             [ "$n_else" -eq 0 ] || echo -e "  ${DIM}${n_else} stacks are assigned to other servers and aren't listed (Set up multi-server mode changes that).${NC}"
             echo -e "  ${DIM}Fits: it fits in the RAM this server has left. Over capacity: installing it would exceed what it can run.${NC}"
             show_remote_installs
