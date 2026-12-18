@@ -1177,8 +1177,14 @@ install_all() {
     refresh_states --no-sudo
     local stack recommended=false
     local -a ordered=() cands=() labels=() preidx=()
+    local multi=false
+    multi_server_menu && multi=true
     load_recommendations && recommended=true
-    if [ "$recommended" = true ]; then
+    if [ "$recommended" = true ] && [ "$multi" = true ]; then
+        # Same labels as "Install a stack": Fits / Over capacity / Installed,
+        # for the stacks the server list assigns to this server.
+        mapfile -t ordered < <(rec_capacity_candidates)
+    elif [ "$recommended" = true ]; then
         mapfile -t ordered < <(rec_selectable local)
     else
         ordered=("${STACK_ORDER[@]}")
@@ -1187,7 +1193,9 @@ install_all() {
         is_local_stack "$stack" || continue
         stack_external "$stack" && continue
         cands+=("$stack")
-        if [ "$recommended" = true ]; then
+        if [ "$recommended" = true ] && [ "$multi" = true ]; then
+            labels+=("$(rec_label "$stack")  $(rec_capacity_label "$stack")")
+        elif [ "$recommended" = true ]; then
             labels+=("$(rec_label "$stack")  $(rec_group_short "$stack")")
         else
             labels+=("$(printf '%-34s %5s MB%s' "${STACK_NAMES[$stack]}" \
@@ -1199,8 +1207,21 @@ install_all() {
     host_mb=$(host_ram_mb)
     echo
     if [ "$recommended" = true ]; then
-        multi_server_menu && show_server_capacity
-        rec_overview local
+        if [ "$multi" = true ]; then
+            local cant="" n_else=0
+            show_server_capacity
+            for stack in "${STACK_ORDER[@]}"; do
+                if [ "${REC_HERE[$stack]:-}" = unsupported ] && is_local_stack "$stack"; then
+                    cant+="${cant:+; }${STACK_NAMES[$stack]} (${REC_HERE_WHY[$stack]:-${REC_REASON[$stack]:-}})"
+                fi
+                is_local_stack "$stack" || n_else=$((n_else + 1))
+            done
+            [ -z "$cant" ] || echo -e "  ${DIM}Can't run here: ${cant}${NC}"
+            [ "$n_else" -eq 0 ] || echo -e "  ${DIM}${n_else} stacks are assigned to other servers and aren't listed (Set up multi-server mode changes that).${NC}"
+            echo -e "  ${DIM}Fits: it fits in the RAM this server has left. Over capacity: installing it would exceed what it can run.${NC}"
+        else
+            rec_overview local
+        fi
     fi
     if [ ${#cands[@]} -eq 0 ]; then
         ui_warning "Nothing to install here: no supported stack is assigned to this server."

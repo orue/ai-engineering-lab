@@ -8,6 +8,7 @@ The entries under **Breaking** are the latest and override older ones below them
 
 ### Breaking: no tiers, no recommendations
 
+- **Install all stacks** in multi-server mode shows the same capacity view as **Install a stack**: this server's RAM budget, what can't run here, how many stacks belong to other servers, and Fits / Over capacity / Installed labels.
 - Tier 1, Tier 2 and Optional are gone, and so is **Tier 1 lite**. No stack is recommended or pre-selected in any mode: **Install a stack** and **Install all stacks** list every stack as **Fits on this server**, **Over capacity** or **Not supported here**, judged one by one against the RAM, CPU and disk this server has left, and warn before an install that would exceed it.
 - **Start fresh** (was **Start fresh with Tier 1**) reinstalls the stacks that were installed. **Remove leftovers** no longer offers to install Tier 1. The first-run hint says to choose **Install a stack**.
 - The placement proposal fills servers in menu order and has no smaller form of a stack.
