@@ -124,9 +124,11 @@ _rec_unsupported() {
     elif [ "$arch" != amd64 ] && [ "$arch" != arm64 ]; then echo "this CPU architecture isn't supported"
     elif [ "${STACK_ARCH[$s]:-both}" != both ] && [ "${STACK_ARCH[$s]}" != "$arch" ]; then
         echo "no $arch image"
-    elif [ "${STACK_GPU[$s]:-none}" = required ] && [ "$gpu" != nvidia ]; then echo "needs an NVIDIA GPU"
+    elif [ "${STACK_GPU[$s]:-none}" = required ] && [ "$gpu" != nvidia ]; then
+        if [ "$min_vram" -gt 0 ]; then echo "needs an NVIDIA GPU with $min_vram GB of memory; this server has none"
+        else echo "needs an NVIDIA GPU; this server has none"; fi
     elif [ "$min_vram" -gt 0 ] && [ "$vram" -gt 0 ] && [ "$vram" -lt $((min_vram * 1000)) ]; then
-        echo "needs $min_vram GB of GPU memory"
+        echo "needs an NVIDIA GPU with $min_vram GB of memory; this server's GPU has $((vram / 1024)) GB"
     fi
 }
 
