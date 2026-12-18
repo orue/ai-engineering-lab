@@ -553,6 +553,7 @@ print_servers() {
         return 0
     fi
     hdr_line "Servers"
+    hdr_more "${DIM}${GREEN}●${NC}${DIM} running  ${YELLOW}●${NC}${DIM} partial  ${YELLOW}○${NC}${DIM} stopped  ${RED}✗${NC}${DIM} failed${NC}"
     peer_states_fresh
     local cols=${COLUMNS:-$(tput cols 2>/dev/null || echo 80)}
     local name stack state icon cell mark ram total used n running other note maxlen colw per i
@@ -636,7 +637,6 @@ print_servers() {
     fi
     unsynced=$(get_state REGISTRY_UNSYNCED 2>/dev/null || true)
     [ -z "$unsynced" ] || hdr_more "${YELLOW}Server list not copied to:${NC} ${unsynced} — Sync server list"
-    hdr_more "${DIM}${GREEN}●${NC}${DIM} running  ${YELLOW}●${NC}${DIM} partial  ${YELLOW}○${NC}${DIM} stopped  ${RED}✗${NC}${DIM} failed${NC}"
     echo
 }
 
