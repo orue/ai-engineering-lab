@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# ufw-setup.sh — Open the firewall ports of the installed services in UFW.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

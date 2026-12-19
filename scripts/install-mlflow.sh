@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# install-mlflow.sh — Install the MLflow stack, tracking server and model registry.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

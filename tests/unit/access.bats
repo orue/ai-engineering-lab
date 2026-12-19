@@ -103,7 +103,7 @@ profile() {
     # A current profile, so the script doesn't scan again.
     echo "scanned_epoch=$(date +%s)" >> "$HOME/.config/ai-engineering-lab/server-profile"
     local defs='server_profile_status() { echo ok; }'
-    cp -r "$REPO_ROOT/scripts" "$BATS_TEST_TMPDIR/scripts"
+    cp -R "$REPO_ROOT/scripts" "$BATS_TEST_TMPDIR/scripts"
     echo "$defs" >> "$BATS_TEST_TMPDIR/scripts/lib-ai-engineering-lab.sh"
     run bash "$BATS_TEST_TMPDIR/scripts/network-access.sh" set 10.9.9.9
     assert_failure

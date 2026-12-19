@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# install-vllm.sh — Install the vLLM stack, which serves larger models on an NVIDIA GPU.
 set -euo pipefail
 # cspell:words vllm
 

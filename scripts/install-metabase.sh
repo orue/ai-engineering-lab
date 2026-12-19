@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# install-metabase.sh — Install the Metabase stack, charts and dashboards over your data.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# install-lakehouse.sh — Install the lakehouse stack (Lakekeeper catalog and Trino); needs PostgreSQL and object storage.
 set -euo pipefail
 # cspell:words lakekeeper trino
 

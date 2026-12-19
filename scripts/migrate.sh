@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# migrate.sh — Move a stack and its data from one server to another (multi-server mode).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
