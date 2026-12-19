@@ -3032,6 +3032,8 @@ get_stack_host() {
 # Print a warning if the user is installing a stack not assigned to this server
 check_server_hint() {
     local stack="$1"
+    # The menu's installer already dealt with the server list.
+    [ -z "${AI_ENGINEERING_LAB_PLACEMENT_HANDLED:-}" ] || return 0
     load_config 2>/dev/null || return 0
 
     if [ "${DEPLOYMENT_MODE:-single}" != "multi" ]; then
@@ -3046,7 +3048,8 @@ check_server_hint() {
         else
             echo -e "${YELLOW}Note:${NC} The '$stack' stack isn't assigned to any server."
         fi
-        echo "      You can still install it here, but your config says it belongs elsewhere."
+        echo "      You can still install it here, but your server list says it belongs elsewhere."
+        echo "      After installing, run ./scripts/servers.sh fix to update the list."
         echo
     fi
 }
@@ -3305,6 +3308,155 @@ probe_other_stacks() {
 peer_states_fresh() {
     local max="${1:-90}"
     [ $(( $(date +%s) - PEER_PROBED_AT )) -lt "$max" ] || probe_other_stacks
+}
+
+# Is this a multi-server setup with a server list file? (The menu's list
+# changes, save_placements and servers.sh fix all need it.)
+registry_multi_file() {
+    [ "${DEPLOYMENT_MODE:-single}" = multi ] && [ "${REGISTRY_SOURCE:-}" = file ]
+}
+
+# Change where stacks are placed in the server list, in one write: each
+# argument is <stack>=<server>, an empty server takes the stack off the list.
+# Reloads the list from disk first, skips per-server stacks and entries that
+# already match (nothing to change returns 0 without a word), checks that no
+# other server has a newer list, saves, applies it here and copies it to the
+# other servers (one that can't be reached is not a failure: push_registry
+# records it). On failure returns 1 and leaves the file as it was.
+# Nothing happens outside multi-server mode.
+# Usage: save_placements <stack>=<server> ...
+save_placements() {
+    local item stack server
+    local -a todo=()
+    load_config 2>/dev/null || true
+    registry_multi_file || return 0
+    for item in "$@"; do
+        stack="${item%%=*}" server="${item#*=}"
+        stack_per_server "$stack" && continue
+        [ "${STACK_SERVER[$stack]:-}" = "$server" ] && continue
+        todo+=("$stack=$server")
+    done
+    [ ${#todo[@]} -gt 0 ] || return 0
+    if ! check_registry_current; then
+        ui_error "The server list wasn't changed"
+        return 1
+    fi
+    for item in "${todo[@]}"; do
+        stack="${item%%=*}" server="${item#*=}"
+        if ! registry_place_stack "$stack" "$server"; then
+            load_config 2>/dev/null || true
+            ui_error "The server list wasn't changed"
+            return 1
+        fi
+    done
+    if ! write_registry; then
+        load_config 2>/dev/null || true
+        ui_error "Couldn't save the server list"
+        return 1
+    fi
+    apply_registry_here || true
+    push_registry || true
+    return 0
+}
+
+# After stacks were removed here for good (their data deleted): take those the
+# server list places on THIS server off the list, in one write. Entries for
+# other servers are left alone. A failure only warns: the removal is done.
+# Usage: drop_placements_here <stack>...
+drop_placements_here() {
+    local stack listed=""
+    local -a args=()
+    load_config 2>/dev/null || true
+    registry_multi_file || return 0
+    [ -n "${THIS_SERVER:-}" ] || return 0
+    for stack in "$@"; do
+        if [ "${STACK_SERVER[$stack]:-}" = "$THIS_SERVER" ]; then
+            args+=("$stack=")
+            listed+="${listed:+, }$stack"
+        fi
+    done
+    [ ${#args[@]} -gt 0 ] || return 0
+    if save_placements "${args[@]}"; then
+        echo -e "  ${GREEN}✓${NC} Taken off the server list: $listed"
+    else
+        ui_warning "Removed, but the server list still has $listed on $THIS_SERVER."
+        echo "    Change it with ./scripts/setup-servers.sh (menu: Set up multi-server mode)."
+    fi
+    return 0
+}
+
+# Put this server's own stack states in PEER_STATE (read through server_probe,
+# no SSH), as placement_mismatches expects after probe_other_stacks.
+record_this_server_states() {
+    local k a b
+    [ -n "${THIS_SERVER:-}" ] || return 0
+    while read -r k a b; do
+        [ "$k" = stack ] && PEER_STATE[$THIS_SERVER:$a]="$b"
+    done < <(server_probe)
+    PEER_ANSWERED[$THIS_SERVER]=1
+}
+
+# Where the server list and the servers' real state disagree. Reads only
+# STACK_SERVER, PEER_STATE and PEER_ANSWERED (no SSH): call probe_other_stacks
+# first and put this server's own states in PEER_STATE["$THIS_SERVER:<stack>"]
+# with PEER_ANSWERED[$THIS_SERVER]=1. One line per placeable stack with a
+# problem: "<kind> <stack> <placed server or -> <servers running it, comma-separated>"
+#   fixable   runs on one server that isn't the placed one, and the list can
+#             follow (placed server has none, or nothing is placed and every
+#             server answered)
+#   several   runs on more than one server, none confirmed as the placed one
+#   duplicate the placed server has it and it also runs elsewhere
+#   unknown   runs on a server it isn't placed on, but the placed server (or,
+#             with none, some server) didn't answer
+# Placed but installed nowhere, or only stopped elsewhere, is normal.
+placement_mismatches() {
+    local stack placed s st pst running n all_known
+    local -a running_on
+    for stack in "${PLACEABLE_STACKS[@]}"; do
+        placed="${STACK_SERVER[$stack]:-}"
+        running_on=() all_known=true
+        for s in "${SERVER_NAMES[@]}"; do
+            if [ -z "${PEER_ANSWERED[$s]:-}" ]; then
+                st=unknown
+            else
+                st="${PEER_STATE[$s:$stack]:-unknown}"
+            fi
+            case "$st" in
+                running | partial) running_on+=("$s") ;;
+            esac
+            case "$st" in
+                running | partial | stopped | not-installed) ;;
+                *) all_known=false ;;
+            esac
+        done
+        n=${#running_on[@]}
+        [ "$n" -gt 0 ] || continue
+        running=$(IFS=,; echo "${running_on[*]}")
+        if [ -n "$placed" ]; then
+            if [ -z "${PEER_ANSWERED[$placed]:-}" ]; then pst=unknown
+            else pst="${PEER_STATE[$placed:$stack]:-unknown}"
+            fi
+            case "$pst" in
+                running | partial | stopped)
+                    if [ "$n" -gt 1 ] || [ "${running_on[0]}" != "$placed" ]; then
+                        echo "duplicate $stack $placed $running"
+                    fi
+                    ;;
+                not-installed)
+                    if [ "$n" -eq 1 ]; then echo "fixable $stack $placed $running"
+                    else echo "several $stack $placed $running"
+                    fi
+                    ;;
+                *) echo "unknown $stack $placed $running" ;;
+            esac
+        elif [ "$n" -gt 1 ]; then
+            echo "several $stack - $running"
+        elif [ "$all_known" = true ]; then
+            echo "fixable $stack - $running"
+        else
+            echo "unknown $stack - $running"
+        fi
+    done
 }
 
 # Fetch the registry of another server (sync-servers.sh --print there) into

@@ -95,11 +95,14 @@ read_line() {
 }
 
 # Run a sub-script or function and report the result. A failure or Ctrl+C
-# in the step returns to the menu instead of closing it.
+# in the step returns to the menu instead of closing it. It always returns 0;
+# the step's own status is left in STEP_RC.
+STEP_RC=0
 run_step() {
     local rc=0
     trap 'true' INT
     "$@" || rc=$?
+    STEP_RC=$rc
     default_int_trap
     repaint_header
     echo
@@ -541,11 +544,46 @@ local_stack_state() {
     fi
 }
 
+# Count of fixable server-list mismatches, for the "Correct the server list"
+# entry; set by show_placement_mismatches each time the servers are drawn.
+MISMATCH_FIXABLE=0
+
+# Below the servers: stacks that run on one server while the list has them on
+# another (or none), from the states already collected: no SSH. Separate
+# copies (duplicate, unknown) can be deliberate and aren't shown.
+show_placement_mismatches() {
+    local stack state kind placed where line
+    MISMATCH_FIXABLE=0
+    this_server_listed || return 0
+    for stack in "${STACK_ORDER[@]}"; do
+        state=$(local_stack_state "$stack")
+        [ "$state" != failed ] || state=partial
+        PEER_STATE[$THIS_SERVER:$stack]="${state:-not-installed}"
+    done
+    if [ "$STATES_KNOWN" = true ]; then PEER_ANSWERED[$THIS_SERVER]=1
+    else unset 'PEER_ANSWERED[$THIS_SERVER]'
+    fi
+    while read -r kind stack placed where; do
+        case "$kind" in
+            fixable)
+                MISMATCH_FIXABLE=$((MISMATCH_FIXABLE + 1))
+                if [ "$placed" = - ]; then line="the server list doesn't have it"
+                else line="the server list has it on ${placed}"
+                fi
+                hdr_more "${YELLOW}!${NC} ${STACK_NAMES[$stack]} runs on ${where//,/, }, but ${line}" ;;
+            several)
+                hdr_more "${YELLOW}!${NC} ${STACK_NAMES[$stack]} runs on ${where//,/, }: a stack belongs on one server" ;;
+        esac
+    done < <(placement_mismatches)
+    [ "$MISMATCH_FIXABLE" -eq 0 ] || hdr_more "${DIM}Choose \"Correct the server list\" in the menu to update it${NC}"
+}
+
 # Multi-server mode: one section per server with the stacks installed on it and
 # their state, like the dashboard's overview, at the top of the scrolling area
 # (kept out of the pinned header so its height never changes). The other
 # servers are asked over SSH, at most every 90 seconds.
 print_servers() {
+    MISMATCH_FIXABLE=0
     [ "${DEPLOYMENT_MODE:-}" = "multi" ] || return 0
     if [ -n "${REGISTRY_ERROR:-}" ]; then
         hdr_more "${RED}Server registry can't be read:${NC} ${REGISTRY_ERROR}"
@@ -630,6 +668,7 @@ print_servers() {
             fi
         done
     done
+    show_placement_mismatches
     local unsynced
     if ! this_server_listed; then
         hdr_more "${YELLOW}This server (${THIS_SERVER:-not set}) isn't in the server list:${NC} Set up multi-server mode → Join"
@@ -1150,27 +1189,107 @@ load_recommendations() {
 
 # Several servers: no stack is recommended anywhere. The menu says what
 # installing each would do to this server's RAM, and warns before it exceeds it.
-multi_server_menu() { [ "${DEPLOYMENT_MODE:-}" = multi ] && [ "${REGISTRY_SOURCE:-}" = file ]; }
+multi_server_menu() { registry_multi_file; }
 
-# Warn when installing a stack here would exceed this server's capacity (or
-# when the server list has it somewhere else); ask before going on.
+# Run a command that talks to other servers, so that Ctrl+C stops it and
+# returns 130 instead of closing the menu.
+run_guarded() {
+    local rc=0 hit=0
+    trap 'hit=1' INT
+    "$@" || rc=$?
+    default_int_trap
+    [ "$hit" -eq 0 ] || return 130
+    return "$rc"
+}
+
+# Warn when installing a stack here would exceed this server's capacity; ask
+# before going on.
 confirm_capacity() {
-    local stack="$1" name="${STACK_NAMES[$1]}" where warned=false
+    local stack="$1" name="${STACK_NAMES[$1]}"
+    [ "${REC_HERE[$stack]:-}" = over ] || return 0
+    echo
+    ui_warning "Installing $name on this server would exceed its capacity:"
+    echo "      ${REC_HERE_WHY[$stack]}"
+    echo "  This server may run out of memory, or $name and the stacks already running here may slow down or be stopped."
+    ui_confirm "Install anyway?"
+}
+
+# Before changing the server list, make sure no other server has a newer one,
+# so nothing is installed against an outdated list.
+list_current_or_cancel() {
+    local rc=0
+    echo -e "  ${DIM}Checking the other servers' server lists...${NC}"
+    run_guarded check_registry_current || rc=$?
+    [ "$rc" -eq 0 ] && return 0
+    [ "$rc" -eq 130 ] || echo "  Nothing was installed."
+    return 1
+}
+
+# Multi-server mode: decide what installing a stack here does to the server
+# list, asking where it matters. Sets PLACE_AFTER=true when the stack should be
+# placed on this server once its installer succeeds. Returns 1 when cancelled.
+PLACE_AFTER=false
+confirm_placement() {
+    local stack="$1" name="${STACK_NAMES[$1]}" where state rc=0
+    PLACE_AFTER=false
+    stack_per_server "$stack" && return 0
+    this_server_listed || return 0
     where=$(server_of_stack "$stack")
-    if [ "${REC_HERE[$stack]:-}" = over ]; then
+    if [ -z "$where" ]; then
         echo
-        ui_warning "Installing $name on this server would exceed its capacity:"
-        echo "      ${REC_HERE_WHY[$stack]}"
-        echo "  This server may run out of memory, or $name and the stacks already running here may slow down or be stopped."
-        warned=true
+        echo "  The server list doesn't have $name yet: it will be added for this server (${THIS_SERVER})."
+        list_current_or_cancel || return 1
+        PLACE_AFTER=true
+        return 0
     fi
-    if [ -n "$where" ] && [ "$where" != "${THIS_SERVER:-}" ]; then
-        echo
-        ui_warning "The server list has $name on $where, not here."
-        echo "  Installing it here doesn't change the list."
-        warned=true
+    [ "$where" != "$THIS_SERVER" ] || return 0
+
+    echo
+    echo -e "  ${DIM}Asking $where whether it has $name...${NC}"
+    run_guarded probe_other_stacks || rc=$?
+    if [ "$rc" -ne 0 ]; then
+        PEER_PROBED_AT=0   # an interrupted probe may have cached every server as unreachable
+        return 1
     fi
-    [ "$warned" = false ] || ui_confirm "Install anyway?"
+    state="unknown"
+    [ -z "${PEER_ANSWERED[$where]:-}" ] || state="${PEER_STATE[$where:$stack]:-unknown}"
+    case "$state" in
+        not-installed)
+            ui_warning "The server list has $name on $where, but it isn't installed there."
+            echo "  It starts here without any data that may have been kept on $where."
+            ui_confirm "Install it here and update the server list?" || return 1
+            list_current_or_cancel || return 1
+            PLACE_AFTER=true ;;
+        running | partial | stopped)
+            ui_warning "$name is installed on $where ($state), where the server list has it."
+            pick "What now?" \
+                "Cancel — to move it with its data, use \"Migrate a stack to another server\" in $where's menu" \
+                "Install a separate copy here — the list keeps pointing to $where, so updates here skip this copy and other stacks use the one on $where" \
+                || return 1
+            if [ "$PICK" -eq 0 ]; then
+                echo "  To move $name with its data, use \"Migrate a stack to another server\" in $where's menu."
+                return 1
+            fi ;;
+        *)
+            ui_warning "The server list has $name on $where, but that couldn't be checked ($where didn't answer, or can't tell)."
+            echo "  The list isn't changed. Later, ./scripts/servers.sh fix shows and corrects what differs."
+            ui_confirm "Install anyway?" || return 1 ;;
+    esac
+}
+
+# After a successful install: place the stack on this server in the list.
+place_stack_here() {
+    local stack="$1" rc=0
+    echo
+    run_guarded save_placements "$stack=$THIS_SERVER" || rc=$?
+    # Ctrl+C can come after the list was saved: go by what the list says now.
+    load_config 2>/dev/null || true
+    if [ "${STACK_SERVER[$stack]:-}" = "$THIS_SERVER" ]; then
+        ui_success "The server list now has ${STACK_NAMES[$stack]} on $THIS_SERVER."
+    else
+        ui_warning "${STACK_NAMES[$stack]} is installed, but the server list wasn't updated."
+        echo "  Run ./scripts/servers.sh fix to update it."
+    fi
 }
 
 # Ask before installing what would exceed this server's capacity.
@@ -1322,13 +1441,26 @@ install_stack_menu() {
     fi
     pick "Install which stack?" "${labels[@]}" || return 0
     stack="${cands[$PICK]}"
+    PLACE_AFTER=false
+    if [ "$multi" = true ]; then
+        confirm_placement "$stack" || { echo "  Cancelled."; return 0; }
+    fi
     if [ "$recommended" = true ] && [ "$multi" = true ]; then
         confirm_capacity "$stack" || { echo "  Cancelled."; return 0; }
     elif [ "$recommended" = true ]; then
         confirm_over_capacity "$stack" || { echo "  Cancelled."; return 0; }
     fi
     echo
-    run_step "$SCRIPT_DIR/${STACK_SCRIPTS[$stack]}"
+    if [ "$multi" = true ]; then
+        # Only this installer: the list is already handled here.
+        AI_ENGINEERING_LAB_PLACEMENT_HANDLED=1 run_step "$SCRIPT_DIR/${STACK_SCRIPTS[$stack]}"
+    else
+        run_step "$SCRIPT_DIR/${STACK_SCRIPTS[$stack]}"
+    fi
+    # The list changes only once the installer has succeeded.
+    if [ "$PLACE_AFTER" = true ] && [ "$STEP_RC" -eq 0 ]; then
+        place_stack_here "$stack"
+    fi
 }
 
 install_all() {
@@ -1506,6 +1638,8 @@ remove_stack_menu() {
     else
         # destroy_stack shows what will be deleted and asks before deleting.
         run_step destroy_stack "$key"
+        # Fully removed with its data: off the server list too.
+        if [ "$STEP_RC" -eq 0 ]; then run_guarded drop_placements_here "$key" || true; fi
     fi
 }
 
@@ -2152,6 +2286,7 @@ MENU=(
     "migrate|Migrate a stack to another server|Move a stack and its data to another server over SSH."
     "manage_servers|Add, remove or check servers|Multi-server only: list the servers, ask each one for its runtime, stacks and copy of the server list, or add and remove servers (scripts/servers.sh)."
     "sync_servers|Sync server list|Copy this server's server list to the other servers over SSH, e.g. after one couldn't be reached. Multi-server only."
+    "fix_servers|Correct the server list|Multi-server only: a stack runs on a server while the server list has it on another (or none). Asks before updating the list to match what is installed (scripts/servers.sh fix). Shown only when that happens."
     "access|Network access|Choose the address the stack ports are published on: this server only, a private or Tailscale address, or every interface. Applying it installs the stacks again, which restarts them."
     "firewall|Firewall (UFW)|Open or close the stack ports in the UFW firewall."
     "osupdate|Update Ubuntu packages|Install security and bug-fix updates for the current Ubuntu release (apt upgrade)."
@@ -2192,6 +2327,7 @@ menu_entry_shown() {
         rt_status) runtime_chosen || runtime_installed podman || runtime_installed docker ;;
         rt_remove) runtime_removable ;;
         sync_servers|manage_servers) [ "${DEPLOYMENT_MODE:-}" = multi ] ;;
+        fix_servers) [ "${MISMATCH_FIXABLE:-0}" -gt 0 ] ;;
         *) return 0 ;;
     esac
 }
@@ -2234,6 +2370,10 @@ _handle_action() {
         servers) run_step "$SCRIPT_DIR/setup-servers.sh" ;;
         migrate) run_step "$SCRIPT_DIR/migrate.sh" ;;
         sync_servers) run_step "$SCRIPT_DIR/sync-servers.sh" ;;
+        fix_servers)
+            run_step "$SCRIPT_DIR/servers.sh" fix
+            PEER_PROBED_AT=0   # the next screen asks the servers again
+            ;;
         manage_servers) run_step "$SCRIPT_DIR/servers.sh" ;;
         access) run_step "$SCRIPT_DIR/network-access.sh" ;;
         firewall) run_step "$SCRIPT_DIR/ufw-setup.sh" ;;
