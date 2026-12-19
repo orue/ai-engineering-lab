@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# install-dashboard.sh — Install the dashboard stack: build its image, fill its volume and start it.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

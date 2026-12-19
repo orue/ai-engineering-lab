@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# install-llm.sh — Install the LLM stack (Ollama and the LiteLLM gateway), pull a model and register it.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

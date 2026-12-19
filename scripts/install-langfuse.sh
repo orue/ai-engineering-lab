@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# install-langfuse.sh — Install the Langfuse stack, tracing for LLM apps.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

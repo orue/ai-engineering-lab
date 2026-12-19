@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# install-open-webui.sh — Install the Open WebUI stack, a chat interface for the models behind the gateway.
 set -euo pipefail
 # cspell:words webui
 

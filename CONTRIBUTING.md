@@ -32,7 +32,7 @@ Deployed files (quadlets, compose files, config files, `.env`) live outside the 
 | Tool | Why | Notes |
 |---|---|---|
 | bash 5 | The scripts use bash 4+ features | macOS ships bash 3.2, which can't run them. Use a container: `docker run --rm -v "$PWD:/w:ro" bash:5.2 bash -n /w/scripts/update.sh` |
-| [ShellCheck](https://github.com/koalaman/shellcheck) 0.11.0 | Lint | The version CI uses. `.shellcheckrc` lets it follow `source` into `lib-ai-engineering-lab.sh` |
+| [ShellCheck](https://github.com/koalaman/shellcheck) 0.12.0 | Lint | The version CI uses. `.shellcheckrc` lets it follow `source` into `lib-ai-engineering-lab.sh` |
 | [cspell](https://cspell.org/) | Spelling | `npx --yes cspell@10.5.2 …` needs no install |
 | Docker with the compose plugin | Validates compose files, runs the unit tests | `docker compose config -q` needs no running daemon; the tests do |
 | [bats](https://bats-core.readthedocs.io/) | Unit tests | Optional: on Linux with bats installed, `./tests/run.sh` uses it. Otherwise it runs them in a container it builds on the first run |
@@ -77,6 +77,22 @@ When something fails, the useful output is `systemctl --user status <service>` a
 - **gum lists need a height:** pass `--height "$(ui_max_height)"` to every new `gum choose` or `gum filter`, and use the `ui_*` wrappers so plain mode works without gum.
 - **CSV values:** parse with `IFS=',' read -ra arr <<< "$var"`.
 - **Ubuntu 24.04 and bash 5 only.** Don't add workarounds for macOS or other distros.
+
+### Shell style
+
+These are our conventions. Where they say nothing, the [Google Shell Style Guide](https://google.github.io/styleguide/shellguide.html) is the reference. Existing code changes only when you're editing it anyway; don't reformat files for style.
+
+- **Layout:** 4 spaces, no tabs. Aim for 100 columns at most in new code; long strings and URLs may go over.
+- **Functions:** `name() {`, without the `function` keyword, in lower_snake_case. Put `; then` and `; do` on the same line as the `if` or `for`.
+- **Tests:** `[ ]` for ordinary tests, `[[ ]]` for pattern and regex matching, `(( ))` for arithmetic. Avoid a standalone `(( i++ ))`: under `set -e` it exits when the value is 0. Use `i=$((i + 1))`.
+- **Quoting:** quote every expansion. Use braces only where needed (`${var}suffix`, `${arr[@]}`, `${var:-default}`).
+- **Variables:** upper-case for globals and constants, lower-case `local` inside functions. Declare first, then assign from `$(...)` (`local x; x=$(cmd)`), because `local x=$(cmd)` hides the command's exit status. Don't use `readonly`: re-sourcing the library and test overrides would fail.
+- **Errors:** errors and warnings go to stderr: `ui_error` and `ui_warning`, or `>&2`.
+- **Pipelines:** don't write `cmd | grep -q …` under `pipefail`. `grep -q` exits at the first match, `cmd` gets SIGPIPE and the pipeline reports failure for a match. Capture the output first, then match it.
+- **Comments:** every file starts with a comment (after the shebang) saying what it does. A new library function gets a comment in plain prose saying what it does, plus its arguments, output and return codes when they aren't obvious. No Globals/Arguments/Returns template.
+- **`main`:** a new standalone script that defines functions ends with `main "$@"`. Existing scripts and sourced files don't need it. The `install-<stack>.sh` scripts are linear and exempt.
+- **Avoid:** `eval` (unless every argument was escaped with `printf %q`), backticks, `let`, `expr` and aliases.
+
 
 ## Adding a stack
 
