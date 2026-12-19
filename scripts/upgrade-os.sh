@@ -71,6 +71,14 @@ next_release() {
 # Phase 2: after the reboot into the new release
 # ──────────────────────────────────────────────────────────────
 
+# Is UFW on? Capture the output first: grep -q exits at the first match and
+# ufw would get SIGPIPE, failing the pipeline under pipefail.
+ufw_active() {
+    local ufw_out
+    ufw_out=$(sudo ufw status 2>/dev/null) || ufw_out=""
+    [[ $ufw_out == *"Status: active"* ]]
+}
+
 finish_upgrade() {
     local from="$1"
     local now
@@ -245,7 +253,7 @@ start_upgrade() {
 
     # SSH safety net: do-release-upgrade starts a fallback sshd on port 1022.
     if [ -n "${SSH_CONNECTION:-}" ] && command -v ufw &>/dev/null && \
-       sudo ufw status 2>/dev/null | grep -q "Status: active"; then
+       ufw_active; then
         echo "  You're connected over SSH. do-release-upgrade starts a backup sshd on"
         echo "  port 1022 in case the main one drops during the upgrade."
         if ui_confirm "Temporarily allow port 1022/tcp in UFW?" "Yes"; then

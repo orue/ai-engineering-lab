@@ -78,7 +78,7 @@ case "$mode" in
 esac
 
 if [ "$saved" = false ]; then
-    ui_warning "Couldn't save the profile to $AI_ENGINEERING_LAB_PROFILE" >&2
+    ui_warning "Couldn't save the profile to $AI_ENGINEERING_LAB_PROFILE"
     exit 1
 fi
 [ "$mode" != summary ] || echo -e "  ${DIM}Saved to $AI_ENGINEERING_LAB_PROFILE${NC}"

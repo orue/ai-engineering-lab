@@ -175,7 +175,7 @@ if [ "$AI_ENGINEERING_LAB_RUNTIME" = docker ] && [ -n "$(quadlet_counts)" ]; the
     ui_warning "Podman quadlets would start containers at boot while Docker is active: $(quadlet_counts | awk '{print $2}' | paste -sd' ' -)"
     problems=$((problems + 1))
 fi
-warn_out=$(runtime_conflict_warnings)
+warn_out=$(runtime_conflict_warnings 2>&1)
 if [ -n "$warn_out" ]; then
     echo "$warn_out"
     problems=$((problems + 1))

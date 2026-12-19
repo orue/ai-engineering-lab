@@ -984,7 +984,9 @@ check_prerequisites() {
     fi
 
     if ! is_docker || [ "$DOCKER_MODE" = "rootless" ]; then
-        if loginctl show-user "${USER:-$(id -un)}" 2>/dev/null | grep -q "Linger=yes"; then
+        local linger_info
+        linger_info=$(loginctl show-user "${USER:-$(id -un)}" 2>/dev/null) || linger_info=""
+        if [[ $linger_info == *"Linger=yes"* ]]; then
             ui_success "User lingering enabled"
         else
             ui_error "User lingering not enabled — run: sudo loginctl enable-linger ${USER:-$(id -un)}"

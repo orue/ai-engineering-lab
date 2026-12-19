@@ -82,7 +82,9 @@ start_stack "llm"
 
 echo "Waiting for Ollama..."
 if wait_for_container ailab-ollama 120; then
-    if engine exec ailab-ollama ollama list 2>/dev/null | awk 'NR > 1 { print $1 }' | grep -qx "$model"; then
+    # Capture first: grep -q exits at the first match and the writers would get SIGPIPE.
+    installed_models=$(engine exec ailab-ollama ollama list 2>/dev/null | awk 'NR > 1 { print $1 }') || installed_models=""
+    if grep -qx "$model" <<< "$installed_models"; then
         echo "Model $model is already there."
     else
         echo "Pulling $model (one time; this can take a few minutes)..."

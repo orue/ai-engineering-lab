@@ -4886,11 +4886,22 @@ ui_separator() {
 # Print success message.
 ui_success() { echo -e "  ${GREEN}✓${NC} $1"; }
 
-# Print warning message.
-ui_warning() { echo -e "  ${YELLOW}!${NC} $1"; }
+# Print a marked message to stderr. The color variables above follow stdout, so
+# drop the color here when stderr isn't a terminal. Usage: _ui_stderr <color> <mark> <text>
+_ui_stderr() {
+    if [ -t 2 ]; then
+        echo -e "  ${1}${2}${NC} $3" >&2
+    else
+        echo -e "  ${2} $3" >&2
+    fi
+    return 0
+}
 
-# Print error message.
-ui_error() { echo -e "  ${RED}✗${NC} $1"; }
+# Print warning message (stderr).
+ui_warning() { _ui_stderr "$YELLOW" "!" "$1"; }
+
+# Print error message (stderr).
+ui_error() { _ui_stderr "$RED" "✗" "$1"; }
 
 # Print a section header.
 ui_section() { echo -e "  ${BOLD}$1${NC}"; }

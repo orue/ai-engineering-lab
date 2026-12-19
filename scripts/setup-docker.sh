@@ -114,7 +114,9 @@ if [ "$mode" = "rootful" ]; then
     sudo systemctl enable --now docker.service containerd.service
     ui_success "docker.service enabled and started"
 
-    if id -nG "$USER" | grep -qw docker; then
+    # Capture first: grep -q exits at the first match and id would get SIGPIPE.
+    user_groups=$(id -nG "$USER") || user_groups=""
+    if grep -qw docker <<< "$user_groups"; then
         ui_success "$USER is already in the docker group"
     else
         echo -e "  ${YELLOW}Note:${NC} members of the docker group effectively have root on this host."
@@ -153,7 +155,8 @@ else
     sudo systemctl disable --now docker.service docker.socket 2>/dev/null || true
     sudo rm -f /var/run/docker.sock
 
-    if ! loginctl show-user "$USER" 2>/dev/null | grep -q "Linger=yes"; then
+    linger_info=$(loginctl show-user "$USER" 2>/dev/null) || linger_info=""
+    if [[ $linger_info != *"Linger=yes"* ]]; then
         sudo loginctl enable-linger "$USER"
         set_state LINGER_ENABLED_BY_AI_ENGINEERING_LAB yes
     fi
@@ -217,11 +220,14 @@ echo
 ui_success "Docker setup complete!"
 echo
 echo "Next steps:"
+# Capture first: grep -q exits at the first match and id would get SIGPIPE.
+session_groups=$(id -nG) || session_groups=""
+user_groups=$(id -nG "$USER") || user_groups=""
 if [ "$mode" = "rootless" ]; then
     echo "  • For interactive docker commands, add this to ~/.bashrc:"
     echo "      export DOCKER_HOST=unix://\$XDG_RUNTIME_DIR/docker.sock"
     echo "    (the lab scripts set it themselves)"
-elif ! id -nG | grep -qw docker && id -nG "$USER" | grep -qw docker; then
+elif ! grep -qw docker <<< "$session_groups" && grep -qw docker <<< "$user_groups"; then
     echo "  • Log out and back in so the docker group takes effect (until then the"
     echo "    lab scripts use sudo for docker)."
 fi

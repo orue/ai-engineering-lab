@@ -59,7 +59,9 @@ if ! wait_for_container ailab-garage 90; then
 fi
 
 # One node, one zone: assign the node a role the first time.
-if garage status 2>/dev/null | grep -q "NO ROLE ASSIGNED"; then
+# Capture first: grep -q exits at the first match and garage would get SIGPIPE.
+garage_status=$(garage status 2>/dev/null) || garage_status=""
+if [[ $garage_status == *"NO ROLE ASSIGNED"* ]]; then
     echo "Assigning the storage layout..."
     node_id=$(garage status 2>/dev/null | awk '/^[0-9a-f]{16}/ { print $1; exit }')
     [ -n "$node_id" ] || { ui_error "Couldn't read the node id from 'garage status'"; exit 1; }

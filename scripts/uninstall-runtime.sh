@@ -117,9 +117,31 @@ STEP_NAMES=(
 # Facts about the host
 # ──────────────────────────────────────────────────────────────
 
-pkg_installed() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q "install ok installed"; }
+# The checks below capture the output before matching: grep -q exits at the first
+# match and the command writing to it would get SIGPIPE, failing the pipeline.
+pkg_installed() {
+    local status
+    status=$(dpkg-query -W -f='${Status}' "$1" 2>/dev/null) || status=""
+    [[ $status == *"install ok installed"* ]]
+}
 # Removed but not purged: only its config files are left ("rc").
-pkg_config_left() { dpkg-query -W -f='${db:Status-Abbrev}' "$1" 2>/dev/null | grep -q '^rc'; }
+pkg_config_left() {
+    local abbrev
+    abbrev=$(dpkg-query -W -f='${db:Status-Abbrev}' "$1" 2>/dev/null) || abbrev=""
+    grep -q '^rc' <<< "$abbrev"
+}
+# Is a containerd package among those kept?
+containerd_kept() {
+    local kept
+    printf -v kept '%s\n' "${KEPT_PKGS[@]}"
+    grep -qxE 'containerd(\.io)?' <<< "$kept"
+}
+# Is the user (default: the current one) in the docker group?
+in_docker_group() {
+    local groups
+    groups=$(id -nG "$@") || groups=""
+    grep -qw docker <<< "$groups"
+}
 # Questions are asked only in an interactive real run.
 can_ask() { [ "$assume_yes" != true ] && [ "$mode" = "run" ]; }
 user_unit_known() { systemctl --user cat "$1" &>/dev/null; }
@@ -381,7 +403,7 @@ plan_files() {
               "$COMPOSE_DEPLOY_DIR")
         # containerd's data goes too, unless a containerd package is kept
         # because something else still needs it.
-        if ! printf '%s\n' "${KEPT_PKGS[@]}" | grep -qxE 'containerd(\.io)?'; then
+        if ! containerd_kept; then
             dirs+=(/var/lib/containerd /run/containerd)
         fi
     fi
@@ -551,7 +573,7 @@ plan_system() {
                 no)
                     note "Kept the docker group — it existed before Docker was installed"
                     if [ "$(get_state DOCKER_GROUP_USER_ADDED_BY_AI_ENGINEERING_LAB 2>/dev/null || true)" = "yes" ] \
-                       && id -nG "$ME" | grep -qw docker; then
+                       && in_docker_group "$ME"; then
                         plan 4 "Remove $ME from the docker group (added by setup-docker.sh)" sudo gpasswd -d "$ME" docker
                     fi ;;
                 *) ASK_GROUP=true ;;
@@ -662,7 +684,7 @@ verify() {
                  "$DOCKER_APT_SOURCE" "$DOCKER_APT_KEY" /etc/apt/sources.list.d/docker.list; do
             [ -e "$d" ] && left+="$d "
         done
-        if ! printf '%s\n' "${KEPT_PKGS[@]}" | grep -qxE 'containerd(\.io)?'; then
+        if ! containerd_kept; then
             [ -e /var/lib/containerd ] && left+="/var/lib/containerd "
         fi
     fi
