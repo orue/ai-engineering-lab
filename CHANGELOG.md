@@ -15,6 +15,13 @@ The entries under **Breaking** are the latest and override older ones below them
 - Dashboard: `schema` is now `2` (the `tier` and `tiers` fields are gone from `catalog.json`). Update every server before the dashboard shows a server that still reports `1`. The dashboard no longer suggests a next stack or a server for it, and has no tier filter or column.
 - `STACK_TIER` is no longer a catalog field: remove it from stack files in `scripts/stacks/`.
 
+### The server list follows installs and removals
+
+- **Install a stack** in multi-server mode updates the server list: a stack not on it is added for this server, and one the list has on a server where it isn't installed is moved here after asking. If the other server has it installed, Cancel is the default, or a separate copy can be installed with the list left alone; if it doesn't answer, the install goes on with the list unchanged. The list changes only after the installer succeeds, and an outdated list cancels the install first.
+- **Remove a stack → Delete everything** and `destroy.sh` take a fully removed stack off the list when it is placed on this server. **Keep data** leaves it.
+- New `./scripts/servers.sh fix [--yes]` and the menu entry **Correct the server list** update the list to what the servers really run. `servers.sh status` and the Servers section point to them.
+- The installers still never change the list; their note now points to `servers.sh fix`.
+
 ### Servers section and a RAM and disk panel
 
 - In multi-server mode the main menu shows **Servers** instead of **Services**: one block per server with its address, how many stacks run, the planned RAM, and each installed stack with its state. Other servers are asked over SSH and cached for 90 seconds; one that doesn't answer says why. Single-server mode is unchanged.
@@ -26,7 +33,7 @@ The entries under **Breaking** are the latest and override older ones below them
 - **Install a stack** lists every stack with a capacity label (**Fits**, **Over capacity**, **Installed**) judged against this server's RAM, plus an **installed on <server>** column when another server already has the stack installed (asked over SSH when the menu opens; nothing is shown otherwise, and the server list's placement is no longer shown). Nothing is recommended and no server is suggested.
 - **Install all stacks** in multi-server mode shows the same capacity view as **Install a stack**: this server's RAM budget, what can't run here, how many stacks belong to other servers, and Fits / Over capacity / Installed labels.
 - The server list at the top of the menu is one block per server: name and address in columns, a stack count (or "no stacks placed"), and the stack names wrapped on stack boundaries.
-- Installing a stack that would exceed this server's capacity, or that the list puts on another server, warns first and asks to continue.
+- Installing a stack that would exceed this server's capacity warns first and asks to continue.
 - Placement still shows **RAM planned per server**; a server's own scan is used, and a missing one is fetched over SSH.
 
 ### Stacks are spread over the servers
