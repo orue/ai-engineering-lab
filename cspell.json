@@ -330,6 +330,8 @@
     "awscli",
     "winget",
     "libpq",
-    "rsvg"
+    "rsvg",
+    "SIGPIPE",
+    "deinstall"
   ]
 }

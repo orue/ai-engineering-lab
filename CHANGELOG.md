@@ -15,6 +15,10 @@ The entries under **Breaking** are the latest and override older ones below them
 - Dashboard: `schema` is now `2` (the `tier` and `tiers` fields are gone from `catalog.json`). Update every server before the dashboard shows a server that still reports `1`. The dashboard no longer suggests a next stack or a server for it, and has no tier filter or column.
 - `STACK_TIER` is no longer a catalog field: remove it from stack files in `scripts/stacks/`.
 
+### Warnings and errors go to stderr
+
+- The `!` warnings and `✗` errors the scripts print now go to stderr, so `./scripts/x.sh > out.txt` shows them on the terminal instead of burying them in the file, and `2>` can capture them alone. They have no color when stderr isn't a terminal.
+
 ### The server list follows installs and removals
 
 - **Install a stack** in multi-server mode updates the server list: a stack not on it is added for this server, and one the list has on a server where it isn't installed is moved here after asking. If the other server has it installed, Cancel is the default, or a separate copy can be installed with the list left alone; if it doesn't answer, the install goes on with the list unchanged. The list changes only after the installer succeeds, and an outdated list cancels the install first.

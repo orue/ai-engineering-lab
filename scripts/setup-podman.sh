@@ -69,7 +69,9 @@ echo
 
 echo -e "${CYAN}[4/9] Enabling user lingering...${NC}"
 
-if loginctl show-user "$USER" 2>/dev/null | grep -q "Linger=yes"; then
+# Capture first: grep -q exits at the first match and loginctl would get SIGPIPE.
+linger_info=$(loginctl show-user "$USER" 2>/dev/null) || linger_info=""
+if [[ $linger_info == *"Linger=yes"* ]]; then
     echo -e "  ${GREEN}✓${NC} Lingering already enabled"
 else
     sudo loginctl enable-linger "$USER"
