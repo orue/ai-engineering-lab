@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# install-n8n.sh — Install the n8n stack, visual workflow automation.
 set -euo pipefail
 # cspell:words timedatectl
 

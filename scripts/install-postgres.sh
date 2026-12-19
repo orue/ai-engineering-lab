@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# install-postgres.sh — Install the PostgreSQL stack (with pgvector) and pgAdmin.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

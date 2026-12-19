@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# install-object-storage.sh — Install the object storage stack (Garage, S3-compatible) or check an external S3 provider; create the key and buckets.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

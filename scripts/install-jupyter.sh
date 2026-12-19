@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# install-jupyter.sh — Install the JupyterLab stack, notebooks for the lab.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

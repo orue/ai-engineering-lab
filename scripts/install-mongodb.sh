@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# install-mongodb.sh — Install the MongoDB stack, a document database.
 set -euo pipefail
 # cspell:words INITDB
 

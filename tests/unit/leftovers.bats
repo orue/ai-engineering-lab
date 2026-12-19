@@ -124,7 +124,7 @@ END
     assert_equal "$(sort <<< "$output")" "$(sort <<< "${expected%$'\n'}")"
     # JupyterHub was once described differently. ailab-ollama.container is the LLM
     # stack's now, so an old copy of it isn't a leftover.
-    rm -f "$QUADLET_DIR"/*
+    rm -f "${QUADLET_DIR:?}"/*
     user_quadlet ailab-ollama.container 'Description=Ollama LLM Server (CPU)'
     user_quadlet jupyterhub.container 'Description=JupyterHub Multi-User Notebook Server'
     run lib leftover_definitions

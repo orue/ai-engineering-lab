@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# install-zenml.sh — Install the ZenML stack, ML pipelines with artifacts in object storage.
 set -euo pipefail
 # cspell:words zenml
 

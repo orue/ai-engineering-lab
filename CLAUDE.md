@@ -104,7 +104,7 @@ When diagnosing a production issue (failed service, bad config, etc.), ask the u
 cspell --config cspell.json .
 ```
 
-There is no build step. The unit tests use no real runtime, so they can't show that a stack starts, a quadlet is valid or a restore works; that still needs the server, apart from quadlet syntax, which CI checks with Podman's generator (`tests/check-quadlets.sh`). `tests/TEST-PLAN.md` says what they're meant to cover and how to write them. CI (`.github/workflows/lint.yml`, on pushes to main and PRs) runs two jobs, `Lint` and `Unit tests` (draft PRs skipped, a newer push cancels the PR's older run). `Lint` runs ShellCheck (pinned to v0.11.0), `cspell`, `docker compose config -q` for each stack, the example tests, the dashboard build and `./tests/check-quadlets.sh`; `Unit tests` runs `./tests/run.sh --docker`; run `shellcheck ai-engineering-lab.sh scripts/*.sh scripts/stacks/*.sh tests/*.sh tests/helpers.bash tests/unit/*.bats`, `cspell` and `./tests/run.sh` before pushing. New words go in `cspell.json`.
+There is no build step. The unit tests use no real runtime, so they can't show that a stack starts, a quadlet is valid or a restore works; that still needs the server, apart from quadlet syntax, which CI checks with Podman's generator (`tests/check-quadlets.sh`). `tests/TEST-PLAN.md` says what they're meant to cover and how to write them. CI (`.github/workflows/lint.yml`, on pushes to main and PRs) runs two jobs, `Lint` and `Unit tests` (draft PRs skipped, a newer push cancels the PR's older run). `Lint` runs ShellCheck (pinned to v0.12.0), `cspell`, `docker compose config -q` for each stack, the example tests, the dashboard build and `./tests/check-quadlets.sh`; `Unit tests` runs `./tests/run.sh --docker`; run `shellcheck ai-engineering-lab.sh scripts/*.sh scripts/stacks/*.sh tests/*.sh tests/helpers.bash tests/unit/*.bats`, `cspell` and `./tests/run.sh` before pushing. New words go in `cspell.json`.
 
 ## Architecture
 
@@ -193,3 +193,4 @@ Which server runs which stack is in the **server registry**, `AI_ENGINEERING_LAB
 - Bash 4+ associative arrays are used throughout
 - Theme: Catppuccin Macchiato palette via ANSI 256-color codes and gum env vars (e.g., `GUM_CHOOSE_SELECTED_FOREGROUND`)
 - Scripts are written for Ubuntu 24.04 / bash 5 — macOS bash (3.x) is not supported
+- Style rules (indent, tests, quoting, stderr, the `grep -q` pipeline rule, file comments) are in CONTRIBUTING.md "Shell style".

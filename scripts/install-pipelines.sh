@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# install-pipelines.sh — Install the pipelines stack (Airflow and dbt) on PostgreSQL.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

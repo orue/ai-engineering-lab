@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# install-forgejo.sh — Install the Forgejo stack, a Git server with CI runners.
 set -euo pipefail
 # cspell:words forgejo
 

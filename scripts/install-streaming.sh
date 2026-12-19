@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# install-streaming.sh — Install the streaming stack (Kafka and Debezium).
 set -euo pipefail
 # cspell:words debezium appuser
 

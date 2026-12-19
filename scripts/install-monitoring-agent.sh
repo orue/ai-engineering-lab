@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# install-monitoring-agent.sh — Install the agent that sends this server's metrics and logs to the monitoring stack.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

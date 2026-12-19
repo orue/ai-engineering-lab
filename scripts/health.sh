@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# health.sh — Report whether each installed service is running and answering on its port.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
