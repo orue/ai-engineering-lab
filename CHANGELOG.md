@@ -19,6 +19,10 @@ The entries under **Breaking** are the latest and override older ones below them
 
 - The `!` warnings and `✗` errors the scripts print now go to stderr, so `./scripts/x.sh > out.txt` shows them on the terminal instead of burying them in the file, and `2>` can capture them alone. They have no color when stderr isn't a terminal.
 
+### Fixed
+
+- Some checks in the shared library (GPU runtime for Docker, installed packages, the service-to-stack lookup, user lingering, the podman-docker shim) could report a miss although the text matched, when the command they read from was still writing as the match was found. They now read the output first.
+
 ### The server list follows installs and removals
 
 - **Install a stack** in multi-server mode updates the server list: a stack not on it is added for this server, and one the list has on a server where it isn't installed is moved here after asking. If the other server has it installed, Cancel is the default, or a separate copy can be installed with the list left alone; if it doesn't answer, the install goes on with the list unchanged. The list changes only after the installer succeeds, and an outdated list cancels the install first.
