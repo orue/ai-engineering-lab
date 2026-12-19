@@ -1755,9 +1755,13 @@ gpu_present() { command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi -L >/dev/nul
 # A GPU the active runtime can hand to a container: Docker needs the nvidia
 # runtime, Podman a CDI spec (from the NVIDIA Container Toolkit).
 gpu_ready() {
+    local out
     gpu_present || return 1
     if is_docker; then
-        engine info --format '{{json .Runtimes}}' 2>/dev/null | grep -q nvidia
+        # Capture first: grep -q exits at the first match and would leave a
+        # long `engine info` to die of SIGPIPE, which pipefail reports as failure.
+        out=$(engine info --format '{{json .Runtimes}}' 2>/dev/null) || out=""
+        [[ "$out" == *nvidia* ]]
     else
         [ -f /etc/cdi/nvidia.yaml ] || [ -f /var/run/cdi/nvidia.yaml ]
     fi
@@ -2587,9 +2591,10 @@ os_codename() {
 
 # Installed packages out of the given list (one per line).
 installed_packages() {
-    local pkg
+    local pkg out
     for pkg in "$@"; do
-        if dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -q "install ok installed"; then
+        out=$(dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null) || out=""
+        if [[ "$out" == *"install ok installed"* ]]; then
             echo "$pkg"
         fi
     done
@@ -2654,7 +2659,7 @@ service_protocol() {
 service_to_stack() {
     local svc="$1"
     for stack in "${STACK_ORDER[@]}"; do
-        if echo ",${STACK_SERVICES[$stack]}," | grep -q ",$svc,"; then
+        if [[ ",${STACK_SERVICES[$stack]}," == *",$svc,"* ]]; then
             echo "$stack"
             return
         fi
@@ -3627,7 +3632,7 @@ check_install_prereqs() {
     fi
 
     if { ! is_docker || [ "$DOCKER_MODE" = "rootless" ]; } \
-        && ! loginctl show-user "$USER" 2>/dev/null | grep -q "Linger=yes"; then
+        && ! [[ "$(loginctl show-user "$USER" 2>/dev/null)" == *Linger=yes* ]]; then
         ui_error "User lingering is not enabled."
         echo "    Run: sudo loginctl enable-linger $USER"
         exit 1
@@ -3788,7 +3793,8 @@ runtime_stop_hint() {
 podman_docker_shim() {
     local d out
     d=$(command -v docker 2>/dev/null) || return 1
-    if dpkg-query -W -f='${Status}' podman-docker 2>/dev/null | grep -q 'ok installed'; then
+    out=$(dpkg-query -W -f='${Status}' podman-docker 2>/dev/null) || out=""
+    if [[ "$out" == *"ok installed"* ]]; then
         echo "the podman-docker package is installed ($d runs Podman)"
         return 0
     fi
