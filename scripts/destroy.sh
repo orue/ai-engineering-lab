@@ -72,10 +72,16 @@ destroy_all() {
     fi
     echo
 
-    local -a incomplete=()
+    local -a incomplete=() destroyed=()
     for stack in "${to_destroy[@]}"; do
-        destroy_stack --no-confirm "$stack" || incomplete+=("${STACK_NAMES[$stack]}")
+        if destroy_stack --no-confirm "$stack"; then
+            destroyed+=("$stack")
+        else
+            incomplete+=("${STACK_NAMES[$stack]}")
+        fi
     done
+    # Fully removed stacks come off the server list (one write).
+    [ ${#destroyed[@]} -eq 0 ] || drop_placements_here "${destroyed[@]}"
     if [ ${#incomplete[@]} -gt 0 ]; then
         ui_error "Not fully destroyed:"
         printf '    %s\n' "${incomplete[@]}"
@@ -143,6 +149,7 @@ else
         if [ "${STACK_NAMES[$stack]}" = "$selected" ]; then
             rc=0
             destroy_stack "$stack" || rc=$?
+            [ "$rc" -ne 0 ] || drop_placements_here "$stack"
             break
         fi
     done

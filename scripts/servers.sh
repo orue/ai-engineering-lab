@@ -17,9 +17,14 @@
 #                      Remove a server. Refused while stacks are placed on it;
 #                      --unplace takes them off the list instead (their data
 #                      stays on that server), e.g. for a server that is gone
+#   fix [--yes]        Compare the server list with what the servers really run
+#                      and correct the entries that can be (a stack installed
+#                      on one server while the list has it on another or none).
+#                      Without a terminal and without --yes it only lists them
+#                      (exit 1 when something differs)
 #   --probe            This server's state, one fact per line (used over SSH)
-# Without a command it lists the servers, then offers status, add and remove
-# when run in a terminal.
+# Without a command it lists the servers, then offers status, fix, add and
+# remove when run in a terminal.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -29,7 +34,7 @@ QUADLET_DIR="$HOME/.config/containers/systemd"
 
 source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 
-usage() { sed -n '8,22p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '8,27p' "$0" | sed 's/^# \{0,1\}//'; }
 
 cancelled() { echo "  Cancelled."; exit 0; }
 
@@ -91,8 +96,9 @@ cmd_list() {
 
 cmd_status() {
     require_multi
-    local name out k a b rc=0 their_serial their_this rt_status rt stack st where
+    local name out k a b rc=0 mismatches their_serial their_this rt_status rt stack st where
     local -A state
+    PEER_STATE=() PEER_ANSWERED=()
     for name in "${SERVER_NAMES[@]}"; do
         echo -e "  ${BOLD}${name}${NC} (${SERVER_ADDR[$name]})$([ "$name" = "$THIS_SERVER" ] && echo -e "  ${GREEN}← this server${NC}")"
         if [ "$name" = "$THIS_SERVER" ]; then
@@ -113,6 +119,8 @@ cmd_status() {
                 stack) state[$a]="$b" ;;
             esac
         done <<< "$out"
+        PEER_ANSWERED[$name]=1
+        for stack in "${!state[@]}"; do PEER_STATE[$name:$stack]="${state[$stack]}"; done
 
         if [ "$their_serial" = "$REGISTRY_SERIAL" ]; then
             echo -e "    ${GREEN}✓${NC} Server list: serial $their_serial"
@@ -152,6 +160,73 @@ cmd_status() {
         done
         echo
     done
+    mismatches=$(placement_mismatches)
+    if grep -q '^fixable ' <<< "$mismatches"; then
+        echo -e "  ${YELLOW}!${NC} The server list differs from what is installed. Run ./scripts/servers.sh fix to correct it."
+        echo
+    fi
+    return "$rc"
+}
+
+# --- fix ---
+
+cmd_fix() {
+    local yes=false line kind stack placed where name rc=0
+    local -a fixes=() lines=()
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --yes) yes=true; shift ;;
+            *) usage >&2; exit 1 ;;
+        esac
+    done
+    require_multi
+    echo "Asking every server what it runs..."
+    probe_other_stacks
+    record_this_server_states
+    if [ -n "$REMOTE_UNREACHABLE" ]; then
+        echo -e "  ${YELLOW}!${NC} No answer from: $REMOTE_UNREACHABLE"
+    fi
+    mapfile -t lines < <(placement_mismatches)
+    if [ ${#lines[@]} -eq 0 ]; then
+        echo -e "  ${GREEN}✓${NC} The server list matches what the servers run."
+        return 0
+    fi
+    echo
+    for line in "${lines[@]}"; do
+        read -r kind stack placed where <<< "$line"
+        name="${STACK_NAMES[$stack]:-$stack}"
+        [ "$placed" != - ] || placed="no server"
+        case "$kind" in
+            fixable)
+                echo -e "  ${YELLOW}!${NC} $name runs on $where, but the server list has it on $placed."
+                fixes+=("$stack=$where") ;;
+            several)
+                echo -e "  ${RED}✗${NC} $name runs on $where (the server list has it on $placed)."
+                echo "    A stack belongs on one server. Remove the copy you don't need there, then run this again."
+                rc=1 ;;
+            duplicate)
+                echo -e "  ${YELLOW}!${NC} $name runs on $where, besides $placed where the server list has it."
+                echo "    The list isn't changed: if the copy isn't wanted, remove it on the server that shouldn't have it."
+                rc=1 ;;
+            unknown)
+                echo -e "  ${YELLOW}!${NC} $name runs on $where, but the server list has it on $placed and that couldn't be checked."
+                echo "    Make sure every server answers (./scripts/servers.sh status), then run this again."
+                rc=1 ;;
+        esac
+    done
+    echo
+    if [ ${#fixes[@]} -eq 0 ]; then
+        return 1
+    fi
+    if [ "$yes" != true ]; then
+        if [ ! -t 0 ]; then
+            echo "  Run ./scripts/servers.sh fix in a terminal, or with --yes, to correct the list."
+            return 1
+        fi
+        ui_confirm "Update the server list to match?" || { echo "  Cancelled."; return 1; }
+    fi
+    save_placements "${fixes[@]}" || return 1
+    echo -e "${GREEN}Updated the server list.${NC}"
     return "$rc"
 }
 
@@ -320,17 +395,20 @@ case "$cmd" in
     status) ui_header "AI-LAB — Server status"; cmd_status ;;
     add) ui_header "AI-LAB — Add a server"; cmd_add "$@" ;;
     remove) ui_header "AI-LAB — Remove a server"; cmd_remove "$@" ;;
+    fix) ui_header "AI-LAB — Correct the server list"; cmd_fix "$@" ;;
     "")
         ui_header "AI-LAB — Servers"
         cmd_list
         [ -t 0 ] || exit 0
         OPT_STATUS="Check every server (runtime, stacks, server list)"
+        OPT_FIX="Correct the server list to match what is installed"
         OPT_ADD="Add a server"
         OPT_REMOVE="Remove a server"
-        choice=$(ui_choose "What next?" "$OPT_STATUS" "$OPT_ADD" "$OPT_REMOVE") || exit 0
+        choice=$(ui_choose "What next?" "$OPT_STATUS" "$OPT_FIX" "$OPT_ADD" "$OPT_REMOVE") || exit 0
         echo
         case "$choice" in
             "$OPT_STATUS") cmd_status ;;
+            "$OPT_FIX") cmd_fix ;;
             "$OPT_ADD") cmd_add ;;
             "$OPT_REMOVE") cmd_remove ;;
         esac ;;
