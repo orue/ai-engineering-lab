@@ -34,6 +34,7 @@ networks:
     name: ailab-postgres
   lab:
     name: ailab-net
+    external: true
 ```
 
 Both containers are on `ailab-postgres`, so pgAdmin connects to Postgres at `ailab-postgres:5432`, with no host networking involved.
@@ -87,6 +88,10 @@ server-a (my-app) → 10.0.0.x:5432 → server-b (ailab-postgres)
 services:
   my-app:
     env_file: .env
+    # Docker doesn't provide host.containers.internal; map it to the host
+    # for the single-server fallback:
+    extra_hosts:
+      - "host.containers.internal:host-gateway"
     # The app builds its URL from POSTGRES_HOST, falling back to
     # host.containers.internal when it isn't set (single server):
     #   postgresql://postgres:password@${POSTGRES_HOST}:5432/mydb

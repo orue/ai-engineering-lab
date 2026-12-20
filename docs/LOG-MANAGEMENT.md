@@ -22,78 +22,91 @@ sudo journalctl CONTAINER_NAME=ailab-postgres --no-pager -n 100 -b
 
 ## Checking Log Disk Usage
 
-```bash
-# Total journal disk usage
-journalctl --user --disk-usage
+Rootful Docker logs to the system journal; rootless Docker logs to your user journal.
 
-# System-wide (requires sudo)
+```bash
+# Rootful: the system journal
 sudo journalctl --disk-usage
+
+# Rootless: your user journal
+journalctl --user --disk-usage
 ```
 
 ## Cleaning Up Logs
 
+Vacuuming the system journal (rootful) removes old logs of the whole system, not just the containers'.
+
 ### By size — keep only the most recent logs up to a size limit
 
 ```bash
+# Rootful
+sudo journalctl --vacuum-size=500M
+
+# Rootless
 journalctl --user --vacuum-size=500M
 ```
 
 ### By time — remove logs older than a duration
 
 ```bash
+# Rootful
+sudo journalctl --vacuum-time=30d
+
+# Rootless
 journalctl --user --vacuum-time=30d
 ```
 
 ### By number of files
 
 ```bash
+# Rootful
+sudo journalctl --vacuum-files=5
+
+# Rootless
 journalctl --user --vacuum-files=5
 ```
 
 ## Limiting Log Growth
 
-To prevent logs from growing indefinitely, configure journald limits.
+To prevent logs from growing indefinitely, configure journald limits. This is the same for rootful and rootless Docker: journald is a system service and reads its settings from `/etc/systemd/journald.conf` and its drop-ins. The limits cover the whole system's journal, including the per-user journals, not only the containers' logs. They apply to the persistent journal (`/var/log/journal`, which Ubuntu uses by default).
 
-### User journal limits
-
-Create or edit `~/.config/systemd/user.conf`:
-
-```ini
-[Journal]
-SystemMaxUse=500M
-SystemMaxFileSize=50M
-MaxRetentionSec=30d
-```
-
-Then restart the user journal:
+Create a drop-in (requires sudo):
 
 ```bash
-systemctl --user restart systemd-journald
-```
-
-### System-wide limits (requires sudo)
-
-Edit `/etc/systemd/journald.conf`:
-
-```ini
+sudo mkdir -p /etc/systemd/journald.conf.d
+sudo tee /etc/systemd/journald.conf.d/ailab.conf >/dev/null <<'EOF'
 [Journal]
 SystemMaxUse=1G
 SystemMaxFileSize=100M
 MaxRetentionSec=90d
+EOF
 ```
 
-Then restart:
+Then restart journald:
 
 ```bash
 sudo systemctl restart systemd-journald
 ```
 
+`SystemMaxUse` is the total cap, `SystemMaxFileSize` the size of one file before it rotates (journald's default is one eighth of the cap), and `MaxRetentionSec` the age after which old entries are deleted. Whichever limit is reached first applies.
+
 ## Scheduled Cleanup
 
-Add a cron job or systemd timer to vacuum logs regularly:
+Add a cron job or systemd timer to vacuum logs regularly. Each job runs weekly and keeps the last 500MB.
+
+Rootful: edit root's crontab.
 
 ```bash
-# Add to crontab (runs weekly, keeps last 500MB)
+sudo crontab -e
+```
+
+```
+0 3 * * 0 journalctl --vacuum-size=500M
+```
+
+Rootless: edit your own crontab.
+
+```bash
 crontab -e
 ```
 
@@ -122,5 +135,7 @@ To reduce log verbosity for a noisy container, add environment variables in its 
 Then apply it:
 
 ```bash
-cd ~/.config/ai-engineering-lab/compose/garage && docker compose up -d
+cd ~/.config/ai-engineering-lab/compose/object-storage && docker compose up -d
 ```
+
+This edits the deployed copy only. `./scripts/update.sh` and re-running the installer overwrite it from the repo, so repeat the edit afterwards. A plain `docker compose up -d` ignores the stack's `.compose-files` (for example the GPU override), so for a stack that uses one, re-run its installer instead.

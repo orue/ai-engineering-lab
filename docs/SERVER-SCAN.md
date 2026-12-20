@@ -20,7 +20,7 @@ The scan records what a machine has, so the lab doesn't have to assume particula
 | OS | `os_id`, `os_version`, `os_supported` (Ubuntu 24.04 or newer), `kernel`, `cgroup_v2`, `systemd` | `/etc/os-release`, `uname`, `/sys/fs/cgroup`, `systemctl` |
 | Machine | `virt`, `provider` | `systemd-detect-virt`, `/sys/class/dmi/id` |
 | Network | `public_ipv4`, `public_ipv6`, `private_ips`, `tailscale`, `tailscale_ip`, `ufw`, `ports_listening` | `ip`, `tailscale`, `/etc/ufw/ufw.conf`, `ss` |
-| Lab | `runtime`, `runtime_version`, `stacks_installed` | the active runtime |
+| Lab | `runtime`, `runtime_version`, `stacks_installed` | the recorded runtime (Docker) |
 
 A value that can't be read is `unknown` or empty. When the runtime can't be queried without sudo, `stacks_installed` and `ram_lab_mb` are `unknown`.
 

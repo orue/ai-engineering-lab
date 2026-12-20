@@ -57,7 +57,7 @@ An example with a `customers` table in `ai_engineering_lab` (`POSTGRES_DB` in `.
 docker exec -it ailab-postgres psql -U postgres -d ai_engineering_lab
 ```
 
-(`docker exec` under Docker.) Let `debezium` read the table, and publish the table's changes:
+Let `debezium` read the table, and publish the table's changes:
 
 ```sql
 CREATE TABLE customers (id serial PRIMARY KEY, name text NOT NULL, email text);
@@ -93,7 +93,7 @@ PostgreSQL on another server: use its address as `database.hostname`. Check it's
 curl -s http://localhost:8083/connectors/customers/status
 ```
 
-Insert or change a row, and the event shows up on topic `lab.public.customers` (prefix, schema, table). Watch it in Kafka UI, or in the Kafka container (`docker exec` under Docker):
+Insert or change a row, and the event shows up on topic `lab.public.customers` (prefix, schema, table). Watch it in Kafka UI, or in the Kafka container:
 
 ```bash
 docker exec -e KAFKA_HEAP_OPTS=-Xmx256m ailab-kafka /opt/kafka/bin/kafka-console-consumer.sh \

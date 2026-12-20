@@ -1,8 +1,8 @@
-# Lakehouse — Docker Compose stack. Deployed by
-# scripts/install-lakehouse.sh as project "lakehouse"; lakekeeper.env,
-# lakehouse-s3.env, lakehouse-trino.properties and lakehouse-spark.conf are
-# written next to this file. Lakekeeper's migration runs from compose.migrate.yaml, which the
-# installer lists in .compose-files. Keep container, volume and network names unchanged (backups and migrate.sh use them).
+# Lakehouse — Docker Compose stack. Deployed by scripts/install-lakehouse.sh as project "lakehouse";
+# lakekeeper.env, lakehouse-s3.env, lakehouse-trino.properties and lakehouse-spark.conf are written
+# next to this file. Lakekeeper's migration runs from compose.migrate.yaml, which the installer
+# lists in .compose-files. Keep container, volume and network names unchanged (backups and
+# migrate.sh use them).
 # cspell:words lakekeeper trino trinodb nonroot
 name: lakehouse
 

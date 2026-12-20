@@ -111,7 +111,7 @@ UFW doesn't filter ports that **rootful** Docker publishes. Docker writes its ow
 
 Under rootful Docker:
 
-- **Publish only what must be reachable, and bind it to an address.** In a compose file, `"127.0.0.1:5432:5432"` makes a port reachable only from the server itself, and `"192.168.1.10:5432:5432"` only on that interface. The lab's compose files publish on all interfaces (`"5432:5432"`). To narrow that down, edit the deployed copy in `~/.config/ai-engineering-lab/compose/<stack>/compose.yaml` and run `./scripts/update.sh`. A `git pull` doesn't overwrite it, but reinstalling the stack does.
+- **Publish only what must be reachable, and bind it to an address.** In a compose file, `"127.0.0.1:5432:5432"` makes a port reachable only from the server itself, and `"192.168.1.10:5432:5432"` only on that interface. The lab's compose files publish on all interfaces (`"5432:5432"`). To narrow that down, use **Network access** (`./scripts/network-access.sh`), which rewrites the ports of every deployed stack and keeps the choice when you reinstall. Don't edit the deployed `compose.yaml` by hand: `./scripts/update.sh` and reinstalling overwrite it.
 - **Use the `DOCKER-USER` chain** for firewall rules Docker must respect. Docker sends forwarded traffic through it first and never changes it. For example, to allow PostgreSQL only from the LAN:
 
   ```bash
@@ -123,7 +123,17 @@ Under rootful Docker:
 
 ## Servers that ran Podman
 
-Podman is no longer supported. A server whose `.ai-engineering-lab.conf` still says `RUNTIME=podman` shows "Podman is no longer supported" in the header, and the scripts that act on stacks or Docker, or upgrade the OS, stop. `restore.sh --state` keeps the server's own runtime record and drops a Podman one from the backup. To move it to Docker, go back to commit `eb1a132` (the last one that has Podman support), run `./scripts/switch-runtime.sh` to move the stacks and their data to Docker, then `git pull` the current version and run `./scripts/update.sh`. Back up first (`./scripts/backup.sh`).
+Podman is no longer supported. A server whose `.ai-engineering-lab.conf` still says `RUNTIME=podman` shows "Podman is no longer supported" in the header, and the scripts that act on stacks or Docker, or upgrade the OS, stop. `restore.sh --state` keeps the server's own runtime record and drops a Podman one from the backup.
+
+To move it to Docker, use the last commit that has Podman support, `eb1a132`. The current scripts can't do it: they refuse a Podman record, and the old switch needs Docker already installed. **Take a backup first.** This procedure hasn't been tested on a server yet.
+
+1. `git checkout eb1a132` (this leaves a detached HEAD; step 7 returns to the branch).
+2. `./scripts/backup.sh`. Keep the backup somewhere other than this server if you can.
+3. `./scripts/setup-docker.sh` installs Docker next to Podman. Podman stays the active runtime.
+4. `./scripts/switch-runtime.sh` stops the stacks on Podman, installs them on Docker and copies their data over. It stops Podman and disables it at boot, but doesn't uninstall it. If a step fails, it rolls back to Podman.
+5. Check that every stack works on Docker (`./scripts/health.sh`).
+6. Optional: `./scripts/uninstall-runtime.sh --runtime podman` removes Podman and its data. Do it only after step 5, because it can't be undone.
+7. `git checkout main && git pull`, then `./scripts/update.sh`.
 
 ## Troubleshooting
 

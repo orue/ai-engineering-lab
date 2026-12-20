@@ -57,7 +57,7 @@ Not verified on two real servers. Read [Multi-server](../MULTI-SERVER.md) and [K
 | One stack, keep its data | **Remove a stack → Keep data** | Volumes and images stay. A reinstall finds them |
 | One stack and its data | **Remove a stack → Delete everything** | Deletes volumes and images. Never drops databases inside PostgreSQL |
 | See what a reset would remove | **Uninstall / Reset → Preview** | `./scripts/reset.sh --dry-run`. Changes nothing |
-| Everything the lab made | **Uninstall / Reset** | You type `RESET`. Keeps runtimes and backups |
+| Everything the lab made | **Uninstall / Reset** | You type `RESET`. Keeps Docker and backups |
 | Old deployments | **Remove leftovers** | `./scripts/reset.sh --leftovers`. Asks per volume |
 | A runtime | **Remove runtime** | Deletes all of that runtime's containers and data, including ones the lab didn't make |
 

@@ -60,7 +60,6 @@ Nothing worth backing up. Remove it from the menu like any stack.
 | Problem | Fix |
 |---|---|
 | No systemd journal directory | Make the journal persistent, or accept no logs |
-| User isn't in `systemd-journal` (rootless Docker) | `sudo usermod -aG systemd-journal $USER`, log out and in, run the installer again |
 | Logs without container names | Run `./tests/probe-journal.sh` and share the output |
 | "Monitoring isn't placed on any server yet" | Run `./scripts/setup-servers.sh` |
 | GPU dashboard empty | No GPU, or the toolkit isn't set up. The installer prints a hint |

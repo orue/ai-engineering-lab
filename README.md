@@ -70,7 +70,7 @@ The [learning path](docs/guides/learning-path.md) strings these into a route fro
 
 ## Honest status
 
-This is v0.3. Five stacks (PostgreSQL, object storage, LLM gateway, JupyterLab, dashboard) are verified on a real server with rootful Docker. Rootless Docker, arm64, GPUs, backup and restore, multi-server and four newer stacks are written and unit-tested but not yet confirmed on hardware. [What's verified](docs/guides/status.md) says exactly where things stand, and trying an unverified piece and reporting back is one of the most useful contributions.
+This is v0.3. Four stacks (PostgreSQL, object storage, LLM gateway, JupyterLab) are verified on a real server with rootful Docker. The dashboard is not verified since its rewrite. Rootless Docker, arm64, GPUs, backup and restore, multi-server and four newer stacks are written and unit-tested but not yet confirmed on hardware. [What's verified](docs/guides/status.md) says exactly where things stand, and trying an unverified piece and reporting back is one of the most useful contributions.
 
 ## Go deeper
 

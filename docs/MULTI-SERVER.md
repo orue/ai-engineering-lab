@@ -181,7 +181,7 @@ Apps on one server reach services on another through **LAN IP and published port
 
 ### Example: your app → PostgreSQL (different server)
 
-An app container of your own that reads the lab's `.env` (`EnvironmentFile=%h/.config/containers/systemd/.env`) gets `POSTGRES_HOST` and can build its connection string from it, falling back to `host.containers.internal` on a single server:
+An app container of your own that reads the lab's `.env` (in its compose service: `env_file: /home/<user>/.config/containers/systemd/.env`) gets `POSTGRES_HOST` and can build its connection string from it, falling back to `host.containers.internal` on a single server:
 
 ```text
 postgresql://postgres:password@${POSTGRES_HOST}:5432/mydb

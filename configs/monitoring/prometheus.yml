@@ -36,10 +36,6 @@ scrape_configs:
       # only the container ID, which ailab_container_info (written by the host)
       # maps to a name. See prometheus-rules.yml.
       - source_labels: [id]
-        regex: ".*/(ailab-[a-z0-9-]+)\\.service"
-        target_label: unit
-        replacement: "$1"
-      - source_labels: [id]
         regex: ".*/docker-([0-9a-f]{64})\\.scope"
         target_label: container_id
         replacement: "$1"

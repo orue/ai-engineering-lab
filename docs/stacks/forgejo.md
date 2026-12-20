@@ -67,7 +67,7 @@ jobs:
 
 To start job containers, the runner uses the engine's socket of the user who runs the lab. Only the runner gets it. Jobs get no socket, no privileged mode and no host folders or volumes, so `docker build` inside a job doesn't work. They join the `ailab-forgejo` network, which reaches Forgejo and nothing else of the lab. A job that broke out of its container would have the lab user's rights: every lab container, `.env` and the volumes, but not root.
 
-**Rootful Docker gets no runner.** There, the socket belongs to root's daemon, and a runner would give CI jobs root on the server. The Git server works the same; for Actions, use rootless Docker: remove Docker (menu → Container runtime → Remove runtime), then `./scripts/setup-docker.sh --mode rootless`, and install the stacks again
+**Rootful Docker gets no runner.** There, the socket belongs to root's daemon, and a runner would give CI jobs root on the server. The Git server works the same; for Actions, use rootless Docker: remove Docker (menu → Container runtime → Remove runtime), then `./scripts/setup-docker.sh --mode rootless`, and install the stacks again.
 
 Jobs clone from `FORGEJO_URL`, so it has to be an address containers on the server can reach: not `localhost`.
 

@@ -1,6 +1,6 @@
-# PostgreSQL + pgAdmin — Docker Compose stack.
-# Deployed by scripts/install-postgres.sh as project "postgres"; .env is a
-# symlink to ~/.config/containers/systemd/.env. Keep container, volume and network names unchanged (backups and migrate.sh use them).
+# PostgreSQL + pgAdmin — Docker Compose stack. Deployed by scripts/install-postgres.sh as project
+# "postgres"; .env is a symlink to ~/.config/containers/systemd/.env. Keep container, volume and
+# network names unchanged (backups and migrate.sh use them).
 name: postgres
 
 services:

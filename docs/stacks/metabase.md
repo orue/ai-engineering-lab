@@ -49,7 +49,7 @@ Make a read-only role first, so a chart can't change your data. Open `psql` in t
 docker exec -it ailab-postgres psql -U postgres -d lab
 ```
 
-(`docker exec` under Docker.) Then, with a password of your own:
+Then, with a password of your own:
 
 ```sql
 CREATE ROLE metabase_reader LOGIN PASSWORD 'choose-a-password';
