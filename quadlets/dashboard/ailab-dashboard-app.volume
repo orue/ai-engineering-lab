@@ -1,6 +1,0 @@
-# Managed by ai-engineering-lab: ailab-dashboard-app.volume
-[Volume]
-VolumeName=ailab-dashboard-app
-
-[Install]
-WantedBy=default.target

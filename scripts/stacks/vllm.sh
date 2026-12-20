@@ -27,7 +27,6 @@ STACK_MIN_VRAM_GB["vllm"]=8
 # Install
 STACK_DESCRIPTIONS["vllm"]="A model on the NVIDIA GPU, served through LiteLLM"
 STACK_SERVICES["vllm"]="ailab-vllm.service"
-STACK_QUADLETS["vllm"]="ailab-vllm.container,ailab-vllm-cache.volume,ailab-vllm.network"
 STACK_VOLUMES["vllm"]="ailab-vllm-cache"
 # Networks the stack owns (its compose files' non-external "name:" values; never ailab-net).
 STACK_NETWORKS["vllm"]="ailab-vllm"

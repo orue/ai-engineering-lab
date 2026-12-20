@@ -137,6 +137,6 @@ hv_runtime'
     header_runtime
     assert_success
     assert_output_contains "Docker"
-    case "$output" in *[Pp]odman*) _fail "header mentions Podman: $output" ;; esac
+    case "${output,,}" in *podman*) _fail "header mentions Podman: $output" ;; esac
     case "$output" in *"not installed"*) _fail "header lists a second runtime: $output" ;; esac
 }

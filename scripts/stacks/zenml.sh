@@ -31,7 +31,6 @@ STACK_GPU["zenml"]=none
 # Install
 STACK_DESCRIPTIONS["zenml"]="A server for ML pipelines, their runs and artifacts"
 STACK_SERVICES["zenml"]="ailab-zenml.service"
-STACK_QUADLETS["zenml"]="ailab-zenml.container,ailab-zenml-data.volume,ailab-zenml.network"
 STACK_VOLUMES["zenml"]="ailab-zenml-data"
 # Networks the stack owns (its compose files' non-external "name:" values; never ailab-net).
 STACK_NETWORKS["zenml"]="ailab-zenml"

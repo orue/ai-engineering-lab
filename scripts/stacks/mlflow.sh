@@ -27,7 +27,6 @@ STACK_GPU["mlflow"]=none
 # Install
 STACK_DESCRIPTIONS["mlflow"]="Experiment tracking and a model registry"
 STACK_SERVICES["mlflow"]="ailab-mlflow.service"
-STACK_QUADLETS["mlflow"]="ailab-mlflow.container,ailab-mlflow-data.volume,ailab-mlflow.network"
 STACK_VOLUMES["mlflow"]="ailab-mlflow-data"
 # Networks the stack owns (its compose files' non-external "name:" values; never ailab-net).
 STACK_NETWORKS["mlflow"]="ailab-mlflow"

@@ -27,7 +27,6 @@ STACK_GPU["streaming"]=none
 # Install
 STACK_DESCRIPTIONS["streaming"]="Kafka, and change data capture from PostgreSQL with Debezium"
 STACK_SERVICES["streaming"]="ailab-kafka.service,ailab-kafka-connect.service,ailab-kafka-ui.service"
-STACK_QUADLETS["streaming"]="ailab-kafka.container,ailab-kafka-connect.container,ailab-kafka-ui.container,ailab-kafka-data.volume,ailab-streaming.network"
 STACK_VOLUMES["streaming"]="ailab-kafka-data"
 # Networks the stack owns (its compose files' non-external "name:" values; never ailab-net).
 STACK_NETWORKS["streaming"]="ailab-streaming"

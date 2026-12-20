@@ -30,7 +30,6 @@ STACK_GPU["lakehouse"]=none
 # Install
 STACK_DESCRIPTIONS["lakehouse"]="Iceberg tables in object storage: Lakekeeper catalog, Trino SQL and Spark"
 STACK_SERVICES["lakehouse"]="ailab-lakekeeper.service,ailab-trino.service,ailab-spark.service"
-STACK_QUADLETS["lakehouse"]="ailab-lakekeeper.container,ailab-lakekeeper-migrate.container,ailab-trino.container,ailab-spark.container,ailab-trino-data.volume,ailab-spark-jars.volume,ailab-lakehouse.network"
 # Runs Lakekeeper's database migration before every start of Lakekeeper, then
 # exits. Not a service: health and the menu would show it as stopped.
 STACK_OPTIONAL_CONTAINERS["lakehouse"]="ailab-lakekeeper-migrate"

@@ -16,4 +16,4 @@ body:
   - type: markdown
     attributes:
       value: |
-        A new stack has to work on both Podman and Docker. See [Adding a stack](https://github.com/orue/ai-engineering-lab/blob/main/CONTRIBUTING.md#adding-a-stack).
+        A new stack has to work on Docker. See [Adding a stack](https://github.com/orue/ai-engineering-lab/blob/main/CONTRIBUTING.md#adding-a-stack).

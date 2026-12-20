@@ -1,7 +1,0 @@
-# Managed by ai-engineering-lab: ailab-mongodb.network
-[Network]
-NetworkName=ailab-mongodb
-Driver=bridge
-
-[Install]
-WantedBy=default.target

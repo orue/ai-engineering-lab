@@ -1,7 +1,0 @@
-# Managed by ai-engineering-lab: ailab-n8n.network
-[Network]
-NetworkName=ailab-n8n
-Driver=bridge
-
-[Install]
-WantedBy=default.target

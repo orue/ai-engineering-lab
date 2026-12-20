@@ -575,7 +575,7 @@ finish_removal() {
     if [ "$(get_config_value RUNTIME 2>/dev/null || true)" = "$rt" ]; then
         unset_config_value RUNTIME
         log "Cleared RUNTIME=${rt}"
-        ui_success "Cleared RUNTIME=${rt}. \"Set up runtime\" in the menu installs Docker again."
+        ui_success "Cleared RUNTIME=${rt}. \"Set up Docker\" in the menu installs Docker again."
     fi
     unset_config_value DOCKER_MODE
     # Its install-state entries no longer apply.

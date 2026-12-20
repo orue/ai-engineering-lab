@@ -67,10 +67,7 @@ probe_logs() {
 }
 
 echo
-probe_logs "default" || {
-    # Rootless Docker can keep the user's groups (systemd-journal, adm).
-    is_docker || probe_logs "with --group-add keep-groups" --group-add keep-groups || true
-}
+probe_logs "default" || true
 
 echo
 echo "Cgroup paths (can metrics be matched to a container name?):"

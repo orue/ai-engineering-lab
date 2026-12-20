@@ -20,7 +20,6 @@ STACK_WEB_UI["open-webui"]="ailab-open-webui.service"
 
 # Install
 STACK_SERVICES["open-webui"]="ailab-open-webui.service"
-STACK_QUADLETS["open-webui"]="ailab-open-webui.container,ailab-open-webui-data.volume,ailab-open-webui.network"
 STACK_VOLUMES["open-webui"]="ailab-open-webui-data"
 # Networks the stack owns (its compose files' non-external "name:" values; never ailab-net).
 STACK_NETWORKS["open-webui"]="ailab-open-webui"

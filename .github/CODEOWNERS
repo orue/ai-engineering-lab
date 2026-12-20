@@ -7,7 +7,6 @@
 # the rules above. Review them most closely.
 /.github/ @orue @mrreband
 /scripts/ @orue @mrreband
-/quadlets/ @orue @mrreband
 /compose/ @orue @mrreband
 /configs/ @orue @mrreband
 /ai-engineering-lab.sh @orue @mrreband

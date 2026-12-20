@@ -1,6 +1,0 @@
-# Managed by ai-engineering-lab: ailab-forgejo-data.volume
-[Volume]
-VolumeName=ailab-forgejo-data
-
-[Install]
-WantedBy=default.target

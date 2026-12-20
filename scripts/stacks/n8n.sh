@@ -27,7 +27,6 @@ STACK_GPU["n8n"]=none
 # Install
 STACK_DESCRIPTIONS["n8n"]="Visual workflows that connect apps, APIs and LLMs"
 STACK_SERVICES["n8n"]="ailab-n8n.service"
-STACK_QUADLETS["n8n"]="ailab-n8n.container,ailab-n8n-data.volume,ailab-n8n.network"
 STACK_VOLUMES["n8n"]="ailab-n8n-data"
 # Networks the stack owns (its compose files' non-external "name:" values; never ailab-net).
 STACK_NETWORKS["n8n"]="ailab-n8n"

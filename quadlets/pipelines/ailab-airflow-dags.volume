@@ -1,6 +1,0 @@
-# Managed by ai-engineering-lab: ailab-airflow-dags.volume
-[Volume]
-VolumeName=ailab-airflow-dags
-
-[Install]
-WantedBy=default.target

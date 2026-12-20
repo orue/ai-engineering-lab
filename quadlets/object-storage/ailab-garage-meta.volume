@@ -1,6 +1,0 @@
-# Managed by ai-engineering-lab: ailab-garage-meta.volume
-[Volume]
-VolumeName=ailab-garage-meta
-
-[Install]
-WantedBy=default.target

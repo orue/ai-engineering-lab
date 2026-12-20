@@ -1775,7 +1775,7 @@ rt_update_menu() { "$SCRIPT_DIR/update-runtime.sh"; }
 # Container runtime → Check / repair runtime
 rt_check_menu() {
     if ! runtime_chosen; then
-        ui_warning "No runtime is set up yet. Choose \"Set up runtime\"."
+        ui_warning "No runtime is set up yet. Choose \"Set up Docker\"."
         return 0
     fi
     echo -e "  Runtime: ${BOLD}$(runtime_label)${NC}"
@@ -2402,6 +2402,6 @@ trap 'exit 129' HUP
 trap repaint_header WINCH
 
 # Straight into the menu: apart from gum above, nothing is installed or
-# checked up front. The header shows what's missing; "Set up runtime" (or the first "Install a
+# checked up front. The header shows what's missing; "Set up Docker" (or the first "Install a
 # stack") chooses the runtime.
 main_menu

@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# cspell:words gsub
 # Stack data consistency: the arrays in lib-ai-engineering-lab.sh, compose/ and
 # configs/ describe the same stacks. Nothing is faked: these tests read the
 # repo's own files.
@@ -169,13 +170,11 @@ compose_files_of() { names_in "$REPO_ROOT/compose/$1" | grep -E '^compose.*\.yam
 }
 
 @test "a stack with config files has no unlisted ones" {
-    local stack f base
+    local stack f
     load_stacks
     for stack in "${!STACK_CONFIG_FILES[@]}"; do
         for f in $(names_in "$REPO_ROOT/configs/$stack"); do
-            # A <name>.docker.<ext> file replaces <name>.<ext>.
-            base="${f/.docker./.}"
-            [[ ",${STACK_CONFIG_FILES[$stack]}," == *",$base,"* ]] \
+            [[ ",${STACK_CONFIG_FILES[$stack]}," == *",$f,"* ]] \
                 || _fail "configs/$stack/$f isn't in STACK_CONFIG_FILES"
         done
     done

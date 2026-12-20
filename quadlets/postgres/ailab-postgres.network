@@ -1,7 +1,0 @@
-# Managed by ai-engineering-lab: ailab-postgres.network
-[Network]
-NetworkName=ailab-postgres
-Driver=bridge
-
-[Install]
-WantedBy=default.target

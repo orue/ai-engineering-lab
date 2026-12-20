@@ -1,6 +1,0 @@
-# Managed by ai-engineering-lab: ailab-qdrant-data.volume
-[Volume]
-VolumeName=ailab-qdrant-data
-
-[Install]
-WantedBy=default.target

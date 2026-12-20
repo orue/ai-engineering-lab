@@ -27,7 +27,6 @@ STACK_GPU["forgejo"]=none
 # Install
 STACK_DESCRIPTIONS["forgejo"]="Git server with Actions (CI)"
 STACK_SERVICES["forgejo"]="ailab-forgejo.service"
-STACK_QUADLETS["forgejo"]="ailab-forgejo.container,ailab-forgejo-runner.container,ailab-forgejo-data.volume,ailab-forgejo.network"
 # The Actions runner runs only where the engine is rootless (see
 # forgejo_runner_supported). It isn't in STACK_SERVICES: under Docker it's in
 # compose.runner.yaml, listed in .compose-files only when it's deployed.

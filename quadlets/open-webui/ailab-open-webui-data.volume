@@ -1,6 +1,0 @@
-# Managed by ai-engineering-lab: ailab-open-webui-data.volume
-[Volume]
-VolumeName=ailab-open-webui-data
-
-[Install]
-WantedBy=default.target

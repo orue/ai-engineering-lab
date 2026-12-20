@@ -1,7 +1,0 @@
-# Managed by ai-engineering-lab: ailab-lakehouse.network
-[Network]
-NetworkName=ailab-lakehouse
-Driver=bridge
-
-[Install]
-WantedBy=default.target

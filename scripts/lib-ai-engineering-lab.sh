@@ -106,7 +106,7 @@ fi
 STACK_ORDER=("postgres" "object-storage" "llm" "jupyter" "langfuse" "pipelines" "dashboard" "monitoring" "monitoring-agent")
 
 # Containers a stack deploys only in some setups (an NVIDIA GPU): they are in
-# STACK_QUADLETS and the compose.gpu.yaml, not in STACK_SERVICES or STACK_IMAGES.
+# the compose.gpu.yaml, not in STACK_SERVICES or STACK_IMAGES.
 declare -A STACK_OPTIONAL_CONTAINERS=([monitoring-agent]="ailab-gpu-exporter")
 
 # Stacks that run on every server that has one of the lab's stacks, not on one
@@ -160,18 +160,6 @@ declare -A STACK_SERVICES=(
     [monitoring-agent]="ailab-node-exporter.service,ailab-cadvisor.service,ailab-alloy.service"
 )
 
-declare -A STACK_QUADLETS=(
-    [postgres]="ailab-postgres.container,ailab-pgadmin.container,ailab-postgres-data.volume,ailab-pgadmin-data.volume,ailab-postgres.network"
-    [object-storage]="ailab-garage.container,ailab-garage-data.volume,ailab-garage-meta.volume,ailab-object-storage.network"
-    [llm]="ailab-ollama.container,ailab-litellm.container,ailab-ollama-data.volume,ailab-llm.network"
-    [jupyter]="ailab-jupyter.container,ailab-jupyter-work.volume,ailab-jupyter.network"
-    [langfuse]="ailab-clickhouse.container,ailab-valkey.container,ailab-langfuse-worker.container,ailab-langfuse-web.container,ailab-clickhouse-data.volume,ailab-valkey-data.volume,ailab-langfuse.network"
-    [pipelines]="ailab-airflow-api.container,ailab-airflow-scheduler.container,ailab-airflow-dag-processor.container,ailab-airflow-triggerer.container,ailab-airflow-dags.volume,ailab-airflow-logs.volume,ailab-pipelines.network"
-    [dashboard]="ailab-dashboard.container,ailab-dashboard-app.volume,ailab-dashboard.network"
-    [monitoring]="ailab-prometheus.container,ailab-loki.container,ailab-grafana.container,ailab-prometheus-data.volume,ailab-loki-data.volume,ailab-grafana-data.volume,ailab-monitoring.network"
-    [monitoring-agent]="ailab-node-exporter.container,ailab-cadvisor.container,ailab-alloy.container,ailab-gpu-exporter.container,ailab-alloy-data.volume,ailab-agent.network"
-)
-
 declare -A STACK_VOLUMES=(
     [postgres]="ailab-postgres-data,ailab-pgadmin-data"
     [object-storage]="ailab-garage-data,ailab-garage-meta"
@@ -212,10 +200,9 @@ declare -A STACK_IMAGES=(
     [monitoring-agent]="quay.io/prometheus/node-exporter:v1.13.1,ghcr.io/google/cadvisor:v0.61.1,docker.io/grafana/alloy:v1.22.0"
 )
 
-# Config files an install script copies into ~/.config/containers/systemd/
-# (beyond the quadlets themselves). Removed by destroy_stack. Stacks that seed
-# their config into a volume instead (dashboard) have no entry
-# here.
+# Config files an install script copies into the stack's compose folder.
+# Removed by destroy_stack. Stacks that seed their config into a volume
+# instead (dashboard) have no entry here.
 declare -A STACK_CONFIG_FILES=(
     [postgres]="pgadmin-servers.json"
     [object-storage]="garage.toml"
@@ -227,8 +214,8 @@ declare -A STACK_CONFIG_FILES=(
     [monitoring-agent]="config.alloy"
 )
 
-# Helper images pulled by install scripts (not by any quadlet) for one-shot
-# volume seeding. Removed by reset.sh.
+# Helper images pulled by install scripts (not by any compose file) for
+# one-shot volume seeding. Removed by reset.sh.
 # rclone checks an external S3 provider (lib-s3.sh).
 RCLONE_IMAGE="docker.io/rclone/rclone:1.76.0"
 HELPER_IMAGES=("docker.io/library/alpine:3.24.4" "$RCLONE_IMAGE"
@@ -452,9 +439,6 @@ declare -A SERVICE_UFW_PORTS=(
 # Published but with no password: never opened to everyone. Between servers the
 # server list opens them to the other server's address only (lib-placement.sh).
 SERVICE_UFW_EXEMPT=(ailab-prometheus.service ailab-loki.service ailab-node-exporter.service ailab-cadvisor.service)
-
-# Unused since Podman support was removed; the data goes in the next step.
-declare -A STACK_RUNTIMES=()
 
 # ──────────────────────────────────────────────────────────────
 # Stack files — scripts/stacks/<stack>.sh, one per stack that isn't above.
@@ -1286,7 +1270,7 @@ runtime_status() {
 runtime_problem() {
     if ! runtime_chosen; then
         echo "No container runtime is set up for this project yet."
-        echo "Set one up: ./ai-engineering-lab.sh → Container runtime → Set up runtime (or ./scripts/setup-docker.sh)."
+        echo "Set one up: ./ai-engineering-lab.sh → Container runtime → Set up Docker (or ./scripts/setup-docker.sh)."
         return
     fi
     if runtime_unsupported; then
@@ -1333,7 +1317,7 @@ refuse_podman_record() {
 exit_if_no_runtime() {
     if ! runtime_chosen && ! runtime_installed; then
         ui_warning "No container runtime is set up, so no stacks are installed — nothing to $1."
-        echo "    Set one up first: ./ai-engineering-lab.sh → Container runtime → Set up runtime."
+        echo "    Set one up first: ./ai-engineering-lab.sh → Container runtime → Set up Docker."
         exit 0
     fi
     require_runtime
@@ -1665,19 +1649,14 @@ ensure_stack_volumes() {
 }
 
 # Copy a stack's STACK_CONFIG_FILES from configs/<stack>/ into its config dir
-# (stack_config_dir). A "<name>.docker.<ext>" file, when there is one, is
-# copied as "<name>.<ext>" instead. Needs PROJECT_DIR set by the caller.
+# (stack_config_dir). Needs PROJECT_DIR set by the caller.
 copy_stack_config_files() {
-    local stack="$1" f src docker_src dir
+    local stack="$1" f src dir
     local -a files
     dir="$(stack_config_dir "$stack")"
     IFS=',' read -ra files <<< "${STACK_CONFIG_FILES[$stack]:-}"
     for f in "${files[@]}"; do
         src="$PROJECT_DIR/configs/$stack/$f"
-        docker_src="$PROJECT_DIR/configs/$stack/${f%.*}.docker.${f##*.}"
-        if [ -f "$docker_src" ]; then
-            src="$docker_src"
-        fi
         cp "$src" "$dir/$f"
     done
     # Files made from this server's setup, not shipped: rewritten here so an

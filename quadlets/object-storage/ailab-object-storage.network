@@ -1,7 +1,0 @@
-# Managed by ai-engineering-lab: ailab-object-storage.network
-[Network]
-NetworkName=ailab-object-storage
-Driver=bridge
-
-[Install]
-WantedBy=default.target

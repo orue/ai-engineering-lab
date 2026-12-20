@@ -1,7 +1,0 @@
-# Managed by ai-engineering-lab: ailab-open-webui.network
-[Network]
-NetworkName=ailab-open-webui
-Driver=bridge
-
-[Install]
-WantedBy=default.target

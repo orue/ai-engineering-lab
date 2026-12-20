@@ -26,7 +26,6 @@ STACK_GPU["metabase"]=none
 # Install
 STACK_DESCRIPTIONS["metabase"]="Charts and dashboards over your data"
 STACK_SERVICES["metabase"]="ailab-metabase.service"
-STACK_QUADLETS["metabase"]="ailab-metabase.container,ailab-metabase-plugins.volume,ailab-metabase.network"
 STACK_VOLUMES["metabase"]="ailab-metabase-plugins"
 # Networks the stack owns (its compose files' non-external "name:" values; never ailab-net).
 STACK_NETWORKS["metabase"]="ailab-metabase"

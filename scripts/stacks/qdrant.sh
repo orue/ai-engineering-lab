@@ -17,7 +17,6 @@ STACK_WEB_UI["qdrant"]="ailab-qdrant.service"
 
 # What gets installed
 STACK_SERVICES["qdrant"]="ailab-qdrant.service"
-STACK_QUADLETS["qdrant"]="ailab-qdrant.container,ailab-qdrant-data.volume,ailab-qdrant.network"
 STACK_VOLUMES["qdrant"]="ailab-qdrant-data"
 # Networks the stack owns (its compose files' non-external "name:" values; never ailab-net).
 STACK_NETWORKS["qdrant"]="ailab-qdrant"
