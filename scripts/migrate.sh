@@ -196,7 +196,7 @@ verify_ssh() {
 # without a terminal, so "needs-sudo" (rootful Docker, user not in the docker group)
 # can't work either: sudo has nobody to ask for a password.
 verify_destination_runtime() {
-    local probe line status=""
+    local probe line status="" rt_name="" ps_out
     echo -e "Checking Docker on ${CYAN}${DEST_SERVER_NAME}${NC}..."
     if ! probe=$(server_ssh "$DEST_SERVER_NAME" "cd '${REMOTE_PROJECT_DIR}' && ./scripts/servers.sh --probe" </dev/null 2>/dev/null); then
         ui_error "Cannot check the container runtime on ${DEST_SERVER_NAME}."
@@ -205,12 +205,24 @@ verify_destination_runtime() {
     fi
     while IFS= read -r line; do
         case "$line" in
-            "runtime "*) read -r _ status _ <<< "$line" ;;
+            "runtime "*) read -r _ status rt_name _ <<< "$line" ;;
         esac
     done <<< "$probe"
     if [ "$status" != "ok" ]; then
         ui_error "Docker isn't ready on ${DEST_SERVER_NAME} (runtime status: ${status:-unknown})."
         echo "    Set it up there (./scripts/setup-docker.sh), then try again. Nothing was stopped."
+        exit 1
+    fi
+    if [ "$rt_name" != "docker" ]; then
+        ui_error "${DEST_SERVER_NAME} doesn't run Docker (it runs: ${rt_name:-unknown})."
+        echo "    Update the repository there (git pull) and move it to Docker, then try again. Nothing was stopped."
+        exit 1
+    fi
+    # "ok" only says the socket exists; ask the daemon.
+    if ! ps_out=$(server_ssh "$DEST_SERVER_NAME" "cd '${REMOTE_PROJECT_DIR}' && source scripts/lib-ai-engineering-lab.sh >/dev/null && engine ps -q" </dev/null 2>&1); then
+        ui_error "Docker on ${DEST_SERVER_NAME} doesn't answer."
+        [ -n "$ps_out" ] && echo "    ${ps_out##*$'\n'}"
+        echo "    Nothing was stopped."
         exit 1
     fi
     echo -e "  ${GREEN}✓${NC} Docker is ready on ${DEST_SERVER_NAME}"

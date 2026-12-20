@@ -99,6 +99,22 @@ if [ "$HAVE_RUNTIME" = true ]; then
     fi
 fi
 
+# --- Never act on Podman through a docker socket ---
+# A leftover DOCKER_HOST or a docker socket that links to Podman's would make
+# every removal below delete Podman's data.
+if [ "$RUNTIME_OK" = true ] && engine_is_podman; then
+    if [ "$dry_run" = true ]; then
+        ui_warning "The docker command on this server talks to Podman, not Docker."
+        echo "    A real reset would refuse to run. Nothing is listed below."
+        RUNTIME_OK=false
+    else
+        ui_error "The docker command on this server talks to Podman, not Docker."
+        echo "    Removing would delete Podman's containers and volumes. Check DOCKER_HOST and"
+        echo "    /var/run/docker.sock, then try again. Nothing was removed."
+        exit 1
+    fi
+fi
+
 # --- Leftovers of stacks this project no longer has ---
 # Their deployed definitions and what those created; the stack inventory
 # below can't see them. See collect_leftovers in lib-ai-engineering-lab.sh.

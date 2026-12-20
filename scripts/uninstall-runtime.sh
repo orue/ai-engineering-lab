@@ -49,7 +49,21 @@ refuse_podman_record
 # Act as Docker in this process only (the record isn't changed until the end).
 AI_ENGINEERING_LAB_RUNTIME="docker"
 DOCKER_MODE=$(detect_docker_mode)
+# Only Docker's own socket may be used: a DOCKER_HOST the lab didn't set (a
+# Podman socket left from an earlier setup) would send the removal to Podman.
+# Rootless Docker sets its own socket again in apply_runtime_settings.
+if [ -n "$AI_ENGINEERING_LAB_FOREIGN_DOCKER_HOST" ] && [ "${DOCKER_HOST:-}" = "$AI_ENGINEERING_LAB_FOREIGN_DOCKER_HOST" ]; then
+    unset DOCKER_HOST
+fi
 apply_runtime_settings
+
+# Even then, a docker socket that links to Podman's reaches Podman.
+if engine_is_podman; then
+    ui_error "The docker command on this server talks to Podman, not Docker."
+    echo "    Removing Docker would delete Podman's containers and volumes. Fix /var/run/docker.sock"
+    echo "    (or the docker command) first. Nothing was changed."
+    [ "$mode" = "verify" ] || exit 1
+fi
 
 # ──────────────────────────────────────────────────────────────
 # Logging and the action plan
@@ -164,6 +178,10 @@ plan_stop() {
 }
 
 docker_prune_all() {
+    if engine_is_podman; then
+        echo "The docker command talks to Podman; not removing anything" >&2
+        return 1
+    fi
     engine info &>/dev/null || { echo "Docker daemon not reachable; skipping prune"; return 0; }
     local ids
     ids=$(engine ps -aq)
@@ -286,6 +304,16 @@ plan_files() {
 # unpacked from a release (e.g. /usr/local/bin/docker) — plus its files under
 # the same prefix: bin, libexec, systemd units and generators, tmpfiles, man
 # pages and completions named <runtime>*. Files a package owns are skipped.
+foreign_candidates() {
+    # A docker command no installed Docker answers to (a symlink to Podman's
+    # binary, say) isn't Docker's: only dockerd is searched then.
+    if command -v "$rt" &>/dev/null && ! runtime_installed; then
+        type -aP "${rt}d" 2>/dev/null || true
+    else
+        type -aP "$rt" "${rt}d" 2>/dev/null || true
+    fi
+}
+
 foreign_install_files() {
     local b prefix f
     local -a found=()
@@ -299,7 +327,7 @@ foreign_install_files() {
             [ -n "$f" ] && [ -z "${seen[$f]:-}" ] && { seen["$f"]=1; found+=("$f"); }
         done < <(find "$prefix"/{bin,sbin,libexec,lib/systemd,lib/tmpfiles.d,share/man,share/bash-completion,share/zsh,share/fish} \
                     -maxdepth 3 -name "${rt}*" 2>/dev/null || true)
-    done < <(type -aP "$rt" "${rt}d" 2>/dev/null || true)
+    done < <(foreign_candidates)
     [ ${#found[@]} -gt 0 ] || return 0
     # One dpkg call for all of them; keep only the ones no package owns.
     local -A owned=()

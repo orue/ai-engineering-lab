@@ -1380,6 +1380,16 @@ engine() {
     fi
 }
 
+# Is the server behind `engine` Podman (a leftover DOCKER_HOST, or a docker
+# socket that links to Podman's)? True only when it answers and a server
+# component is named "Podman Engine"; an unanswered query is not Podman.
+# Call it before anything that removes containers or prunes.
+engine_is_podman() {
+    local out
+    out=$(engine version --format '{{range .Server.Components}}{{.Name}}{{"\n"}}{{end}}' 2>/dev/null) || return 1
+    [[ "$out" == *"Podman Engine"* ]]
+}
+
 # Directory a stack's config files (garage.toml, ...) go in.
 stack_config_dir() { echo "$COMPOSE_DEPLOY_DIR/$1"; }
 

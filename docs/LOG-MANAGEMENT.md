@@ -39,31 +39,22 @@ Vacuuming the system journal (rootful) removes old logs of the whole system, not
 ### By size — keep only the most recent logs up to a size limit
 
 ```bash
-# Rootful
+# Rootful and rootless (the journal files are root-owned, so --user can't delete them)
 sudo journalctl --vacuum-size=500M
-
-# Rootless
-journalctl --user --vacuum-size=500M
 ```
 
 ### By time — remove logs older than a duration
 
 ```bash
-# Rootful
+# Rootful and rootless (the journal files are root-owned, so --user can't delete them)
 sudo journalctl --vacuum-time=30d
-
-# Rootless
-journalctl --user --vacuum-time=30d
 ```
 
 ### By number of files
 
 ```bash
-# Rootful
+# Rootful and rootless (the journal files are root-owned, so --user can't delete them)
 sudo journalctl --vacuum-files=5
-
-# Rootless
-journalctl --user --vacuum-files=5
 ```
 
 ## Limiting Log Growth
@@ -94,7 +85,7 @@ sudo systemctl restart systemd-journald
 
 Add a cron job or systemd timer to vacuum logs regularly. Each job runs weekly and keeps the last 500MB.
 
-Rootful: edit root's crontab.
+Edit root's crontab, for rootful and rootless alike (`journalctl --user --vacuum-*` can't delete the root-owned journal files).
 
 ```bash
 sudo crontab -e
@@ -102,16 +93,6 @@ sudo crontab -e
 
 ```
 0 3 * * 0 journalctl --vacuum-size=500M
-```
-
-Rootless: edit your own crontab.
-
-```bash
-crontab -e
-```
-
-```
-0 3 * * 0 journalctl --user --vacuum-size=500M
 ```
 
 ## Per-Container Log Filtering

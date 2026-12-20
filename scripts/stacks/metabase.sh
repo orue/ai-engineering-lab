@@ -39,7 +39,7 @@ SERVICE_UFW_PORTS["ailab-metabase.service"]="3002/tcp"
 CROSS_CALLS+=("metabase postgres 5432")
 
 # metabase.env, in <dir>: the app database settings, made from .env on every
-# install and update (the shipped file is an empty template). Read by the
+# install and update (the shipped file is an empty template). Read by
 # Docker as an environment file, never sourced.
 write_metabase_env() {
     local f="$1/metabase.env" g=get_env_value pg
