@@ -41,6 +41,9 @@ done
 
 # Stack data is defined in lib-ai-engineering-lab.sh (single source of truth)
 
+# A conf that still records Podman: stop before anything is restored.
+refuse_podman_record
+
 ui_header "AI-LAB — Restore"
 
 # --- Prerequisites ---
@@ -264,10 +267,36 @@ restore_stack() {
     fi
 }
 
+# After the conf is restored: keep this server's own RUNTIME and DOCKER_MODE.
+# With none recorded, a restored Podman record (and its DOCKER_MODE) is dropped.
+# Usage: keep_runtime_record <own runtime> <own docker mode>
+keep_runtime_record() {
+    local own_runtime="$1" own_mode="$2" restored
+    restored=$(get_config_value RUNTIME 2>/dev/null || true)
+    if [ -n "$own_runtime" ]; then
+        set_config_value RUNTIME "$own_runtime"
+        if [ -n "$own_mode" ]; then
+            set_config_value DOCKER_MODE "$own_mode"
+        elif [ "$restored" = podman ]; then
+            unset_config_value DOCKER_MODE
+        fi
+    elif [ "$restored" = podman ]; then
+        unset_config_value RUNTIME
+        unset_config_value DOCKER_MODE
+    fi
+    if [ "$restored" = podman ]; then
+        ui_warning "The backup recorded Podman, which is no longer supported; that record was not restored."
+    fi
+}
+
 # Put back the settings archive. Only the four known files are accepted, and
 # each goes to its fixed place, whatever the archive says.
 restore_state() {
     local backup_path="$1" archive="$1/$BACKUP_STATE_ARCHIVE" tmp entry name path stamp n=0
+    # This server's own runtime record, which the backup's conf must not replace.
+    local own_runtime own_mode
+    own_runtime=$(get_config_value RUNTIME 2>/dev/null || true)
+    own_mode=$(get_config_value DOCKER_MODE 2>/dev/null || true)
     if [ ! -f "$archive" ]; then
         ui_error "This backup has no settings archive ($BACKUP_STATE_ARCHIVE)."
         echo "  It was made with BACKUP_STATE=no, or by an older version."
@@ -300,6 +329,7 @@ restore_state() {
             echo -e "  ${DIM}Kept the current file as $path.before-restore-$stamp${NC}"
         fi
         (umask 077 && cp "$tmp/state/$name" "$path") || { rm -rf "$tmp"; return 1; }
+        [ "$name" != conf ] || keep_runtime_record "$own_runtime" "$own_mode"
         ui_success "$path"
         n=$((n + 1))
     done

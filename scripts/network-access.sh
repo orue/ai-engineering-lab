@@ -22,6 +22,8 @@ case "$action" in
 esac
 
 load_config 2>/dev/null || true
+# A conf that still records Podman: stop before anything changes (status stays open).
+[ "$action" = status ] || refuse_podman_record
 ensure_server_profile || { ui_error "Couldn't scan this server."; exit 1; }
 
 describe() {

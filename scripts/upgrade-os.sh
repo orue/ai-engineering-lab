@@ -28,6 +28,9 @@ while [ $# -gt 0 ]; do
     shift
 done
 
+# A conf that still records Podman: stop before the release upgrade starts.
+refuse_podman_record
+
 RELEASE_UPGRADES="/etc/update-manager/release-upgrades"
 MIN_FREE_GB=5
 

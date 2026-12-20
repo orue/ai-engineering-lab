@@ -25,6 +25,9 @@ case "$ACTION" in
     *) echo "Unknown action: $ACTION"; exit 1 ;;
 esac
 
+# A conf that still records Podman: stop before the timer changes (status and disable stay open).
+case "$ACTION" in enable|apply) refuse_podman_record ;; esac
+
 ui_header "AI-LAB — Backup schedule"
 
 if ! command -v systemctl &>/dev/null; then

@@ -123,7 +123,7 @@ Under rootful Docker:
 
 ## Servers that ran Podman
 
-Podman is no longer supported. A server whose `.ai-engineering-lab.conf` still says `RUNTIME=podman` shows "Podman is no longer supported" in the header, and the scripts stop. To move it to Docker, go back to commit `eb1a132` (the last one that has Podman support), run `./scripts/switch-runtime.sh` to move the stacks and their data to Docker, then `git pull` the current version and run `./scripts/update.sh`. Back up first (`./scripts/backup.sh`).
+Podman is no longer supported. A server whose `.ai-engineering-lab.conf` still says `RUNTIME=podman` shows "Podman is no longer supported" in the header, and the scripts that act on stacks or Docker, or upgrade the OS, stop. `restore.sh --state` keeps the server's own runtime record and drops a Podman one from the backup. To move it to Docker, go back to commit `eb1a132` (the last one that has Podman support), run `./scripts/switch-runtime.sh` to move the stacks and their data to Docker, then `git pull` the current version and run `./scripts/update.sh`. Back up first (`./scripts/backup.sh`).
 
 ## Troubleshooting
 

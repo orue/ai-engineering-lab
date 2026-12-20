@@ -1140,6 +1140,50 @@ servers"
     assert_equal "$(cat "$(env_file)")" "POSTGRES_PASSWORD=hunter2"
 }
 
+# A settings archive whose conf holds the given lines.
+state_archive_with_conf() {
+    local src="$BATS_TEST_TMPDIR/state-src" dir
+    dir="$(backups)/$TIMESTAMP"
+    mkdir -p "$src/state" "$dir"
+    printf '%s\n' "$@" > "$src/state/conf"
+    tar czf "$dir/state.tar.gz" -C "$src" state
+}
+
+@test "state: restoring a conf with RUNTIME=podman keeps this server's RUNTIME and DOCKER_MODE" {
+    server
+    state_archive_with_conf 'RUNTIME="podman"' 'DOCKER_MODE="rootful"' 'DEPLOYMENT_MODE="multi"'
+    run restore --state --from "$(backups)/$TIMESTAMP" --yes
+    assert_success
+    assert_file_contains "$(conf_file)" 'RUNTIME="docker"'
+    assert_file_contains "$(conf_file)" 'DOCKER_MODE="rootless"'
+    assert_file_contains "$(conf_file)" 'DEPLOYMENT_MODE="multi"'
+    run grep -c podman "$(conf_file)"
+    assert_output 0
+}
+
+@test "state: a server with no RUNTIME stays without one after restoring RUNTIME=podman" {
+    server
+    : > "$(conf_file)"
+    write_conf 'DEPLOYMENT_MODE="single"'
+    state_archive_with_conf 'RUNTIME="podman"' 'DEPLOYMENT_MODE="multi"'
+    run restore --state --from "$(backups)/$TIMESTAMP" --yes
+    assert_success
+    assert_file_contains "$(conf_file)" 'DEPLOYMENT_MODE="multi"'
+    run grep -c '^RUNTIME=' "$(conf_file)"
+    assert_output 0
+}
+
+@test "state: a server with no RUNTIME gets RUNTIME=docker from a restored conf" {
+    server
+    : > "$(conf_file)"
+    write_conf 'DEPLOYMENT_MODE="single"'
+    state_archive_with_conf 'RUNTIME="docker"' 'DEPLOYMENT_MODE="multi"'
+    run restore --state --from "$(backups)/$TIMESTAMP" --yes
+    assert_success
+    assert_file_contains "$(conf_file)" 'RUNTIME="docker"'
+    assert_file_contains "$(conf_file)" 'DEPLOYMENT_MODE="multi"'
+}
+
 # ── PostgreSQL dump ───────────────────────────────────────────
 
 @test "pg dump: a SQL dump of the running database goes in the backup" {

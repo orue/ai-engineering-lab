@@ -169,3 +169,49 @@ refute_changes() {
     run run_script uninstall-runtime.sh
     assert_equal "$(snapshot)" "$before"
 }
+
+# Every script that changes something, with arguments that get it past its
+# option parsing, so a usage error can't stand in for the guard.
+GUARDED_SCRIPTS=(
+    "restore.sh --all --from BACKUP --yes"
+    "restore.sh --state --from BACKUP --yes"
+    "migrate.sh"
+    "upgrade.sh"
+    "start-fresh.sh --yes --keep-data"
+    "update-runtime.sh --update"
+    "upgrade-os.sh --lts"
+    "network-access.sh set 127.0.0.1"
+    "backup-schedule.sh enable"
+    "backup-schedule.sh apply"
+    "install-postgres.sh"
+)
+
+@test "every changing script refuses RUNTIME=podman and changes nothing" {
+    local backup="$BATS_TEST_TMPDIR/backup" entry before
+    mkdir -p "$backup"
+    stub do-release-upgrade
+    before=$(snapshot)
+    for entry in "${GUARDED_SCRIPTS[@]}"; do
+        local -a words
+        read -ra words <<< "${entry//BACKUP/$backup}"
+        run run_script "${words[@]}"
+        [ "$status" -eq 1 ] || _fail "$entry: expected status 1, got $status" "output: $output"
+        [[ "$output" == *"Podman is no longer supported"* ]] \
+            || _fail "$entry: no 'Podman is no longer supported' in the output" "output: $output"
+        refute_changes || _fail "$entry: changed the host"
+        refute_called "do-release-upgrade" || _fail "$entry: ran do-release-upgrade"
+        [ "$(snapshot)" = "$before" ] || _fail "$entry: changed files under HOME"
+    done
+}
+
+@test "network-access.sh status and backup-schedule.sh status/disable aren't refused" {
+    local entry
+    for entry in "network-access.sh status" "backup-schedule.sh status" \
+        "backup-schedule.sh disable"; do
+        local -a words
+        read -ra words <<< "$entry"
+        run run_script "${words[@]}"
+        [[ "$output" != *"Podman is no longer supported"* ]] \
+            || _fail "$entry: was refused" "output: $output"
+    done
+}
