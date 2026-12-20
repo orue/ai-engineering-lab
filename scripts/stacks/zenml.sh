@@ -47,7 +47,7 @@ CROSS_CALLS+=("zenml object-storage 3900" "jupyter zenml 8237")
 
 # zenml.env, in <dir>: what the container reads, made from .env on every
 # install and update (the shipped file is an empty template). Edit .env, not
-# this file. Read by the runtimes as an environment file, never sourced.
+# this file. Read by Docker as an environment file, never sourced.
 write_zenml_env() {
     local f="$1/zenml.env" g=get_env_value
     env_has ZENML_SECRETS_KEY || { : > "$f"; return 0; }  # not set up yet: install-zenml.sh does it

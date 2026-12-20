@@ -48,7 +48,7 @@ CROSS_CALLS+=("mlflow postgres 5432" "mlflow object-storage 3900" "jupyter mlflo
 
 # mlflow.env, in <dir>: what the container reads, made from .env on every
 # install and update (the shipped file is an empty template). Edit .env, not
-# this file. Read by the runtimes as an environment file, never sourced.
+# this file. Read by Docker as an environment file, never sourced.
 write_mlflow_env() {
     local f="$1/mlflow.env" g=get_env_value pg style hosts name extra
     env_has MLFLOW_DB_PASSWORD || { : > "$f"; return 0; }  # not set up yet: install-mlflow.sh does it

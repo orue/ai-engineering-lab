@@ -47,7 +47,6 @@ apply_publish_address() {
     check_publish_address || return 1
     addr=$(publish_address)
     sed -i -E \
-        -e "s/^PublishPort=([0-9]+:[0-9]+)\$/PublishPort=$addr:\\1/" \
         -e "s/^([[:space:]]*- )\"([0-9]+:[0-9]+)\"\$/\\1\"$addr:\\2\"/" "$@"
 }
 
@@ -129,7 +128,8 @@ access_hint() {
             if [ "$exposure" = public ]; then
                 ui_warning "Ports are published on every interface of a server that may face the internet."
                 echo "    Restrict them: menu → Network access"
-                echo "    UFW doesn't stop this: Docker's published ports bypass it."
+                [ "$DOCKER_MODE" = rootless ] \
+                    || echo "    UFW doesn't stop this: Docker's published ports bypass it."
             fi ;;
         *) echo "  Ports answer on $addr only: use that address instead of localhost." ;;
     esac

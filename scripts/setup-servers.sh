@@ -15,8 +15,6 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-# shellcheck disable=SC2034  # read by the library's install helpers
-
 source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 
 # --- Helpers ---

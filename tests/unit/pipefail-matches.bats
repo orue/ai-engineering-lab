@@ -94,10 +94,10 @@ big_output() {  # big_output <name> <first line> [exit status]
     [ "$status" -ne 0 ]
 }
 
-# The library's own checks. gpu_ready is run with the Docker branch forced and
+# The library's own checks. gpu_ready is run with
 # `engine` pointed at a stub.
 gpu_ready_docker() {
-    lib 'gpu_present() { return 0; }; is_docker() { return 0; }; engine() { engine_stub "$@"; }; gpu_ready'
+    lib 'gpu_present() { return 0; }; engine() { engine_stub "$@"; }; gpu_ready'
 }
 
 @test "gpu_ready: sees nvidia on the first line of a large output" {

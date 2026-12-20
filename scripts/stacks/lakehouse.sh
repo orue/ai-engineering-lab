@@ -69,7 +69,7 @@ LAKEHOUSE_SPARK_JARS=(
 
 # lakekeeper.env and lakehouse-s3.env, in <dir>: the settings made from .env on
 # every install and update (the shipped files are empty templates). Read by
-# the runtimes as environment files, never sourced, and never mounted, so
+# Docker as environment files, never sourced, and never mounted, so
 # they stay private to the lab user.
 #   lakekeeper.env     Lakekeeper's database and the key it encrypts the
 #                      warehouse's S3 key with

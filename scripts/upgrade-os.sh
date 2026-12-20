@@ -92,9 +92,8 @@ finish_upgrade() {
         echo
     fi
 
-    if ! runtime_chosen; then
-        :   # no runtime set up for this project; nothing to update
-    else
+    # With no runtime set up for this project there is nothing to update.
+    if runtime_chosen; then
         if runtime_installed; then
             echo -e "${CYAN}Updating Docker...${NC}"
             "$SCRIPT_DIR/update-runtime.sh" --update --yes \

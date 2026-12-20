@@ -192,6 +192,31 @@ verify_ssh() {
     echo
 }
 
+# The destination must run Docker the SSH user can reach. The remote commands run
+# without a terminal, so "needs-sudo" (rootful Docker, user not in the docker group)
+# can't work either: sudo has nobody to ask for a password.
+verify_destination_runtime() {
+    local probe line status=""
+    echo -e "Checking Docker on ${CYAN}${DEST_SERVER_NAME}${NC}..."
+    if ! probe=$(server_ssh "$DEST_SERVER_NAME" "cd '${REMOTE_PROJECT_DIR}' && ./scripts/servers.sh --probe" </dev/null 2>/dev/null); then
+        ui_error "Cannot check the container runtime on ${DEST_SERVER_NAME}."
+        echo "    Update the repository there (git pull), then try again. Nothing was stopped."
+        exit 1
+    fi
+    while IFS= read -r line; do
+        case "$line" in
+            "runtime "*) read -r _ status _ <<< "$line" ;;
+        esac
+    done <<< "$probe"
+    if [ "$status" != "ok" ]; then
+        ui_error "Docker isn't ready on ${DEST_SERVER_NAME} (runtime status: ${status:-unknown})."
+        echo "    Set it up there (./scripts/setup-docker.sh), then try again. Nothing was stopped."
+        exit 1
+    fi
+    echo -e "  ${GREEN}✓${NC} Docker is ready on ${DEST_SERVER_NAME}"
+    echo
+}
+
 # --- Confirmation ---
 
 confirm_migration() {
@@ -305,6 +330,7 @@ check_migrate_prerequisites
 select_stack
 select_destination
 verify_ssh
+verify_destination_runtime
 confirm_migration
 
 stop_source_stack

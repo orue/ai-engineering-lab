@@ -163,7 +163,7 @@ echo
 
 echo -e "${CYAN}[7/8] Recording runtime in $(basename "$AI_ENGINEERING_LAB_CONF")...${NC}"
 mkdir -p "$AI_ENGINEERING_LAB_SETTINGS_DIR"
-record_runtime_setup docker "$mode"
+record_runtime_setup "$mode"
 ui_success "RUNTIME=docker, DOCKER_MODE=$mode"
 echo
 
@@ -184,6 +184,8 @@ echo
 if engine run --rm docker.io/library/hello-world; then
     echo
     ui_success "Test passed"
+    # The install works, so a removal that failed verification earlier no longer applies.
+    unset_state RUNTIME_REMOVAL_INCOMPLETE
 else
     echo
     ui_error "Test failed — check the output above"

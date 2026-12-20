@@ -341,10 +341,13 @@ collect_header_info() {
     esac
 
     # Runtime: Docker with its status dot, version and mode; empty before
-    # setup. A missing Docker says "not installed".
+    # setup. A missing Docker says "not installed"; an old RUNTIME=podman record
+    # says "Podman (unsupported)" in red.
     HI_RT_TEXT="" HI_RT_DOT="" HI_RT_MODE=""
     runtime_chosen || return 0
-    if runtime_installed; then
+    if runtime_unsupported; then
+        HI_RT_TEXT="Podman (unsupported)" HI_RT_DOT="$RED"
+    elif runtime_installed; then
         HI_RT_TEXT="Docker $(runtime_version)"
         if [ "$RT_STATUS" = ok ] && [ "$STATES_KNOWN" = true ]; then HI_RT_DOT="$GREEN"
         else HI_RT_DOT="$YELLOW"; fi   # installed but not reachable: Checks says why
@@ -444,7 +447,7 @@ hv_runtime() {
     if ! _rt_fits && [[ "$text" =~ ^(.*\ [0-9]+\.[0-9]+)\.[0-9]+$ ]]; then text="${BASH_REMATCH[1]}"; fi
     hseg "$HI_RT_DOT" "$G_DOT "
     hseg "$BOLD" "$text"
-    [ -n "$mode" ] && hseg "" " $mode"
+    if [ -n "$mode" ]; then hseg "" " $mode"; fi
 }
 
 # One labeled row exactly <width> columns wide. Result in ROW_TEXT.
@@ -751,7 +754,7 @@ restore_terminal() {
 # calls default_int_trap when it's done.
 default_int_trap() { trap 'exit 130' INT; }
 
-# Is the active runtime set up and installed?
+# Is the recorded runtime set up and installed?
 runtime_in_use() { runtime_chosen && runtime_installed; }
 
 # Checks for what is installed or configured, with a hint for each problem.
@@ -1778,10 +1781,11 @@ rt_check_menu() {
         ui_warning "No runtime is set up yet. Choose \"Set up Docker\"."
         return 0
     fi
-    echo -e "  Runtime: ${BOLD}$(runtime_label)${NC}"
-    echo
+    runtime_unsupported || { echo -e "  Runtime: ${BOLD}$(runtime_label)${NC}"; echo; }
     check_prerequisites || true
     echo
+    # RUNTIME=podman can't be repaired here: the problem above says what to do.
+    runtime_unsupported && return 0
     if ui_confirm "Run the Docker setup script to repair it?"; then
         run_runtime_setup "$DOCKER_MODE"
     fi
@@ -2142,7 +2146,7 @@ MENU=(
 # recorded (or when the recorded Docker is missing), the runtime's upkeep after.
 menu_entry_shown() {
     case "$1" in
-        rt_setup) ! runtime_chosen || ! runtime_installed ;;
+        rt_setup) ! runtime_unsupported && { ! runtime_chosen || ! runtime_installed; } ;;
         rt_check|rt_update) runtime_chosen ;;
         rt_remove) runtime_removable ;;
         sync_servers|manage_servers) [ "${DEPLOYMENT_MODE:-}" = multi ] ;;

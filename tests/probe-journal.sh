@@ -4,7 +4,7 @@
 #
 # Usage: ./tests/probe-journal.sh
 #
-# Starts two throwaway containers (ailab-probe-*) on the active runtime and
+# Starts two throwaway containers (ailab-probe-*) on the recorded runtime and
 # removes them again. Changes nothing else.
 set -euo pipefail
 

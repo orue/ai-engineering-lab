@@ -152,3 +152,33 @@ profile() {
     assert_success
     assert_file_contains "$(env_file)" 'PGADMIN_DEFAULT_EMAIL=me@example.org'
 }
+
+# ── access_hint: the UFW note ─────────────────────────────────
+
+# A public server publishing on every interface, with Docker in <mode>.
+public_hint() {
+    profile public_ipv4=203.0.113.9
+    write_conf "DOCKER_MODE=\"$1\"" 'PUBLISH_ADDRESS="0.0.0.0"'
+    run lib 'access_hint'
+}
+
+@test "access_hint: rootful Docker on a public server says UFW doesn't stop it" {
+    public_hint rootful
+    assert_success
+    assert_output_contains "Ports are published on every interface"
+    assert_output_contains "UFW doesn't stop this"
+}
+
+@test "access_hint: rootless Docker on a public server doesn't say that, but still warns" {
+    public_hint rootless
+    assert_success
+    assert_output_contains "Ports are published on every interface"
+    refute_output_contains "UFW doesn't stop this"
+}
+
+@test "access_hint: a private server publishing on every interface says nothing about UFW" {
+    profile
+    write_conf 'DOCKER_MODE="rootful"' 'PUBLISH_ADDRESS="0.0.0.0"'
+    run lib 'access_hint'
+    refute_output_contains "UFW doesn't stop this"
+}

@@ -13,7 +13,7 @@
 #   --dry-run          List what would be removed and kept, then exit;
 #                      changes nothing
 #   --leftovers        Only remove what's left of stacks this project no
-#                      longer has (their units, containers, networks and
+#                      longer has (their containers, networks and
 #                      files); each of their volumes is asked about on its own
 #   --full             Also wipe ALL Docker data (docker system prune -a
 #                      --volumes), not just the lab's
@@ -21,8 +21,8 @@
 #                      lab-only reset, keeping settings and firewall rules,
 #                      and keeping the volumes of removed stacks)
 #   --wipe-settings    Back up, then delete .env and .ai-engineering-lab.conf (the
-#                      RUNTIME=/DOCKER_MODE= record is kept, since the
-#                      runtimes stay installed)
+#                      RUNTIME=/DOCKER_MODE= record is kept, since
+#                      Docker stays installed)
 #   --keep-settings    Keep .env and .ai-engineering-lab.conf (don't ask)
 #   --remove-firewall  Delete the UFW rules tagged "ai-engineering-lab:" (don't ask)
 #   --keep-firewall    Keep those UFW rules (don't ask)
@@ -79,8 +79,7 @@ HAVE_RUNTIME=false
 runtime_chosen && runtime_installed && HAVE_RUNTIME=true
 RT_NAME="Docker"
 
-
-# --- The active runtime has to answer ---
+# --- Docker has to answer ---
 # Otherwise its containers and volumes look absent: the definitions that point
 # at them would be deleted and the reset reported as complete.
 RUNTIME_OK=false
@@ -99,7 +98,6 @@ if [ "$HAVE_RUNTIME" = true ]; then
         exit 1
     fi
 fi
-
 
 # --- Leftovers of stacks this project no longer has ---
 # Their deployed definitions and what those created; the stack inventory
@@ -358,8 +356,8 @@ print_inventory() {
 print_keep() {
     echo -e "  ${BOLD}Kept${NC}"
     if runtime_chosen; then
-        echo "    Docker — its sockets and timers, and the RUNTIME= record"
-        echo -e "    ${DIM}To remove a runtime as well: Container runtime → Remove runtime${NC}"
+        echo "    Docker, and the RUNTIME= record"
+        echo -e "    ${DIM}To remove Docker as well: Container runtime → Remove runtime${NC}"
     fi
     command -v gum &>/dev/null && echo "    gum"
     [ -e "/var/lib/systemd/linger/${USER:-$(id -un)}" ] && echo "    Lingering for ${USER:-$(id -un)}"
@@ -434,7 +432,7 @@ status_timer_disable
 # Leftovers first, while their definitions still say what they created.
 clear_leftovers
 
-incomplete=()   # stacks on the active runtime with something left
+incomplete=()   # stacks on Docker with something left
 if [ "$HAVE_RUNTIME" = true ]; then
     for stack in "${to_reset[@]}"; do
         found_here=false
@@ -526,8 +524,8 @@ if [ "$wipe_settings" = true ]; then
         cp -p "$f" "$backup_dir/"
         rm -f "$f"
     done
-    # The runtimes stay installed, so their record stays: RUNTIME= is cleared
-    # only by removing the active runtime (Container runtime → Remove runtime).
+    # Docker stays installed, so its record stays: RUNTIME= is cleared
+    # only by removing Docker (Container runtime → Remove runtime).
     save_runtime_config
     ui_success "Settings backed up to $backup_dir and removed (kept the runtime record)"
 elif [ ${#settings_files[@]} -gt 0 ]; then

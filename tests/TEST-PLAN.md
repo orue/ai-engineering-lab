@@ -6,7 +6,7 @@ One chunk per session. Status is `todo` or `done`; take the first `todo`. **All 
 
 Unit tests here cover what stubs can show reliably: that the stack definitions agree, that settings files are edited correctly, and that code which deletes or restores data touches only what it should.
 
-They can't show that a stack starts or a restore works on a real server. Everything else, including the menu, install, update, setup, migration, runtime switch and uninstall, is tested [on a server](../CONTRIBUTING.md#testing-on-a-server). Don't add chunks for those without agreeing it first.
+They can't show that a stack starts or a restore works on a real server. Everything else, including the menu, install, update, setup, migration and uninstall, is tested [on a server](../CONTRIBUTING.md#testing-on-a-server). Don't add chunks for those without agreeing it first.
 
 ## Doing a chunk
 
@@ -57,7 +57,7 @@ They can't show that a stack starts or a restore works on a real server. Everyth
 ### 5. Destroy and reset
 
 - **Sources:** `scripts/destroy.sh`, `scripts/reset.sh`.
-- **Cover:** declined or mistyped confirmation changes nothing; `--dry-run` changes nothing; `--yes` keeps settings, firewall rules and leftover volumes; `--leftovers`; `--full`; parked stacks on the inactive runtime; blocked during an unfinished switch. `destroy-stack.bats` already covers how both scripts handle a stack that can't be fully removed.
+- **Cover:** declined or mistyped confirmation changes nothing; `--dry-run` changes nothing; `--yes` keeps settings, firewall rules and leftover volumes; `--leftovers`; `--full`. `destroy-stack.bats` already covers how both scripts handle a stack that can't be fully removed.
 
 ### 6. Backup and restore
 

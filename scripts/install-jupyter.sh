@@ -50,7 +50,7 @@ elif gpu_present; then
     ui_warning "An NVIDIA GPU is present but the container toolkit isn't set up: the image is built without PyTorch."
     echo "  $(gpu_setup_hint)"
 fi
-gpu_apply jupyter ailab-jupyter "$use_gpu"
+gpu_apply jupyter "$use_gpu"
 
 # The volume is created by the runtime owned by root; the notebook user
 # (uid 1000, gid 100) has to be able to write to it.

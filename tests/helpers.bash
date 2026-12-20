@@ -131,7 +131,7 @@ write_conf() { _append "$(conf_file)" "$@"; }
 write_env() { _append "$(env_file)" "$@"; }
 write_state() { _append "$(state_file)" "$@"; }
 
-# use_runtime docker [rootful|rootless] — record Docker as the active runtime
+# use_runtime docker [rootful|rootless] — record Docker as the runtime
 # and fake it as installed. systemctl and sockets are left to the test.
 use_runtime() {
     fake_runtime docker

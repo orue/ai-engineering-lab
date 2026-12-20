@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # start-fresh.sh — Remove every stack installed on this server, and the images
-# the lab pulled, then install the same stacks again. The container runtime stays
+# the lab pulled, then install the same stacks again. Docker stays
 # installed and active; settings (.env, .ai-engineering-lab.conf) are kept.
 #
 # Usage: ./scripts/start-fresh.sh [--dry-run] [--yes] [--keep-data | --delete-data] [--skip-backup]

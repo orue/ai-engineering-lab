@@ -26,7 +26,7 @@ refute_changes() {
         "apt-get" "systemctl disable" "systemctl stop" "systemctl start" \
         "systemctl enable" "systemctl restart" "systemctl mask" \
         "systemctl daemon-reload" "sudo"; do
-        refute_called "$call"
+        refute_called "$call" || return 1
     done
 }
 
@@ -59,10 +59,10 @@ refute_changes() {
     assert_output not-chosen
 }
 
-@test "runtime_problem says Podman is no longer supported and names switch-runtime.sh" {
+@test "runtime_problem says Podman is no longer supported and points to the steps in docs/CONTAINER-RUNTIME.md" {
     run lib 'runtime_problem'
     assert_output_contains "Podman is no longer supported"
-    assert_output_contains "switch-runtime.sh"
+    assert_output_contains "docs/CONTAINER-RUNTIME.md"
 }
 
 @test "require_runtime exits 1 with the message" {
@@ -93,8 +93,8 @@ refute_changes() {
     refute_called "docker ps"
 }
 
-@test "record_runtime_setup docker doesn't overwrite RUNTIME=podman" {
-    run lib 'record_runtime_setup docker rootless'
+@test "record_runtime_setup rootless doesn't overwrite RUNTIME=podman" {
+    run lib 'record_runtime_setup rootless'
     assert_file_contains "$(conf_file)" 'RUNTIME="podman"'
     run grep -c '^RUNTIME=' "$(conf_file)"
     assert_output 1
@@ -214,4 +214,15 @@ GUARDED_SCRIPTS=(
         [[ "$output" != *"Podman is no longer supported"* ]] \
             || _fail "$entry: was refused" "output: $output"
     done
+}
+
+@test "record_runtime_setup rootless records RUNTIME=docker and DOCKER_MODE=rootless" {
+    : > "$(conf_file)"
+    run lib 'record_runtime_setup rootless'
+    assert_success
+    run lib 'get_config_value RUNTIME; get_config_value DOCKER_MODE'
+    assert_output_contains "docker"
+    assert_output_contains "rootless"
+    run grep -c '^RUNTIME=' "$(conf_file)"
+    assert_output 1
 }

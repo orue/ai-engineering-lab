@@ -585,7 +585,7 @@ host_ram_mb() {
 declare -A SVC_STATE=()   # unit -> running | stopped | failed (absent = not installed)
 STATES_KNOWN=true         # false when the runtime can't be queried right now
 STATES_REASON=""          # why, when STATES_KNOWN=false
-RT_STATUS=""              # runtime_status of the active runtime
+RT_STATUS=""              # runtime_status of the recorded runtime
 
 all_service_units() {
     local stack svc
@@ -612,7 +612,7 @@ refresh_states() {
             return 0 ;;
         missing)
             STATES_KNOWN=false
-            STATES_REASON="Docker (the active runtime) isn't installed"
+            STATES_REASON="Docker (the recorded runtime) isn't installed"
             return 0 ;;
         unsupported)
             STATES_KNOWN=false
@@ -658,8 +658,8 @@ refresh_states() {
 # recorded as RUNTIME=docker in .ai-engineering-lab.conf by setup-docker.sh;
 # nothing guesses it from what's installed, and until setup runs
 # AI_ENGINEERING_LAB_RUNTIME is empty. A conf that still says RUNTIME=podman
-# is reported as `unsupported` (runtime_status, runtime_problem) and every
-# script that changes things stops on it.
+# is reported as `unsupported` (runtime_status, runtime_problem), and the
+# scripts that act on stacks or Docker, or upgrade the OS, stop on it.
 #
 # Stacks are compose projects (compose/<stack>/) named after the stack. A
 # "service" (e.g. ailab-postgres.service) is the container of the same stem;
@@ -919,12 +919,12 @@ _saved_runtime() {
     esac
 }
 
-# A runtime removal (uninstall-runtime.sh) can delete ~/.config/containers, where
-# .env and .ai-engineering-lab.conf live. It copies them here first and puts them back
-# right after; if it was killed in between, this puts back whatever is
-# missing (never overwriting) before the runtime record is read. A stashed
-# file that differs from the one in place moves to the backups folder, which
-# the next removal doesn't empty.
+# A runtime removal (uninstall-runtime.sh) copies .env and .ai-engineering-lab.conf
+# here first and puts them back right after, as a precaution; it also recovers
+# an older removal that deleted ~/.config/containers and was killed. This puts
+# back whatever is missing (never overwriting) before the runtime record is
+# read. A stashed file that differs from the one in place moves to the backups
+# folder, which the next removal doesn't empty.
 AI_ENGINEERING_LAB_SETTINGS_STASH="${XDG_STATE_HOME:-$HOME/.local/state}/ai-engineering-lab/runtime-removal"
 AI_ENGINEERING_LAB_SETTINGS_BACKUPS="${XDG_STATE_HOME:-$HOME/.local/state}/ai-engineering-lab/settings-backups"
 # Returns 1, keeping the stash, when a file can't be restored or backed up.
@@ -1214,10 +1214,10 @@ refuse_docker_mode_change() {
 # Record Docker after setup-docker.sh installed it: its mode always, and
 # RUNTIME=docker when nothing is recorded yet. An existing record (including
 # RUNTIME=podman, which setup-docker.sh refuses before getting here) is never
-# overwritten. The first argument is always docker.
-# Usage: record_runtime_setup docker [rootful|rootless]
+# overwritten.
+# Usage: record_runtime_setup [rootful|rootless]
 record_runtime_setup() {
-    _RECORDED_DOCKER_MODE="${2:-$DOCKER_MODE}"
+    _RECORDED_DOCKER_MODE="${1:-$DOCKER_MODE}"
     set_config_value DOCKER_MODE "$_RECORDED_DOCKER_MODE"
     DOCKER_MODE="$_RECORDED_DOCKER_MODE"
     if ! runtime_chosen; then
@@ -1275,11 +1275,11 @@ runtime_problem() {
     fi
     if runtime_unsupported; then
         echo "Podman is no longer supported (RUNTIME=podman is recorded in .ai-engineering-lab.conf)."
-        echo "Go back to commit eb1a132, run ./scripts/switch-runtime.sh to move to Docker, then update again."
+        echo "Move this server to Docker first: the steps are in docs/CONTAINER-RUNTIME.md (Servers that ran Podman)."
         return
     fi
     runtime_installed && return 0
-    echo "Docker is the active runtime (RUNTIME=docker), but it isn't installed."
+    echo "Docker is the recorded runtime (RUNTIME=docker), but it isn't installed."
     if runtime_removal_pending; then
         echo "Removing Docker didn't finish. Finish it: ./ai-engineering-lab.sh → Container runtime → Remove runtime (or ./scripts/uninstall-runtime.sh)."
     else
@@ -1305,7 +1305,7 @@ require_runtime() {
 
 # Exit 1 when RUNTIME=podman is recorded, for a script that changes the host
 # before it would reach require_runtime (setup-docker.sh, uninstall-runtime.sh,
-# reset.sh).
+# reset.sh, restore.sh, upgrade-os.sh, network-access.sh, backup-schedule.sh).
 refuse_podman_record() {
     runtime_unsupported || return 0
     _exit_with_problem "$(runtime_problem)"
@@ -1571,11 +1571,10 @@ gpu_setup_hint() {
     echo "Install nvidia-container-toolkit, then: sudo nvidia-ctk runtime configure --runtime=docker && sudo systemctl restart docker"
 }
 
-# Give a stack's container the GPU: gpu_apply <stack> <service> on|off. Lists
-# compose.gpu.yaml in .compose-files (the service name is unused: the override
-# file names it).
+# Give a stack's container the GPU: gpu_apply <stack> on|off. Lists
+# compose.gpu.yaml in .compose-files.
 gpu_apply() {
-    local stack="$1" state="$3"
+    local stack="$1" state="$2"
     local dir="$COMPOSE_DEPLOY_DIR/$stack"
     { echo "compose.yaml"; [ "$state" != on ] || echo "compose.gpu.yaml"; } > "$dir/.compose-files"
 }
@@ -1733,7 +1732,7 @@ JSON
 # langfuse.env, in <dir>, is every setting the four Langfuse containers read,
 # made from .env (the secrets and the S3_* settings) so that update.sh, which
 # copies the shipped file again, never leaves the empty template. Not sourced
-# anywhere: the runtimes read it as an environment file (KEY=value lines).
+# anywhere: Docker reads it as an environment file (KEY=value lines).
 write_langfuse_env() {
     local f="$1/langfuse.env" pgpass pg host bucket ep
     local g=get_env_value
@@ -2255,8 +2254,8 @@ DOCKER_PURGE_PACKAGES=(docker-ce docker-ce-cli containerd.io docker-buildx-plugi
 
 # Install state: what the project's setup scripts changed on this host
 # (lingering, docker group, AppArmor profile, ...), so an uninstall undoes
-# only those. Kept outside ~/.config/containers, which a runtime removal can
-# delete.
+# only those. Kept outside ~/.config/containers, which an old runtime removal
+# could delete.
 AI_ENGINEERING_LAB_STATE_FILE="${AI_ENGINEERING_LAB_STATE_FILE:-$HOME/.config/ai-engineering-lab/install-state}"
 get_state() {
     [ -f "$AI_ENGINEERING_LAB_STATE_FILE" ] || return 1
@@ -3481,7 +3480,7 @@ ensure_runtime_running() {
     runtime_running && return 0
     # Rootful Docker run by hand (not by systemd) is fine too.
     if engine info &>/dev/null; then return 0; fi
-    ui_warning "Docker, the active runtime, isn't running."
+    ui_warning "Docker isn't running."
     if [ "${AI_ENGINEERING_LAB_ASSUME_YES:-}" = 1 ] \
         || { [ -t 0 ] && ui_confirm "Start Docker and enable it at boot?" "Yes"; }; then
         if start_runtime; then

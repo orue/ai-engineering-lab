@@ -45,7 +45,8 @@ SERVICE_UFW_PORTS["ailab-forgejo.service"]="3003,2222/tcp"
 CROSS_CALLS+=("forgejo postgres 5432")
 
 # The runner hands the engine's socket to nothing but itself, so it is only as
-# powerful as the user who owns that socket. Rootless Docker: the lab user. Rootful Docker: root, so there is no runner there.
+# powerful as the user who owns that socket. Rootless Docker: the lab user.
+# Rootful Docker: root, so there is no runner there.
 forgejo_runner_supported() {
     [ "$(recorded_docker_mode)" = rootless ]
 }

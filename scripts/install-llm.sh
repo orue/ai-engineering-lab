@@ -53,9 +53,9 @@ copy_stack_config_files "llm"
 
 if gpu_ready; then
     echo "NVIDIA GPU found: Ollama will use it."
-    gpu_apply llm ailab-ollama on
+    gpu_apply llm on
 else
-    gpu_apply llm ailab-ollama off
+    gpu_apply llm off
     if gpu_present; then
         ui_warning "An NVIDIA GPU is present but the container toolkit isn't set up: Ollama will run on the CPU."
         echo "  $(gpu_setup_hint)"

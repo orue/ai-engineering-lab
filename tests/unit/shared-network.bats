@@ -14,7 +14,7 @@ endpoint() { lib 'lab_endpoint "$@"' "$@"; }
 # A runtime whose `container inspect` answers with these networks.
 on_networks() { fake_runtime "$1" "" "case \"\$1 \$2\" in 'container inspect') echo '$2' ;; esac"; }
 
-@test "every service another stack calls is on the shared network," {
+@test "every service another stack calls is on the shared network" {
     local pair stack svc
     for pair in postgres/postgres postgres/pgadmin object-storage/garage llm/litellm \
         jupyter/jupyter dashboard/dashboard; do
@@ -77,11 +77,4 @@ on_networks() { fake_runtime "$1" "" "case \"\$1 \$2\" in 'container inspect') e
     rootless_docker_host
     run lib 'destroy_stack --no-confirm llm'
     refute_called 'network rm ailab-net'
-}
-
-@test "the shared network is not a leftover" {
-    rootless_docker_host
-    run lib 'leftover_definitions'
-    assert_success
-    assert_output ""
 }

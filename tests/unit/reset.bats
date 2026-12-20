@@ -306,7 +306,7 @@ esac'
     unstub docker
     run destroy ""
     assert_failure 1
-    assert_output_contains "Docker is the active runtime (RUNTIME=docker), but it isn't installed."
+    assert_output_contains "Docker is the recorded runtime (RUNTIME=docker), but it isn't installed."
     refute_output_contains "No stacks installed"
 }
 
@@ -324,7 +324,7 @@ esac'
     assert_output_contains "Set one up:"
 }
 
-# ── An active runtime that can't be queried ───────────────────
+# ── A recorded runtime that can't be queried ───────────────────
 
 UNREACHABLE=(daemon-down not-answering no-user-systemd)
 

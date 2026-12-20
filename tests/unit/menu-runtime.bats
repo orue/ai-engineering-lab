@@ -29,7 +29,7 @@ header_runtime() {
 load_config || true
 G_DOT="*" G_SEP=" | " RT_STATUS=ok STATES_KNOWN=true
 GREEN="" YELLOW="" RED="" DIM="" BOLD="" NC=""
-HI_RT_TEXT="" HI_RT_DOT="" HI_RT_MODE="" HI_RT_TAG="" HI_RT_OTHER="" HI_RT_OTHER_MODE=""
+HI_RT_TEXT="" HI_RT_DOT="" HI_RT_MODE=""
 hseg() { printf "%s" "$2"; }
 collect_header_info >/dev/null 2>&1 || true
 _HROOM=200
@@ -64,10 +64,10 @@ hv_runtime'
     done
 }
 
-# The one mention allowed is the header hint for a server whose conf still says
-# RUNTIME=podman (the "unsupported" status).
+# The mentions allowed are the header's row and hint for a server whose conf
+# still says RUNTIME=podman (the "unsupported" status), and comments saying so.
 @test "menu: the script mentions Podman only to say it is no longer supported, and never quadlets" {
-    run bash -c 'grep -inE "podman|quadlet" "$1" | grep -v "Podman no longer supported"' _ "$MENU_SCRIPT"
+    run bash -c 'grep -inE "podman|quadlet" "$1" | grep -vE "Podman no longer supported|Podman \(unsupported\)|RUNTIME=podman"' _ "$MENU_SCRIPT"
     assert_failure
 }
 
@@ -139,4 +139,139 @@ hv_runtime'
     assert_output_contains "Docker"
     case "${output,,}" in *podman*) _fail "header mentions Podman: $output" ;; esac
     case "$output" in *"not installed"*) _fail "header lists a second runtime: $output" ;; esac
+}
+
+# ── RUNTIME=podman: unsupported, shown in red, nothing to set up ──
+
+# header_runtime with colors on: hseg prints its color first, and RED is a
+# visible marker, so the dot's color can be told apart.
+header_runtime_colored() {
+    local defs
+    defs=$(fns ai-engineering-lab.sh collect_header_info hv_runtime)
+    run lib "$defs"'
+load_config || true
+G_DOT="*" G_SEP=" | " RT_STATUS=unsupported STATES_KNOWN=false
+GREEN="<green>" YELLOW="<yellow>" RED="<red>" DIM="" BOLD="" NC=""
+HI_RT_TEXT="" HI_RT_DOT="" HI_RT_MODE=""
+hseg() { printf "%s%s" "$1" "$2"; }
+collect_header_info >/dev/null 2>&1 || true
+_HROOM=200
+hv_runtime'
+}
+
+@test "header: RUNTIME=podman shows the unsupported state in red, not Docker" {
+    write_conf 'RUNTIME="podman"'
+    fake_runtime docker
+    header_runtime_colored
+    assert_output_contains "<red>*"
+    assert_output_contains "unsupported"
+    refute_output_contains "<green>"
+    refute_output_contains "<yellow>"
+    refute_output_contains "Docker"
+}
+
+@test "header: RUNTIME=podman without Docker installed is the same unsupported row" {
+    write_conf 'RUNTIME="podman"'
+    header_runtime_colored
+    assert_output_contains "<red>*"
+    assert_output_contains "unsupported"
+    refute_output_contains "not installed"
+}
+
+@test "menu: rt_setup is hidden with RUNTIME=podman, installed Docker or not" {
+    write_conf 'RUNTIME="podman"'
+    menu_shown rt_setup
+    assert_output "hidden"
+    fake_runtime docker
+    menu_shown rt_setup
+    assert_output "hidden"
+}
+
+@test "menu: with RUNTIME=podman the entries that open the menu or explain the record are still shown" {
+    write_conf 'RUNTIME="podman"'
+    menu_shown rt_check
+    assert_output "shown"
+    menu_shown help
+    assert_output "shown"
+    menu_shown quit
+    assert_output "shown"
+}
+
+# rt_check_menu with ui_confirm and run_runtime_setup replaced by markers.
+check_runtime_menu() {
+    local defs
+    defs=$(fns ai-engineering-lab.sh rt_check_menu check_prerequisites)
+    run lib "$defs"'
+load_config || true
+ui_confirm() { echo "ASKED: $1"; return 0; }
+run_runtime_setup() { echo "SETUP RAN"; }
+validate_env() { :; }
+rt_check_menu'
+}
+
+@test "Check / repair with RUNTIME=podman shows the problem and asks nothing" {
+    write_conf 'RUNTIME="podman"'
+    fake_runtime docker
+    check_runtime_menu
+    assert_success
+    assert_output_contains "Podman is no longer supported"
+    refute_output_contains "ASKED"
+    refute_output_contains "repair"
+    refute_output_contains "SETUP RAN"
+}
+
+@test "Check / repair with RUNTIME=podman doesn't call Docker" {
+    write_conf 'RUNTIME="podman"'
+    fake_runtime docker
+    check_runtime_menu
+    refute_called "docker info"
+    refute_called "docker compose"
+}
+
+@test "Check / repair still asks the repair question for a recorded Docker" {
+    docker_host
+    stub loginctl 'echo Linger=yes'
+    check_runtime_menu
+    assert_output_contains "ASKED: Run the Docker setup script to repair it?"
+    assert_output_contains "SETUP RAN"
+}
+
+# The header row is built under `set -e`: a runtime row with no mode (as for
+# the unsupported record) must not abort the menu.
+@test "header: the unsupported Runtime row is built with the real hdr_row under set -e" {
+    write_conf 'RUNTIME="podman"'
+    local defs
+    defs=$(fns ai-engineering-lab.sh collect_header_info hv_runtime hseg hrep hdr_row)
+    run lib "$defs"'
+load_config || true
+G_DOT="*" G_ELL="~" RT_STATUS=unsupported STATES_KNOWN=false
+GREEN="" YELLOW="" RED="" DIM="" BOLD="" NC=""
+HI_RT_TEXT="" HI_RT_DOT="" HI_RT_MODE=""
+collect_header_info >/dev/null 2>&1 || true
+hdr_row 60 Runtime hv_runtime
+echo "row: $ROW_TEXT"'
+    assert_success
+    assert_output_contains "row: Runtime  * Podman (unsupported)"
+}
+
+@test "header: a working Docker Runtime row too narrow for the mode is built under set -e" {
+    docker_host
+    local defs
+    defs=$(fns ai-engineering-lab.sh collect_header_info hv_runtime hseg hrep hdr_row)
+    run lib "$defs"'
+load_config || true
+G_DOT="*" G_ELL="~" RT_STATUS=ok STATES_KNOWN=true
+GREEN="" YELLOW="" RED="" DIM="" BOLD="" NC=""
+HI_RT_TEXT="" HI_RT_DOT="" HI_RT_MODE=""
+collect_header_info >/dev/null 2>&1 || true
+# Too narrow for the mode, wide enough for the text.
+HI_RT_MODE="rootless"
+set -e
+hdr_row $((9 + 2 + ${#HI_RT_TEXT} + 1)) Runtime hv_runtime
+echo "row: $ROW_TEXT"
+echo "status: $?"'
+    assert_success
+    assert_output_contains "row: Runtime  * Docker"
+    refute_output_contains "rootless"
+    assert_output_contains "status: 0"
 }

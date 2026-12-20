@@ -40,7 +40,7 @@ CROSS_CALLS+=("metabase postgres 5432")
 
 # metabase.env, in <dir>: the app database settings, made from .env on every
 # install and update (the shipped file is an empty template). Read by the
-# runtimes as an environment file, never sourced.
+# Docker as an environment file, never sourced.
 write_metabase_env() {
     local f="$1/metabase.env" g=get_env_value pg
     env_has METABASE_DB_PASSWORD || { : > "$f"; return 0; }  # not set up yet: install-metabase.sh does it

@@ -111,11 +111,10 @@ in_docker_group() {
 }
 # Questions are asked only in an interactive real run.
 can_ask() { [ "$assume_yes" != true ] && [ "$mode" = "run" ]; }
-user_unit_known() { systemctl --user cat "$1" &>/dev/null; }
 system_unit_known() { systemctl cat "$1" &>/dev/null; }
 # Project stacks still installed under this runtime (asked of the runtime).
 dependent_stacks() {
-    command -v docker &>/dev/null || return 0
+    runtime_installed || return 0
     local stack svc c
     local -a svcs
     local running=""
@@ -134,7 +133,7 @@ dependent_stacks() {
 
 # Counts of everything in the runtime, so the summary can say what goes.
 runtime_inventory() {
-    command -v docker &>/dev/null || return 0
+    runtime_installed || return 0
     local c i v
     engine info &>/dev/null || { echo "daemon not reachable — its data is deleted with the files below"; return 0; }
     c=$(engine ps -aq 2>/dev/null | wc -l); i=$(engine images -q 2>/dev/null | sort -u | wc -l); v=$(engine volume ls -q 2>/dev/null | wc -l)
@@ -150,7 +149,7 @@ RT_UNITS_DOCKER=(docker.socket docker.service containerd.service)
 plan_stop() {
     local u inv
     inv=$(runtime_inventory)
-    if command -v docker &>/dev/null; then
+    if runtime_installed; then
         plan 1 "Remove all containers, then docker system prune -a --volumes — ${inv}" docker_prune_all
     fi
     if [ -f "$HOME/.config/systemd/user/docker.service" ]; then
@@ -506,7 +505,9 @@ verify() {
     ui_section "Verification — ${RT_NAME}"
     local out
 
-    out=$(command -v "$rt" "${rt}d" 2>/dev/null | tr '\n' ' ' || true)
+    # Podman's podman-docker shim is a `docker` command that isn't Docker.
+    out=$(command -v "${rt}d" 2>/dev/null | tr '\n' ' ' || true)
+    if runtime_installed; then out="$(command -v "$rt") $out"; fi
     check "$([ -z "$out" ] && echo true || echo false)" "command -v $rt finds nothing" "$out"
 
     # Installed packages from the purge list (minus ones something else
@@ -607,7 +608,7 @@ fi
 if [ "$mode" = "run" ]; then
     mkdir -p "$LOG_DIR"
     LOG="$LOG_DIR/uninstall-${rt}-$(date +%Y%m%d-%H%M%S).log"
-    log "uninstall-runtime.sh --runtime $rt (user $ME, host $(hostname))"
+    log "uninstall-runtime.sh $rt (user $ME, host $(hostname))"
     # Reading firewall rules and purging packages need sudo; ask once up front.
     sudo -v || { ui_error "This needs sudo."; exit 1; }
 fi

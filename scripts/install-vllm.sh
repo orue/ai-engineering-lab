@@ -65,7 +65,7 @@ echo "Staging stack files..."
 stage_stack "vllm"
 # Writes vllm.env from .env and copies vllm-serve.sh.
 copy_stack_config_files "vllm"
-gpu_apply vllm ailab-vllm on
+gpu_apply vllm on
 
 ensure_stack_volumes "vllm"
 echo "Starting vLLM with $model..."

@@ -78,7 +78,7 @@ streaming_slot_wal_cap() {
 
 # kafka.env and kafka-ui.env, in <dir>: the settings made from .env on every
 # install and update (the shipped files are empty templates). Read by the
-# runtimes as environment files, never sourced.
+# Docker as environment files, never sourced.
 write_streaming_env() {
     local dir="$1" host
     env_has KAFKA_UI_PASSWORD || { : > "$dir/kafka.env"; : > "$dir/kafka-ui.env"; return 0; }  # install-streaming.sh sets it up
