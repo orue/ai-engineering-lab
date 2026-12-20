@@ -4,7 +4,6 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-QUADLET_DIR="$HOME/.config/containers/systemd"
 
 source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 check_server_hint "mlflow"
@@ -62,7 +61,7 @@ start_stack "mlflow"
 
 echo "Waiting for MLflow (the first start sets up its database)..."
 wait_for_container ailab-mlflow 180 \
-    || ui_warning "MLflow isn't healthy yet. Check: $(is_docker && echo 'docker logs ailab-mlflow' || echo 'journalctl --user -u ailab-mlflow.service')"
+    || ui_warning "MLflow isn't healthy yet. Check: docker logs ailab-mlflow"
 
 echo
 ui_success "MLflow installed"

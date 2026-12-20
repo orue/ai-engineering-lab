@@ -134,7 +134,7 @@ start_stack_services() {
 
 # A backup holds each volume as <vol>.tar.gz (current format) or as a plain
 # <vol>/ directory (older rsync-based backups). Both are loaded through a
-# throwaway container, so it works for Podman and Docker alike.
+# throwaway container.
 
 # An empty <vol>/ directory holds nothing to restore, and loading it would only
 # empty the volume. One this user can't list counts as holding data.
@@ -243,19 +243,6 @@ restore_stack() {
 
     # Stop services before restoring
     stop_stack_services "$stack"
-
-    # Podman: remove containers so systemd recreates them on start. (Docker
-    # keeps its stopped containers — compose owns them — and restarts them.)
-    if ! is_docker; then
-        for vol in "${vols[@]}"; do
-            local containers
-            containers=$(engine ps -a --filter "volume=$vol" --format '{{.Names}}' 2>/dev/null || true)
-            for ctr in $containers; do
-                echo -e "  ${DIM}Removing container $ctr...${NC}"
-                engine rm -f "$ctr" 2>/dev/null || true
-            done
-        done
-    fi
 
     # Restore each volume
     local failed=false

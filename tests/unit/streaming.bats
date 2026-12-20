@@ -11,8 +11,10 @@ load ../helpers
 
 setup() {
     sandbox_setup
-    podman_host
-    mkdir -p "$QUADLET_DIR"
+    rootless_docker_host
+    OUT="$(compose_dir)/streaming"
+    export OUT
+    mkdir -p "$OUT"
     # No hostname -I on the test machine: the address comes from settings.
     stub hostname 'echo 192.168.1.50 10.88.0.1'
 }
@@ -20,27 +22,27 @@ setup() {
 @test "kafka.env and kafka-ui.env stay empty before the installer sets streaming up" {
     run lib 'copy_stack_config_files streaming'
     assert_success
-    [ ! -s "$QUADLET_DIR/kafka.env" ]
-    [ ! -s "$QUADLET_DIR/kafka-ui.env" ]
+    [ ! -s "$OUT/kafka.env" ]
+    [ ! -s "$OUT/kafka-ui.env" ]
 }
 
 @test "Kafka UI gets the login from .env, kept private" {
     write_env KAFKA_UI_PASSWORD=uipass
     run lib 'copy_stack_config_files streaming'
     assert_success
-    local f="$QUADLET_DIR/kafka-ui.env"
+    local f="$OUT/kafka-ui.env"
     assert_file_contains "$f" "AUTH_TYPE=LOGIN_FORM"
     assert_file_contains "$f" "SPRING_SECURITY_USER_NAME=admin"
     assert_file_contains "$f" "SPRING_SECURITY_USER_PASSWORD=uipass"
     [ "$(stat -c %a "$f")" = 600 ]
-    [ "$(stat -c %a "$QUADLET_DIR/kafka.env")" = 600 ]
+    [ "$(stat -c %a "$OUT/kafka.env")" = 600 ]
 }
 
 @test "containers get Kafka by name; others at this server's first address" {
     write_env KAFKA_UI_PASSWORD=uipass
     run lib 'copy_stack_config_files streaming'
     assert_success
-    assert_file_contains "$QUADLET_DIR/kafka.env" \
+    assert_file_contains "$OUT/kafka.env" \
         "KAFKA_ADVERTISED_LISTENERS=INTERNAL://ailab-kafka:29092,EXTERNAL://192.168.1.50:9092"
 }
 
@@ -57,16 +59,14 @@ setup() {
     write_conf 'PUBLISH_ADDRESS="10.0.0.4"'
     run lib 'copy_stack_config_files streaming'
     assert_success
-    assert_file_contains "$QUADLET_DIR/kafka.env" "EXTERNAL://lab.home.arpa:9092"
+    assert_file_contains "$OUT/kafka.env" "EXTERNAL://lab.home.arpa:9092"
 }
 
 @test "the advertised port is the one Kafka publishes" {
-    assert_file_contains "$REPO_ROOT/quadlets/streaming/ailab-kafka.container" "PublishPort=9092:9092"
     assert_file_contains "$REPO_ROOT/compose/streaming/compose.yaml" '- "9092:9092"'
 }
 
-@test "PostgreSQL runs with wal_level=logical in both definitions" {
-    assert_file_contains "$REPO_ROOT/quadlets/postgres/ailab-postgres.container" "-c wal_level=logical"
+@test "PostgreSQL runs with wal_level=logical in its compose file" {
     assert_file_contains "$REPO_ROOT/compose/postgres/compose.yaml" "-c wal_level=logical"
 }
 

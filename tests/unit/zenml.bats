@@ -9,8 +9,10 @@ load ../helpers
 
 setup() {
     sandbox_setup
-    podman_host
-    mkdir -p "$QUADLET_DIR"
+    rootless_docker_host
+    OUT="$(compose_dir)/zenml"
+    export OUT
+    mkdir -p "$OUT"
 }
 
 @test "zenml is installable, after object storage, amd64 only, and called across servers" {
@@ -30,11 +32,11 @@ setup() {
 @test "zenml.env stays empty before the installer sets ZenML up" {
     run lib 'copy_stack_config_files zenml'
     assert_success
-    [ ! -s "$QUADLET_DIR/zenml.env" ]
+    [ ! -s "$OUT/zenml.env" ]
 }
 
 @test "zenml.env has the admin account and the keys from .env, kept private" {
-    cat >> "$QUADLET_DIR/.env" <<'ENV'
+    cat >> "$(env_file)" <<'ENV'
 ZENML_ADMIN_USER=boss
 ZENML_ADMIN_PASSWORD=admin-pass
 ZENML_SECRETS_KEY=secrets-key
@@ -42,7 +44,7 @@ ZENML_JWT_SECRET=jwt-key
 ENV
     run lib 'copy_stack_config_files zenml'
     assert_success
-    local f="$QUADLET_DIR/zenml.env"
+    local f="$OUT/zenml.env"
     assert_equal "$(stat -c %a "$f")" 600
     assert_file_contains "$f" "ZENML_SERVER_AUTO_ACTIVATE=1"
     assert_file_contains "$f" "ZENML_DEFAULT_USER_NAME=boss"
@@ -53,8 +55,8 @@ ENV
 }
 
 @test "the admin user defaults to admin" {
-    echo "ZENML_SECRETS_KEY=k" >> "$QUADLET_DIR/.env"
-    run lib 'write_zenml_env "$QUADLET_DIR"'
+    echo "ZENML_SECRETS_KEY=k" >> "$(env_file)"
+    run lib 'write_zenml_env "$OUT"'
     assert_success
-    assert_file_contains "$QUADLET_DIR/zenml.env" "ZENML_DEFAULT_USER_NAME=admin"
+    assert_file_contains "$OUT/zenml.env" "ZENML_DEFAULT_USER_NAME=admin"
 }

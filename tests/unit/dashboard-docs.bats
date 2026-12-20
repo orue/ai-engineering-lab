@@ -21,8 +21,8 @@ setup() { sandbox_setup; }
 
 @test "seeding the dashboard sends docs/ into the volume" {
     # The real container reads the whole archive; the fake has to too.
-    use_runtime podman
-    fake_runtime podman "" 'cat > /dev/null'
+    use_runtime docker
+    fake_runtime docker "" 'cat > /dev/null'
     run lib '_dashboard_write_docs'
     assert_success
     assert_called "ailab-dashboard-app:/v:Z"

@@ -1,88 +1,52 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2329  # step functions run through eval in the plan loop
-# uninstall-runtime.sh — Completely remove Podman or Docker from this server:
+# uninstall-runtime.sh — Completely remove Docker from this server:
 # containers and data, packages, leftover files, network interfaces and
 # firewall chains, and the system changes this project made for it. Ends by
 # verifying that no trace is left.
 #
-# Usage: ./scripts/uninstall-runtime.sh [--runtime podman|docker] [options]
-#   --runtime        Which runtime to remove. Defaults to the active one
-#                    (RUNTIME= in .ai-engineering-lab.conf) when only it is installed;
-#                    with both installed, or none recorded, it asks.
+# Usage: ./scripts/uninstall-runtime.sh [options]
 #   --dry-run        Show everything that would be removed, change nothing
 #   --verify         Only run the verification checks
 #   --yes            No questions or typed confirmation; items the project
 #                    can't prove it created (lingering, docker group, ...) are kept
 #
-# Deletes EVERY container, image, volume and network of the runtime, including
-# ones created outside this project. Removing the active runtime is blocked
-# while project stacks are installed on it; removing the inactive one also
-# deletes the stacks a switch left stopped there (the summary lists them).
-# Blocked while a runtime switch is unfinished.
+# Deletes EVERY container, image, volume and network of Docker, including
+# ones created outside this project. Blocked while project stacks are
+# installed on it.
 # .env and .ai-engineering-lab.conf are kept (deleting them is Uninstall / Reset's job).
-# When the active runtime is removed, RUNTIME= is cleared only when the final
-# verification passes; until then the record stays and re-running finishes
-# the job. If the other runtime is installed, the menu then offers to make it
-# active (./scripts/switch-runtime.sh --activate). Every action is logged to
+# RUNTIME= is cleared only when the final verification passes; until then the
+# record stays and re-running finishes the job. Every action is logged to
 # ~/.local/state/ai-engineering-lab/logs/. Safe to re-run: on a clean server it changes
 # nothing and the verification still passes.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-QUADLET_DIR="$HOME/.config/containers/systemd"
 
 source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 
-rt=""
+rt="docker"
 mode="run"            # run | dry-run | verify
 assume_yes=false
 while [ $# -gt 0 ]; do
     case "$1" in
-        --runtime) rt="${2:-}"; shift ;;
-        --runtime=*) rt="${1#*=}" ;;
         --dry-run|-n) mode="dry-run" ;;
         --verify) mode="verify" ;;
         --yes|-y) assume_yes=true ;;
         --keep-settings) ;;   # settings are always kept now; accepted for old habits
-        -h|--help) sed -n '3,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '3,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) ui_error "Unknown option: $1"; exit 1 ;;
     esac
     shift
 done
-case "$rt" in
-    podman|docker|"") ;;
-    *) ui_error "--runtime must be podman or docker"; exit 1 ;;
-esac
-if [ -z "$rt" ]; then
-    if runtime_chosen && ! runtime_installed "$(other_runtime)"; then
-        rt="$AI_ENGINEERING_LAB_RUNTIME"
-    else
-        choice=$(ui_choose "Uninstall which runtime?" "Podman" "Docker") || { echo "  Cancelled."; exit 0; }
-        rt="${choice,,}"
-    fi
-fi
-if switch_pending && [ "$mode" = "run" ]; then
-    ui_error "A runtime switch didn't finish. Roll it back first: ./scripts/switch-runtime.sh --rollback"
-    exit 1
-fi
-# Is the runtime being removed the active one? (Otherwise it's the inactive one.)
-# With no runtime recorded, it's treated as the active one.
-REMOVING_ACTIVE=false
-{ [ "$rt" = "$AI_ENGINEERING_LAB_RUNTIME" ] || ! runtime_chosen; } && REMOVING_ACTIVE=true
-ACTIVE_RT="$AI_ENGINEERING_LAB_RUNTIME"
-
-RT_NAME="${rt^}"
-OTHER="docker"; [ "$rt" = "docker" ] && OTHER="podman"
-OTHER_NAME="${OTHER^}"
+RT_NAME="Docker"
 ME="${USER:-$(id -un)}"
-UID_NUM="$(id -u)"
-RUN_USER_DIR="/run/user/${UID_NUM}"
 
-# Act as the runtime being removed (in this process only; the record isn't
-# changed until the end).
-act_as_runtime "$rt"
-if [ "$rt" = "docker" ]; then DOCKER_MODE=$(detect_docker_mode); apply_runtime_settings; fi
+# Act as Docker in this process only (the record isn't changed until the end).
+AI_ENGINEERING_LAB_RUNTIME="docker"
+DOCKER_MODE=$(detect_docker_mode)
+apply_runtime_settings
 
 # ──────────────────────────────────────────────────────────────
 # Logging and the action plan
@@ -107,7 +71,7 @@ note() { NOTES+=("$1"); }
 
 STEP_NAMES=(
     ""
-    "Stop and remove all ${RT_NAME} containers, pods, data and units"
+    "Stop and remove all ${RT_NAME} containers, data and units"
     "Purge packages"
     "Remove leftover files"
     "Undo system changes"
@@ -146,32 +110,18 @@ in_docker_group() {
 can_ask() { [ "$assume_yes" != true ] && [ "$mode" = "run" ]; }
 user_unit_known() { systemctl --user cat "$1" &>/dev/null; }
 system_unit_known() { systemctl cat "$1" &>/dev/null; }
-other_installed() { runtime_installed "$OTHER"; }
-# Does the other runtime still need lingering? (Podman always; Docker rootless.)
-other_needs_linger() {
-    other_installed || return 1
-    [ "$OTHER" = "podman" ] && return 0
-    [ -f "$HOME/.config/systemd/user/docker.service" ]
-}
-
 # Project stacks still installed under this runtime (asked of the runtime).
 dependent_stacks() {
-    command -v "$rt" &>/dev/null || return 0
+    command -v docker &>/dev/null || return 0
     local stack svc c
     local -a svcs
     local names=""
-    if [ "$rt" = "docker" ]; then
-        names=$(engine ps -a --format '{{.Names}}' 2>/dev/null || true)
-    else
-        names=$(podman ps -a --format '{{.Names}}' 2>/dev/null || true)
-    fi
+    names=$(engine ps -a --format '{{.Names}}' 2>/dev/null || true)
     for stack in "${STACK_ORDER[@]}"; do
         IFS=',' read -ra svcs <<< "${STACK_SERVICES[$stack]}"
         for svc in "${svcs[@]}"; do
             c="${svc%.service}"
-            if grep -qxF "$c" <<< "$names" \
-               || { [ "$rt" = "podman" ] && [ -f "$QUADLET_DIR/$c.container" ]; } \
-               || { [ "$rt" = "docker" ] && [ -d "$COMPOSE_DEPLOY_DIR/$stack" ]; }; then
+            if grep -qxF "$c" <<< "$names" || [ -d "$COMPOSE_DEPLOY_DIR/$stack" ]; then
                 echo "$stack"
                 break
             fi
@@ -179,36 +129,12 @@ dependent_stacks() {
     done
 }
 
-# Stacks a switch left stopped on this (inactive) runtime: containers,
-# parked quadlets or any of their volumes.
-kept_stacks() {
-    command -v "$rt" &>/dev/null || return 0
-    local stack vol vols_here
-    local -a vols
-    local deps
-    deps=$(dependent_stacks)
-    vols_here=$(engine volume ls -q 2>/dev/null || true)
-    for stack in "${STACK_ORDER[@]}"; do
-        if grep -qxF "$stack" <<< "$deps" || { [ "$rt" = podman ] && stack_parked "$stack"; }; then
-            echo "$stack"; continue
-        fi
-        IFS=',' read -ra vols <<< "${STACK_VOLUMES[$stack]}"
-        for vol in "${vols[@]}"; do
-            if grep -qxF "$vol" <<< "$vols_here"; then echo "$stack"; break; fi
-        done
-    done
-}
-
 # Counts of everything in the runtime, so the summary can say what goes.
 runtime_inventory() {
-    command -v "$rt" &>/dev/null || return 0
+    command -v docker &>/dev/null || return 0
     local c i v
-    if [ "$rt" = "docker" ]; then
-        engine info &>/dev/null || { echo "daemon not reachable — its data is deleted with the files below"; return 0; }
-        c=$(engine ps -aq 2>/dev/null | wc -l); i=$(engine images -q 2>/dev/null | sort -u | wc -l); v=$(engine volume ls -q 2>/dev/null | wc -l)
-    else
-        c=$(podman ps -aq 2>/dev/null | wc -l); i=$(podman images -q 2>/dev/null | sort -u | wc -l); v=$(podman volume ls -q 2>/dev/null | wc -l)
-    fi
+    engine info &>/dev/null || { echo "daemon not reachable — its data is deleted with the files below"; return 0; }
+    c=$(engine ps -aq 2>/dev/null | wc -l); i=$(engine images -q 2>/dev/null | sort -u | wc -l); v=$(engine volume ls -q 2>/dev/null | wc -l)
     echo "${c// /} containers, ${i// /} images, ${v// /} volumes (all deleted)"
 }
 
@@ -216,65 +142,25 @@ runtime_inventory() {
 # Step definitions (planning only — nothing runs here)
 # ──────────────────────────────────────────────────────────────
 
-RT_UNITS_PODMAN=(podman.socket podman.service podman-auto-update.timer podman-auto-update.service
-    podman-restart.service podman-clean-transient.service podman-kube@.service)
 RT_UNITS_DOCKER=(docker.socket docker.service containerd.service)
 
 plan_stop() {
     local u inv
     inv=$(runtime_inventory)
-    if [ "$rt" = "podman" ]; then
-        if command -v podman &>/dev/null; then
-            plan 1 "Remove all pods and containers" podman_rm_all
-            plan 1 "podman system reset --force — ${inv}" podman system reset --force
-        fi
-        for u in "${RT_UNITS_PODMAN[@]}"; do
-            [[ "$u" == *@* ]] && continue
-            user_unit_known "$u" && plan 1 "Stop and disable user unit $u" systemctl --user disable --now "$u"
-            system_unit_known "$u" && plan 1 "Stop and disable system unit $u" sudo systemctl disable --now "$u"
-        done
-        # Other podman units systemd has loaded (newer Podman versions ship
-        # more, e.g. podman-user-wait-network-online.service).
-        local -A listed=()
-        for u in "${RT_UNITS_PODMAN[@]}"; do listed["$u"]=1; done
-        while IFS= read -r u; do
-            [ -n "$u" ] && [ -z "${listed[$u]:-}" ] && plan 1 "Stop user unit $u" stop_unit --user "$u"
-        done < <(systemctl --user list-units --all --no-legend --plain 2>/dev/null | awk '{print $1}' | grep podman || true)
-        while IFS= read -r u; do
-            [ -n "$u" ] && [ -z "${listed[$u]:-}" ] && plan 1 "Stop system unit $u" stop_unit --system "$u"
-        done < <(systemctl list-units --all --no-legend --plain 2>/dev/null | awk '{print $1}' | grep podman || true)
-    else
-        if command -v docker &>/dev/null; then
-            plan 1 "Remove all containers, then docker system prune -a --volumes — ${inv}" docker_prune_all
-        fi
-        if [ -f "$HOME/.config/systemd/user/docker.service" ]; then
-            plan 1 "Stop and disable the rootless Docker daemon (user docker.service)" systemctl --user disable --now docker.service
-            command -v dockerd-rootless-setuptool.sh &>/dev/null && \
-                plan 1 "dockerd-rootless-setuptool.sh uninstall" dockerd-rootless-setuptool.sh uninstall -f
-        fi
-        for u in "${RT_UNITS_DOCKER[@]}"; do
-            system_unit_known "$u" && plan 1 "Stop and disable system unit $u" sudo systemctl disable --now "$u"
-        done
+    if command -v docker &>/dev/null; then
+        plan 1 "Remove all containers, then docker system prune -a --volumes — ${inv}" docker_prune_all
     fi
+    if [ -f "$HOME/.config/systemd/user/docker.service" ]; then
+        plan 1 "Stop and disable the rootless Docker daemon (user docker.service)" systemctl --user disable --now docker.service
+        command -v dockerd-rootless-setuptool.sh &>/dev/null && \
+            plan 1 "dockerd-rootless-setuptool.sh uninstall" dockerd-rootless-setuptool.sh uninstall -f
+    fi
+    for u in "${RT_UNITS_DOCKER[@]}"; do
+        system_unit_known "$u" && plan 1 "Stop and disable system unit $u" sudo systemctl disable --now "$u"
+    done
     return 0
 }
 
-# Stop and disable a unit that may have no [Install] section or no unit file
-# left (systemctl disable fails on those); the files go in step 3.
-stop_unit() {  # stop_unit --user|--system <unit>
-    if [ "$1" = "--user" ]; then
-        systemctl --user stop "$2" || true
-        systemctl --user disable "$2" 2>/dev/null || true
-    else
-        sudo systemctl stop "$2" || true
-        sudo systemctl disable "$2" 2>/dev/null || true
-    fi
-}
-
-podman_rm_all() {
-    podman pod rm -af || true
-    podman rm -af || true
-}
 docker_prune_all() {
     engine info &>/dev/null || { echo "Docker daemon not reachable; skipping prune"; return 0; }
     local ids
@@ -301,16 +187,15 @@ autoremove_new_orphans() {
 
 PURGE_PKGS=() KEPT_PKGS=()
 plan_packages() {
-    local -a cands=() list
+    local -a cands=() list=("${DOCKER_PURGE_PACKAGES[@]}")
     local p
-    if [ "$rt" = "podman" ]; then list=("${PODMAN_PURGE_PACKAGES[@]}"); else list=("${DOCKER_PURGE_PACKAGES[@]}"); fi
     # Also ones removed earlier without a purge: only config files are left.
     for p in "${list[@]}"; do { pkg_installed "$p" || pkg_config_left "$p"; } && cands+=("$p"); done
     PURGE_PKGS=() KEPT_PKGS=()
     [ ${#cands[@]} -gt 0 ] || return 0
 
     # Keep a package if purging it would also remove something outside this
-    # runtime's list — e.g. the other runtime, which shares runc/crun/uidmap.
+    # runtime's list — e.g. other software that needs containerd or runc.
     local -A is_cand=()
     for p in "${cands[@]}"; do is_cand["$p"]=1; done
     local removed extra
@@ -357,9 +242,9 @@ plan_packages() {
     return 0
 }
 
-# .env and .ai-engineering-lab.conf live in ~/.config/containers/systemd, which a
-# Podman removal deletes. They are kept: copied aside before anything
-# changes and put back right after the delete.
+# .env and .ai-engineering-lab.conf live in ~/.config/containers/systemd. They
+# are kept: copied aside before anything changes and put back afterwards, so
+# nothing a removal step does to ~/.config/containers can lose them.
 SETTINGS_NAMES=(.env .ai-engineering-lab.conf)
 SETTINGS_FILES=()
 settings_present() {
@@ -371,41 +256,19 @@ settings_present() {
     return 0
 }
 
-# What's in ~/.config/containers besides the kept settings files.
-config_containers_left() {
-    [ -d "$HOME/.config/containers" ] || return 0
-    local keep=() f
-    for f in "${SETTINGS_NAMES[@]}"; do keep+=(! -path "$AI_ENGINEERING_LAB_SETTINGS_DIR/$f"); done
-    find "$HOME/.config/containers" -mindepth 1 ! -path "$AI_ENGINEERING_LAB_SETTINGS_DIR" "${keep[@]}" 2>/dev/null | head -5
-}
-
 plan_files() {
     local -a dirs=() d
-    if [ "$rt" = "podman" ]; then
-        dirs=(/var/lib/containers /etc/containers /run/containers
-              "$HOME/.local/share/containers" "$HOME/.cache/containers"
-              "$RUN_USER_DIR/containers" "$RUN_USER_DIR/libpod"
-              "$AI_ENGINEERING_LAB_PARKED_DIR/podman")
-        settings_present
-        if [ -n "$(config_containers_left)" ]; then
-            plan 3 "Delete $HOME/.config/containers" sudo rm -rf "$HOME/.config/containers"
-            if [ ${#SETTINGS_FILES[@]} -gt 0 ]; then
-                plan 3 "Put .env/.ai-engineering-lab.conf back into $AI_ENGINEERING_LAB_SETTINGS_DIR" restore_settings_stash
-                note "Kept .env and .ai-engineering-lab.conf — copied to $AI_ENGINEERING_LAB_SETTINGS_STASH while ~/.config/containers is deleted, then put back"
-            fi
-        fi
-    else
-        dirs=(/var/lib/docker /etc/docker /run/docker /run/docker.sock /var/run/docker.sock
-              "$HOME/.docker" "$HOME/.local/share/docker"
-              "$HOME/.config/systemd/user/docker.service"
-              "$HOME/.config/systemd/user/default.target.wants/docker.service"
-              "$DOCKER_APT_SOURCE" "$DOCKER_APT_KEY" /etc/apt/sources.list.d/docker.list
-              "$COMPOSE_DEPLOY_DIR")
-        # containerd's data goes too, unless a containerd package is kept
-        # because something else still needs it.
-        if ! containerd_kept; then
-            dirs+=(/var/lib/containerd /run/containerd)
-        fi
+    settings_present
+    dirs=(/var/lib/docker /etc/docker /run/docker /run/docker.sock /var/run/docker.sock
+          "$HOME/.docker" "$HOME/.local/share/docker"
+          "$HOME/.config/systemd/user/docker.service"
+          "$HOME/.config/systemd/user/default.target.wants/docker.service"
+          "$DOCKER_APT_SOURCE" "$DOCKER_APT_KEY" /etc/apt/sources.list.d/docker.list
+          "$COMPOSE_DEPLOY_DIR")
+    # containerd's data goes too, unless a containerd package is kept
+    # because something else still needs it.
+    if ! containerd_kept; then
+        dirs+=(/var/lib/containerd /run/containerd)
     fi
     for d in "${dirs[@]}"; do
         if [ -e "$d" ] || [ -L "$d" ]; then
@@ -418,7 +281,7 @@ plan_files() {
 }
 
 # A runtime binary on PATH that no package owns — built from source or
-# unpacked from a release (e.g. /usr/local/bin/podman) — plus its files under
+# unpacked from a release (e.g. /usr/local/bin/docker) — plus its files under
 # the same prefix: bin, libexec, systemd units and generators, tmpfiles, man
 # pages and completions named <runtime>*. Files a package owns are skipped.
 foreign_install_files() {
@@ -482,10 +345,10 @@ reload_systemd() {
     systemctl --user reset-failed 2>/dev/null || true
 }
 
-# Interfaces, firewall chains and nftables tables each runtime creates.
-iface_pattern() { [ "$rt" = "docker" ] && echo '^(docker0|br-[0-9a-f]{12})$' || echo '^(podman[0-9]+|cni-podman[0-9]+)$'; }
-chain_pattern() { [ "$rt" = "docker" ] && echo '^DOCKER' || echo '^(NETAVARK|CNI-|PODMAN)'; }
-nft_pattern()   { [ "$rt" = "docker" ] && echo 'docker' || echo '(netavark|podman)'; }
+# Interfaces, firewall chains and nftables tables Docker creates.
+iface_pattern() { echo '^(docker0|br-[0-9a-f]{12})$'; }
+chain_pattern() { echo '^DOCKER'; }
+nft_pattern()   { echo 'docker'; }
 
 runtime_ifaces() {
     ip -o link show 2>/dev/null | awk -F': ' '{print $2}' | sed 's/@.*//' | grep -E "$(iface_pattern)" || true
@@ -550,42 +413,38 @@ plan_system() {
         note "Firewall chains not listed — reading iptables/nftables needs sudo (the real run checks them)"
     fi
 
-    if [ "$rt" = "docker" ]; then
-        # AppArmor profile written by setup-docker.sh for rootless Docker.
-        local prof
-        prof=$(get_state APPARMOR_PROFILE_BY_AI_ENGINEERING_LAB 2>/dev/null || true)
-        if [ -n "$prof" ] && [ -f "$prof" ]; then
-            plan 4 "Remove AppArmor profile $prof (added by setup-docker.sh)" remove_apparmor "$prof"
-        else
-            local f
-            for f in /etc/apparmor.d/*rootlesskit*; do
-                [ -f "$f" ] || continue
-                # A package's own profile goes with the package purge.
-                dpkg -S "$f" &>/dev/null && continue
-                ASK_APPARMOR="$f"
-            done
-        fi
+    # AppArmor profile written by setup-docker.sh for rootless Docker.
+    local prof
+    prof=$(get_state APPARMOR_PROFILE_BY_AI_ENGINEERING_LAB 2>/dev/null || true)
+    if [ -n "$prof" ] && [ -f "$prof" ]; then
+        plan 4 "Remove AppArmor profile $prof (added by setup-docker.sh)" remove_apparmor "$prof"
+    else
+        local f
+        for f in /etc/apparmor.d/*rootlesskit*; do
+            [ -f "$f" ] || continue
+            # A package's own profile goes with the package purge.
+            dpkg -S "$f" &>/dev/null && continue
+            ASK_APPARMOR="$f"
+        done
+    fi
 
-        # docker group: created by the docker-ce package.
-        if getent group docker >/dev/null; then
-            case "$(get_state DOCKER_GROUP_CREATED_BY_AI_ENGINEERING_LAB 2>/dev/null || true)" in
-                yes) plan 4 "Delete the docker group (created when this project installed Docker)" sudo groupdel docker ;;
-                no)
-                    note "Kept the docker group — it existed before Docker was installed"
-                    if [ "$(get_state DOCKER_GROUP_USER_ADDED_BY_AI_ENGINEERING_LAB 2>/dev/null || true)" = "yes" ] \
-                       && in_docker_group "$ME"; then
-                        plan 4 "Remove $ME from the docker group (added by setup-docker.sh)" sudo gpasswd -d "$ME" docker
-                    fi ;;
-                *) ASK_GROUP=true ;;
-            esac
-        fi
+    # docker group: created by the docker-ce package.
+    if getent group docker >/dev/null; then
+        case "$(get_state DOCKER_GROUP_CREATED_BY_AI_ENGINEERING_LAB 2>/dev/null || true)" in
+            yes) plan 4 "Delete the docker group (created when this project installed Docker)" sudo groupdel docker ;;
+            no)
+                note "Kept the docker group — it existed before Docker was installed"
+                if [ "$(get_state DOCKER_GROUP_USER_ADDED_BY_AI_ENGINEERING_LAB 2>/dev/null || true)" = "yes" ] \
+                   && in_docker_group "$ME"; then
+                    plan 4 "Remove $ME from the docker group (added by setup-docker.sh)" sudo gpasswd -d "$ME" docker
+                fi ;;
+            *) ASK_GROUP=true ;;
+        esac
     fi
 
     # Lingering: only if this project turned it on and nothing else needs it.
     if [ -e "/var/lib/systemd/linger/$ME" ]; then
-        if other_needs_linger; then
-            note "Kept lingering — ${OTHER_NAME} is still installed and uses it"
-        elif [ "$(get_state LINGER_ENABLED_BY_AI_ENGINEERING_LAB 2>/dev/null || true)" = "yes" ]; then
+        if [ "$(get_state LINGER_ENABLED_BY_AI_ENGINEERING_LAB 2>/dev/null || true)" = "yes" ]; then
             plan 4 "Turn off lingering for $ME (enabled by this project)" sudo loginctl disable-linger "$ME"
         else
             note "Kept lingering — no record that this project enabled it"
@@ -650,8 +509,7 @@ verify() {
     # Installed packages from the purge list (minus ones something else
     # still needs), plus any left in "config files" state.
     plan_packages >/dev/null
-    local -a list
-    if [ "$rt" = "podman" ]; then list=("${PODMAN_PURGE_PACKAGES[@]}"); else list=("${DOCKER_PURGE_PACKAGES[@]}"); fi
+    local -a list=("${DOCKER_PURGE_PACKAGES[@]}")
     local p rc_left=""
     for p in "${list[@]}"; do
         pkg_config_left "$p" && rc_left+="$p "
@@ -664,29 +522,19 @@ verify() {
     check "$([ -z "${out// /}" ] && echo true || echo false)" "No ${RT_NAME} packages installed (dpkg)" "$out"
     [ ${#KEPT_PKGS[@]} -gt 0 ] && echo -e "    ${DIM}(kept on purpose, still needed by other software: ${KEPT_PKGS[*]})${NC}"
 
-    local upat='podman'
-    [ "$rt" = "docker" ] && upat='docker|containerd'
+    local upat='docker|containerd'
     out=$(systemctl list-units --all --no-legend --plain 2>/dev/null | awk '{print $1}' | grep -E "$upat" | tr '\n' ' ' || true)
     check "$([ -z "$out" ] && echo true || echo false)" "No ${RT_NAME} system units or sockets" "$out"
     out=$(systemctl --user list-units --all --no-legend --plain 2>/dev/null | awk '{print $1}' | grep -E "$upat" | tr '\n' ' ' || true)
     check "$([ -z "$out" ] && echo true || echo false)" "No ${RT_NAME} user units or sockets" "$out"
 
     local d left=""
-    if [ "$rt" = "podman" ]; then
-        for d in /var/lib/containers /etc/containers /run/containers "$HOME/.local/share/containers" \
-                 "$HOME/.cache/containers" "$RUN_USER_DIR/containers" "$RUN_USER_DIR/libpod"; do
-            [ -e "$d" ] && left+="$d "
-        done
-        # Only the kept .env/.ai-engineering-lab.conf may remain there.
-        while IFS= read -r d; do [ -n "$d" ] && left+="$d "; done < <(config_containers_left)
-    else
-        for d in /var/lib/docker /etc/docker /run/docker "$HOME/.docker" "$HOME/.local/share/docker" \
-                 "$DOCKER_APT_SOURCE" "$DOCKER_APT_KEY" /etc/apt/sources.list.d/docker.list; do
-            [ -e "$d" ] && left+="$d "
-        done
-        if ! containerd_kept; then
-            [ -e /var/lib/containerd ] && left+="/var/lib/containerd "
-        fi
+    for d in /var/lib/docker /etc/docker /run/docker "$HOME/.docker" "$HOME/.local/share/docker" \
+             "$DOCKER_APT_SOURCE" "$DOCKER_APT_KEY" /etc/apt/sources.list.d/docker.list; do
+        [ -e "$d" ] && left+="$d "
+    done
+    if ! containerd_kept; then
+        [ -e /var/lib/containerd ] && left+="/var/lib/containerd "
     fi
     check "$([ -z "$left" ] && echo true || echo false)" "No ${RT_NAME} directories or files left" "$left"
 
@@ -724,22 +572,14 @@ finish_removal() {
     if [ "$(get_config_value RUNTIME 2>/dev/null || true)" = "$rt" ]; then
         unset_config_value RUNTIME
         log "Cleared RUNTIME=${rt}"
-        if runtime_installed "$OTHER"; then
-            ui_success "Cleared RUNTIME=${rt}. ${OTHER_NAME} is still installed — make it the active runtime:"
-            echo "    ./ai-engineering-lab.sh (it asks) or ./scripts/switch-runtime.sh --activate ${OTHER}"
-        else
-            ui_success "Cleared RUNTIME=${rt}. \"Set up runtime\" offers Podman and Docker again."
-        fi
+        ui_success "Cleared RUNTIME=${rt}. \"Set up runtime\" in the menu installs Docker again."
     fi
-    [ "$rt" = docker ] && unset_config_value DOCKER_MODE
+    unset_config_value DOCKER_MODE
     # Its install-state entries no longer apply.
-    if [ "$rt" = "docker" ]; then
-        unset_state DOCKER_GROUP_CREATED_BY_AI_ENGINEERING_LAB
-        unset_state DOCKER_GROUP_USER_ADDED_BY_AI_ENGINEERING_LAB
-        unset_state APPARMOR_PROFILE_BY_AI_ENGINEERING_LAB
-    else
-        unset_state PODMAN_INSTALLED_BY_AI_ENGINEERING_LAB
-    fi
+    unset_state DOCKER_GROUP_CREATED_BY_AI_ENGINEERING_LAB
+    unset_state DOCKER_GROUP_USER_ADDED_BY_AI_ENGINEERING_LAB
+    unset_state APPARMOR_PROFILE_BY_AI_ENGINEERING_LAB
+    unset_state PODMAN_INSTALLED_BY_AI_ENGINEERING_LAB
     [ -e "/var/lib/systemd/linger/$ME" ] || unset_state LINGER_ENABLED_BY_AI_ENGINEERING_LAB
     unset_state RUNTIME_REMOVAL_INCOMPLETE
     return 0
@@ -770,26 +610,11 @@ if [ "$mode" = "run" ]; then
 fi
 
 ver=$(runtime_version "$rt")
-over=$(runtime_version "$OTHER")
-echo -e "  ${RT_NAME}: ${BOLD}${ver:-not installed}${NC}   ${DIM}${OTHER_NAME}: ${over:-not installed}${NC}"
+echo -e "  ${RT_NAME}: ${BOLD}${ver:-not installed}${NC}"
 echo
 
-# 1. Dependents. The active runtime can't go while stacks run on it; the
-# inactive one only holds stacks a switch left stopped, deleted with it.
-if [ "$REMOVING_ACTIVE" = true ]; then
-    mapfile -t deps < <(dependent_stacks)
-else
-    deps=()
-    mapfile -t kept < <(kept_stacks)
-    if [ ${#kept[@]} -gt 0 ]; then
-        names=""
-        for s in "${kept[@]}"; do names+="${STACK_NAMES[$s]}, "; done
-        ui_warning "${RT_NAME} still holds stacks an earlier switch left stopped: ${names%, }."
-        echo "    They and their volumes are deleted with ${RT_NAME}. The stacks on $(runtime_name "$ACTIVE_RT") (the active runtime) aren't touched."
-        echo
-        log "Stacks kept on inactive ${rt} (deleted with it): ${kept[*]}"
-    fi
-fi
+# 1. Dependents. Docker can't go while project stacks run on it.
+mapfile -t deps < <(dependent_stacks)
 if [ ${#deps[@]} -gt 0 ]; then
     names=""
     for s in "${deps[@]}"; do names+="${STACK_NAMES[$s]}, "; done
@@ -819,7 +644,7 @@ if [ "$real_actions" -eq 0 ]; then
     for n in "${NOTES[@]}"; do echo -e "    ${DIM}${n}${NC}"; done
     echo
     if [ "$mode" = "run" ]; then
-        # Verify, then clear the record so setup can choose a runtime again.
+        # Verify, then clear the record so setup can run again.
         verify
         finish_removal
         exit
@@ -872,9 +697,7 @@ fi
 # Execute. The marker says a removal is under way until verification passes.
 log "Plan confirmed: ${#ACT_CMD[@]} actions"
 set_state RUNTIME_REMOVAL_INCOMPLETE "$rt"
-if [ "$rt" = "podman" ]; then
-    stash_settings || { ui_error "Couldn't copy .env/.ai-engineering-lab.conf aside — nothing was removed."; exit 1; }
-fi
+stash_settings || { ui_error "Couldn't copy .env/.ai-engineering-lab.conf aside — nothing was removed."; exit 1; }
 failed=0
 for (( i=0; i<${#ACT_CMD[@]}; i++ )); do
     echo -e "  ${CYAN}→${NC} ${ACT_DESC[$i]}"

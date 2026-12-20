@@ -137,7 +137,7 @@ alpha beta tester $REPO_ROOT"
 # ── Writing ───────────────────────────────────────────────────
 
 @test "write_registry: raises the serial and converts the older layout" {
-    write_conf 'RUNTIME="podman"' DEPLOYMENT_MODE=multi THIS_SERVER=alpha SERVER_COUNT=2 \
+    write_conf 'RUNTIME="docker"' DEPLOYMENT_MODE=multi THIS_SERVER=alpha SERVER_COUNT=2 \
         SERVER_1_NAME=alpha SERVER_1_IP=10.0.0.1 SERVER_1_STACKS=postgres \
         SERVER_2_NAME=beta SERVER_2_IP=10.0.0.2 SERVER_2_STACKS=
     run lib 'load_config; registry_place_stack dashboard beta; write_registry; echo "$REGISTRY_SERIAL"'
@@ -148,7 +148,7 @@ server alpha 10.0.0.1 tester $REPO_ROOT
 server beta 10.0.0.2 tester $REPO_ROOT
 stack postgres alpha
 stack dashboard beta"
-    assert_equal "$(cat "$(conf_file)")" 'RUNTIME="podman"
+    assert_equal "$(cat "$(conf_file)")" 'RUNTIME="docker"
 DEPLOYMENT_MODE="multi"
 THIS_SERVER=alpha'
 }

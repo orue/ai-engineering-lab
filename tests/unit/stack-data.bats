@@ -1,23 +1,21 @@
 #!/usr/bin/env bats
-# Stack data consistency: the arrays in lib-ai-engineering-lab.sh, quadlets/,
-# compose/ and configs/ describe the same stacks. Nothing is faked: these tests
-# read the repo's own files.
+# Stack data consistency: the arrays in lib-ai-engineering-lab.sh, compose/ and
+# configs/ describe the same stacks. Nothing is faked: these tests read the
+# repo's own files.
 
 load ../helpers
 
-setup() { sandbox_setup; }
+setup() { sandbox_setup; use_runtime docker; }
 
 # ── The library's arrays ──────────────────────────────────────
 
-# Load the stack arrays into this shell as <podman|docker> sees them.
+# Load the stack arrays into this shell.
 load_stacks() {
     local dump
     # shellcheck disable=SC2016  # expanded by the shell lib starts
-    dump=$(lib 'act_as_runtime "$1"
-        declare -p STACK_ORDER STACK_NAMES STACK_DESCRIPTIONS STACK_SERVICES \
-            STACK_QUADLETS STACK_VOLUMES STACK_IMAGES STACK_SCRIPTS \
-            STACK_CONFIG_FILES STACK_RUNTIMES SERVICE_INFO SERVICE_UFW_PORTS \
-            STACK_OPTIONAL_CONTAINERS SERVICE_UFW_EXEMPT' "$1") || return 1
+    dump=$(lib 'declare -p STACK_ORDER STACK_NAMES STACK_DESCRIPTIONS STACK_SERVICES \
+            STACK_VOLUMES STACK_IMAGES STACK_SCRIPTS STACK_CONFIG_FILES \
+            SERVICE_INFO SERVICE_UFW_PORTS SERVICE_UFW_EXEMPT') || return 1
     # -g: without it the arrays would be local to this function.
     # shellcheck disable=SC2001  # sed anchors at every line
     eval "$(sed 's/^declare -\([aA]\)/declare -g\1/' <<< "$dump")"
@@ -31,33 +29,6 @@ sorted() { sed '/^$/d' | sort; }
 names_in() { find "$1" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort; }
 service_stems() { items "${STACK_SERVICES[$1]}" | sed 's/\.service$//' | sorted; }
 service_port_of() { cut -d: -f2 <<< "${SERVICE_INFO[$1.service]}"; }
-# listed <stack> container|volume|network — the stack's quadlets of that kind.
-listed() { items "${STACK_QUADLETS[$1]}" | sed -n "/\.$2\$/p"; }
-
-# ── Quadlets ──────────────────────────────────────────────────
-
-quadlet() { echo "$REPO_ROOT/quadlets/$1/$2"; }
-qvals() { sed -n "s/^$2=//p" "$1"; }
-# quadlet_values <stack> <kind> <Key> — that key in every quadlet of a kind.
-quadlet_values() {
-    local f
-    for f in $(listed "$1" "$2"); do qvals "$(quadlet "$1" "$f")" "$3"; done
-}
-# "<source> <target> <ro|rw>" per mount. A .volume source becomes its volume's
-# name, and a file in the quadlet dir becomes ./<name>, as compose writes it.
-quadlet_mounts() {
-    local file="$1" src dst opts mode
-    qvals "$file" Volume | while IFS=: read -r src dst opts; do
-        if [[ "$src" == *.volume ]]; then src=$(qvals "$(dirname "$file")/$src" VolumeName); fi
-        if [[ "$src" == "%h/.config/containers/systemd/"* ]]; then src="./${src##*/}"; fi
-        # The agent's textfile directory is a setting in compose (.env).
-        # shellcheck disable=SC2016  # a literal ${...}, as compose spells it
-        if [[ "$src" == "%h/.config/ai-engineering-lab/agent/textfile" ]]; then src='${AILAB_AGENT_TEXTFILE_DIR-./textfile}'; fi
-        mode=rw
-        if [[ ",$opts," == *,ro,* ]]; then mode=ro; fi
-        echo "$src $dst $mode"
-    done
-}
 
 # ── Compose files ─────────────────────────────────────────────
 # A small reader for the layout these files use (two-space indents, block
@@ -114,51 +85,31 @@ compose_mounts() {
     done
 }
 
-# "<stack> <service>" for every container both runtimes define.
-shared_services() {
-    local stack svc
-    for stack in "${STACK_ORDER[@]}"; do
-        for svc in $(compose_services "$stack"); do
-            if [ -f "$(quadlet "$stack" "$svc.container")" ]; then echo "$stack $svc"; fi
-        done
-    done
-}
-
-# each_shared <function> — call it with <stack> <service> <quadlet file>.
-each_shared() {
-    local stack svc count=0
-    load_stacks podman
-    while read -r stack svc; do
-        "$1" "$stack" "$svc" "$(quadlet "$stack" "$svc.container")"
-        count=$((count + 1))
-    done < <(shared_services)
-    [ "$count" -ge "${#STACK_ORDER[@]}" ] || _fail "only $count shared services found"
-}
+# "<stack> <override file>" for every compose file of every stack.
+compose_files_of() { names_in "$REPO_ROOT/compose/$1" | grep -E '^compose.*\.yaml$'; }
 
 # ── The arrays themselves ─────────────────────────────────────
 
 @test "every stack has an entry in every required array" {
-    local rt stack array
-    for rt in podman docker; do
-        load_stacks "$rt"
-        [ "${#STACK_ORDER[@]}" -gt 0 ]
-        for stack in "${STACK_ORDER[@]}"; do
-            for array in STACK_NAMES STACK_DESCRIPTIONS STACK_SERVICES STACK_QUADLETS \
-                STACK_VOLUMES STACK_IMAGES STACK_SCRIPTS; do
-                local -n ref="$array"
-                [ -n "${ref[$stack]:-}" ] || _fail "$rt: ${array}[$stack] is missing"
-                unset -n ref
-            done
+    local stack array
+    load_stacks
+    [ "${#STACK_ORDER[@]}" -gt 0 ]
+    for stack in "${STACK_ORDER[@]}"; do
+        for array in STACK_NAMES STACK_DESCRIPTIONS STACK_SERVICES \
+            STACK_VOLUMES STACK_IMAGES STACK_SCRIPTS; do
+            local -n ref="$array"
+            [ -n "${ref[$stack]:-}" ] || _fail "${array}[$stack] is missing"
+            unset -n ref
         done
     done
 }
 
 @test "no array has an entry for a stack outside STACK_ORDER" {
     local array key
-    load_stacks podman
+    load_stacks
     assert_equal "$(printf '%s\n' "${STACK_ORDER[@]}" | sort | uniq -d)" ""
-    for array in STACK_NAMES STACK_DESCRIPTIONS STACK_SERVICES STACK_QUADLETS \
-        STACK_VOLUMES STACK_IMAGES STACK_SCRIPTS STACK_CONFIG_FILES STACK_RUNTIMES; do
+    for array in STACK_NAMES STACK_DESCRIPTIONS STACK_SERVICES \
+        STACK_VOLUMES STACK_IMAGES STACK_SCRIPTS STACK_CONFIG_FILES; do
         local -n ref="$array"
         for key in "${!ref[@]}"; do
             [[ " ${STACK_ORDER[*]} " == *" $key "* ]] || _fail "$array has unknown stack $key"
@@ -168,33 +119,27 @@ each_shared() {
 }
 
 @test "every service has well-formed SERVICE_INFO and belongs to one stack" {
-    local rt stack svc all=""
-    for rt in podman docker; do
-        load_stacks "$rt"
-        local services=""
-        for stack in "${STACK_ORDER[@]}"; do
-            services+="$(items "${STACK_SERVICES[$stack]}")"$'\n'
-        done
-        assert_equal "$rt: $(sorted <<< "$services" | uniq -d)" "$rt: "
-        for svc in $services; do
-            # A port goes with tcp or http; internal services have neither.
-            [[ "${SERVICE_INFO[$svc]:-}" =~ ^[^:]+:([0-9]+:(tcp|http)|:none)$ ]] \
-                || _fail "$rt: bad SERVICE_INFO for $svc: '${SERVICE_INFO[$svc]:-}'"
-        done
-        all+="$services"
+    local stack svc
+    load_stacks
+    local services=""
+    for stack in "${STACK_ORDER[@]}"; do
+        services+="$(items "${STACK_SERVICES[$stack]}")"$'\n'
     done
-    assert_equal "$(sorted <<< "$all" | uniq)" "$(printf '%s\n' "${!SERVICE_INFO[@]}" | sort)"
+    assert_equal "$(sorted <<< "$services" | uniq -d)" ""
+    for svc in $services; do
+        # A port goes with tcp or http; internal services have neither.
+        [[ "${SERVICE_INFO[$svc]:-}" =~ ^[^:]+:([0-9]+:(tcp|http)|:none)$ ]] \
+            || _fail "bad SERVICE_INFO for $svc: '${SERVICE_INFO[$svc]:-}'"
+    done
+    assert_equal "$(sorted <<< "$services" | uniq)" "$(printf '%s\n' "${!SERVICE_INFO[@]}" | sort)"
 }
 
 # ── Files on disk ─────────────────────────────────────────────
 
-@test "listed quadlets, compose files, config files and install scripts exist" {
+@test "listed compose files, config files and install scripts exist" {
     local stack f
-    load_stacks podman
+    load_stacks
     for stack in "${STACK_ORDER[@]}"; do
-        for f in $(items "${STACK_QUADLETS[$stack]}"); do
-            [ -f "$(quadlet "$stack" "$f")" ] || _fail "missing quadlets/$stack/$f"
-        done
         for f in $(items "${STACK_CONFIG_FILES[$stack]:-}"); do
             [ -f "$REPO_ROOT/configs/$stack/$f" ] || _fail "missing configs/$stack/$f"
         done
@@ -204,40 +149,31 @@ each_shared() {
     done
 }
 
-@test "quadlets/ holds only listed files" {
-    local stack
-    load_stacks podman
-    assert_equal "$(names_in "$REPO_ROOT/quadlets")" "$(printf '%s\n' shared "${STACK_ORDER[@]}" | sort)"
-    assert_equal "$(names_in "$REPO_ROOT/quadlets/shared")" ailab-net.network
-    for stack in "${STACK_ORDER[@]}"; do
-        assert_equal "$stack: $(names_in "$REPO_ROOT/quadlets/$stack")" \
-            "$stack: $(items "${STACK_QUADLETS[$stack]}" | sorted)"
-    done
-}
-
-# leftover_definitions only knows a dropped stack's quadlets by this line.
-@test "every quadlet starts with the lab's marker and its own name" {
-    local f
-    for f in "$REPO_ROOT"/quadlets/*/*; do
-        assert_equal "$(head -n 1 "$f")" "# Managed by ai-engineering-lab: ${f##*/}"
-    done
-}
-
 @test "compose/ has one directory per stack, and each project is named after it" {
     local stack
-    load_stacks docker
+    load_stacks
     assert_equal "$(names_in "$REPO_ROOT/compose")" "$(printf '%s\n' "${STACK_ORDER[@]}" | sort)"
     for stack in "${STACK_ORDER[@]}"; do
         assert_equal "$(sed -n 's/^name: //p' "$(compose_file "$stack")")" "$stack"
     done
 }
 
+@test "a stack's compose folder holds only compose files" {
+    local stack f
+    load_stacks
+    for stack in "${STACK_ORDER[@]}"; do
+        for f in $(names_in "$REPO_ROOT/compose/$stack"); do
+            [[ "$f" =~ ^compose(\.[a-z0-9-]+)?\.yaml$ ]] || _fail "compose/$stack/$f isn't a compose file"
+        done
+    done
+}
+
 @test "a stack with config files has no unlisted ones" {
     local stack f base
-    load_stacks podman
+    load_stacks
     for stack in "${!STACK_CONFIG_FILES[@]}"; do
         for f in $(names_in "$REPO_ROOT/configs/$stack"); do
-            # <name>.docker.<ext> replaces <name>.<ext> under Docker.
+            # A <name>.docker.<ext> file replaces <name>.<ext>.
             base="${f/.docker./.}"
             [[ ",${STACK_CONFIG_FILES[$stack]}," == *",$base,"* ]] \
                 || _fail "configs/$stack/$f isn't in STACK_CONFIG_FILES"
@@ -247,52 +183,31 @@ each_shared() {
 
 @test "the config files a stack mounts are its STACK_CONFIG_FILES" {
     local stack f svc mounted
-    load_stacks podman
+    load_stacks
     for stack in "${STACK_ORDER[@]}"; do
-        mounted=$(for f in $(listed "$stack" container); do
-            quadlet_mounts "$(quadlet "$stack" "$f")"
-        done | sed -n 's|^\./\([^ ]*\) .*|\1|p' | sorted)
-        # An environment file other than .env is a config file too.
-        mounted=$({ echo "$mounted"; for f in $(listed "$stack" container); do
-            qvals "$(quadlet "$stack" "$f")" EnvironmentFile | sed 's|.*/||'
-        done | grep -vx '\.env' | sort -u; } | sed '/^$/d' | sorted)
-        assert_equal "podman $stack: $mounted" \
-            "podman $stack: $(items "${STACK_CONFIG_FILES[$stack]:-}" | sorted)"
-
         # Override files count too: the Forgejo runner is only in
         # compose.runner.yaml (the compose.gpu.yaml files mount no config).
-        mounted=$(for f in "$REPO_ROOT/compose/$stack"/compose*.yaml; do
-            for svc in $(COMPOSE_NAME="${f##*/}" compose_services "$stack"); do
-                COMPOSE_NAME="${f##*/}" compose_mounts "$stack" "$svc"
+        mounted=$(for f in $(compose_files_of "$stack"); do
+            for svc in $(COMPOSE_NAME="$f" compose_services "$stack"); do
+                COMPOSE_NAME="$f" compose_mounts "$stack" "$svc"
             done
         done | sed -n 's|^\./\([^ ]*\) .*|\1|p' | sort -u | sorted)
-        mounted=$({ echo "$mounted"; for f in "$REPO_ROOT/compose/$stack"/compose*.yaml; do
-            for svc in $(COMPOSE_NAME="${f##*/}" compose_services "$stack"); do
-                COMPOSE_NAME="${f##*/}" compose_field "$stack" "$svc" env_file | sed -n 's/^- path: //p'
+        # An environment file other than .env is a config file too.
+        mounted=$({ echo "$mounted"; for f in $(compose_files_of "$stack"); do
+            for svc in $(COMPOSE_NAME="$f" compose_services "$stack"); do
+                COMPOSE_NAME="$f" compose_field "$stack" "$svc" env_file | sed -n 's/^- path: //p'
             done
         done | grep -vx '\.env' | sort -u; } | sed '/^$/d' | sorted)
-        assert_equal "docker $stack: $mounted" \
-            "docker $stack: $(items "${STACK_CONFIG_FILES[$stack]:-}" | sorted)"
+        assert_equal "$stack: $mounted" \
+            "$stack: $(items "${STACK_CONFIG_FILES[$stack]:-}" | sorted)"
     done
 }
 
 # ── Containers, images, volumes and networks ──────────────────
 
-@test "each Podman service is a container quadlet with the same name" {
-    local stack f
-    load_stacks podman
-    for stack in "${STACK_ORDER[@]}"; do
-        assert_equal "$stack: $(listed "$stack" container | sed 's/\.container$//' | sorted)" \
-            "$stack: $({ service_stems "$stack"; items "${STACK_OPTIONAL_CONTAINERS[$stack]:-}"; } | sorted)"
-        for f in $(listed "$stack" container); do
-            assert_equal "$(qvals "$(quadlet "$stack" "$f")" ContainerName)" "${f%.container}"
-        done
-    done
-}
-
-@test "each Docker service is a compose service with the same container name" {
+@test "each service is a compose service with the same container name" {
     local stack svc
-    load_stacks docker
+    load_stacks
     for stack in "${STACK_ORDER[@]}"; do
         assert_equal "$stack: $(compose_services "$stack" | sorted)" "$stack: $(service_stems "$stack")"
         for svc in $(compose_services "$stack"); do
@@ -301,20 +216,9 @@ each_shared() {
     done
 }
 
-@test "quadlet images are the Podman STACK_IMAGES" {
-    local stack
-    load_stacks podman
-    for stack in "${STACK_ORDER[@]}"; do
-        assert_equal "$stack: $(for f in $(listed "$stack" container); do
-            [[ ",${STACK_OPTIONAL_CONTAINERS[$stack]:-}," == *",${f%.container},"* ]] || qvals "$(quadlet "$stack" "$f")" Image
-        done | sorted | uniq)" \
-            "$stack: $(items "${STACK_IMAGES[$stack]}" | sorted)"
-    done
-}
-
-@test "compose images are the Docker STACK_IMAGES" {
+@test "compose images are the STACK_IMAGES" {
     local stack svc
-    load_stacks docker
+    load_stacks
     for stack in "${STACK_ORDER[@]}"; do
         assert_equal "$stack: $(for svc in $(compose_services "$stack"); do
             compose_field "$stack" "$svc" image
@@ -323,32 +227,21 @@ each_shared() {
 }
 
 @test "stack images name their registry and a fixed tag" {
-    local rt stack image
-    for rt in podman docker; do
-        load_stacks "$rt"
-        for stack in "${STACK_ORDER[@]}"; do
-            for image in $(items "${STACK_IMAGES[$stack]}"); do
-                [[ "$image" == localhost/ailab-* ]] && continue
-                [[ "$image" =~ ^[a-z0-9.-]+\.[a-z]+/[a-z0-9./_-]+:[A-Za-z0-9._-]+$ ]] \
-                    || _fail "$image isn't <registry>/<name>:<tag>"
-                [[ "$image" != *:latest ]] || _fail "$image isn't pinned"
-            done
-        done
-    done
-}
-
-@test "volume quadlets create exactly STACK_VOLUMES" {
-    local stack
-    load_stacks podman
+    local stack image
+    load_stacks
     for stack in "${STACK_ORDER[@]}"; do
-        assert_equal "$stack: $(quadlet_values "$stack" volume VolumeName | sorted)" \
-            "$stack: $(items "${STACK_VOLUMES[$stack]}" | sorted)"
+        for image in $(items "${STACK_IMAGES[$stack]}"); do
+            [[ "$image" == localhost/ailab-* ]] && continue
+            [[ "$image" =~ ^[a-z0-9.-]+\.[a-z]+/[a-z0-9./_-]+:[A-Za-z0-9._-]+$ ]] \
+                || _fail "$image isn't <registry>/<name>:<tag>"
+            [[ "$image" != *:latest ]] || _fail "$image isn't pinned"
+        done
     done
 }
 
 @test "compose files declare exactly STACK_VOLUMES, each under its own name" {
     local stack
-    load_stacks docker
+    load_stacks
     for stack in "${STACK_ORDER[@]}"; do
         # compose_mounts compares mounts by key, so key and name must agree.
         assert_equal "$stack: $(compose_declared "$stack" volumes | sorted)" \
@@ -356,35 +249,30 @@ each_shared() {
     done
 }
 
-@test "containers use every listed volume and network quadlet, and no others" {
-    local stack
-    load_stacks podman
+# A mount source that isn't a path or a ${...} setting is a named volume.
+@test "containers mount every declared volume, and only declared ones" {
+    local stack svc f src
+    load_stacks
     for stack in "${STACK_ORDER[@]}"; do
-        assert_equal "$stack: $(quadlet_values "$stack" container Volume \
-            | cut -d: -f1 | sed -n '/\.volume$/p' | sorted | uniq)" \
-            "$stack: $(listed "$stack" volume | sorted)"
-        assert_equal "$stack: $(quadlet_values "$stack" container Network | grep -vx ailab-net.network | sorted | uniq)" \
-            "$stack: $(listed "$stack" network | sorted)"
-    done
-}
-
-# destroy_stack derives a network's name from its file name.
-@test "each network quadlet is named after its file" {
-    local stack f
-    load_stacks podman
-    for stack in "${STACK_ORDER[@]}"; do
-        for f in $(listed "$stack" network); do
-            assert_equal "$(qvals "$(quadlet "$stack" "$f")" NetworkName)" "${f%.network}"
+        local mounted=""
+        for f in $(compose_files_of "$stack"); do
+            for svc in $(COMPOSE_NAME="$f" compose_services "$stack"); do
+                mounted+="$(COMPOSE_NAME="$f" compose_mounts "$stack" "$svc" \
+                    | cut -d' ' -f1 | grep -vE '^(\.|/|\$|$)' || true)"$'\n'
+            done
         done
+        assert_equal "$stack: $(sorted <<< "$mounted" | uniq)" \
+            "$stack: $(items "${STACK_VOLUMES[$stack]}" | sorted)"
     done
 }
 
-@test "compose networks have the quadlets' network names" {
-    local stack
-    load_stacks podman
+@test "every compose service has a memory limit" {
+    local stack svc
+    load_stacks
     for stack in "${STACK_ORDER[@]}"; do
-        assert_equal "$stack: $(compose_declared "$stack" networks)" \
-            "$stack: default $(quadlet_values "$stack" network NetworkName)"$'\n'"lab ailab-net"
+        for svc in $(compose_services "$stack"); do
+            [ -n "$(compose_field "$stack" "$svc" mem_limit)" ] || _fail "$stack: $svc has no memory limit"
+        done
     done
 }
 
@@ -444,77 +332,20 @@ stack_networks_of() {
     [ -z "$out" ] || _fail "shared network listed:" "$out"
 }
 
-# ── Quadlet and compose definitions of the same container ─────
-
-same_image() {
-    assert_equal "$2: $(compose_field "$1" "$2" image)" "$2: $(qvals "$3" Image)"
-}
-same_ports() {
-    assert_equal "$2: $(compose_list "$1" "$2" ports | sorted)" "$2: $(qvals "$3" PublishPort | sorted)"
-}
-same_mounts() {
-    assert_equal "$2: $(compose_mounts "$1" "$2" | sorted)" "$2: $(quadlet_mounts "$3" | sorted)"
-}
-same_environment() {
-    assert_equal "$2: $(compose_field "$1" "$2" environment | sed 's/: /=/; s/="\(.*\)"$/=\1/' | sorted)" \
-        "$2: $(qvals "$3" Environment | sorted)"
-    assert_equal "$2: $(compose_field "$1" "$2" env_file | sed -n 's/^- path: //p')" \
-        "$2: $(qvals "$3" EnvironmentFile | sed 's|.*/||')"
-}
-same_healthcheck() {
-    local cmd
-    cmd=$(qvals "$3" HealthCmd)
-    if [ -z "$cmd" ]; then
-        # Images with no shell or health-check tool have none in either runtime.
-        [ -z "$(compose_field "$1" "$2" healthcheck)" ] || _fail "$2 has a compose health check but no quadlet one"
-        return 0
-    fi
-    if [[ "$cmd" == \[* ]]; then
-        # A JSON array runs without a shell (images that have none): the compose
-        # form is ["CMD", ...] with the same words.
-        assert_equal "$2: $(compose_field "$1" "$2" healthcheck \
-            | sed -n 's/^test: \["CMD", \(.*\)\]$/\1/p')" "$2: $(sed 's/","/", "/g; s/^\[//; s/\]$//' <<< "$cmd")"
-        return 0
-    fi
-    assert_equal "$2: $(compose_field "$1" "$2" healthcheck \
-        | sed -n 's/^test: \["CMD-SHELL", "\(.*\)"\]$/\1/p')" "$2: $cmd"
-}
-same_memory_limit() {
-    local limit
-    limit=$(qvals "$3" PodmanArgs | sed -n 's/.*--memory=\([^ ]*\).*/\1/p')
-    [ -n "$limit" ] || _fail "$2 has no memory limit"
-    assert_equal "$2: $(compose_field "$1" "$2" mem_limit)" "$2: $limit"
-}
-same_command_and_hosts() {
-    assert_equal "$2: $(compose_list "$1" "$2" command | paste -sd' ' -)" "$2: $(qvals "$3" Exec)"
-    assert_equal "$2: $(compose_list "$1" "$2" extra_hosts)" \
-        "$2: $(qvals "$3" PodmanArgs | sed -n 's/.*--add-host=\([^ ]*\).*/\1/p')"
-}
-
-@test "quadlet and compose agree on images" { each_shared same_image; }
-@test "quadlet and compose agree on published ports" { each_shared same_ports; }
-@test "quadlet and compose agree on mounts" { each_shared same_mounts; }
-@test "quadlet and compose agree on environment" { each_shared same_environment; }
-@test "quadlet and compose agree on health checks" { each_shared same_healthcheck; }
-@test "quadlet and compose agree on memory limits" { each_shared same_memory_limit; }
-@test "quadlet and compose agree on commands and extra hosts" { each_shared same_command_and_hosts; }
-
-# ── Ports ─────────────────────────────────────────────────────
-
-@test "Podman publishes each service on its SERVICE_INFO port" {
-    local stack svc
-    load_stacks podman
+@test "compose declares the shared network as external, under its own name" {
+    local stack
+    load_stacks
     for stack in "${STACK_ORDER[@]}"; do
-        for svc in $(service_stems "$stack"); do
-            assert_equal "$svc: $(qvals "$(quadlet "$stack" "$svc.container")" PublishPort | head -n1 | cut -d: -f1)" \
-                "$svc: $(service_port_of "$svc")"
-        done
+        compose_declared "$stack" networks | grep -qx 'lab ailab-net' || continue
+        grep -qE '^    external: true' "$(compose_file "$stack")" || _fail "$stack: ailab-net isn't external"
     done
 }
 
-@test "Docker publishes each service on its SERVICE_INFO port" {
+# ── Ports ─────────────────────────────────────────────────────
+
+@test "each service is published on its SERVICE_INFO port" {
     local stack svc
-    load_stacks docker
+    load_stacks
     for stack in "${STACK_ORDER[@]}"; do
         for svc in $(service_stems "$stack"); do
             assert_equal "$svc: $(compose_list "$stack" "$svc" ports | head -n1 | cut -d: -f1)" \
@@ -525,7 +356,7 @@ same_command_and_hosts() {
 
 @test "UFW rules cover exactly the services with a port" {
     local svc port expected rule
-    load_stacks podman
+    load_stacks
     for svc in "${!SERVICE_INFO[@]}"; do
         port=$(service_port_of "${svc%.service}")
         expected="${port:+$port/tcp}"
@@ -542,12 +373,12 @@ same_command_and_hosts() {
 
 @test "a UFW rule opens only ports its service publishes" {
     local stack svc rule p published ports
-    load_stacks podman
+    load_stacks
     for stack in "${STACK_ORDER[@]}"; do
         for svc in $(service_stems "$stack"); do
             rule="${SERVICE_UFW_PORTS[$svc.service]:-}"
             [ -n "$rule" ] || continue
-            published=$(qvals "$(quadlet "$stack" "$svc.container")" PublishPort | cut -d: -f1)
+            published=$(compose_list "$stack" "$svc" ports | cut -d: -f1)
             IFS=',' read -ra ports <<< "${rule%/tcp}"
             for p in "${ports[@]}"; do
                 grep -qx "$p" <<< "$published" || _fail "$svc: UFW opens $p, which it doesn't publish"
@@ -555,9 +386,6 @@ same_command_and_hosts() {
         done
     done
 }
-
-# ── Config files that name services and ports ─────────────────
-
 
 # ── Monitoring: logs and per-server stacks ────────────────────
 
@@ -577,37 +405,32 @@ same_command_and_hosts() {
 # the socket of the user who runs the lab, and never passes it on to jobs
 # (forgejo.bats checks the jobs' settings).
 SOCKET_EXEMPT="ailab-forgejo-runner"
-SOCKET_PATTERN='docker\.sock|podman\.sock|/var/run/docker|/run/podman'
+SOCKET_PATTERN='docker\.sock|/var/run/docker'
 
-@test "no container mounts a container runtime socket" {
+@test "no container mounts the Docker socket" {
     local f
-    for f in "$REPO_ROOT"/quadlets/*/*.container "$REPO_ROOT"/compose/*/*.yaml; do
+    for f in "$REPO_ROOT"/compose/*/*.yaml; do
         # Checked by name below; the file holds nothing else.
-        case "${f##*/}" in "$SOCKET_EXEMPT.container" | compose.runner.yaml) continue ;; esac
+        case "${f##*/}" in compose.runner.yaml) continue ;; esac
         if grep -E "$SOCKET_PATTERN" "$f" | grep -vq '^ *#'; then
-            _fail "$f mounts a runtime socket"
+            _fail "$f mounts the Docker socket"
         fi
     done
 }
 
 @test "the Forgejo runner gets only the user's own socket, and is the only container there" {
-    local f="$REPO_ROOT/quadlets/forgejo/$SOCKET_EXEMPT.container" src
-    local c="$REPO_ROOT/compose/forgejo/compose.runner.yaml"
-    assert_equal "$(qvals "$f" ContainerName)" "$SOCKET_EXEMPT"
+    local c="$REPO_ROOT/compose/forgejo/compose.runner.yaml" src
+    assert_equal "$(COMPOSE_NAME=compose.runner.yaml compose_field forgejo "$SOCKET_EXEMPT" container_name)" "$SOCKET_EXEMPT"
     assert_equal "$(COMPOSE_NAME=compose.runner.yaml compose_services forgejo)" "$SOCKET_EXEMPT"
     # The host side of every socket mount is the user's runtime directory:
     # never root's daemon (/var/run/docker.sock, /run/docker.sock).
     while IFS=: read -r src _; do
         [[ "$src" =~ $SOCKET_PATTERN ]] || continue
-        [[ "$src" == "%t/"* ]] || _fail "podman: runner socket from $src"
-    done < <(qvals "$f" Volume)
-    while IFS=: read -r src _; do
-        [[ "$src" =~ $SOCKET_PATTERN ]] || continue
         # shellcheck disable=SC2016  # a literal ${...}, as compose spells it
-        [[ "$src" == '${XDG_RUNTIME_DIR'* ]] || _fail "docker: runner socket from $src"
+        [[ "$src" == '${XDG_RUNTIME_DIR'* ]] || _fail "runner socket from $src"
     done < <(COMPOSE_NAME=compose.runner.yaml compose_list forgejo "$SOCKET_EXEMPT" volumes)
     for src in /var/run/docker.sock /run/docker.sock; do
-        ! grep -v '^ *#' "$f" "$c" | grep -E "(=|- )$src:" || _fail "the runner mounts $src"
+        ! grep -v '^ *#' "$c" | grep -E "(=|- )$src:" || _fail "the runner mounts $src"
     done
 }
 
@@ -688,11 +511,11 @@ a c 3100"
 }
 
 @test "only Langfuse's web container is published; its stores are on a private network" {
-    local f
-    for f in clickhouse valkey langfuse-worker; do
-        if grep -q '^PublishPort=' "$REPO_ROOT/quadlets/langfuse/ailab-$f.container"; then _fail "$f is published"; fi
+    local svc
+    for svc in ailab-clickhouse ailab-valkey ailab-langfuse-worker; do
+        [ -z "$(compose_field langfuse "$svc" ports)" ] || _fail "$svc is published"
     done
-    for f in clickhouse valkey; do
-        if grep -q 'ailab-net' "$REPO_ROOT/quadlets/langfuse/ailab-$f.container"; then _fail "$f is on the shared network"; fi
+    for svc in ailab-clickhouse ailab-valkey; do
+        if compose_list langfuse "$svc" networks | grep -qx lab; then _fail "$svc is on the shared network"; fi
     done
 }

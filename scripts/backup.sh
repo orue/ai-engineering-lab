@@ -204,16 +204,15 @@ if command -v flock &>/dev/null; then
 fi
 
 # Rootful Docker writes the archive as host root; hand it back to this user so
-# cleanup_old_backups can delete it later. (Rootless Podman/Docker already
-# write as this user — a chown there would map to a subuid instead.)
+# cleanup_old_backups can delete it later. (Rootless Docker already
+# writes as this user — a chown there would map to a subuid instead.)
 CHOWN_CMD=":"
 if is_docker && [ "$DOCKER_MODE" != "rootless" ]; then
     CHOWN_CMD="chown $(id -u):$(id -g)"
 fi
 
 # Each volume becomes <vol>.tar.gz, written by a throwaway container so it
-# works for any runtime and preserves in-container ownership. The archive is
-# runtime-neutral: restore.sh can load it into Podman or Docker.
+# preserves in-container ownership.
 backup_volume() {
     local vol_name="$1"
 

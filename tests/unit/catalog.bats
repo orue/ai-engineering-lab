@@ -143,8 +143,8 @@ EOS
 # ── start-fresh.sh ────────────────────────────────────────────
 
 @test "start fresh --dry-run changes nothing and names the plan" {
-    podman_host
-    stub systemctl 'case "$*" in *"show -p"*) printf "Id=ailab-postgres.service\nLoadState=loaded\nActiveState=active\n\n" ;; esac'
+    rootless_docker_host
+    fake_runtime docker "" 'case "$1" in ps) printf "ailab-postgres\trunning\nailab-pgadmin\trunning\n" ;; esac'
     local before
     before=$(snapshot)
     run run_script start-fresh.sh --dry-run
@@ -153,15 +153,14 @@ EOS
     assert_output_contains "Dry run: nothing was changed"
     assert_output_contains "install: postgres"
     assert_equal "$(snapshot)" "$before"
-    refute_called "podman rm"
-    refute_called "podman rmi"
+    refute_called "docker rm"
+    refute_called "docker rmi"
     refute_called "volume rm"
-    refute_called "systemctl --user stop"
-    refute_called "daemon-reload"
+    refute_called "docker stop"
 }
 
 @test "start fresh refuses an option it doesn't know" {
-    podman_host
+    rootless_docker_host
     run run_script start-fresh.sh --nonsense
     assert_failure 2
 }

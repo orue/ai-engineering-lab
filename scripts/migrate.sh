@@ -4,7 +4,6 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-QUADLET_DIR="$HOME/.config/containers/systemd"
 
 source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 
@@ -242,8 +241,8 @@ transfer_volumes() {
     IFS=',' read -ra volumes <<< "${STACK_VOLUMES[$SELECTED_STACK]:-}"
 
     # Stream each volume as a tar archive through helper containers on both
-    # ends. The destination runs its own lib-ai-engineering-lab.sh, so it uses whichever
-    # runtime it has — a Podman source can migrate to a Docker destination.
+    # ends. The destination runs its own lib-ai-engineering-lab.sh, so it uses its own
+    # Docker setup (rootful or rootless).
     # (A rootful Docker destination needs the SSH user in the docker group.)
     for vol in "${volumes[@]}"; do
         if ! engine volume inspect "$vol" &>/dev/null; then

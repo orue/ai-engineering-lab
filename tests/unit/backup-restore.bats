@@ -64,14 +64,13 @@ cd "$t" && sh -c "$cmd"
 EOF
 }
 
-# volume_runtime podman|docker
+# volume_runtime — a Docker that keeps volumes as directories.
 volume_runtime() {
-    mkdir -p "$BATS_TEST_TMPDIR"/{volumes,running,installed,using}
-    fake_runtime "$1" "" "t='$BATS_TEST_TMPDIR'"'
+    mkdir -p "$BATS_TEST_TMPDIR"/{volumes,running,installed}
+    fake_runtime docker "" "t='$BATS_TEST_TMPDIR'"'
 case "$1 ${2:-}" in
     "volume inspect") [ -d "$t/volumes/$3" ]; exit ;;
     "volume create") mkdir -p "$t/volumes/$3"; exit ;;
-    "ps -a") cat "$t/using/${4#volume=}" 2>/dev/null; exit 0 ;;
     "container inspect")
         name=${5}
         [ -e "$t/installed/$name" ] || exit 1
@@ -83,26 +82,15 @@ esac
 '"$(helper_run)"
 }
 
-# server podman|docker — that runtime, with every service installed and running
-# and every volume holding data. Docker is rootless: the scripts check the
-# daemon's socket, and the rootful one's path can't be faked.
+# server — Docker with every service installed and running and every volume
+# holding data. Docker is rootless: the scripts check the daemon's socket, and
+# the rootful one's path can't be faked.
 server() {
-    if [ "$1" = docker ]; then
-        use_runtime docker rootless
-        export XDG_RUNTIME_DIR="$BATS_TEST_TMPDIR/xdg"
-        [ -S "$XDG_RUNTIME_DIR/docker.sock" ] || fake_socket "$XDG_RUNTIME_DIR/docker.sock"
-    else
-        use_runtime "$1"
-    fi
-    volume_runtime "$1"
-    stub systemctl "t='$BATS_TEST_TMPDIR'"'
-unit=${3:-}; unit=${unit%.service}
-case "${2:-}" in
-    is-active) [ -e "$t/running/$unit" ] ;;
-    is-enabled) [ -e "$t/installed/$unit" ] ;;
-    stop) rm -f "$t/running/$unit" ;;
-    start) touch "$t/running/$unit" ;;
-esac'
+    use_runtime docker rootless
+    stub systemctl
+    export XDG_RUNTIME_DIR="$BATS_TEST_TMPDIR/xdg"
+    [ -S "$XDG_RUNTIME_DIR/docker.sock" ] || fake_socket "$XDG_RUNTIME_DIR/docker.sock"
+    volume_runtime
     local name
     for name in "${SERVICES[@]}"; do
         touch "$(installed "$name")" "$(running "$name")"
@@ -188,16 +176,16 @@ esac'
 
 @test "backup: the destination defaults to /mnt/backup and must exist" {
     [ ! -e /mnt/backup ] || skip "this machine has /mnt/backup"
-    server podman
+    server
     unset BACKUP_DEST
     run backup --all
     assert_failure 1
     assert_output_contains "Backup destination /mnt/backup does not exist."
-    refute_called "podman run"
+    refute_called "docker run"
 }
 
 @test "backup: BACKUP_DEST is read from .env, ~ meaning home" {
-    server podman
+    server
     unset BACKUP_DEST
     mkdir "$HOME/saved"
     write_env 'BACKUP_DEST="~/saved"'
@@ -207,7 +195,7 @@ esac'
 }
 
 @test "backup: BACKUP_DEST in the environment beats .env" {
-    server podman
+    server
     write_env "BACKUP_DEST=$BATS_TEST_TMPDIR/elsewhere"
     mkdir "$BATS_TEST_TMPDIR/elsewhere"
     run backup --all
@@ -217,13 +205,13 @@ esac'
 }
 
 @test "backup: a missing destination is an error and isn't created" {
-    server podman
+    server
     export BACKUP_DEST="$BATS_TEST_TMPDIR/unplugged"
     run backup --all
     assert_failure 1
     assert_output_contains "$BACKUP_DEST does not exist"
     [ ! -e "$BACKUP_DEST" ]
-    refute_called "podman run"
+    refute_called "docker run"
 }
 
 @test "backup: before setup there is nothing to back up" {
@@ -234,8 +222,8 @@ esac'
 }
 
 @test "backup: a recorded runtime that isn't installed is an error" {
-    server podman
-    unstub podman
+    server
+    unstub docker
     run backup --all
     assert_failure 1
     assert_output_contains "isn't installed"
@@ -245,38 +233,35 @@ esac'
 # ── What gets backed up ───────────────────────────────────────
 
 @test "backup: --all archives every volume's files" {
-    local rt name extracted
-    for rt in podman docker; do
-        rm -rf "$(backups)"
-        server "$rt"
-        run backup --all
-        assert_success
-        assert_output_contains "Backup complete"
-        assert_output_contains "Location: $(backups)/$TIMESTAMP"
-        assert_equal "$(ls "$(backups)/$TIMESTAMP")" "$(printf '%s.tar.gz\n' "${VOLUMES[@]}")"
-        for name in "${VOLUMES[@]}"; do
-            extracted="$BATS_TEST_TMPDIR/extracted/$rt/$name"
-            mkdir -p "$extracted"
-            tar xzf "$(backups)/$TIMESTAMP/$name.tar.gz" -C "$extracted"
-            diff -r "$extracted" "$(vol "$name")"
-        done
+    local name extracted
+    server
+    run backup --all
+    assert_success
+    assert_output_contains "Backup complete"
+    assert_output_contains "Location: $(backups)/$TIMESTAMP"
+    assert_equal "$(ls "$(backups)/$TIMESTAMP")" "$(printf '%s.tar.gz\n' "${VOLUMES[@]}")"
+    for name in "${VOLUMES[@]}"; do
+        extracted="$BATS_TEST_TMPDIR/extracted/$name"
+        mkdir -p "$extracted"
+        tar xzf "$(backups)/$TIMESTAMP/$name.tar.gz" -C "$extracted"
+        diff -r "$extracted" "$(vol "$name")"
     done
 }
 
 @test "backup: volumes are mounted read-only and nothing is changed" {
     local before
-    server podman
+    server
     before=$(data)
     run backup --all
     assert_success
     assert_equal "$(data)" "$before"
-    assert_equal "$(grep -c '^podman run .*:/data:ro ' "$STUB_LOG")" 7
+    assert_equal "$(grep -c '^docker run .*:/data:ro ' "$STUB_LOG")" 7
     refute_called "volume rm"
     refute_called "volume create"
 }
 
 @test "backup: a missing volume is skipped with a warning" {
-    server podman
+    server
     rm -rf "$(vol ailab-garage-data)"
     run backup --all
     assert_success
@@ -286,7 +271,7 @@ esac'
 }
 
 @test "backup: one stack picked from the menu gets only its volumes" {
-    server podman
+    server
     PICKS=2 fake_gum
     run backup
     assert_success
@@ -295,7 +280,7 @@ ailab-postgres-data.tar.gz"
 }
 
 @test "backup: cancelling the menu does nothing" {
-    server podman
+    server
     old_backups 20260101-000000
     export MAX_BACKUPS=0
     fake_gum
@@ -303,7 +288,7 @@ ailab-postgres-data.tar.gz"
     assert_success
     assert_output_contains "Cancelled."
     assert_equal "$(ls "$(backups)")" 20260101-000000
-    refute_called "podman run"
+    refute_called "docker run"
 }
 
 @test "backup: only rootful Docker hands the archive back to the user" {
@@ -315,7 +300,7 @@ ailab-postgres-data.tar.gz"
     cp "$REPO_ROOT"/scripts/{backup.sh,lib-ai-engineering-lab.sh,lib-server-profile.sh,lib-recommend.sh,lib-access.sh,lib-placement.sh,lib-s3.sh} "$BATS_TEST_TMPDIR/scripts/"
     echo 'runtime_status() { echo ok; }' >> "$BATS_TEST_TMPDIR/scripts/lib-ai-engineering-lab.sh"
     use_runtime docker rootful
-    volume_runtime docker
+    volume_runtime
     fill ailab-postgres-data
     stub chown
     run bash "$BATS_TEST_TMPDIR/scripts/backup.sh" --all
@@ -326,21 +311,14 @@ ailab-postgres-data.tar.gz"
 
     : > "$STUB_LOG"
     rm -f "$(conf_file)"
-    server podman
-    run backup --all
-    assert_success
-    refute_called "chown"
-
-    : > "$STUB_LOG"
-    rm -f "$(conf_file)"
-    server docker
+    server
     run backup --all
     assert_success
     refute_called "chown"
 }
 
 @test "backup: a failed archive ends in error and removes no old backup" {
-    server podman
+    server
     old_backups 20260101-000000 20260102-000000
     export MAX_BACKUPS=1
     rm -rf "$(vol ailab-postgres-data)"
@@ -356,7 +334,7 @@ ailab-postgres-data.tar.gz"
 # ── Retention ─────────────────────────────────────────────────
 
 @test "backup: the newest MAX_BACKUPS are kept, the oldest removed" {
-    server podman
+    server
     old_backups 20260301-000000 20250101-000000 20261101-000000 20260101-000000
     export MAX_BACKUPS=3
     run backup --all
@@ -369,7 +347,7 @@ $TIMESTAMP"
 }
 
 @test "backup: seven are kept by default" {
-    server podman
+    server
     old_backups 2026010{1,2,3,4,5,6,7}-000000
     run backup --all
     assert_success
@@ -379,7 +357,7 @@ $TIMESTAMP"
 }
 
 @test "backup: nothing is removed at or under the limit" {
-    server podman
+    server
     old_backups 20260101-000000 20260102-000000
     export MAX_BACKUPS=3
     run backup --all
@@ -389,7 +367,7 @@ $TIMESTAMP"
 }
 
 @test "backup: files and anything outside the backup folder are left alone" {
-    server podman
+    server
     old_backups 20260101-000000 20260102-000000
     mkdir "$BACKUP_DEST/photos"
     touch "$BACKUP_DEST/photos/one" "$(backups)/00-notes.txt"
@@ -404,14 +382,14 @@ $TIMESTAMP"
 # ── restore.sh: choosing a backup ─────────────────────────────
 
 @test "restore: --help and unknown options change nothing" {
-    server podman
+    server
     run restore --help
     assert_success
     assert_output_contains "--from"
     run restore --al
     assert_failure 1
     assert_output_contains "Unknown option: --al"
-    refute_called "podman run"
+    refute_called "docker run"
 }
 
 @test "restore: before setup there is nothing to restore into" {
@@ -421,7 +399,7 @@ $TIMESTAMP"
 }
 
 @test "restore: a missing backup folder is an error" {
-    server podman
+    server
     run restore --all --yes
     assert_failure 1
     assert_output_contains "Backup directory $(backups) does not exist."
@@ -430,21 +408,21 @@ $TIMESTAMP"
     assert_output_contains "Backup $BATS_TEST_TMPDIR/nope does not exist."
     run restore --all --yes --from
     assert_failure
-    refute_called "podman run"
+    refute_called "docker run"
     refute_called "stop"
 }
 
 @test "restore: an empty backup folder is an error" {
-    server podman
+    server
     mkdir "$(backups)"
     run restore --all --yes
     assert_failure 1
     assert_output_contains "No backups found"
-    refute_called "podman run"
+    refute_called "docker run"
 }
 
 @test "restore: the picker lists backups newest first and uses the chosen one" {
-    server podman
+    server
     TIMESTAMP=20260101-000000 backup --all
     local name
     for name in "${VOLUMES[@]}"; do fill "$name" later; done
@@ -460,7 +438,7 @@ $TIMESTAMP"
 
 @test "restore: cancelling either menu changes nothing" {
     local picks before
-    server podman
+    server
     backup --all
     damage
     before=$(data)
@@ -478,7 +456,7 @@ $TIMESTAMP"
 
 @test "restore: --all needs a yes before anything is touched" {
     local input before
-    server podman
+    server
     backup --all
     damage
     before=$(data)
@@ -491,13 +469,13 @@ $TIMESTAMP"
     run restore --from "$(backups)/$TIMESTAMP" --all
     assert_output_contains "Cancelled."
     assert_equal "$(data)" "$before"
-    refute_called "podman run"
-    refute_called "podman rm"
-    refute_called "systemctl --user stop"
+    refute_called "docker run"
+    refute_called "docker rm"
+    refute_called "docker stop"
 }
 
 @test "restore: a yes restores everything" {
-    server podman
+    server
     local original
     original=$(data)
     backup --all
@@ -508,7 +486,7 @@ $TIMESTAMP"
 }
 
 @test "restore: declining one stack changes nothing" {
-    server podman
+    server
     backup --all
     damage
     local before
@@ -518,11 +496,11 @@ $TIMESTAMP"
     assert_success
     assert_called "gum confirm This will overwrite PostgreSQL + pgAdmin volume data."
     assert_equal "$(data)" "$before"
-    refute_called "systemctl --user stop"
+    refute_called "docker stop"
 }
 
 @test "restore: one stack restores only its volumes and services" {
-    server podman
+    server
     backup --all
     damage
     local others
@@ -538,49 +516,32 @@ $TIMESTAMP"
 
 # ── restore.sh: the data ──────────────────────────────────────
 
-@test "restore: volumes end up exactly as backed up, on either runtime" {
-    local rt original
-    for rt in podman docker; do
-        rm -rf "$(backups)" "$BATS_TEST_TMPDIR/volumes" "$(conf_file)"
-        server "$rt"
-        original=$(data)
-        backup --all
-        damage
-        run restore --from "$(backups)/$TIMESTAMP" --all --yes
-        assert_success
-        assert_output_contains "Restore complete"
-        assert_equal "$rt: $(data)" "$rt: $original"
-    done
-}
-
-@test "restore: a Podman backup restores into Docker" {
-    server podman
+@test "restore: volumes end up exactly as backed up" {
     local original
+    server
     original=$(data)
     backup --all
     damage
-    rm -f "$(conf_file)"
-    server docker
-    damage
     run restore --from "$(backups)/$TIMESTAMP" --all --yes
     assert_success
+    assert_output_contains "Restore complete"
     assert_equal "$(data)" "$original"
 }
 
 @test "restore: a missing volume is created first" {
-    server podman
+    server
     local original
     original=$(data)
     backup --all
     rm -rf "$(vol ailab-garage-data)"
     run restore --from "$(backups)/$TIMESTAMP" --all --yes
     assert_success
-    assert_called "podman volume create ailab-garage-data"
+    assert_called "docker volume create ailab-garage-data"
     assert_equal "$(data)" "$original"
 }
 
 @test "restore: an older backup of plain folders still restores" {
-    server podman
+    server
     local old="$BATS_TEST_TMPDIR/rsync-backup"
     mkdir -p "$old"
     cp -a "$(vol ailab-postgres-data)" "$old/"
@@ -593,7 +554,7 @@ $TIMESTAMP"
 }
 
 @test "restore: volumes the backup doesn't hold are left alone" {
-    server podman
+    server
     backup --all
     rm "$(backups)/$TIMESTAMP"/{ailab-pgadmin-data,ailab-garage-data,ailab-garage-meta}.tar.gz
     damage
@@ -605,11 +566,11 @@ $TIMESTAMP"
     assert_equal "$(data | grep -E 'ailab-pgadmin-data|ailab-garage-data|ailab-garage-meta')" "$untouched"
     assert_output_contains "Skipping ailab-pgadmin-data (not in this backup)"
     assert_output_contains "No volumes for Object storage (Garage) found in this backup"
-    refute_called "systemctl --user stop ailab-garage.service"
+    refute_called "docker stop ailab-garage"
 }
 
 @test "restore: archives are only read" {
-    server podman
+    server
     backup --all
     local before
     before=$(md5sum "$(backups)/$TIMESTAMP"/*)
@@ -624,27 +585,8 @@ $TIMESTAMP"
 # The line numbers of a pattern in the call log.
 lines_of() { grep -n -- "$1" "$STUB_LOG" | cut -d: -f1; }
 
-@test "restore: Podman stops services, removes their containers, restores, restarts" {
-    server podman
-    backup --all
-    echo ailab-postgres > "$BATS_TEST_TMPDIR/using/ailab-postgres-data"
-    : > "$STUB_LOG"
-    run restore --from "$(backups)/$TIMESTAMP" --all --yes
-    assert_success
-    local stopped removed written started
-    stopped=$(lines_of 'systemctl --user stop ailab-pgadmin.service')
-    removed=$(lines_of 'podman rm -f ailab-postgres')
-    written=$(lines_of '^podman run .*ailab-postgres-data:/data')
-    started=$(lines_of 'systemctl --user start ailab-postgres.service')
-    [ "$stopped" -lt "$removed" ]
-    [ "$removed" -lt "$written" ]
-    [ "$written" -lt "$started" ]
-    local name
-    for name in "${SERVICES[@]}"; do [ -e "$(running "$name")" ]; done
-}
-
-@test "restore: Docker stops containers, restores, starts them again" {
-    server docker
+@test "restore: stops containers, restores, starts them again" {
+    server
     backup --all
     : > "$STUB_LOG"
     run restore --from "$(backups)/$TIMESTAMP" --all --yes
@@ -657,27 +599,29 @@ lines_of() { grep -n -- "$1" "$STUB_LOG" | cut -d: -f1; }
     [ "$written" -lt "$started" ]
     refute_called "docker rm"
     refute_called "systemctl"
+    local name
+    for name in "${SERVICES[@]}"; do [ -e "$(running "$name")" ]; done
 }
 
 @test "restore: services that aren't installed aren't started" {
-    server podman
+    server
     backup --all
     rm "$(installed ailab-garage)" "$(running ailab-garage)"
     : > "$STUB_LOG"
     run restore --from "$(backups)/$TIMESTAMP" --all --yes
     assert_success
-    refute_called "stop ailab-garage.service"
-    refute_called "start ailab-garage.service"
-    assert_called "start ailab-postgres.service"
+    refute_called "docker stop ailab-garage"
+    refute_called "docker start ailab-garage"
+    assert_called "docker start ailab-postgres"
 }
 
 @test "restore: a service that won't stop leaves its data alone" {
-    server podman
+    server
     backup --all
     damage
     local before
     before=$(data)
-    stub systemctl 'case "${2:-}" in stop) exit 1 ;; esac'
+    wrap docker '[ "$1" != stop ] || exit 1'
     : > "$STUB_LOG"
     run restore --from "$(backups)/$TIMESTAMP" --all --yes
     assert_failure
@@ -688,25 +632,21 @@ lines_of() { grep -n -- "$1" "$STUB_LOG" | cut -d: -f1; }
 # ── A run that fails, or has nothing to save ──────────────────
 
 @test "backup: an unreachable runtime isn't reported as a complete backup" {
-    local rt
     old_backups 20260101-000000
     export MAX_BACKUPS=1
-    for rt in podman docker; do
-        rm -f "$(conf_file)"
-        server "$rt"
-        fake_runtime "$rt" "" 'exit 125'
-        run backup --all
-        assert_failure 1
-        refute_output_contains "Backup complete"
-        refute_output_contains "volume not found"
-        assert_equal "$(ls -A "$(backups)")" 20260101-000000
-    done
+    server
+    fake_runtime docker "" 'exit 125'
+    run backup --all
+    assert_failure 1
+    refute_output_contains "Backup complete"
+    refute_output_contains "volume not found"
+    assert_equal "$(ls -A "$(backups)")" 20260101-000000
 }
 
 @test "backup: a runtime that stops answering partway saves nothing" {
-    server podman
+    server
     # Gone once ailab-garage-data is asked for.
-    wrap podman "[ ! -e '$BATS_TEST_TMPDIR/gone' ] || exit 125
+    wrap docker "[ ! -e '$BATS_TEST_TMPDIR/gone' ] || exit 125
 if [ \"\${3:-}\" = ailab-garage-data ]; then touch '$BATS_TEST_TMPDIR/gone'; exit 125; fi"
     old_backups 20260101-000000
     export MAX_BACKUPS=1
@@ -717,7 +657,7 @@ if [ \"\${3:-}\" = ailab-garage-data ]; then touch '$BATS_TEST_TMPDIR/gone'; exi
 }
 
 @test "backup: an empty backup doesn't push out real ones" {
-    server podman
+    server
     mv "$BATS_TEST_TMPDIR/volumes" "$BATS_TEST_TMPDIR/no-volumes"
     old_backups 20260101-000000
     export MAX_BACKUPS=1
@@ -730,7 +670,7 @@ if [ \"\${3:-}\" = ailab-garage-data ]; then touch '$BATS_TEST_TMPDIR/gone'; exi
 }
 
 @test "backup: a failed run leaves nothing that looks like a backup" {
-    server podman
+    server
     stub tar 'touch "$2"; exit 2'
     run backup --all
     assert_failure
@@ -739,7 +679,7 @@ if [ \"\${3:-}\" = ailab-garage-data ]; then touch '$BATS_TEST_TMPDIR/gone'; exi
 }
 
 @test "backup: a run that fails after some archives removes those too" {
-    server podman
+    server
     old_backups 20260101-000000
     export MAX_BACKUPS=1
     stub tar "case \"\$2\" in *ailab-garage-data*) touch \"\$2\"; exit 2 ;; esac
@@ -751,17 +691,17 @@ exec '$BATS_RUN_TMPDIR/safe-bin/tar' \"\$@\""
 }
 
 @test "backup: an interrupted run leaves nothing behind" {
-    server podman
+    server
     # The first archive is written, then the script is told to stop.
-    wrap podman "if [ \"\$1\" = run ]; then '$STUB_BIN/wrapped-podman' \"\$@\"; kill -TERM \$PPID; exit 0; fi"
+    wrap docker "if [ \"\$1\" = run ]; then '$STUB_BIN/wrapped-docker' \"\$@\"; kill -TERM \$PPID; exit 0; fi"
     run backup --all
     assert_failure 143
-    assert_equal "$(grep -c '^wrapped-podman run\|^podman run' "$STUB_LOG")" 2
+    assert_equal "$(grep -c '^wrapped-docker run\|^docker run' "$STUB_LOG")" 2
     assert_equal "$(ls -A "$(backups)")" ""
 }
 
 @test "backup: a failed run leaves an earlier backup of the same TIMESTAMP alone" {
-    server podman
+    server
     backup --all
     local before
     before=$(md5sum "$(backups)/$TIMESTAMP"/*)
@@ -774,7 +714,7 @@ exec '$BATS_RUN_TMPDIR/safe-bin/tar' \"\$@\""
 }
 
 @test "backup: a reused TIMESTAMP adds to that backup" {
-    server podman
+    server
     PICKS=2 fake_gum
     backup
     PICKS=3 fake_gum
@@ -788,7 +728,7 @@ ailab-postgres-data.tar.gz"
 }
 
 @test "backup: a TIMESTAMP that isn't a plain folder name is refused" {
-    server podman
+    server
     local name
     for name in ../escape a/b . .hidden; do
         TIMESTAMP="$name" run backup --all
@@ -796,13 +736,13 @@ ailab-postgres-data.tar.gz"
         assert_output_contains "TIMESTAMP must be a folder name"
     done
     assert_equal "$(ls -A "$BACKUP_DEST")" ""
-    refute_called "podman run"
+    refute_called "docker run"
 }
 
 # ── Retention: which folders, and how many ────────────────────
 
 @test "backup: folders that aren't backups are neither counted nor removed" {
-    server podman
+    server
     old_backups 20260101-000000 0-before-upgrade .partial-20250101-000000.7
     # Not this script's, and an empty one an earlier version could leave.
     mkdir "$(backups)/0-keep-this" "$(backups)/20250101-000000"
@@ -819,7 +759,7 @@ $TIMESTAMP"
 }
 
 @test "backup: an old backup of plain folders counts and can be removed" {
-    server podman
+    server
     mkdir -p "$(backups)/20250101-000000/ailab-postgres-data"
     export MAX_BACKUPS=1
     run backup --all
@@ -828,7 +768,7 @@ $TIMESTAMP"
 }
 
 @test "backup: a link in the backup folder isn't followed or removed" {
-    server podman
+    server
     old_backups 20260101-000000
     mkdir "$BACKUP_DEST/elsewhere"
     touch "$BACKUP_DEST/elsewhere/ailab-postgres-data.tar.gz"
@@ -842,7 +782,7 @@ $TIMESTAMP"
 }
 
 @test "backup: the one just made is kept even when its TIMESTAMP is the oldest" {
-    server podman
+    server
     old_backups 20260101-000000 20260102-000000
     export TIMESTAMP=20250101-000000 MAX_BACKUPS=2
     run backup --all
@@ -852,7 +792,7 @@ $TIMESTAMP"
 }
 
 @test "backup: a TIMESTAMP in another form isn't counted by retention" {
-    server podman
+    server
     old_backups 20260101-000000
     export TIMESTAMP=before-upgrade MAX_BACKUPS=1
     run backup --all
@@ -862,7 +802,7 @@ before-upgrade"
 }
 
 @test "backup: MAX_BACKUPS=0 keeps the backup just made" {
-    server podman
+    server
     export MAX_BACKUPS=0
     run backup --all
     assert_success
@@ -870,7 +810,7 @@ before-upgrade"
 }
 
 @test "backup: a MAX_BACKUPS that isn't 1 or more removes nothing" {
-    server podman
+    server
     old_backups 20260101-000000 20260102-000000
     local value
     for value in 0 00 -1 seven 1.5 "1 " 99999999999999999999; do
@@ -882,7 +822,7 @@ before-upgrade"
 }
 
 @test "backup: MAX_BACKUPS with a leading zero is a decimal number" {
-    server podman
+    server
     old_backups 2026010{1,2,3,4,5,6,7,8,9}-000000
     export MAX_BACKUPS=08
     run backup --all
@@ -893,7 +833,7 @@ before-upgrade"
 # ── restore.sh: which folders are offered ─────────────────────
 
 @test "restore: empty and unfinished folders aren't offered" {
-    server podman
+    server
     backup --all
     old_backups .partial-20270101-000000.42
     mkdir "$(backups)/20270101-000000"
@@ -904,18 +844,18 @@ before-upgrade"
 }
 
 @test "restore: a backup directory holding only empty folders has no backups" {
-    server podman
+    server
     mkdir -p "$(backups)/20270101-000000"
     run restore --all --yes
     assert_failure 1
     assert_output_contains "No backups found"
-    refute_called "podman run"
+    refute_called "docker run"
 }
 
 # ── restore.sh: damaged backups and failures ──────────────────
 
 @test "restore: a damaged archive leaves the volume's data alone" {
-    server podman
+    server
     backup --all
     echo "not an archive" > "$(backups)/$TIMESTAMP/ailab-postgres-data.tar.gz"
     damage
@@ -930,43 +870,41 @@ before-upgrade"
     refute_output_contains "Restore complete"
     # Its whole stack: nothing stopped or written.
     assert_equal "$(data | grep -E 'ailab-postgres-data|ailab-pgadmin-data')" "$before"
-    refute_called "stop ailab-postgres.service"
-    refute_called "stop ailab-pgadmin.service"
+    refute_called "docker stop ailab-postgres"
+    refute_called "docker stop ailab-pgadmin"
     refute_called "ailab-postgres-data:/data"
     refute_called "ailab-pgadmin-data:/data"
     # The other stacks are restored.
     assert_equal "$(cat "$(vol ailab-garage-data)/file")" "ailab-garage-data original"
 }
 
-@test "restore: truncated and empty archives are caught on either runtime" {
-    local rt kind archive size before
-    for rt in podman docker; do
-        for kind in half trailer empty; do
-            rm -f "$(conf_file)"
-            server "$rt"
-            # Incompressible, so half the archive ends inside a file.
-            head -c 100000 /dev/urandom > "$(vol ailab-postgres-data)/big"
-            backup --all
-            archive="$(backups)/$TIMESTAMP/ailab-postgres-data.tar.gz"
-            size=$(stat -c %s "$archive")
-            case "$kind" in
-                half) head -c "$((size / 2))" "$archive" > "$archive.new" ;;
-                trailer) head -c "$((size - 4))" "$archive" > "$archive.new" ;;
-                empty) : > "$archive.new" ;;
-            esac
-            mv "$archive.new" "$archive"
-            damage
-            before=$(data)
-            PICKS=2 fake_gum
-            run restore --from "$(backups)/$TIMESTAMP" --yes
-            assert_failure 1
-            assert_equal "$rt $kind: $(data)" "$rt $kind: $before"
-        done
+@test "restore: truncated and empty archives are caught" {
+    local kind archive size before
+    for kind in half trailer empty; do
+        rm -f "$(conf_file)"
+        server
+        # Incompressible, so half the archive ends inside a file.
+        head -c 100000 /dev/urandom > "$(vol ailab-postgres-data)/big"
+        backup --all
+        archive="$(backups)/$TIMESTAMP/ailab-postgres-data.tar.gz"
+        size=$(stat -c %s "$archive")
+        case "$kind" in
+            half) head -c "$((size / 2))" "$archive" > "$archive.new" ;;
+            trailer) head -c "$((size - 4))" "$archive" > "$archive.new" ;;
+            empty) : > "$archive.new" ;;
+        esac
+        mv "$archive.new" "$archive"
+        damage
+        before=$(data)
+        PICKS=2 fake_gum
+        run restore --from "$(backups)/$TIMESTAMP" --yes
+        assert_failure 1
+        assert_equal "$kind: $(data)" "$kind: $before"
     done
 }
 
 @test "restore: a failed restore is reported as failed" {
-    server podman
+    server
     backup --all
     failing_extraction
     run restore --from "$(backups)/$TIMESTAMP" --all --yes
@@ -979,7 +917,7 @@ before-upgrade"
 }
 
 @test "restore: after a failed volume the rest are restored and services restarted" {
-    server podman
+    server
     local original name
     original=$(data)
     backup --all
@@ -995,7 +933,7 @@ before-upgrade"
 }
 
 @test "restore: a volume that can't be created is reported" {
-    server docker
+    server
     backup --all
     mv "$(vol ailab-garage-data)" "$BATS_TEST_TMPDIR/gone"
     wrap docker '[ "$1 ${2:-}" != "volume create" ] || exit 1'
@@ -1009,11 +947,11 @@ before-upgrade"
 }
 
 @test "restore: a service that won't start is reported, and the rest still run" {
-    server podman
+    server
     backup --all
     damage
     rm -f "$(running ailab-postgres)"
-    wrap systemctl '[ "${2:-} ${3:-}" != "start ailab-postgres.service" ] || exit 1'
+    wrap docker '[ "$1 ${2:-}" != "start ailab-postgres" ] || exit 1'
     run restore --from "$(backups)/$TIMESTAMP" --all --yes
     assert_failure 1
     assert_output_contains "ailab-postgres.service (didn't start)"
@@ -1025,7 +963,7 @@ before-upgrade"
 # ── restore.sh: the older plain-folder format ─────────────────
 
 @test "restore: an unreadable file in a folder backup leaves the volume alone" {
-    server podman
+    server
     local old="$BATS_TEST_TMPDIR/rsync-backup" before
     folder_backup "$old" ailab-postgres-data
     damage
@@ -1040,7 +978,7 @@ exec '$BATS_RUN_TMPDIR/safe-bin/cat' \"\$@\""
 }
 
 @test "restore: an empty folder in a backup doesn't empty the volume" {
-    server podman
+    server
     local old="$BATS_TEST_TMPDIR/rsync-backup" before
     folder_backup "$old" ailab-postgres-data
     mkdir "$old/ailab-pgadmin-data" "$old/ailab-garage-data"
@@ -1055,7 +993,7 @@ exec '$BATS_RUN_TMPDIR/safe-bin/cat' \"\$@\""
 }
 
 @test "restore: a relative --from restores from that folder" {
-    server podman
+    server
     local original
     original=$(data | grep ailab-postgres-data)
     folder_backup "$BATS_TEST_TMPDIR/rsync-backup" ailab-postgres-data
@@ -1079,7 +1017,7 @@ exec '$BATS_RUN_TMPDIR/safe-bin/cat' \"\$@\""
 }
 
 @test "restore: --yes skips the question for a single stack too" {
-    server podman
+    server
     backup --all
     damage
     PICKS="2" fake_gum n
@@ -1104,7 +1042,7 @@ write_state_files() {
 }
 
 @test "state: a backup holds .env, the settings file, the server list and image pins" {
-    server podman
+    server
     write_state_files
     export BACKUP_STATE=yes
     run backup --all
@@ -1122,7 +1060,7 @@ servers"
 }
 
 @test "state: the archive is readable by its owner only" {
-    server podman
+    server
     write_state_files
     export BACKUP_STATE=yes
     run backup --all
@@ -1131,7 +1069,7 @@ servers"
 }
 
 @test "state: BACKUP_STATE=no leaves it out" {
-    server podman
+    server
     write_state_files
     run backup --all
     assert_success
@@ -1146,7 +1084,7 @@ servers"
 }
 
 @test "state: restore --state puts the files back and keeps the ones it replaces" {
-    server podman
+    server
     write_state_files
     export BACKUP_STATE=yes
     run backup --all
@@ -1163,7 +1101,7 @@ servers"
 }
 
 @test "state: restore --state needs no runtime and touches no volume" {
-    server podman
+    server
     write_state_files
     export BACKUP_STATE=yes
     run backup --all
@@ -1175,11 +1113,11 @@ servers"
     assert_success
     refute_output_contains "Stopping"
     [ "$(data)" != "$before" ]
-    assert_file_contains "$(conf_file)" 'RUNTIME="podman"'
+    assert_file_contains "$(conf_file)" 'RUNTIME="docker"'
 }
 
 @test "state: a backup without a settings archive says so" {
-    server podman
+    server
     run backup --all
     assert_success
     run restore --state --from "$(backups)/$TIMESTAMP" --yes
@@ -1188,7 +1126,7 @@ servers"
 }
 
 @test "state: an archive with anything else in it restores nothing" {
-    server podman
+    server
     write_state_files
     local src="$BATS_TEST_TMPDIR/evil" dir
     dir="$(backups)/$TIMESTAMP"
@@ -1205,26 +1143,26 @@ servers"
 # ── PostgreSQL dump ───────────────────────────────────────────
 
 @test "pg dump: a SQL dump of the running database goes in the backup" {
-    server podman
+    server
     export BACKUP_PG_DUMP=yes
-    wrap podman 'if [ "$1 $2" = "exec ailab-postgres" ]; then echo "CREATE DATABASE app;"; exit 0; fi'
+    wrap docker 'if [ "$1 $2" = "exec ailab-postgres" ]; then echo "CREATE DATABASE app;"; exit 0; fi'
     run backup --all
     assert_success
-    assert_called "podman exec ailab-postgres pg_dumpall -U postgres"
+    assert_called "docker exec ailab-postgres pg_dumpall -U postgres"
     assert_equal "$(gzip -dc "$(backups)/$TIMESTAMP/postgresql.sql.gz")" "CREATE DATABASE app;"
 }
 
 @test "pg dump: it uses POSTGRES_USER from .env" {
-    server podman
+    server
     export BACKUP_PG_DUMP=yes
     write_env 'POSTGRES_USER=admin'
     run backup --all
     assert_success
-    assert_called "podman exec ailab-postgres pg_dumpall -U admin"
+    assert_called "docker exec ailab-postgres pg_dumpall -U admin"
 }
 
 @test "pg dump: only when the PostgreSQL stack is backed up" {
-    server podman
+    server
     export BACKUP_PG_DUMP=yes
     run bash -c "bash '$REPO_ROOT/scripts/backup.sh' <<< 5"
     assert_success
@@ -1233,7 +1171,7 @@ servers"
 }
 
 @test "pg dump: a database that isn't running is noted, and the volumes are still saved" {
-    server podman
+    server
     export BACKUP_PG_DUMP=yes
     rm "$(running ailab-postgres)"
     run backup --all
@@ -1244,9 +1182,9 @@ servers"
 }
 
 @test "pg dump: a failing dump is a warning, not a failed backup" {
-    server podman
+    server
     export BACKUP_PG_DUMP=yes
-    wrap podman 'if [ "$1 $2" = "exec ailab-postgres" ]; then echo "partial"; exit 1; fi'
+    wrap docker 'if [ "$1 $2" = "exec ailab-postgres" ]; then echo "partial"; exit 1; fi'
     run backup --all
     assert_success
     assert_output_contains "The PostgreSQL dump failed"
@@ -1256,7 +1194,7 @@ servers"
 }
 
 @test "pg dump: BACKUP_PG_DUMP=no skips it" {
-    server podman
+    server
     run backup --all
     assert_success
     refute_called "pg_dumpall"
@@ -1265,7 +1203,7 @@ servers"
 # ── Scheduled runs ────────────────────────────────────────────
 
 @test "scheduled: only BACKUP_STACKS are backed up" {
-    server podman
+    server
     export BACKUP_STACKS=object-storage
     run backup --scheduled
     assert_success
@@ -1274,14 +1212,14 @@ ailab-garage-meta.tar.gz"
 }
 
 @test "scheduled: without BACKUP_STACKS every stack is backed up" {
-    server podman
+    server
     run backup --scheduled
     assert_success
     assert_equal "$(ls "$(backups)/$TIMESTAMP")" "$(printf '%s.tar.gz\n' "${VOLUMES[@]}")"
 }
 
 @test "scheduled: the menu's All stacks stays all, with the configured ones offered beside it" {
-    server podman
+    server
     export BACKUP_STACKS=object-storage
     PICKS=1 fake_gum
     run backup
@@ -1295,7 +1233,7 @@ ailab-garage-meta.tar.gz"
 }
 
 @test "scheduled: a good run is recorded for the menu header" {
-    server podman
+    server
     run backup --scheduled
     assert_success
     assert_equal "$(lib 'backup_status_get result')" "ok"
@@ -1304,11 +1242,11 @@ ailab-garage-meta.tar.gz"
 }
 
 @test "scheduled: a failed run is recorded and leaves the last good time alone" {
-    server podman
+    server
     run backup --scheduled
     local ok
     ok=$(lib 'backup_status_get last_ok')
-    unstub podman
+    unstub docker
     TIMESTAMP=20261127-130000 run backup --scheduled
     assert_failure 1
     assert_equal "$(lib 'backup_status_get result')" "failed"
@@ -1317,7 +1255,7 @@ ailab-garage-meta.tar.gz"
 
 @test "scheduled: a run that can't start is recorded as failed, a manual one isn't" {
     export BACKUP_DEST="$BATS_TEST_TMPDIR/unplugged"
-    server podman
+    server
     run backup --all
     assert_failure 1
     [ ! -e "$(lib 'echo "$AI_ENGINEERING_LAB_BACKUP_STATUS"')" ]
@@ -1329,7 +1267,7 @@ ailab-garage-meta.tar.gz"
 }
 
 @test "scheduled: two runs at once: the second one stops" {
-    server podman
+    server
     command -v flock >/dev/null || skip "no flock"
     mkdir -p "$HOME/.local/state/ai-engineering-lab"
     exec 8> "$HOME/.local/state/ai-engineering-lab/backup.lock"
@@ -1342,7 +1280,7 @@ ailab-garage-meta.tar.gz"
 }
 
 @test "backup: an unknown option changes nothing" {
-    server podman
+    server
     run backup --nope
     assert_failure 1
     assert_equal "$(ls -A "$BACKUP_DEST")" ""
@@ -1363,7 +1301,7 @@ esac
 }
 
 @test "off-site: a finished backup is copied to the remote" {
-    server podman
+    server
     offsite
     run backup --scheduled
     assert_success
@@ -1373,7 +1311,7 @@ esac
 }
 
 @test "off-site: the remote keeps MAX_BACKUPS, the oldest go first, never the new one" {
-    server podman
+    server
     REMOTE_HAS="20261001-000000 20261002-000000 20261003-000000 $TIMESTAMP notes.txt" offsite
     export MAX_BACKUPS=2
     run backup --scheduled
@@ -1386,7 +1324,7 @@ esac
 }
 
 @test "off-site: a failed copy keeps the local backup, exits with an error and is recorded" {
-    server podman
+    server
     RSYNC_BODY='exit 23' offsite
     run backup --scheduled
     assert_failure 1
@@ -1398,7 +1336,7 @@ esac
 }
 
 @test "off-site: nothing is sent when it isn't set" {
-    server podman
+    server
     stub rsync
     run backup --scheduled
     assert_success
@@ -1406,7 +1344,7 @@ esac
 }
 
 @test "off-site: a malformed BACKUP_REMOTE sends nothing" {
-    server podman
+    server
     stub rsync
     stub ssh
     export BACKUP_REMOTE="backup@nas.lan:/srv/a b"
@@ -1418,7 +1356,7 @@ esac
 }
 
 @test "off-site: --test-remote checks login, rsync and the folder, and sends no backup" {
-    server podman
+    server
     offsite
     run backup --test-remote
     assert_success
@@ -1429,7 +1367,7 @@ esac
 }
 
 @test "off-site: --test-remote says how to fix a login that fails" {
-    server podman
+    server
     SSH_BODY='exit 255' offsite
     run backup --test-remote
     assert_failure 1
@@ -1437,14 +1375,14 @@ esac
 }
 
 @test "off-site: --test-remote without a destination says so" {
-    server podman
+    server
     run backup --test-remote
     assert_failure 1
     assert_output_contains "No off-site copy is set"
 }
 
 @test "off-site: --push sends the newest local backup" {
-    server podman
+    server
     old_backups 20261101-000000 20261102-000000
     offsite
     run backup --push
@@ -1454,7 +1392,7 @@ esac
 }
 
 @test "off-site: --push with no backup yet is an error" {
-    server podman
+    server
     offsite
     run backup --push
     assert_failure 1

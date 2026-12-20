@@ -14,7 +14,6 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-QUADLET_DIR="$HOME/.config/containers/systemd"
 
 source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 
@@ -101,16 +100,13 @@ finish_upgrade() {
     if ! runtime_chosen; then
         :   # no runtime set up for this project; nothing to update
     else
-        local rt
-        for rt in podman docker; do
-            runtime_installed "$rt" || continue
-            echo -e "${CYAN}Updating $(runtime_name "$rt")...${NC}"
-            "$SCRIPT_DIR/update-runtime.sh" --runtime "$rt" --update --yes \
-                || ui_warning "$(runtime_name "$rt") update reported a problem — check above"
+        if runtime_installed docker; then
+            echo -e "${CYAN}Updating Docker...${NC}"
+            "$SCRIPT_DIR/update-runtime.sh" --update --yes \
+                || ui_warning "Docker update reported a problem — check above"
             echo
-        done
-        if ! runtime_installed "$AI_ENGINEERING_LAB_RUNTIME"; then
-            ui_warning "$(runtime_name "$AI_ENGINEERING_LAB_RUNTIME") (the active runtime) is no longer installed — reinstall it with ./scripts/setup-${AI_ENGINEERING_LAB_RUNTIME}.sh"
+        else
+            ui_warning "Docker is no longer installed — reinstall it with ./scripts/setup-docker.sh"
         fi
     fi
 

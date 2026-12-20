@@ -10,28 +10,30 @@ load ../helpers
 
 setup() {
     sandbox_setup
-    podman_host
-    mkdir -p "$QUADLET_DIR"
+    rootless_docker_host
+    OUT="$(compose_dir)/n8n"
+    export OUT
+    mkdir -p "$OUT"
 }
 
 @test "n8n.env stays empty before the installer sets n8n up" {
     run lib 'copy_stack_config_files n8n'
     assert_success
-    [ ! -s "$QUADLET_DIR/n8n.env" ]
+    [ ! -s "$OUT/n8n.env" ]
 }
 
 @test "n8n.env has the database, the key and the URL from .env" {
-    cat >> "$QUADLET_DIR/.env" <<'ENV'
+    cat >> "$(env_file)" <<'ENV'
 N8N_DB_PASSWORD=dbpass
 N8N_ENCRYPTION_KEY=test-key
 N8N_URL=http://lab.example:5678
 N8N_TIMEZONE=Europe/Madrid
 ENV
     # PostgreSQL is on the shared network, so n8n reaches it by name.
-    fake_runtime podman "" 'case "$*" in "container inspect"*) echo "ailab-net " ;; esac'
+    fake_runtime docker "" 'case "$*" in "container inspect"*) echo "ailab-net " ;; esac'
     run lib 'copy_stack_config_files n8n'
     assert_success
-    local f="$QUADLET_DIR/n8n.env"
+    local f="$OUT/n8n.env"
     assert_file_contains "$f" "DB_TYPE=postgresdb"
     assert_file_contains "$f" "DB_POSTGRESDB_HOST=ailab-postgres"
     assert_file_contains "$f" "DB_POSTGRESDB_PORT=5432"

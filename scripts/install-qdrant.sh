@@ -4,7 +4,6 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-QUADLET_DIR="$HOME/.config/containers/systemd"
 
 source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 check_server_hint "qdrant"
@@ -32,7 +31,7 @@ start_stack "qdrant"
 
 echo "Waiting for Qdrant..."
 wait_for_container ailab-qdrant 120 \
-    || ui_warning "Qdrant isn't healthy yet. Check: $(is_docker && echo 'docker logs ailab-qdrant' || echo 'journalctl --user -u ailab-qdrant.service')"
+    || ui_warning "Qdrant isn't healthy yet. Check: docker logs ailab-qdrant"
 
 echo
 ui_success "Qdrant installed"

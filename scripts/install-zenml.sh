@@ -5,7 +5,6 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-QUADLET_DIR="$HOME/.config/containers/systemd"
 
 source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 check_server_hint "zenml"
@@ -56,9 +55,8 @@ if ! stack_external object-storage; then
         exit 1
     else
         ui_warning "Garage runs on another server: if the '$BUCKET' bucket isn't there yet, create it there"
-        echo "  (docker instead of podman under Docker):"
-        echo "    podman exec ailab-garage /garage bucket create $BUCKET"
-        echo "    podman exec ailab-garage /garage bucket allow --read --write --owner $BUCKET --key <S3_ACCESS_KEY_ID>"
+        echo "    docker exec ailab-garage /garage bucket create $BUCKET"
+        echo "    docker exec ailab-garage /garage bucket allow --read --write --owner $BUCKET --key <S3_ACCESS_KEY_ID>"
     fi
 fi
 
@@ -93,7 +91,7 @@ start_stack "zenml"
 
 echo "Waiting for ZenML (the first start sets up its database)..."
 wait_for_container ailab-zenml 240 \
-    || ui_warning "ZenML isn't healthy yet. Check: $(is_docker && echo 'docker logs ailab-zenml' || echo 'journalctl --user -u ailab-zenml.service')"
+    || ui_warning "ZenML isn't healthy yet. Check: docker logs ailab-zenml"
 
 echo
 ui_success "ZenML installed"

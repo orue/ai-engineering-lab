@@ -134,21 +134,6 @@ gpu_ready_docker() {
     [ -z "$output" ]
 }
 
-@test "podman_docker_shim: sees the package in a large dpkg-query output" {
-    stub docker 'echo "Docker version 27"'
-    big_output dpkg-query "install ok installed"
-    run lib 'podman_docker_shim'
-    [ "$status" -eq 0 ]
-    [[ "$output" == *"podman-docker package is installed"* ]]
-}
-
-@test "podman_docker_shim: not for a package that isn't installed" {
-    stub docker 'echo "Docker version 27"'
-    stub dpkg-query 'echo "deinstall ok config-files"'
-    run lib 'podman_docker_shim'
-    [ "$status" -ne 0 ]
-}
-
 @test "service_to_stack: finds a service, not an absent one or a mere prefix" {
     run lib 'STACK_ORDER=(alpha beta); declare -A STACK_SERVICES=([alpha]="ailab-a.service,ailab-ab.service" [beta]="ailab-b.service")
         service_to_stack ailab-ab.service; service_to_stack ailab-b.service; service_to_stack ailab-a; service_to_stack ailab-c.service; service_to_stack ailab-a-service'

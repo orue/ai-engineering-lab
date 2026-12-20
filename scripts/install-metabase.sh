@@ -4,7 +4,6 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-QUADLET_DIR="$HOME/.config/containers/systemd"
 
 source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 check_server_hint "metabase"
@@ -49,7 +48,7 @@ start_stack "metabase"
 
 echo "Waiting for Metabase (the first start sets up its database; this can take a few minutes)..."
 wait_for_container ailab-metabase 300 \
-    || ui_warning "Metabase isn't healthy yet. Check: $(is_docker && echo 'docker logs ailab-metabase' || echo 'journalctl --user -u ailab-metabase.service')"
+    || ui_warning "Metabase isn't healthy yet. Check: docker logs ailab-metabase"
 
 pg=$(lab_endpoint postgres ailab-postgres 5432 5432)
 echo
