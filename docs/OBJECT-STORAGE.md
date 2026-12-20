@@ -11,7 +11,7 @@ Stacks that use S3 read one set of variables in `~/.config/containers/systemd/.e
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | The key |
 | `S3_BUCKET_LAKEHOUSE`, `S3_BUCKET_MLFLOW`, `S3_BUCKET_LANGFUSE` | Bucket names. Set one to nothing (`S3_BUCKET_MLFLOW=`) to skip it; the lakehouse bucket is required |
 
-Write values without quotes: Podman passes quotes on as part of the value.
+Write values without quotes.
 
 ## Garage (default)
 

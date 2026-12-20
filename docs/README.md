@@ -14,7 +14,7 @@ Guides for the lab. Start with the project [README](../README.md) for what it is
 
 | Guide | What it covers |
 |---|---|
-| [guides/getting-started.md](guides/getting-started.md) | Server sizes, choosing Podman or Docker, the first install end to end, and the menu |
+| [guides/getting-started.md](guides/getting-started.md) | Server sizes, the first install end to end, and the menu |
 | [guides/learning-path.md](guides/learning-path.md) | A route through the six learning phases, using what is installable today |
 | [guides/accessing-the-lab.md](guides/accessing-the-lab.md) | LAN, SSH tunnels, the publish address, firewalls and known gotchas |
 | [access/README.md](access/README.md) | The commands to reach each stack from macOS and Windows |
@@ -64,9 +64,7 @@ Guides for the lab. Start with the project [README](../README.md) for what it is
 
 | Guide | What it covers |
 |---|---|
-| [CONTAINER-RUNTIME.md](CONTAINER-RUNTIME.md) | Podman or Docker: why only one runs at a time, checking both with runtime status, switching the active runtime with the stacks and their data, what doesn't carry over and moving data by hand, Docker and UFW, troubleshooting, removing a runtime, and updating the runtime or upgrading Ubuntu |
-| [INSTALL-PODMAN.md](INSTALL-PODMAN.md) | Installing Podman 4.9+ with rootless support and Quadlet integration, with `./scripts/setup-podman.sh` or step by step |
-| [AUTO-UPDATE.md](AUTO-UPDATE.md) | Updating images automatically with `podman auto-update` and a systemd timer (Podman only) |
+| [CONTAINER-RUNTIME.md](CONTAINER-RUNTIME.md) | Docker: setup (rootful or rootless), checking, updating and removing it, Docker and UFW, troubleshooting, upgrading Ubuntu, and what to do with a server that ran Podman |
 
 ## Access and networking
 

@@ -1,7 +1,6 @@
-# PostgreSQL + pgAdmin — Docker Compose equivalent of quadlets/postgres/.
+# PostgreSQL + pgAdmin — Docker Compose stack.
 # Deployed by scripts/install-postgres.sh as project "postgres"; .env is a
-# symlink to ~/.config/containers/systemd/.env. Keep names and image tags in
-# sync with the quadlets (scripts/upgrade.sh patches both).
+# symlink to ~/.config/containers/systemd/.env. Keep container, volume and network names unchanged (backups and migrate.sh use them).
 name: postgres
 
 services:

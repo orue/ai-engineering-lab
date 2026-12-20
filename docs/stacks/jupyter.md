@@ -11,7 +11,7 @@ Learning this? Read top to bottom. Know the tool already? Go to [How it fits](#h
 | RAM | about 3 GB (hard limit 3 GB) |
 | Depends on | LLM gateway, PostgreSQL, Object storage |
 | Cloud equivalent | SageMaker Studio |
-| Verified | Docker yes. Podman, NVIDIA GPU and external S3 no |
+| Verified | Docker yes. NVIDIA GPU and external S3 no |
 
 ## What's inside
 

@@ -11,7 +11,7 @@ Future improvements and features for the AI-LAB infrastructure.
 
 ## Stacks
 
-- [ ] **Kubernetes (k3s) to learn on** — A lightweight Kubernetes cluster as an optional stack, for practising deployments, services and ingress on the lab, and for running workloads from the other stacks (a model server, a pipeline job). It is something to learn and run workloads on, not how the lab places its own stacks: multi-server mode stays a static placement map. Needs: a catalog entry (a later phase, next to MLOps), a quadlet and a compose definition kept in sync, its own `ailab-` names and volumes, and a RAM and ports budget in the recommendations. Open question: how its storage fits the backup and migrate scripts
+- [ ] **Kubernetes (k3s) to learn on** — A lightweight Kubernetes cluster as an optional stack, for practising deployments, services and ingress on the lab, and for running workloads from the other stacks (a model server, a pipeline job). It is something to learn and run workloads on, not how the lab places its own stacks: multi-server mode stays a static placement map. Needs: a catalog entry (a later phase, next to MLOps), a compose definition, its own `ailab-` names and volumes, and a RAM and ports budget in the recommendations. Open question: how its storage fits the backup and migrate scripts
 
 ## Security
 

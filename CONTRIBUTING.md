@@ -25,7 +25,7 @@ The repo is edited on one machine and runs on an Ubuntu server. Nothing you chan
 2. On the server, `git pull` in the clone.
 3. Re-run what applies the change: `./scripts/install-<stack>.sh`, **Update containers → Update All** (`./scripts/update.sh`), or the script you changed. Pulling alone doesn't touch running services.
 
-Deployed files (quadlets, compose files, config files, `.env`) live outside the repo, under `~/.config/containers/systemd/` and `~/.config/ai-engineering-lab/`, so a `git pull` never conflicts with them.
+Deployed files (compose files, config files, `.env`) live outside the repo, under `~/.config/containers/systemd/` and `~/.config/ai-engineering-lab/`, so a `git pull` never conflicts with them.
 
 ## Tools
 
@@ -49,28 +49,27 @@ for d in compose/*/; do (cd "$d" && docker compose config -q) || echo "FAIL $d";
 ./tests/run.sh
 ```
 
-Add real words cspell doesn't know to `cspell.json`, or, in a stack's own files, to a `cspell:words` comment in that file. CI also checks every quadlet with Podman's generator (`./tests/check-quadlets.sh`), which needs Linux with Podman, so run it there if you have one. It uses the CI runner's Podman, and it doesn't catch a reference to a missing `.network` or `.volume` file (the unit tests do). On a server, check the deployed quadlets with `/usr/libexec/podman/quadlet --dryrun --user`.
+Add real words cspell doesn't know to `cspell.json`, or, in a stack's own files, to a `cspell:words` comment in that file.
 
 ## Testing on a server
 
-The unit tests (`./tests/run.sh`; see [tests/TEST-PLAN.md](tests/TEST-PLAN.md)) use no real runtime and cover only part of the project. They can't show that a stack starts, a quadlet is valid or a restore works (CI's quadlet check covers syntax only), and the menu, install, update, setup, migration, runtime switch and uninstall have no tests planned. So try a change on a server before calling it done. Depending on what you changed:
+The unit tests (`./tests/run.sh`; see [tests/TEST-PLAN.md](tests/TEST-PLAN.md)) use no real runtime and cover only part of the project. They can't show that a stack starts or a restore works, and the menu, install, update, setup, migration and uninstall have no tests planned. So try a change on a server before calling it done. Depending on what you changed:
 
-- Install the affected stack on **both runtimes** (Podman, and Docker rootful or rootless), then **Health check** and **Service URLs**.
+- Install the affected stack on Docker, rootful and, where it matters, rootless, then **Health check** and **Service URLs**.
 - **Update containers → Update All**, with some stacks installed and some not.
 - **Remove a stack** with **Keep data**, reinstall, and check the data is still there.
 - `./scripts/reset.sh --dry-run` to see that the new files are listed as the lab's.
-- **Switch active runtime** if the change touches volumes, names or the runtime helpers.
 
-When something fails, the useful output is `systemctl --user status <service>` and `journalctl --user -xeu <service>` (Podman) or `docker compose logs` in `~/.config/ai-engineering-lab/compose/<stack>/` (Docker).
+When something fails, the useful output is `docker compose logs` in `~/.config/ai-engineering-lab/compose/<stack>/`, or `docker logs <container>`.
 
 ## Code conventions
 
 - **Strict mode:** every executable script starts with `set -euo pipefail`. `scripts/lib-ai-engineering-lab.sh` doesn't, because it's sourced and must not kill the shell that sources it.
 - **Load the library plainly:** `source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"`. Don't add `2>/dev/null || true`; a missing library should stop the script.
 - **Stack data lives in the library.** The `STACK_*` and `SERVICE_*` arrays in `lib-ai-engineering-lab.sh`, `lib-recommend.sh` and the stack files in `scripts/stacks/` are the single source of truth. Read them; don't copy them into a script.
-- **Go through the runtime helpers.** Use `engine`, `service_state`, `service_ctl`, `stage_stack`, `start_stack`, `compose_cmd` and the rest instead of calling `podman`, `docker` or `systemctl` directly, so the code works on both runtimes.
-- **Never guess the runtime.** The active runtime is `RUNTIME=` in `.ai-engineering-lab.conf` and nothing else. Only `switch-runtime.sh` changes it. Only `switch-runtime.sh`, `uninstall-runtime.sh`, `reset.sh` and `update-runtime.sh --runtime` act on the inactive runtime (through `act_as_runtime`).
-- **Keep quadlets and compose files in sync:** ports, volumes, environment, health checks, image tags, and the same container, volume and network names.
+- **Go through the runtime helpers.** Use `engine`, `service_state`, `service_ctl`, `stage_stack`, `start_stack`, `compose_cmd` and the rest instead of calling `docker` or `systemctl` directly, so rootful and rootless Docker both work.
+- **Never guess the runtime, and keep Podman out.** The runtime is `RUNTIME=` in `.ai-engineering-lab.conf` and nothing else; Docker is the only supported value. Don't add Podman, quadlet or second-runtime code.
+- **Keep names consistent:** a compose file's `container_name`, volume and network `name:` values must match `STACK_SERVICES`, `STACK_VOLUMES` and `STACK_NETWORKS`.
 - **Never read or write a volume's directory on disk.** It isn't accessible under rootful Docker. Use a helper container (`engine run --rm -v <volume>:/data "$HELPER_IMAGE" …`), as the backup, restore and seeding code does.
 - **Never edit tracked files at runtime.** Server-specific state goes under `~/.config/ai-engineering-lab/` (see image pins in CLAUDE.md), so `git pull` keeps working.
 - **Use `apt-get`, not `apt`.** `apt`'s progress bar resets the menu's pinned header.
@@ -102,7 +101,7 @@ A stack that isn't one of the nine built-in ones is described by its own file, `
 
 - `scripts/stacks/<stack>.sh`
 - `scripts/install-<stack>.sh`
-- `quadlets/<stack>/`, `compose/<stack>/`, `configs/<stack>/`, `images/<stack>/`
+- `compose/<stack>/`, `configs/<stack>/`, `images/<stack>/`
 - `docs/stacks/<stack>.md`, `docs/access/<stack>.md`
 - `tests/unit/<stack>.bats`
 - `changelog.d/<stack>.md`
@@ -115,17 +114,16 @@ Don't edit anything else in a stack's PR. If the stack needs a change to a share
    - `STACK_STATUS`: `planned` lists it in the catalog and dashboard as coming soon and nothing else knows it; `available` makes it installable. Available stacks go into `STACK_ORDER` before the dashboard, by `STACK_PHASE` and then by name.
    - **Catalog** (required; a test fails when one is missing): `STACK_NAMES`, `STACK_RAM_MB` (steady-state estimate), `STACK_PHASE` (`1-database` … `6-mlops`, or `platform`), `STACK_ROLE` (`data` | `ai` | `platform`), `STACK_SKILLS`, `STACK_CLOUD_EQUIV`, `STACK_DOCS_URL`, `STACK_SUMMARY` (one sentence). Where they apply: `STACK_DEPENDS`, `STACK_WEB_UI`, `STACK_BOOKS`, `STACK_S3_TESTED`, and `STACK_BUILD` with `STACK_BUILD_FILES` and `STACK_BASE_IMAGE` for an image built on the server.
    - **Requirements** (required; `lib-recommend.sh` reads them): `STACK_MIN_RAM_MB`, `STACK_MIN_CPU`, `STACK_DISK_GB`, `STACK_ARCH`, `STACK_GPU`, and `STACK_MIN_VRAM_GB` when a GPU is required. Check every image's architectures with `docker buildx imagetools inspect <image>` before setting `STACK_ARCH`.
-   - **Once it's available:** `STACK_DESCRIPTIONS`, `STACK_SERVICES`, `STACK_QUADLETS`, `STACK_VOLUMES`, `STACK_IMAGES`, `STACK_SCRIPTS`, `STACK_CONFIG_FILES` if it copies config files, and for each service `SERVICE_INFO` (name, port, protocol) and, if it has a port, `SERVICE_UFW_PORTS`. `STACK_RUNTIMES` if it only works on one runtime. Check the ports against every `SERVICE_INFO` entry.
+   - **Once it's available:** `STACK_DESCRIPTIONS`, `STACK_SERVICES`, `STACK_VOLUMES`, `STACK_NETWORKS` (the networks the stack itself owns, not `ailab-net`), `STACK_IMAGES`, `STACK_SCRIPTS`, `STACK_CONFIG_FILES` if it copies config files, and for each service `SERVICE_INFO` (name, port, protocol) and, if it has a port, `SERVICE_UFW_PORTS`. Check the ports against every `SERVICE_INFO` entry.
    - `CROSS_CALLS+=("<caller> <called> <port>")` for each stack it calls, or that calls it, across servers.
    - A `write_<stack>_env <dir>` function (a `-` in the name becomes `_`) if it writes a config file from this server's settings; it runs whenever the stack's config files are copied, on install and on update.
    - A `register_<stack>_in_litellm <file>` function if the stack serves a model through LiteLLM: it adds the model to the deployed `litellm-config.yaml`, and runs whenever the llm stack's config files are copied. See `scripts/stacks/vllm.sh`.
-2. **`quadlets/<stack>/`:** `.container`, `.volume` and `.network` files, named like what they create (every container, volume and network is prefixed `ailab-`), with `EnvironmentFile=%h/.config/containers/systemd/.env`. Each starts with `# Managed by ai-engineering-lab: <file name>`; without it, the quadlet can't be cleaned up as a leftover if the stack is dropped.
-   - A service other stacks call also gets `Network=ailab-net.network` (compose: `networks: [default, lab]` with the external `lab` network), and its callers use `lab_endpoint`.
-   - Write published ports as `PublishPort=<host>:<container>` and `- "<host>:<container>"`, so the publish address can be added when they are deployed.
-3. **`compose/<stack>/compose.yaml`:** the same containers, with matching `container_name`, volume `name:` and network names, and `.env` as an optional `env_file`.
-4. **`configs/<stack>/`** for config files beyond environment variables. A `<name>.docker.<ext>` file replaces `<name>.<ext>` under Docker.
-5. **`scripts/install-<stack>.sh`:** model it on `install-langfuse.sh` (prerequisites, secrets, `stage_stack`, config files or volume seeding, `start_stack`, URLs, `print_status_hint`). Pin every image to a tag (never `:latest`). Add settings with `ensure_env_value` / `ensure_env_secret`, so servers installed earlier get them too; a password the service stores on first start goes through `ensure_real_secret`. A database in the lab's PostgreSQL: `ensure_pg_database <name> <password .env key>`.
-6. **Docs:** `docs/stacks/<stack>.md` and `docs/access/<stack>.md` (with `## macOS`, `## Windows`, `## Debian` and `## Fedora`); the dashboard shows both. The user-facing change goes in `changelog.d/<stack>.md`, and the `.env` settings it adds in the PR description.
+2. **`compose/<stack>/compose.yaml`:** every container, volume and network is prefixed `ailab-` (`container_name`, and `name:` for volumes and networks), `.env` is an optional `env_file`, and each service has `restart: unless-stopped` and a health check where the image allows.
+   - A service other stacks call also joins the shared network (`networks: [default, lab]` with `lab` named `ailab-net`, as in `compose/postgres/compose.yaml`), and its callers use `lab_endpoint`.
+   - Write published ports as `- "<host>:<container>"`, so the publish address can be added when they are deployed.
+3. **`configs/<stack>/`** for config files beyond environment variables, listed in `STACK_CONFIG_FILES`.
+4. **`scripts/install-<stack>.sh`:** model it on `install-langfuse.sh` (prerequisites, secrets, `stage_stack`, config files or volume seeding, `start_stack`, URLs, `print_status_hint`). Pin every image to a tag (never `:latest`). Add settings with `ensure_env_value` / `ensure_env_secret`, so servers installed earlier get them too; a password the service stores on first start goes through `ensure_real_secret`. A database in the lab's PostgreSQL: `ensure_pg_database <name> <password .env key>`.
+5. **Docs:** `docs/stacks/<stack>.md` and `docs/access/<stack>.md` (with `## macOS`, `## Windows`, `## Debian` and `## Fedora`); the dashboard shows both. The user-facing change goes in `changelog.d/<stack>.md`, and the `.env` settings it adds in the PR description.
 
 `scripts/update.sh` needs nothing unless the stack needs more than pulling its images and restarting.
 
@@ -133,7 +131,7 @@ Afterwards, in a separate PR: the stack tables in `docs/STACKS.md` and `docs/SER
 
 ## Changing an image version
 
-Change the tag in the quadlet, the compose file and `STACK_IMAGES`. For JupyterLab or Pipelines, change the base image in `images/<stack>/Dockerfile` and `STACK_BASE_IMAGE`, run `images/<stack>/lock.sh` and bump the `localhost/ailab-jupyter` or `localhost/ailab-pipelines` tag everywhere. `update.sh` reads what to pull from the quadlets, so it needs no change. A server's older pin (`~/.config/ai-engineering-lab/image-pins`) then matches no default and is ignored. `grep -rn '<old tag>' .` finds anything left over.
+Change the tag in the compose file and `STACK_IMAGES`. For JupyterLab or Pipelines, change the base image in `images/<stack>/Dockerfile` and `STACK_BASE_IMAGE`, run `images/<stack>/lock.sh` and bump the `localhost/ailab-jupyter` or `localhost/ailab-pipelines` tag everywhere. `update.sh` pulls what the deployed compose files name, so it needs no change. A server's older pin (`~/.config/ai-engineering-lab/image-pins`) then matches no default and is ignored. `grep -rn '<old tag>' .` finds anything left over.
 
 ## Changing the menu
 
@@ -157,9 +155,9 @@ This project installs software and runs `sudo` on servers, so `main` is protecte
 
 - **No direct pushes to `main`.** Work on a branch (or a fork) and open a pull request. This applies to the maintainers too.
 - **A maintainer must approve.** The maintainers are the code owners in [`.github/CODEOWNERS`](.github/CODEOWNERS). You can't approve your own PR, so each maintainer reviews the other's. New commits after an approval need a fresh one.
-- **CI must pass** (the `Lint` and `Unit tests` jobs: ShellCheck, unit tests, example tests, dashboard build, quadlet check, spelling, compose check), and every review conversation must be resolved.
+- **CI must pass** (the `Lint` and `Unit tests` jobs: ShellCheck, unit tests, example tests, dashboard build, spelling, compose check), and every review conversation must be resolved.
 - **Merges are squashed**, and GitHub signs the resulting commit, so you don't need to sign yours. Only maintainers merge.
-- **Only maintainers change the repository's settings and rules.** If a PR touches `.github/`, `scripts/`, `quadlets/`, `compose/` or `configs/`, expect a close read: those files run as root or decide what a server exposes.
+- **Only maintainers change the repository's settings and rules.** If a PR touches `.github/`, `scripts/`, `compose/` or `configs/`, expect a close read: those files run as root or decide what a server exposes.
 - **Never put secrets, passwords, tokens, real hostnames or IP addresses in a PR**, in code, tests, docs, commit messages or screenshots. If one slips in, say so right away; it has to be rotated, because deleting it from the PR doesn't remove it from history.
 - **Don't add a dependency, download or `curl | sh` without saying so** in the PR. New images are pinned to a tag, and new GitHub Actions to a commit.
 - **Security problems go through private reporting**, not a PR or an issue. See [SECURITY.md](SECURITY.md).

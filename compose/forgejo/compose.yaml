@@ -1,6 +1,6 @@
-# Forgejo — Docker Compose equivalent of quadlets/forgejo/. Deployed by
+# Forgejo — Docker Compose stack. Deployed by
 # scripts/install-forgejo.sh as project "forgejo"; forgejo.env is written next
-# to this file from .env. Keep names and image tags in sync with the quadlets.
+# to this file from .env. Keep container, volume and network names unchanged (backups and migrate.sh use them).
 name: forgejo
 
 services:

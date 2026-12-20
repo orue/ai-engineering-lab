@@ -1,6 +1,6 @@
-# n8n — Docker Compose equivalent of quadlets/n8n/. Deployed by
+# n8n — Docker Compose stack. Deployed by
 # scripts/install-n8n.sh as project "n8n"; n8n.env is written next to this
-# file from .env. Keep names and image tags in sync with the quadlets.
+# file from .env. Keep container, volume and network names unchanged (backups and migrate.sh use them).
 name: n8n
 
 services:

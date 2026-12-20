@@ -22,7 +22,7 @@ Learning this? Read top to bottom. Know the tool already? Go to [How it fits](#h
 | RAM | about 100 MB |
 | Depends on | nothing |
 | Cloud equivalent | none |
-| Verified | Podman yes, with several servers. Docker not since the rewrite |
+| Verified | Not since the rewrite |
 
 ## Install
 
@@ -82,7 +82,7 @@ Each starts with `schema` (now `2`). It goes up when a field is removed, renamed
 | Field | Meaning |
 |---|---|
 | `updated`, `lab_version` | When it was written, and by which release |
-| `runtime` | `podman` or `docker` |
+| `runtime` | `docker` |
 | `this_server` | This server's name, as in `servers.json` |
 | `host_ram_mb` | Total RAM, or `0` if unknown |
 | `installed_ram_mb` | Catalog estimate for the installed stacks |

@@ -12,7 +12,7 @@ Include:
 
 - what the problem is and what an attacker could do with it,
 - the steps to reproduce it, and the script or menu option involved,
-- the runtime (Podman, Docker rootful or Docker rootless), the Ubuntu version and the project version (`./ai-engineering-lab.sh --version`).
+- the runtime (Docker rootful or Docker rootless), the Ubuntu version and the project version (`./ai-engineering-lab.sh --version`).
 
 This is a personal project maintained in spare time, so there is no guaranteed response time. Reports are taken seriously, and a fix is announced in [CHANGELOG.md](CHANGELOG.md) once it's on `main`.
 
@@ -28,9 +28,9 @@ In scope: problems in this project's scripts and definitions, for example
 
 Out of scope:
 
-- vulnerabilities in the container images (PostgreSQL, pgAdmin, Caddy, Prometheus, Grafana and the rest), Podman, Docker or Ubuntu; report those upstream, then update with **Upgrade images to the latest versions** or the runtime and Ubuntu update options,
+- vulnerabilities in the container images (PostgreSQL, pgAdmin, Caddy, Prometheus, Grafana and the rest), Docker or Ubuntu; report those upstream, then update with **Upgrade images to the latest versions** or the runtime and Ubuntu update options,
 - problems caused by keeping the `changeme_*` default passwords or opening ports to the internet against the advice in the README.
 
 ## How the lab is meant to be secured
 
-[Security Notes](docs/SECURITY-NOTES.md) in the README describes the security model: rootless Podman by default, what uses `sudo`, where secrets are stored, which ports are published, and why rootful Docker's published ports aren't filtered by UFW.
+[Security Notes](docs/SECURITY-NOTES.md) in the README describes the security model: rootful or rootless Docker, what uses `sudo`, where secrets are stored, which ports are published, and why rootful Docker's published ports aren't filtered by UFW.

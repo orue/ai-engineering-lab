@@ -1,7 +1,7 @@
-# Prometheus + Loki + Grafana — Docker Compose equivalent of quadlets/monitoring/.
+# Prometheus + Loki + Grafana — Docker Compose stack.
 # Deployed by scripts/install-monitoring.sh as project "monitoring"; .env is a
 # symlink to ~/.config/containers/systemd/.env and the config files are copied
-# next to this file. Keep names and image tags in sync with the quadlets.
+# next to this file. Keep container, volume and network names unchanged (backups and migrate.sh use them).
 name: monitoring
 
 services:

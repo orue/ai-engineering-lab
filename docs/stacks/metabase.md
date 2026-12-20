@@ -46,7 +46,7 @@ Address: `http://localhost:3002`, or `http://<server>:3002` from another compute
 Make a read-only role first, so a chart can't change your data. Open `psql` in the container:
 
 ```bash
-podman exec -it ailab-postgres psql -U postgres -d lab
+docker exec -it ailab-postgres psql -U postgres -d lab
 ```
 
 (`docker exec` under Docker.) Then, with a password of your own:
@@ -92,7 +92,7 @@ Delete everything removes the volume, not the `metabase` database. No script dro
 
 | Problem | Fix |
 |---|---|
-| "Metabase isn't healthy yet" | Probably still setting up. Wait, then `docker logs ailab-metabase` or `journalctl --user -u ailab-metabase.service` |
+| "Metabase isn't healthy yet" | Probably still setting up. Wait, then `docker logs ailab-metabase` |
 | "PostgreSQL isn't running" | Install and start it |
 | Data source fails with "password authentication failed" | Wrong `metabase_reader` password, or the role is missing |
 | A table doesn't show | Missing `GRANT SELECT`, or Metabase hasn't synced. **Admin → Databases → Sync database schema** |

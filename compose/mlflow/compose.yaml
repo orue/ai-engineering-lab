@@ -1,7 +1,6 @@
-# MLflow — Docker Compose equivalent of quadlets/mlflow/. Deployed by
+# MLflow — Docker Compose stack. Deployed by
 # scripts/install-mlflow.sh as project "mlflow"; mlflow.env is written next to
-# this file from .env. The image is built from images/mlflow/. Keep names and
-# image tags in sync with the quadlets.
+# this file from .env. The image is built from images/mlflow/. Keep container, volume and network names unchanged (backups and migrate.sh use them).
 name: mlflow
 
 services:

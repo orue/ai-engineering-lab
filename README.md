@@ -8,7 +8,7 @@
 ╭─ ◆ AI-LAB ──────────────────────────────────────────────── v0.3.0 · 9ec7b48 ─╮
 │ ┌─┐ ┬    ┬  ┌─┐┌┐   Host     srv1 · 192.168.1.10 · Ubuntu 24.04.1 LTS        │
 │ ├─┤ │ ── │  ├─┤├┴┐           cpu ▰▱▱▱▱ 3%  mem ▰▱▱▱▱ 8%  disk ▰▰▱▱▱ 24%      │
-│ ┴ ┴ ┴    ┴─┘┴ ┴└─┘  Runtime  ● Podman 4.9.3 (in use) · Docker 29.1.2         │
+│ ┴ ┴ ┴    ┴─┘┴ ┴└─┘  Runtime  ● Docker 29.1.2 rootful                         │
 ╰────────────────────────────────────────────────── single server · up 12d 4h ─╯
 ```
 
@@ -20,7 +20,7 @@ Cloud consoles hide the parts you need to understand, and a laptop can't hold a 
 - **Working AI engineers** get a bench for trying an idea in an afternoon: wire an agent to a local model, trace it, evaluate it, throw it away.
 - **Small teams and home labs** can run a handful of these tools on one box. It is a lab first; read the [known limits](docs/guides/production-limits.md) before you rely on it.
 
-The containers (Podman Quadlets or Docker Compose) are only how the tools are packaged. You work with the tools.
+The containers (Docker Compose) are only how the tools are packaged. You work with the tools.
 
 ## What's in the box
 
@@ -70,7 +70,7 @@ The [learning path](docs/guides/learning-path.md) strings these into a route fro
 
 ## Honest status
 
-This is v0.3. Five stacks (PostgreSQL, object storage, LLM gateway, JupyterLab, dashboard) are verified on a real server with rootful Docker. Podman, rootless Docker, arm64, GPUs, backup and restore, multi-server and four newer stacks are written and unit-tested but not yet confirmed on hardware. [What's verified](docs/guides/status.md) says exactly where things stand, and trying an unverified piece and reporting back is one of the most useful contributions.
+This is v0.3. Five stacks (PostgreSQL, object storage, LLM gateway, JupyterLab, dashboard) are verified on a real server with rootful Docker. Rootless Docker, arm64, GPUs, backup and restore, multi-server and four newer stacks are written and unit-tested but not yet confirmed on hardware. [What's verified](docs/guides/status.md) says exactly where things stand, and trying an unverified piece and reporting back is one of the most useful contributions.
 
 ## Go deeper
 
@@ -78,7 +78,7 @@ This is v0.3. Five stacks (PostgreSQL, object storage, LLM gateway, JupyterLab, 
 |---|---|
 | **Use it** | [Getting started](docs/guides/getting-started.md) · [Learning path](docs/guides/learning-path.md) · [Stacks](docs/STACKS.md) · [Menu reference](docs/MENU.md) |
 | **Run it** | [Operating the lab](docs/guides/operating-the-lab.md) · [Operations reference](docs/OPERATIONS-REFERENCE.md) · [Accessing the lab](docs/guides/accessing-the-lab.md) · [Troubleshooting](docs/guides/troubleshooting.md) · [Backups](docs/BACKUP.md) |
-| **Understand it** | [Architecture](docs/ARCHITECTURE.md) · [Container runtime (Podman or Docker)](docs/CONTAINER-RUNTIME.md) · [Several servers](docs/MULTI-SERVER.md) · [Requirements](docs/REQUIREMENTS.md) |
+| **Understand it** | [Architecture](docs/ARCHITECTURE.md) · [Container runtime (Docker)](docs/CONTAINER-RUNTIME.md) · [Several servers](docs/MULTI-SERVER.md) · [Requirements](docs/REQUIREMENTS.md) |
 | **Trust it** | [Security notes](docs/SECURITY-NOTES.md) · [Known limits for production](docs/guides/production-limits.md) · [What's verified](docs/guides/status.md) |
 
 Every guide is indexed in [docs/README.md](docs/README.md).
@@ -87,7 +87,7 @@ Every guide is indexed in [docs/README.md](docs/README.md).
 
 The most valuable help right now:
 
-- **Verify.** Run a stack on your hardware, Podman, arm64 or a GPU, and tell us what happened ([checklist](docs/SERVER-TEST-CHECKLIST.md)).
+- **Verify.** Run a stack on your hardware, rootless Docker, arm64 or a GPU, and tell us what happened ([checklist](docs/SERVER-TEST-CHECKLIST.md)).
 - **Add a stack.** None is planned right now: propose one in an issue. [CONTRIBUTING.md](CONTRIBUTING.md) has the checklist.
 - **Write a lesson.** A notebook or pipeline in `examples/` that teaches one thing well.
 - **Report what confused you.** Docs that make a newcomer stumble are bugs.

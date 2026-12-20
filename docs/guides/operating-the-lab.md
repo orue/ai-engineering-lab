@@ -18,7 +18,7 @@ It shows each service's state, health and port. The header's **Checks** section 
 |---|---|---|
 | Repo changes and the pinned images | **Update containers → Update All** | `./scripts/update.sh` |
 | The newest image versions | **Upgrade images to the latest versions** | `./scripts/upgrade.sh` |
-| Podman or Docker packages | **Container runtime → Update runtime packages** | `./scripts/update-runtime.sh` |
+| Docker packages | **Container runtime → Update runtime packages** | `./scripts/update-runtime.sh` |
 | Ubuntu packages | **Update Ubuntu packages** | |
 | The next Ubuntu release | **Upgrade Ubuntu release** (stops stacks, reboots) | `./scripts/upgrade-os.sh` |
 
@@ -26,7 +26,7 @@ Update All runs `git pull --ff-only`, copies each installed stack's definitions 
 
 A pull can add settings to `.env.example`. Your `.env` isn't touched, so compare the two and copy new variables over ([details](../OPERATIONS-REFERENCE.md#updating)). Update also overwrites deployed config files such as LiteLLM's model list, so edits made only on the server don't last.
 
-**Upgrade** looks up the newest image versions and records them as pins in `~/.config/ai-engineering-lab/image-pins`, outside the repo, so `git pull` never conflicts. If the repo later ships a different tag for an image, your old pin is ignored. PostgreSQL is never upgraded this way, because a new major version can't start on old data ([PostgreSQL](../stacks/postgres.md)). Under Podman, `podman auto-update` can do updates on a timer ([Auto-update](../AUTO-UPDATE.md)).
+**Upgrade** looks up the newest image versions and records them as pins in `~/.config/ai-engineering-lab/image-pins`, outside the repo, so `git pull` never conflicts. If the repo later ships a different tag for an image, your old pin is ignored. PostgreSQL is never upgraded this way, because a new major version can't start on old data ([PostgreSQL](../stacks/postgres.md)). Images never update on their own: run `./scripts/update.sh`.
 
 ## Back up and restore
 
@@ -43,16 +43,6 @@ Menu: **Back up now**, **Backup settings & schedule**, **Restore volumes from ba
 A backup holds one `.tar.gz` per volume, `postgresql.sql.gz` and `state.tar.gz` (`.env`, server list, image pins). The default folder is `/mnt/backup`. Make sure it exists and has room, or set `BACKUP_DEST` in `.env`. The schedule and the off-site copy over SSH are settings in the same menu ([Backup](../BACKUP.md)).
 
 Backup, restore and the schedule have **not been run on a real server**. Test a restore before you depend on it. Restore replaces current data. A backup doesn't include an external S3 provider's data or anything outside the lab's volumes.
-
-## Switch runtime
-
-Only one runtime runs at a time. To preview a switch:
-
-```bash
-./scripts/switch-runtime.sh --dry-run
-```
-
-Then use **Switch active runtime** and type `SWITCH`. It stops the stacks on the old runtime (keeping them), installs them on the new one, copies the data and checks every service. It rolls back if something fails. Not verified on a real server. What doesn't carry over is in [Container runtime](../CONTAINER-RUNTIME.md#switching-the-active-runtime). `./scripts/runtime-status.sh` shows both runtimes and exits 1 if both run containers.
 
 ## Several servers
 

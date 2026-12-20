@@ -7,7 +7,7 @@ How the GitHub repository is set up and why. The settings live on GitHub, not in
 - **Admin** (`orue`): the only person who changes settings, rules and collaborators.
 - **Write** (`mrreband`): opens branches, reviews and approves PRs. Can't change settings or rules.
 - Both are code owners ([`.github/CODEOWNERS`](../.github/CODEOWNERS)). The ruleset below has one exception: the admin role may bypass it **on a pull request only**, so the admin can merge their own PR without a second approval. Nobody can push straight to `main`, the admin included. `mrreband` has no bypass and needs an approval for every merge.
-- The bypass is a convenience for the main developer, not a replacement for review. Ask the other maintainer to review changes to `scripts/`, `quadlets/`, `compose/`, `configs/` and `.github/`, and look at the checks before merging: a bypass also skips failing required checks. Each bypass is recorded on the PR and in the audit log.
+- The bypass is a convenience for the main developer, not a replacement for review. Ask the other maintainer to review changes to `scripts/`, `compose/`, `configs/` and `.github/`, and look at the checks before merging: a bypass also skips failing required checks. Each bypass is recorded on the PR and in the audit log.
 - Both accounts need two-factor authentication, ideally a passkey or hardware key. The rules protect nothing if an account is taken over. GitHub can't show this to us, so check it now and then.
 - Add a maintainer only after you trust them with `sudo` on every server that runs the lab: what they approve gets pulled and run there.
 

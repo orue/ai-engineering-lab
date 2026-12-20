@@ -4,21 +4,20 @@ Container logs are managed by journald (systemd's logging service). Over time, l
 
 ## Viewing Logs
 
+The compose files send each container's output to journald (`logging: driver: journald`), and `docker logs` reads it from there:
+
 ```bash
 # Follow logs in real time
-journalctl --user -u ailab-postgres.service -f
+docker logs -f ailab-postgres
 
 # Last 50 lines
-journalctl --user -u ailab-postgres.service --no-pager -n 50
+docker logs --tail 50 ailab-postgres
 
-# Logs since last boot
-journalctl --user -u ailab-postgres.service -b
+# Since a time
+docker logs --since 1h ailab-postgres
 
-# Logs from a time range
-journalctl --user -u ailab-postgres.service --since "2025-01-01" --until "2025-01-02"
-
-# All container logs
-journalctl --user -u 'podman-*' --no-pager -n 100
+# The same through journald (rootful Docker; add --user under rootless Docker)
+sudo journalctl CONTAINER_NAME=ailab-postgres --no-pager -n 100 -b
 ```
 
 ## Checking Log Disk Usage
@@ -104,25 +103,24 @@ crontab -e
 
 ## Per-Container Log Filtering
 
-Find which service generates the most logs:
+Find which container generates the most logs:
 
 ```bash
-# List log sizes per unit
-journalctl --user --output=short -u ailab-postgres.service --disk-usage
-journalctl --user --output=short -u ailab-garage.service --disk-usage
-journalctl --user --output=short -u ailab-litellm.service --disk-usage
+# Lines logged by each container in the last hour
+for c in $(docker ps --format '{{.Names}}'); do
+  echo "$c $(docker logs --since 1h "$c" 2>&1 | wc -l)"
+done | sort -k2 -n -r
 ```
 
-To reduce log verbosity for a noisy container, add environment variables in the quadlet `.container` file. For example:
+To reduce log verbosity for a noisy container, add environment variables in its service in `compose/<stack>/compose.yaml` (the deployed copy is in `~/.config/ai-engineering-lab/compose/<stack>/`). For example:
 
-```ini
-# Reduce a service's log verbosity
-Environment=RUST_LOG=warn
+```yaml
+    environment:
+      RUST_LOG: warn
 ```
 
-Then reload and restart:
+Then apply it:
 
 ```bash
-systemctl --user daemon-reload
-systemctl --user restart ailab-garage.service
+cd ~/.config/ai-engineering-lab/compose/garage && docker compose up -d
 ```

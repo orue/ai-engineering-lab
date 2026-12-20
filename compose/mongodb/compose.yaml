@@ -1,7 +1,6 @@
-# MongoDB — Docker Compose equivalent of quadlets/mongodb/.
+# MongoDB — Docker Compose stack.
 # Deployed by scripts/install-mongodb.sh as project "mongodb"; mongodb.env (the
-# root user and password) is written next to this file from .env. Keep names
-# and image tags in sync with the quadlets.
+# root user and password) is written next to this file from .env. Keep container, volume and network names unchanged (backups and migrate.sh use them).
 # cspell:words configdb tmpfs
 name: mongodb
 

@@ -4,7 +4,7 @@
 
 Kafka holds streams of events in topics. Debezium, running in Kafka Connect, turns every insert, update and delete in a PostgreSQL table into an event on a topic (change data capture). Kafka UI shows the topics, messages and connectors in a browser.
 
-**Not verified on a real server.** Kafka, Connect, Kafka UI and PostgreSQL were run together under Docker on a development machine, and a Debezium change event was read from a topic. The installer and the Podman quadlets haven't been run.
+**Not verified on a real server.** Kafka, Connect, Kafka UI and PostgreSQL were run together under Docker on a development machine, and a Debezium change event was read from a topic. The installer hasn't been run.
 
 | | |
 |---|---|
@@ -54,7 +54,7 @@ Containers use port 29092 by name, which only works on `ailab-net`. Port 9092 is
 An example with a `customers` table in `ai_engineering_lab` (`POSTGRES_DB` in `.env`). Open `psql` as the superuser:
 
 ```bash
-podman exec -it ailab-postgres psql -U postgres -d ai_engineering_lab
+docker exec -it ailab-postgres psql -U postgres -d ai_engineering_lab
 ```
 
 (`docker exec` under Docker.) Let `debezium` read the table, and publish the table's changes:
@@ -96,7 +96,7 @@ curl -s http://localhost:8083/connectors/customers/status
 Insert or change a row, and the event shows up on topic `lab.public.customers` (prefix, schema, table). Watch it in Kafka UI, or in the Kafka container (`docker exec` under Docker):
 
 ```bash
-podman exec -e KAFKA_HEAP_OPTS=-Xmx256m ailab-kafka /opt/kafka/bin/kafka-console-consumer.sh \
+docker exec -e KAFKA_HEAP_OPTS=-Xmx256m ailab-kafka /opt/kafka/bin/kafka-console-consumer.sh \
   --bootstrap-server ailab-kafka:29092 --topic lab.public.customers --from-beginning
 ```
 

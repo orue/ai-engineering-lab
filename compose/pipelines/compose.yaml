@@ -1,8 +1,7 @@
-# Airflow 3 (LocalExecutor) — Docker Compose equivalent of quadlets/pipelines/.
+# Airflow 3 (LocalExecutor) — Docker Compose stack.
 # Deployed by scripts/install-pipelines.sh as project "pipelines"; pipelines.env
 # and airflow-passwords.json are written next to this file from .env. The image
-# is built from images/pipelines/ on this server. Keep names and image tags in
-# sync with the quadlets.
+# is built from images/pipelines/ on this server. Keep container, volume and network names unchanged (backups and migrate.sh use them).
 name: pipelines
 
 services:

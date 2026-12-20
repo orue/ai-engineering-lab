@@ -20,11 +20,9 @@ A **container** is a packaged program that runs apart from the rest of the serve
 
 The real cut-offs are 15, 6 and 3 GB, and the RAM figures are estimates.
 
-## Podman or Docker
+## Docker
 
-Podman is the project default and runs rootless under systemd. Docker runs as root or rootless. Both can be installed, but only one runs at a time.
-
-If you want what's actually been tested, pick **Docker**. The Podman path hasn't been run on a real server yet ([status](status.md)). You can switch later and your data moves with you ([Operating the lab](operating-the-lab.md#switch-runtime)).
+The lab runs on Docker, rootful or rootless. Setup asks which mode; rootful is the one that's been tested ([status](status.md)).
 
 ## First install
 
@@ -44,7 +42,7 @@ cd ai-engineering-lab
 
 The menu opens right away, even on a bare server. Then:
 
-1. **Container runtime → Set up runtime.** Pick Docker or Podman. It asks for your `sudo` password.
+1. **Container runtime → Set up Docker.** Pick rootful or rootless. It asks for your `sudo` password.
 2. **Install all stacks for this server.** Pick the stacks you want (PostgreSQL, Object storage, the LLM gateway, JupyterLab and the Dashboard make a good first set). Stacks install in dependency order.
 3. **Service URLs** shows where everything is.
 
@@ -77,8 +75,7 @@ The options you'll use most: **Install a stack**, **Health check**, **Service UR
 | What | Where |
 |---|---|
 | Settings and secrets | `~/.config/containers/systemd/.env` (never commit it) |
-| Active runtime | `RUNTIME=` in `.ai-engineering-lab.conf` |
-| Deployed definitions | `~/.config/containers/systemd/` (Podman), `~/.config/ai-engineering-lab/compose/<stack>/` (Docker) |
+| Deployed definitions | `~/.config/ai-engineering-lab/compose/<stack>/` |
 | Your data | volumes named `ailab-…` |
 
 ## If it fails

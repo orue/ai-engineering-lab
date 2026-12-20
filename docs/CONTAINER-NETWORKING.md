@@ -4,9 +4,9 @@ How containers communicate with each other — within a stack, across stacks, an
 
 ## Same Server
 
-### Intra-Stack (Same Podman Network)
+### Intra-Stack (Same Docker Network)
 
-Containers in the same stack share a Podman network and can reach each other by **container name** as a hostname. No published ports are needed for internal communication.
+Containers in the same stack share a Docker network and can reach each other by **container name** as a hostname. No published ports are needed for internal communication.
 
 For example, in the PostgreSQL stack both containers are on the `ailab-postgres` network:
 
@@ -14,29 +14,33 @@ For example, in the PostgreSQL stack both containers are on the `ailab-postgres`
 ailab-pgadmin → ailab-postgres:5432    (container name, internal port)
 ```
 
-This is defined by the `Network=` line in each container's quadlet file. Containers on the same network get automatic DNS resolution for sibling container names.
+This is the stack's `default` network in its `compose.yaml`. Containers on the same network get automatic DNS resolution for sibling container names.
 
-**Example quadlet excerpt:**
+**Example compose excerpt:**
 
-```ini
-# ailab-postgres.container
-[Container]
-ContainerName=ailab-postgres
-Network=ailab-postgres.network
-PublishPort=5432:5432
+```yaml
+services:
+  ailab-postgres:
+    container_name: ailab-postgres
+    ports: ["5432:5432"]
+    networks: [default, lab]
+  ailab-pgadmin:
+    container_name: ailab-pgadmin
+    ports: ["5050:80"]
+    networks: [default, lab]
 
-# ailab-pgadmin.container
-[Container]
-ContainerName=ailab-pgadmin
-Network=ailab-postgres.network
-PublishPort=5050:80
+networks:
+  default:
+    name: ailab-postgres
+  lab:
+    name: ailab-net
 ```
 
-Both containers are on `ailab-postgres.network`, so pgAdmin connects to Postgres at `ailab-postgres:5432` — no host networking involved.
+Both containers are on `ailab-postgres`, so pgAdmin connects to Postgres at `ailab-postgres:5432`, with no host networking involved.
 
 ### Cross-Stack (the Shared Network)
 
-Every stack service that another stack calls also joins the `ailab-net` network, on both runtimes, so they reach each other by **container name** and the container's own port:
+Every stack service that another stack calls also joins the `ailab-net` network, so they reach each other by **container name** and the container's own port:
 
 ```
 ailab-litellm → ailab-postgres:5432
@@ -47,17 +51,7 @@ The installers write these addresses (`lab_endpoint` in `scripts/lib-ai-engineer
 
 ### Your Own App Containers
 
-Join the shared network to reach a lab service by name. Podman:
-
-```ini
-# my-app.container
-[Container]
-ContainerName=my-app
-Network=ailab-net
-PublishPort=8200:8000
-```
-
-Docker Compose:
+Join the shared network to reach a lab service by name:
 
 ```yaml
 networks:
@@ -88,25 +82,26 @@ server-a (my-app) → 10.0.0.x:5432 → server-b (ailab-postgres)
 
 **Example:** an app container connecting to PostgreSQL on a different server, using `POSTGRES_HOST` (set to the remote server's IP in `.env` by the setup wizard):
 
-```ini
-# my-app.container
-[Container]
-EnvironmentFile=%h/.config/containers/systemd/.env
-# The app builds its URL from POSTGRES_HOST, falling back to
-# host.containers.internal when it isn't set (single server):
-#   postgresql://postgres:password@${POSTGRES_HOST}:5432/mydb
+```yaml
+# my-app compose.yaml
+services:
+  my-app:
+    env_file: .env
+    # The app builds its URL from POSTGRES_HOST, falling back to
+    # host.containers.internal when it isn't set (single server):
+    #   postgresql://postgres:password@${POSTGRES_HOST}:5432/mydb
 ```
 
 This requires:
 - The remote server's firewall allows the connection (see [LAN-ACCESS.md](LAN-ACCESS.md#firewall-setup))
-- The target service publishes the port on all interfaces (the default for Podman's `PublishPort`)
+- The target service publishes the port on all interfaces (the default for a compose `ports:` entry, unless the publish address was narrowed with **Network access**)
 - Both servers are on the same network (or routable to each other)
 
-### Podman Network Considerations
+### Network Considerations
 
-- **No cross-host container DNS** — Podman's container name resolution only works within a single host. You must use IPs or hostnames (e.g., via Avahi/mDNS) to address other servers.
-- **`host.containers.internal` is same-host only** — this special hostname resolves to the container's host machine, not remote servers. Cross-server connections must use LAN IPs or env vars like `POSTGRES_HOST`.
-- **Rootless networking** — rootless Podman uses `slirp4netns` or `pasta` for networking, which operates in user space. This adds slight overhead but requires no root privileges.
+- **No cross-host container DNS** — container name resolution only works within a single host. You must use IPs or hostnames (e.g., via Avahi/mDNS) to address other servers.
+- **`host.containers.internal` is same-host only** — the compose files map this name to the container's host machine with `host-gateway`; it never reaches remote servers. Cross-server connections must use LAN IPs or env vars like `POSTGRES_HOST`.
+- **Rootless networking** — rootless Docker uses `rootlesskit` for networking, which operates in user space. This adds slight overhead but requires no root privileges.
 - **Port conflicts** — if both servers run the same stack, ensure ports don't conflict on the client side when accessing them.
 
 ### Overlay Options for Multi-Site Setups

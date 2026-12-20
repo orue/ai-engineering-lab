@@ -11,9 +11,9 @@ Learning this? Read top to bottom. Know the tool already? Go to [How it fits](#h
 | RAM | about 3 GB |
 | Depends on | nothing |
 | Cloud equivalent | RDS / Aurora |
-| Verified | PostgreSQL on Docker. pgAdmin not yet; Podman and rootless Docker no |
+| Verified | PostgreSQL on Docker. pgAdmin not yet; rootless Docker no |
 
-Commands below use `docker`. On Podman, use `podman`. Rootful Docker may need `sudo`.
+Commands below use `docker`. Rootful Docker may need `sudo`.
 
 ## Install
 

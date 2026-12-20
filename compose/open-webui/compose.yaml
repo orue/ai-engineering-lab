@@ -1,7 +1,6 @@
-# Open WebUI — Docker Compose equivalent of quadlets/open-webui/.
+# Open WebUI — Docker Compose stack.
 # Deployed by scripts/install-open-webui.sh as project "open-webui";
-# open-webui.env is written next to this file from .env. Keep names and image
-# tags in sync with the quadlets.
+# open-webui.env is written next to this file from .env. Keep container, volume and network names unchanged (backups and migrate.sh use them).
 name: open-webui
 
 services:

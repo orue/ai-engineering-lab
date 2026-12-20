@@ -6,12 +6,12 @@ For engineers considering the lab for real work.
 
 ## Not verified
 
-Podman, rootless Docker, arm64, GPUs, multi-server, backup and restore, runtime switching, external S3 providers, and four stacks: Langfuse, Pipelines, Monitoring and Monitoring agent. See [status](status.md).
+Rootless Docker, arm64, GPUs, multi-server, backup and restore, external S3 providers, and four stacks: Langfuse, Pipelines, Monitoring and Monitoring agent. See [status](status.md).
 
 ## Security
 
 - **No TLS** (the encryption behind `https`). Everything speaks plain HTTP. The Caddy proxy stack was removed and nothing replaced it. Put your own TLS in front.
-- **Rootful Docker bypasses UFW.** Its published ports skip UFW rules. Podman and rootless Docker don't. Use the publish address or your provider's firewall.
+- **Rootful Docker bypasses UFW.** Its published ports skip UFW rules. Rootless Docker doesn't. Use the publish address or your provider's firewall.
 - **Few logins.** The Dashboard and Garage's S3 endpoint have no user accounts. JupyterLab has one token, LiteLLM one master key, PostgreSQL one admin login. No SSO, no per-user access.
 - **Secrets in one file.** Every container that reads `.env`, notebooks included, can see every secret. There's no secret manager.
 - **Open by default on a LAN.** Ports answer on every interface unless the server looks internet-facing. Check **Network access**.
@@ -30,7 +30,6 @@ Podman, rootless Docker, arm64, GPUs, multi-server, backup and restore, runtime 
 - Prometheus and Loki have no password, and there's no alerting.
 - RAM figures are estimates. Containers have limits, but nothing alerts you at the host level.
 - Update overwrites some deployed config files from the repo, such as LiteLLM's model list, so local edits don't last.
-- Only one runtime runs at a time. Switching hasn't been tested on a real server.
 - Removing a stack never drops its databases in PostgreSQL.
 
 ## By stack

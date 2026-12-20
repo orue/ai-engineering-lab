@@ -37,13 +37,7 @@ It generates `QDRANT_API_KEY` in `.env`. Every request needs it.
 
 ## Use it from JupyterLab
 
-JupyterLab gets `.env` when its container is created, so recreate it once after installing Qdrant. Podman:
-
-```bash
-systemctl --user restart ailab-jupyter
-```
-
-Docker (a plain `docker restart` keeps the old settings):
+JupyterLab gets `.env` when its container is created, so recreate it once after installing Qdrant (a plain `docker restart` keeps the old settings):
 
 ```bash
 cd ~/.config/ai-engineering-lab/compose/jupyter && docker compose up -d

@@ -1,7 +1,6 @@
-# Qdrant — Docker Compose equivalent of quadlets/qdrant/.
+# Qdrant — Docker Compose stack.
 # Deployed by scripts/install-qdrant.sh as project "qdrant"; qdrant.env (the API
-# key) is written next to this file from .env. Keep names and image tags in
-# sync with the quadlets.
+# key) is written next to this file from .env. Keep container, volume and network names unchanged (backups and migrate.sh use them).
 name: qdrant
 
 services:

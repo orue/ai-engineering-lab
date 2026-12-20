@@ -76,7 +76,7 @@ table.scan(row_filter="city == 'Lima'").to_pandas()
 The same table from Trino, in its UI or with `trino` in the container:
 
 ```bash
-podman exec -it ailab-trino trino     # or: docker exec -it ailab-trino trino
+docker exec -it ailab-trino trino
 ```
 
 ```sql
@@ -123,7 +123,7 @@ Delete everything removes the containers and volumes, not the `lakekeeper` datab
 
 | Problem | Fix |
 |---|---|
-| "Lakekeeper didn't start" | `journalctl --user -u ailab-lakekeeper-migrate.service -u ailab-lakekeeper.service`, or `docker logs ailab-lakekeeper-migrate` and `docker logs ailab-lakekeeper` |
+| "Lakekeeper didn't start" | `docker logs ailab-lakekeeper-migrate` and `docker logs ailab-lakekeeper` |
 | "Lakekeeper refused the storage settings" | The S3 key or bucket. Check `S3_*` in `.env`; the message says what failed |
 | "Couldn't fetch Spark's Iceberg jars" | The server needs to reach `repo1.maven.org`. A checksum mismatch means the download was altered: don't work around it |
 | Trino or Spark: "Invalid payload signature" | `lakehouse-s3.env` is from an older install. Run the installer again |

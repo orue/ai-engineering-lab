@@ -2,8 +2,8 @@
 
 - **Host:** a machine at home or a VPS from any cloud provider. To set up and secure a fresh Ubuntu install first, see [ubuntu-server-configuration](https://github.com/orue/ubuntu-server-configuration).
 - **OS:** Ubuntu Server 24.04 LTS or newer (the scripts use `apt`, systemd and bash 5; other distros and macOS are not supported)
-- **Container runtime:** Podman 4.9+ (default) or Docker Engine with the compose plugin. The setup scripts install either one.
-- **systemd user lingering** for rootless Podman/Docker, so services start at boot (the setup scripts turn it on)
+- **Container runtime:** Docker Engine with the compose plugin, rootful or rootless. `./scripts/setup-docker.sh` installs it.
+- **systemd user lingering** for rootless Docker, so the daemon and its containers start at boot (the setup scripts turn it on)
 - **Memory:** about 3 GB at the very least; see [what each size gets](#supported-environments)
 - **Access:** a user account with `sudo` (for installing packages and the firewall), and `git`
 - **Optional:** [gum](https://github.com/charmbracelet/gum) for arrow-key menus and spinners. `./ai-engineering-lab.sh` installs it the first time it starts without it (Charm's apt repository, needs sudo) and restarts the menu to use it; if that fails or you cancel, the plain menus are used and it isn't tried again. Install it later with `./scripts/install-gum.sh`. Everything works without it.

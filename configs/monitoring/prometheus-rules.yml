@@ -1,6 +1,6 @@
-# One series per lab container, whichever runtime made it: Podman's by systemd
-# unit, Docker's by container ID joined to the names the host writes
-# (ailab_container_info, read by node-exporter's textfile collector).
+# One series per lab container: Docker's cgroup carries the container ID, joined
+# to the names the host writes (ailab_container_info, read by node-exporter's
+# textfile collector).
 groups:
   - name: ailab-containers
     rules:

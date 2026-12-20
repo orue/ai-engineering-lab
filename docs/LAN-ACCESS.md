@@ -61,7 +61,7 @@ sudo netplan apply
 
 ## Firewall Setup
 
-By default, rootless Podman publishes ports on all interfaces — but UFW may block incoming connections. Open the service ports for your LAN only:
+By default the stacks publish ports on all interfaces (see **Network access** to narrow that) — but UFW may block incoming connections. Open the service ports for your LAN only:
 
 ```bash
 # Allow from your local subnet only (adjust the subnet to match yours)

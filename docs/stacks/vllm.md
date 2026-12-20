@@ -25,8 +25,7 @@ Install the LLM gateway first. Then menu: **Install a stack → vLLM**, or:
 It suggests a model for your GPU's memory and saves your choice as `VLLM_MODEL` in `.env`. The first start downloads the model (several GB), so it can take a while. Follow it:
 
 ```bash
-journalctl --user -fu ailab-vllm.service   # Podman
-docker logs -f ailab-vllm                  # Docker
+docker logs -f ailab-vllm
 ```
 
 If the GPU isn't usable from containers, the installer stops and prints the command that sets up the NVIDIA Container Toolkit.

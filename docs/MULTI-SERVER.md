@@ -46,7 +46,7 @@ Your current server is the "first server" below. Stacks already installed on it 
 
 ### First server
 
-1. Install a runtime, clone the repo and copy `.env.example` to `~/.config/containers/systemd/.env` (fill in the passwords).
+1. Install Docker (`./scripts/setup-docker.sh`), clone the repo and copy `.env.example` to `~/.config/containers/systemd/.env` (fill in the passwords).
 2. Run `./ai-engineering-lab.sh --setup` and choose **Multi-server — create the server list**.
 3. Enter this machine's name, address, SSH user and repo path, then the same for every other server (any number, 2 to 64).
 4. Accept the proposed placement, change it, or choose the server for each stack yourself.
@@ -55,7 +55,7 @@ Before saving, setup offers to set up SSH with each server that answers. The reg
 
 ### Every other server
 
-1. Install a runtime, clone the repo and set up `.env` as above.
+1. Install Docker, clone the repo and set up `.env` as above.
 2. Run `./ai-engineering-lab.sh --setup` and choose **Multi-server — join a server list that already exists**.
 3. Give the address, SSH user and repo path of a server that has the registry, then pick which listed server this machine is. Setup then sets up SSH with every other listed server.
 
@@ -138,7 +138,7 @@ Installers create their databases only when PostgreSQL runs on the same server. 
 | MLflow | `mlflow` | `MLFLOW_DB_PASSWORD` |
 | n8n | `n8n` | `N8N_DB_PASSWORD` |
 
-Run the installer once so it generates the password. Then, on the PostgreSQL server, open `psql` (`podman` instead of `docker` under Podman; `POSTGRES_USER` instead of `postgres` if you changed it):
+Run the installer once so it generates the password. Then, on the PostgreSQL server, open `psql` (`POSTGRES_USER` instead of `postgres` if you changed it):
 
 ```bash
 docker exec -it ailab-postgres psql -U postgres

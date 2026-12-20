@@ -2,11 +2,11 @@
 
 Small collectors that run on every server and report to [Monitoring](monitoring.md): node-exporter for host metrics, cAdvisor for per-container metrics, Alloy for the lab's container logs, and a GPU exporter on servers with an NVIDIA GPU and the container toolkit.
 
-No container mounts the Docker or Podman socket. Podman container names come from the cgroup unit. Docker names come from a file the host writes.
+No container mounts the Docker socket. Container names come from a file the host writes.
 
 The agent always runs on the server where you install it. It is never placed or migrated.
 
-**Not verified on a real server**, including the log pipeline on Podman and rootless Docker. Run `./tests/probe-journal.sh` before relying on logs.
+**Not verified on a real server**, including the log pipeline on rootless Docker. Run `./tests/probe-journal.sh` before relying on logs.
 
 Learning this? Read top to bottom. Know the tool already? Go to [How it fits](#how-it-fits). Deploying it for others? Read [For production](#for-production) first.
 
@@ -60,7 +60,7 @@ Nothing worth backing up. Remove it from the menu like any stack.
 | Problem | Fix |
 |---|---|
 | No systemd journal directory | Make the journal persistent, or accept no logs |
-| User isn't in `systemd-journal` (Podman) | `sudo usermod -aG systemd-journal $USER`, log out and in, run the installer again |
+| User isn't in `systemd-journal` (rootless Docker) | `sudo usermod -aG systemd-journal $USER`, log out and in, run the installer again |
 | Logs without container names | Run `./tests/probe-journal.sh` and share the output |
 | "Monitoring isn't placed on any server yet" | Run `./scripts/setup-servers.sh` |
 | GPU dashboard empty | No GPU, or the toolkit isn't set up. The installer prints a hint |
