@@ -75,9 +75,15 @@ setup_host() {
 # ── S4: uninstall-runtime.sh and Podman's docker shim ─────────
 
 # `docker` is the podman-docker shim: it reports Podman's version and a real
-# `docker rm` or `docker system prune` would delete Podman's data.
+# `docker rm` or `docker system prune` would delete Podman's data. As with
+# real Podman, `docker info` works and `docker version --format ...` fails (the
+# shim has no Docker-style server component list to give).
 podman_shim_host() {
     stub docker 'if [ "${1:-}" = --version ]; then echo "podman version 5.0.3"; exit 0; fi
+case "${1:-}" in
+    version) echo "Error: unknown flag: --format" >&2; exit 125 ;;
+    info) echo "host:"; echo "  arch: amd64"; exit 0 ;;
+esac
 exit 0'
     stub sudo
     stub systemctl 'exit 1'
@@ -97,6 +103,40 @@ exit 0'
     refute_called "docker image"
     refute_called "docker network"
     refute_called "docker run"
+}
+
+# A removal that was interrupted (the marker and RUNTIME=docker are still
+# there), resumed on a host where Docker's packages are gone and only the
+# shim is left.
+@test "uninstall-runtime.sh: a resumed removal with the shim finishes, clears RUNTIME= and deletes through no docker command" {
+    podman_shim_host
+    write_conf 'RUNTIME="docker"' 'DOCKER_MODE="rootful"'
+    write_state 'RUNTIME_REMOVAL_INCOMPLETE=docker'
+    run run_script uninstall-runtime.sh --yes
+    assert_success
+    assert_output_contains "Docker is completely gone"
+    run lib 'get_config_value RUNTIME || true'
+    assert_output ""
+    run grep -c '^RUNTIME=' "$(conf_file)"
+    assert_output 0
+    run lib 'get_state RUNTIME_REMOVAL_INCOMPLETE || true'
+    assert_output ""
+    refute_called "docker rm"
+    refute_called "docker system"
+    refute_called "docker volume"
+    refute_called "docker image"
+    refute_called "docker network"
+    refute_called "docker container"
+    refute_called "docker run"
+    refute_called "docker compose"
+}
+
+@test "uninstall-runtime.sh: the shim's docker info works but docker version fails, as with real Podman" {
+    podman_shim_host
+    run docker info
+    assert_success
+    run docker version --format '{{.Server.Version}}'
+    assert_failure
 }
 
 @test "uninstall-runtime.sh: with the shim, the plan doesn't include removing containers or pruning" {
@@ -145,13 +185,20 @@ skip_with_docker_socket() {
 
 # A Docker that answers. Every call it gets is logged to $HOSTS_LOG with the
 # DOCKER_HOST it saw ("--version" is answered before the body, so isn't there).
-# DAEMON_DOWN=1 makes the calls that need the daemon fail.
+# DAEMON_DOWN=1 makes the calls that need the daemon fail, `docker version`
+# included: the real CLI exits 1 when it can't reach the server.
 docker_logging_hosts() {
     export HOSTS_LOG="$BATS_TEST_TMPDIR/hosts.log"
     : > "$HOSTS_LOG"
     fake_runtime docker "" 'echo "$* host=${DOCKER_HOST-unset}" >> "$HOSTS_LOG"
 if [ -n "${DAEMON_DOWN:-}" ]; then
-    case "$1" in info|ps|rm|system) exit 1 ;; esac
+    case "$1" in version|info|ps|rm|system) exit 1 ;; esac
+fi
+if [ "$1" = version ]; then
+    source "$REPO_ROOT/tests/fixtures/engine-version.sh"
+    shift
+    engine_version_answer "$@"
+    exit
 fi
 [ "$*" != "ps -aq" ] || echo abc123
 exit 0'
@@ -160,16 +207,8 @@ exit 0'
 # Docker's CLI against an engine that answers as Podman (e.g. /run/docker.sock
 # is a link to Podman's socket): `docker version` names a Podman Engine server.
 podman_engine() {
-    fake_runtime docker "" 'case "$1" in
-    version)
-        case "$*" in
-            *--format*) echo "Podman Engine" ;;
-            *) printf "%s\n" "Client:" " Version: 29.1.2" "" "Server: Podman Engine" \
-                " Podman Engine:" "  Version: 5.0.3" ;;
-        esac
-        exit 0 ;;
-esac
-[ "$*" != "ps -aq" ] || echo abc123
+    export STUB_PODMAN=1
+    fake_runtime docker "" '[ "$*" != "ps -aq" ] || echo abc123
 exit 0'
 }
 
@@ -216,7 +255,7 @@ assert_deleting_calls_ran_against() {
     run run_script uninstall-runtime.sh --yes
     assert_called "docker rm -f abc123"
     assert_called "docker system prune -a -f --volumes"
-    assert_deleting_calls_ran_against "unset"
+    assert_deleting_calls_ran_against "unix:///var/run/docker.sock"
 }
 
 @test "uninstall-runtime.sh: with the daemon stopped it skips the removal and the prune" {
@@ -268,18 +307,8 @@ assert_deleting_calls_ran_against() {
     export DOCKER_HOST=unix:///run/user/1000/podman/podman.sock
     run run_script uninstall-runtime.sh --yes
     refute_foreign_docker_host
-    # Docker's own socket: DOCKER_HOST unset (or its default path).
-    local line seen=0
-    while IFS= read -r line; do
-        case "$line" in
-            "rm "*|"system prune"*)
-                seen=$((seen + 1))
-                [[ "$line" == *" host=unset" || "$line" == *" host=unix:///var/run/docker.sock" ]] \
-                    || _fail "not Docker's own socket: $line"
-                ;;
-        esac
-    done < "$HOSTS_LOG"
-    [ "$seen" -eq 2 ] || _fail "expected the rm and the prune, saw $seen" "$(cat "$HOSTS_LOG")"
+    # Docker's own socket, set explicitly.
+    assert_deleting_calls_ran_against "unix:///var/run/docker.sock"
 }
 
 @test "uninstall-runtime.sh: a foreign Podman DOCKER_HOST is ignored, rootless Docker uses its own socket" {
@@ -355,12 +384,57 @@ podman_binary_behind_docker() {
     mkdir -p "$BATS_TEST_TMPDIR/real/bin"
     printf '%s\n' '#!/usr/bin/env bash' \
         'if [ "${1:-}" = --version ]; then echo "Docker version 29.1.2, build abc1234"; fi' \
+        'if [ "${1:-}" = version ]; then source "$REPO_ROOT/tests/fixtures/engine-version.sh"; shift; engine_version_answer "$@"; exit; fi' \
         'exit 0' > "$BATS_TEST_TMPDIR/real/bin/docker"
     chmod +x "$BATS_TEST_TMPDIR/real/bin/docker"
     ln -s "$BATS_TEST_TMPDIR/real/bin/docker" "$STUB_BIN/docker"
     run run_script uninstall-runtime.sh --dry-run
     assert_output_contains "not installed with apt"
     assert_output_contains "Kept Docker 29.1.2 at"
+}
+
+# The first `docker` on PATH is a real one, a later one links to a Podman binary
+# that no package owns (a podman-docker leftover): only the real one is Docker's
+# to be named and offered.
+real_docker_then_podman_link() {
+    mkdir -p "$BATS_TEST_TMPDIR/real/bin" "$BATS_TEST_TMPDIR/later"
+    printf '%s\n' '#!/usr/bin/env bash' \
+        'if [ "${1:-}" = --version ]; then echo "Docker version 29.1.2, build abc1234"; fi' \
+        'if [ "${1:-}" = version ]; then source "$REPO_ROOT/tests/fixtures/engine-version.sh"; shift; engine_version_answer "$@"; exit; fi' \
+        'exit 0' > "$BATS_TEST_TMPDIR/real/bin/docker"
+    chmod +x "$BATS_TEST_TMPDIR/real/bin/docker"
+    ln -s "$BATS_TEST_TMPDIR/real/bin/docker" "$STUB_BIN/docker"
+    mkdir -p "$BATS_TEST_TMPDIR/podman-real/bin"
+    printf '%s\n' '#!/usr/bin/env bash' \
+        'if [ "${1:-}" = --version ]; then echo "podman version 5.0.3"; fi' \
+        'exit 0' > "$BATS_TEST_TMPDIR/podman-real/bin/podman"
+    chmod +x "$BATS_TEST_TMPDIR/podman-real/bin/podman"
+    ln -s "$BATS_TEST_TMPDIR/podman-real/bin/podman" "$BATS_TEST_TMPDIR/later/docker"
+    export PATH="$PATH:$BATS_TEST_TMPDIR/later"
+}
+
+@test "uninstall-runtime.sh: a real docker first on PATH and a link to an unowned podman later: only the real one is in the plan" {
+    uninstall_host
+    real_docker_then_podman_link
+    run run_script uninstall-runtime.sh --dry-run
+    assert_success
+    assert_output_contains "not installed with apt"
+    assert_output_contains "Kept Docker 29.1.2 at $STUB_BIN/docker"
+    refute_output_contains "more file"
+    refute_output_contains "$BATS_TEST_TMPDIR/podman-real"
+    refute_output_contains "$BATS_TEST_TMPDIR/later"
+}
+
+@test "uninstall-runtime.sh: a real docker first on PATH and a link to an unowned podman later: the podman binary is never deleted" {
+    uninstall_host
+    real_docker_then_podman_link
+    run run_script uninstall-runtime.sh --yes
+    refute_called "podman-real"
+    refute_called "$BATS_TEST_TMPDIR/later"
+    refute_output_contains "$BATS_TEST_TMPDIR/podman-real"
+    assert_output_contains "Kept Docker 29.1.2 at $STUB_BIN/docker"
+    [ -x "$BATS_TEST_TMPDIR/podman-real/bin/podman" ]
+    [ -x "$BATS_TEST_TMPDIR/real/bin/docker" ]
 }
 
 # ── Second round: reset.sh with an engine that answers as Podman ──
@@ -379,11 +453,10 @@ podman_engine_server() {
 #!/usr/bin/env bash
 if [ "\$1" = version ]; then
     printf '%s\n' "docker \$*" >> "\$STUB_LOG"
-    case "\$*" in
-        *--format*) echo "Podman Engine" ;;
-        *) printf '%s\n' "Client:" " Version: 29.1.2" "" "Server: Podman Engine" " Podman Engine:" "  Version: 5.0.3" ;;
-    esac
-    exit 0
+    source "\$REPO_ROOT/tests/fixtures/engine-version.sh"
+    shift
+    STUB_PODMAN=1 engine_version_answer "\$@"
+    exit
 fi
 exec '$STUB_BIN/wrapped-docker' "\$@"
 STUB
@@ -449,7 +522,8 @@ esac'
     *--print) cat "$HOME/.config/ai-engineering-lab/servers" ;;
     *--probe) [ -f "$BATS_TEST_TMPDIR/probe" ] || exit 255; cat "$BATS_TEST_TMPDIR/probe" ;;
     # The real Docker query on the destination: fails when the test asks it to.
-    *docker*|*"engine ps"*) [ ! -f "$BATS_TEST_TMPDIR/docker-query-fails" ] || exit 1
+    # The command arrives escaped (bash -c <printf %q text>): "engine\ ps".
+    *docker*|*engine*ps*) [ ! -f "$BATS_TEST_TMPDIR/docker-query-fails" ] || exit 1
         echo "Docker Engine - Community" ;;
     *) exit 0 ;;
 esac'
@@ -575,6 +649,8 @@ assert_refused_untouched() {
     run migrate
     assert_failure 1
     assert_output_contains "beta"
+    # Whatever the wording, it says what the destination runs.
+    [[ "${output,,}" == *podman* ]] || _fail "the output doesn't mention Podman" "output: $output"
     assert_refused_untouched
 }
 
@@ -593,9 +669,86 @@ assert_refused_untouched() {
     dest_probe 'serial 4' 'mode multi' 'this beta' 'runtime ok docker'
     run migrate
     assert_success
-    [ "$(grep 'ssh ' "$STUB_LOG" | grep -cE 'docker|engine ps')" -ge 1 ] \
+    [ "$(grep 'ssh ' "$STUB_LOG" | grep -cE 'docker|engine\\? ps')" -ge 1 ] \
         || _fail "the destination's Docker was never queried" "$(cat "$STUB_LOG")"
     assert_called "gum confirm"
     assert_output_contains "Aborted."
     refute_called "docker stop"
+}
+
+# The destination's SSH user may have `sh` (dash) as its login shell, which has
+# no `source`: sshd runs the remote command as `sh -c "<command>"`. This ssh
+# really does that, in this repository as the "remote" one.
+@test "migrate.sh: the Docker query on the destination works when the SSH user's login shell is sh" {
+    migrate_hosts
+    printf '%s\n' 'serial 4' \
+        'server alpha 10.0.0.1 ops /srv/lab' \
+        "server beta 10.0.0.2 ops $REPO_ROOT" \
+        'stack postgres alpha' > "$HOME/.config/ai-engineering-lab/servers"
+    stub ssh 'last="${*: -1}"
+case "$last" in
+    *--print) cat "$HOME/.config/ai-engineering-lab/servers" ;;
+    *--probe) cat "$BATS_TEST_TMPDIR/probe" ;;
+    *engine*ps*) rc=0; sh -c "$last" || rc=$?
+        echo "$rc" > "$BATS_TEST_TMPDIR/remote-rc"; exit "$rc" ;;
+    *) exit 0 ;;
+esac'
+    dest_probe 'serial 4' 'mode multi' 'this beta' 'runtime ok docker'
+    run migrate
+    assert_success
+    assert_equal "$(cat "$BATS_TEST_TMPDIR/remote-rc")" 0
+    assert_called "docker ps -q"
+    assert_output_contains "Docker is ready on beta"
+    assert_called "gum confirm"
+    assert_output_contains "Aborted."
+    refute_called "docker stop"
+}
+
+# ── The Podman check inside docker_prune_all ──────────────────
+
+# The script's own check, before anything is planned, exits when the engine
+# answers as Podman, so the one in docker_prune_all is never reached by a whole
+# run. Run the function by itself.
+@test "docker_prune_all: an engine that answers as Podman removes nothing and fails" {
+    local defs
+    podman_engine
+    defs=$(fns scripts/uninstall-runtime.sh docker_prune_all)
+    run lib "$defs"$'\n''docker_prune_all'
+    assert_failure 1
+    assert_output_contains "Podman"
+    refute_any_deleting_call
+}
+
+@test "docker_prune_all: an engine that answers as Docker removes the containers and prunes" {
+    local defs
+    uninstall_host
+    docker_logging_hosts
+    defs=$(fns scripts/uninstall-runtime.sh docker_prune_all)
+    run lib "$defs"$'\n''docker_prune_all'
+    assert_success
+    assert_called "docker rm -f abc123"
+    assert_called "docker system prune -a -f --volumes"
+}
+
+@test "docker_prune_all: the engine answering as Docker first and as Podman later removes nothing" {
+    local defs
+    uninstall_host
+    fake_runtime docker "" 'if [ "$1" = version ]; then
+    n=$(cat "$BATS_TEST_TMPDIR/version-calls" 2>/dev/null || echo 0)
+    echo $((n + 1)) > "$BATS_TEST_TMPDIR/version-calls"
+    source "$REPO_ROOT/tests/fixtures/engine-version.sh"
+    shift
+    if [ "$n" -eq 0 ]; then engine_version_answer "$@"; else STUB_PODMAN=1 engine_version_answer "$@"; fi
+    exit 0
+fi
+[ "$*" != "ps -aq" ] || echo abc123
+exit 0'
+    defs=$(fns scripts/uninstall-runtime.sh docker_prune_all)
+    # The first query is the caller's: engine_is_podman is false there.
+    run lib "$defs"$'\n''engine_is_podman || echo first-is-docker; docker_prune_all'
+    assert_failure 1
+    assert_output_contains "first-is-docker"
+    assert_output_contains "Podman"
+    refute_called "docker rm"
+    refute_called "docker system"
 }

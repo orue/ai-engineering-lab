@@ -1544,6 +1544,11 @@ states_or_explain() {
     return 1
 }
 
+# Run a command that deletes in a subshell on this server's own Docker, after
+# checking that it answers and is Docker. The menu process itself is never
+# pinned (the pin is exported and would outlive a switch to rootless).
+on_lab_docker() ( use_lab_docker_endpoint; require_reachable_runtime; "$@" )
+
 remove_stack_menu() {
     states_or_explain || return 0
     local -a labels=() keys=()
@@ -1568,10 +1573,10 @@ remove_stack_menu() {
     echo
     if [ "$PICK" -eq 0 ]; then
         ui_confirm "Remove ${name}? Its data is kept." || { echo "  Cancelled."; return 0; }
-        run_step remove_stack_keep_data "$key"
+        run_step on_lab_docker remove_stack_keep_data "$key"
     else
         # destroy_stack shows what will be deleted and asks before deleting.
-        run_step destroy_stack "$key"
+        run_step on_lab_docker destroy_stack "$key"
         # Fully removed with its data: off the server list too.
         if [ "$STEP_RC" -eq 0 ]; then run_guarded drop_placements_here "$key" || true; fi
     fi

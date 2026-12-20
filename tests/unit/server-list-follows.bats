@@ -505,6 +505,9 @@ PICK=-1
 stack_installed() { [ "$1" = postgres ]; }
 pick() { if [ "$1" = "Remove which stack?" ]; then PICK=0; else PICK=$HOW; fi; }
 ui_confirm() { return 0; }
+# The menu runs removals on the lab own Docker (lab-socket.bats covers that);
+# here the removal steps are stubs.
+on_lab_docker() { "$@"; }
 run_step() { "$@" && STEP_RC=0 || STEP_RC=$?; }
 remove_stack_keep_data() { echo "kept data of $1"; }
 destroy_stack() { echo "destroyed $1"; return "${DESTROY_RC:-0}"; }

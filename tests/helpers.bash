@@ -24,7 +24,7 @@ _SAFE_TOOLS=(
 
 sandbox_setup() {
     unset "${!AI_ENGINEERING_LAB_@}" "${!_AI_ENGINEERING_LAB_@}" "${!XDG_@}"
-    unset DOCKER_HOST DOCKER_MODE COMPOSE_DEPLOY_DIR BACKUP_DEST MAX_BACKUPS TIMESTAMP
+    unset DOCKER_HOST DOCKER_CONTEXT DOCKER_MODE COMPOSE_DEPLOY_DIR BACKUP_DEST MAX_BACKUPS TIMESTAMP
     unset BACKUP_STACKS BACKUP_STATE BACKUP_PG_DUMP BACKUP_DAYS BACKUP_TIMES BACKUP_REMOTE
 
     export HOME="$BATS_TEST_TMPDIR/home"
@@ -98,14 +98,29 @@ unstub() { rm -f "$STUB_BIN/$1"; }
 
 # fake_runtime docker [version] [body] — an installed Docker: answers
 # --version the way the real CLI does, and runs the body for anything else.
+# `docker version` is answered as a real Docker engine (Engine, containerd,
+# runc and docker-init as server components) unless the body mentions
+# "version", which means it answers that itself. STUB_PODMAN=1,
+# STUB_VERSION_FAILS=1 and STUB_VERSION_EMPTY=1 change that answer (see
+# tests/fixtures/engine-version.sh).
 fake_runtime() {
-    local rt="$1" ver="${2:-}" body="${3:-exit 0}" line
+    local rt="$1" ver="${2:-}" body="${3:-exit 0}" line own=""
     case "$rt" in
         docker) line="Docker version ${ver:-29.1.2}, build abc1234" ;;
         *) echo "fake_runtime: unknown runtime $rt" >&2; return 1 ;;
     esac
+    if [[ "$body" != *version* ]]; then
+        # shellcheck disable=SC2016  # expanded when the stub runs
+        own='if [ "${1:-}" = version ]; then
+    source "$REPO_ROOT/tests/fixtures/engine-version.sh"
+    shift
+    engine_version_answer "$@"
+    exit
+fi
+'
+    fi
     stub "$rt" "if [ \"\${1:-}\" = --version ]; then echo '$line'; exit 0; fi
-$body"
+$own$body"
 }
 
 # fake_socket <path> — a unix socket, for code that tests for one with -S.

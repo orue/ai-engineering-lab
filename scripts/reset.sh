@@ -75,6 +75,10 @@ load_config 2>/dev/null || true
 # A conf that still records Podman: stop before anything is removed.
 refuse_podman_record
 
+# Only this server's own Docker: a foreign DOCKER_HOST (ssh://, tcp://) or a
+# remote docker context would send every removal below to another machine.
+use_lab_docker_endpoint
+
 HAVE_RUNTIME=false
 runtime_chosen && runtime_installed && HAVE_RUNTIME=true
 RT_NAME="Docker"
@@ -90,7 +94,7 @@ if [ "$HAVE_RUNTIME" = true ]; then
     elif [ "$dry_run" = true ]; then
         ui_warning "$(head -1 <<< "$problem")"
         echo "    $(tail -1 <<< "$problem")"
-        echo "    Its containers, volumes, networks and images aren't listed below."
+        echo "    Docker's containers, volumes, networks and images aren't listed below."
     else
         ui_error "$(head -1 <<< "$problem")"
         echo "    $(tail -1 <<< "$problem")"
@@ -99,21 +103,8 @@ if [ "$HAVE_RUNTIME" = true ]; then
     fi
 fi
 
-# --- Never act on Podman through a docker socket ---
-# A leftover DOCKER_HOST or a docker socket that links to Podman's would make
-# every removal below delete Podman's data.
-if [ "$RUNTIME_OK" = true ] && engine_is_podman; then
-    if [ "$dry_run" = true ]; then
-        ui_warning "The docker command on this server talks to Podman, not Docker."
-        echo "    A real reset would refuse to run. Nothing is listed below."
-        RUNTIME_OK=false
-    else
-        ui_error "The docker command on this server talks to Podman, not Docker."
-        echo "    Removing would delete Podman's containers and volumes. Check DOCKER_HOST and"
-        echo "    /var/run/docker.sock, then try again. Nothing was removed."
-        exit 1
-    fi
-fi
+# (runtime_query_problem above also refuses an answer that isn't confirmed to
+# come from Docker, so a docker socket that links to Podman's is never used.)
 
 # --- Leftovers of stacks this project no longer has ---
 # Their deployed definitions and what those created; the stack inventory
@@ -469,6 +460,14 @@ if [ "$HAVE_RUNTIME" = true ]; then
     done
 
     if [ "$level" = "full" ]; then
+        # Checked again right before the wipe: it must still be Docker.
+        problem=$(engine_identity_problem)
+        if [ -n "$problem" ]; then
+            ui_error "$(head -1 <<< "$problem")"
+            echo "    $(tail -1 <<< "$problem")"
+            echo "    The stacks above were removed; the full wipe was not run."
+            exit 1
+        fi
         echo "  Removing all Docker containers, images, volumes and networks..."
         # shellcheck disable=SC2046
         engine rm -f $(engine ps -aq) &>/dev/null || true

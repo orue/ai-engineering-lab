@@ -49,20 +49,25 @@ refuse_podman_record
 # Act as Docker in this process only (the record isn't changed until the end).
 AI_ENGINEERING_LAB_RUNTIME="docker"
 DOCKER_MODE=$(detect_docker_mode)
-# Only Docker's own socket may be used: a DOCKER_HOST the lab didn't set (a
-# Podman socket left from an earlier setup) would send the removal to Podman.
-# Rootless Docker sets its own socket again in apply_runtime_settings.
-if [ -n "$AI_ENGINEERING_LAB_FOREIGN_DOCKER_HOST" ] && [ "${DOCKER_HOST:-}" = "$AI_ENGINEERING_LAB_FOREIGN_DOCKER_HOST" ]; then
-    unset DOCKER_HOST
-fi
-apply_runtime_settings
+# Only this server's own Docker may be used: a DOCKER_HOST or docker context
+# the lab didn't set (a Podman socket, ssh://prod, `docker context use prod`)
+# would send the removal to another runtime or machine.
+use_lab_docker_endpoint
 
-# Even then, a docker socket that links to Podman's reaches Podman.
-if engine_is_podman; then
-    ui_error "The docker command on this server talks to Podman, not Docker."
-    echo "    Removing Docker would delete Podman's containers and volumes. Fix /var/run/docker.sock"
-    echo "    (or the docker command) first. Nothing was changed."
-    [ "$mode" = "verify" ] || exit 1
+# Even then, a docker socket that links to Podman's reaches Podman, and a
+# `docker version` that fails isn't an answer from Docker. Only when the daemon
+# answers and Docker itself is installed (a podman-docker shim isn't it, and
+# nothing is deleted through it). With the daemon stopped there is nothing to
+# delete. --verify deletes nothing, so it skips this (it could ask for a sudo
+# password).
+if [ "$mode" != "verify" ] && runtime_installed && engine info &>/dev/null; then
+    problem=$(engine_identity_problem)
+    if [ -n "$problem" ]; then
+        ui_error "$(head -1 <<< "$problem")"
+        echo "    $(tail -1 <<< "$problem")"
+        echo "    Removing Docker would delete what the docker command reaches. Nothing was changed."
+        exit 1
+    fi
 fi
 
 # ──────────────────────────────────────────────────────────────
@@ -178,12 +183,15 @@ plan_stop() {
 }
 
 docker_prune_all() {
-    if engine_is_podman; then
-        echo "The docker command talks to Podman; not removing anything" >&2
+    runtime_installed || { echo "Docker isn't installed; skipping prune"; return 0; }
+    engine info &>/dev/null || { echo "Docker daemon not reachable; skipping prune"; return 0; }
+    local ids problem
+    problem=$(engine_identity_problem)
+    if [ -n "$problem" ]; then
+        echo "$problem" >&2
+        echo "Not removing anything" >&2
         return 1
     fi
-    engine info &>/dev/null || { echo "Docker daemon not reachable; skipping prune"; return 0; }
-    local ids
     ids=$(engine ps -aq)
     # shellcheck disable=SC2086
     [ -n "$ids" ] && engine rm -f $ids
@@ -315,11 +323,16 @@ foreign_candidates() {
 }
 
 foreign_install_files() {
-    local b prefix f
+    local b prefix f ver
     local -a found=()
     local -A seen=()
     while IFS= read -r b; do
         [ -n "$b" ] || continue
+        # A docker that isn't Docker (an unowned link to Podman's binary) stays.
+        if [ "$(basename "$b")" = "$rt" ]; then
+            ver=$("$b" --version 2>/dev/null || true)
+            [[ "$ver" == "Docker version"* ]] || continue
+        fi
         b=$(readlink -f "$b")
         prefix=$(dirname "$(dirname "$b")")
         [ -n "${seen[$b]:-}" ] || { seen["$b"]=1; found+=("$b"); }

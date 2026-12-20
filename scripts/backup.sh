@@ -177,6 +177,8 @@ if [ "$SCHEDULED" = true ]; then
 fi
 
 exit_if_no_runtime "back up"
+# The same Docker that reset and destroy delete from, never a foreign one.
+use_lab_docker_endpoint
 # An unanswered query would read as "volume not found".
 require_reachable_runtime
 

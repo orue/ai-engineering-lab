@@ -48,7 +48,12 @@ ui_header "AI-LAB — Restore"
 
 # --- Prerequisites ---
 
-[ "$state_only" = true ] || exit_if_no_runtime "restore into"
+if [ "$state_only" != true ]; then
+    exit_if_no_runtime "restore into"
+    # Restoring overwrites volumes: only this server's own Docker, confirmed.
+    use_lab_docker_endpoint
+    require_reachable_runtime
+fi
 
 if [ -n "$SELECTED_BACKUP" ]; then
     if [ ! -d "$SELECTED_BACKUP" ]; then

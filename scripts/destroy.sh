@@ -15,6 +15,7 @@ source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 ui_header "AI-LAB — Destroy"
 
 exit_if_no_runtime "destroy"
+use_lab_docker_endpoint   # this server's own Docker, never a foreign DOCKER_HOST or context
 require_reachable_runtime
 
 # Stack data is defined in lib-ai-engineering-lab.sh (single source of truth)

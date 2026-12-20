@@ -1051,7 +1051,8 @@ apply_runtime_settings() {
         fi
     else
         unset AI_ENGINEERING_LAB_DOCKER_SOCK AI_ENGINEERING_LAB_DOCKER_ROOT
-        if [ -n "$_AI_ENGINEERING_LAB_DOCKER_HOST" ] && [ "${DOCKER_HOST:-}" = "$_AI_ENGINEERING_LAB_DOCKER_HOST" ]; then
+        if [ -z "${_AI_ENGINEERING_LAB_ENDPOINT_PINNED:-}" ] \
+            && [ -n "$_AI_ENGINEERING_LAB_DOCKER_HOST" ] && [ "${DOCKER_HOST:-}" = "$_AI_ENGINEERING_LAB_DOCKER_HOST" ]; then
             unset DOCKER_HOST
             _AI_ENGINEERING_LAB_DOCKER_HOST=""
         fi
@@ -1326,7 +1327,9 @@ exit_if_no_runtime() {
 # Why Docker can't be queried: nothing when it answers, else the same two
 # lines as runtime_problem. Unlike runtime_status it asks the runtime itself,
 # so a stale socket or a broken install is caught, and rootful Docker without
-# the docker group is asked through sudo (which may want a password).
+# the docker group is asked through sudo (which may want a password). An
+# answer must also come from Docker itself (engine_identity_problem), so no
+# script that removes things can act on Podman.
 runtime_query_problem() {
     local st why
     st=$(runtime_status)
@@ -1343,11 +1346,11 @@ runtime_query_problem() {
             echo "Log in as ${USER:-$(id -un)} directly (SSH or console), not via su or sudo." ;;
         needs-sudo)
             echo "  Checking Docker (needs sudo)..." >&2
-            engine ps -q >/dev/null 2>&1 && return 0
+            if engine ps -q >/dev/null 2>&1; then engine_identity_problem; return 0; fi
             echo "Docker didn't answer through sudo, ${why}"
             echo "Check that 'sudo docker ps' works, or log in again so your docker group membership applies." ;;
         *)
-            engine ps -q >/dev/null 2>&1 && return 0
+            if engine ps -q >/dev/null 2>&1; then engine_identity_problem; return 0; fi
             echo "Docker isn't answering, ${why}"
             echo "See why: docker ps" ;;
     esac
@@ -1374,20 +1377,102 @@ engine() {
         fi
     fi
     if [ "$_ENGINE_SUDO" = true ]; then
-        sudo docker "$@"
+        # sudo drops DOCKER_HOST and runs as root, whose own docker context
+        # could point elsewhere: -H beats both when the endpoint is pinned.
+        if [ -n "${_AI_ENGINEERING_LAB_ENDPOINT_PINNED:-}" ]; then
+            sudo docker -H "$_AI_ENGINEERING_LAB_DOCKER_HOST" "$@"
+        else
+            sudo docker "$@"
+        fi
     else
         docker "$@"
     fi
 }
 
-# Is the server behind `engine` Podman (a leftover DOCKER_HOST, or a docker
-# socket that links to Podman's)? True only when it answers and a server
-# component is named "Podman Engine"; an unanswered query is not Podman.
-# Call it before anything that removes containers or prunes.
+# What answers behind `engine`: 0 Docker (a server component named exactly
+# "Engine" and none containing "Podman Engine"), 1 Podman (a leftover
+# DOCKER_HOST, or a docker socket that links to Podman's), 2 not confirmed (the
+# query failed or names no Engine). Docker before 18.09 lists no components, so
+# then the platform name must say "Docker Engine".
+engine_server_kind() {
+    local out line engine_seen=false any=false plat
+    out=$(engine version --format '{{range .Server.Components}}{{.Name}}{{"\n"}}{{end}}' 2>/dev/null) || return 2
+    while IFS= read -r line; do
+        line=${line%$'\r'}
+        [ -n "$line" ] || continue
+        any=true
+        [[ "$line" == *"Podman Engine"* ]] && return 1
+        [ "$line" = "Engine" ] && engine_seen=true
+    done <<< "$out"
+    [ "$engine_seen" = true ] && return 0
+    if [ "$any" = false ]; then
+        plat=$(engine version --format '{{.Server.Platform.Name}}' 2>/dev/null) || return 2
+        [[ "$plat" == *"Podman"* ]] && return 1
+        [[ "$plat" == "Docker Engine"* ]] && return 0
+    fi
+    return 2
+}
+
+# Is the server behind `engine` Podman? True only when it answers and names
+# a "Podman Engine" component.
 engine_is_podman() {
-    local out
-    out=$(engine version --format '{{range .Server.Components}}{{.Name}}{{"\n"}}{{end}}' 2>/dev/null) || return 1
-    [[ "$out" == *"Podman Engine"* ]]
+    local rc=0
+    engine_server_kind || rc=$?
+    [ "$rc" -eq 1 ]
+}
+
+# For code that deletes: nothing when `engine` is confirmed Docker, else two
+# lines (the problem, the fix). Not confirmed is a refusal, never a pass.
+engine_identity_problem() {
+    local rc=0
+    engine_server_kind || rc=$?
+    case "$rc" in
+        0) ;;
+        1)
+            echo "The docker command on this server talks to Podman, not Docker."
+            echo "Check DOCKER_HOST and /var/run/docker.sock first, so Podman's containers and volumes stay." ;;
+        *)
+            echo "Docker answers, but \`docker version\` fails, so it can't be confirmed to be Docker."
+            echo "See why: docker version" ;;
+    esac
+}
+
+# Point `engine` at the lab's own Docker, for scripts that delete: a foreign
+# DOCKER_HOST (ssh://, tcp://, a Podman socket) or a docker context
+# (DOCKER_CONTEXT or `docker context use`) would send the removal to another
+# machine or runtime. Rootful: the system socket, pinned (the context is
+# dropped; `engine` adds -H under sudo, where root's own context could
+# apply). Rootless: the per-user socket from apply_runtime_settings.
+# _AI_ENGINEERING_LAB_DOCKER_HOST is exported with it so child scripts don't
+# take the value for a foreign one. Prints one line when it overrides something.
+use_lab_docker_endpoint() {
+    local ignored=() ctx="" sock="unix:///var/run/docker.sock"
+    if [ -n "${DOCKER_HOST:-}" ] && [ "$DOCKER_HOST" != "${_AI_ENGINEERING_LAB_DOCKER_HOST:-}" ] \
+        && [ "$DOCKER_HOST" != "$sock" ] && ! { [ "$DOCKER_MODE" = rootless ] \
+        && [ "$DOCKER_HOST" = "unix://${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/docker.sock" ]; }; then
+        ignored+=("DOCKER_HOST=$DOCKER_HOST")
+    fi
+    if [ -n "${DOCKER_CONTEXT:-}" ]; then
+        ctx="$DOCKER_CONTEXT"
+    elif [ "$DOCKER_MODE" != "rootless" ] && command -v docker &>/dev/null; then
+        ctx=$( (unset DOCKER_HOST; docker context show 2>/dev/null) || true)
+    fi
+    if [ -n "$ctx" ] && [ "$ctx" != "default" ]; then ignored+=("docker context $ctx"); fi
+    if [ ${#ignored[@]} -gt 0 ]; then
+        ui_warning "Using this server's own Docker; ignoring ${ignored[*]}"
+    fi
+    # TLS settings would make the local socket fail.
+    unset DOCKER_CONTEXT DOCKER_TLS DOCKER_TLS_VERIFY DOCKER_CERT_PATH
+    if [ "$DOCKER_MODE" = "rootless" ]; then
+        unset DOCKER_HOST _AI_ENGINEERING_LAB_ENDPOINT_PINNED
+        _AI_ENGINEERING_LAB_DOCKER_HOST=""
+    else
+        export DOCKER_HOST="$sock"
+        export _AI_ENGINEERING_LAB_DOCKER_HOST="$sock"
+        export _AI_ENGINEERING_LAB_ENDPOINT_PINNED=1
+    fi
+    AI_ENGINEERING_LAB_FOREIGN_DOCKER_HOST=""
+    apply_runtime_settings
 }
 
 # Directory a stack's config files (garage.toml, ...) go in.

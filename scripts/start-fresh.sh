@@ -36,6 +36,7 @@ done
 
 ui_header "Start fresh"
 exit_if_no_runtime "start fresh"
+use_lab_docker_endpoint   # this server's own Docker, never a foreign DOCKER_HOST or context
 
 # The runtime has to answer, or its stacks would look absent.
 problem=$(runtime_query_problem)

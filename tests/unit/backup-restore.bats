@@ -598,7 +598,11 @@ lines_of() { grep -n -- "$1" "$STUB_LOG" | cut -d: -f1; }
     [ "$stopped" -lt "$written" ]
     [ "$written" -lt "$started" ]
     refute_called "docker rm"
-    refute_called "systemctl"
+    # Containers are controlled through Docker; reading systemd's state
+    # (`systemctl --user show-environment`, to see that Docker answers) is fine.
+    refute_called "systemctl --user start"
+    refute_called "systemctl --user stop"
+    refute_called "systemctl --user restart"
     local name
     for name in "${SERVICES[@]}"; do [ -e "$(running "$name")" ]; done
 }
