@@ -18,7 +18,6 @@ menu_shown() {
     defs=$(fns ai-engineering-lab.sh menu_entry_shown runtime_removable)
     run lib "$defs"'
 load_config || true
-switch_pending() { return 1; }
 if menu_entry_shown "$1"; then echo shown; else echo hidden; fi' "$1"
 }
 
@@ -65,8 +64,10 @@ hv_runtime'
     done
 }
 
-@test "menu: the script doesn't mention Podman or quadlets" {
-    run grep -inE 'podman|quadlet' "$MENU_SCRIPT"
+# The one mention allowed is the header hint for a server whose conf still says
+# RUNTIME=podman (the "unsupported" status).
+@test "menu: the script mentions Podman only to say it is no longer supported, and never quadlets" {
+    run bash -c 'grep -inE "podman|quadlet" "$1" | grep -v "Podman no longer supported"' _ "$MENU_SCRIPT"
     assert_failure
 }
 

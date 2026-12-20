@@ -214,16 +214,12 @@ _scan_lab() {
     SCAN[runtime]=none SCAN[runtime_version]="" SCAN[ram_lab_mb]=0 SCAN[stacks_installed]=""
     if runtime_chosen; then
         SCAN[runtime]=$AI_ENGINEERING_LAB_RUNTIME
-        SCAN[runtime_version]=$(runtime_version "$AI_ENGINEERING_LAB_RUNTIME")
+        SCAN[runtime_version]=$(runtime_version)
         refresh_states --no-sudo
     fi
 
     if runtime_chosen && [ "$STATES_KNOWN" = true ]; then
-        if is_docker; then
-            root=$(engine info --format '{{.DockerRootDir}}' 2>/dev/null || true)
-        else
-            root=$(engine info --format '{{.Store.GraphRoot}}' 2>/dev/null || true)
-        fi
+        root=$(engine info --format '{{.DockerRootDir}}' 2>/dev/null || true)
         for stack in "${STACK_ORDER[@]}"; do
             IFS=',' read -ra svcs <<< "${STACK_SERVICES[$stack]}"
             local found=false
@@ -248,9 +244,8 @@ _scan_lab() {
     fi
 
     if [ -z "$root" ]; then
-        if runtime_chosen && is_docker && [ "${DOCKER_MODE:-}" != rootless ]; then root=/var/lib/docker
-        elif runtime_chosen && is_docker; then root="$HOME/.local/share/docker"
-        else root="$HOME/.local/share/containers"; fi
+        if [ "${DOCKER_MODE:-}" != rootless ]; then root=/var/lib/docker
+        else root="$HOME/.local/share/docker"; fi
     fi
     SCAN[disk_free_storage_gb]=$(_scan_free_gb "$root")
     SCAN[disk_free_home_gb]=$(_scan_free_gb "$HOME")

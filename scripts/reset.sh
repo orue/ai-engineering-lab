@@ -72,8 +72,11 @@ fi
 
 load_config 2>/dev/null || true
 
+# A conf that still records Podman: stop before anything is removed.
+refuse_podman_record
+
 HAVE_RUNTIME=false
-runtime_chosen && runtime_installed "$AI_ENGINEERING_LAB_RUNTIME" && HAVE_RUNTIME=true
+runtime_chosen && runtime_installed && HAVE_RUNTIME=true
 RT_NAME="Docker"
 
 
@@ -103,8 +106,8 @@ fi
 # below can't see them. See collect_leftovers in lib-ai-engineering-lab.sh.
 
 find_leftovers() {
-    LEFTOVER_DEFS=() LEFTOVER_UNITS=() LEFTOVER_CONTAINERS=()
-    LEFTOVER_NETWORKS=() LEFTOVER_VOLUMES=() LEFTOVER_FILES=() LEFTOVER_IMAGES=()
+    LEFTOVER_DEFS=() LEFTOVER_CONTAINERS=()
+    LEFTOVER_NETWORKS=() LEFTOVER_VOLUMES=() LEFTOVER_IMAGES=()
     if [ "$RUNTIME_OK" = true ]; then
         collect_leftovers
     else

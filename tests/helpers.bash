@@ -7,7 +7,7 @@
 #   setup() { sandbox_setup; }
 #
 # sandbox_setup gives each test an empty HOME and a PATH holding only basic
-# tools, so no test can reach a real podman, docker, systemctl, sudo or
+# tools, so no test can reach a real docker, systemctl, sudo or
 # network. A test adds the commands it needs as stubs.
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -32,7 +32,6 @@ sandbox_setup() {
     export NO_COLOR=1 AI_ENGINEERING_LAB_NO_GUM=1
     # What the scripts set before calling library functions that need them.
     export PROJECT_DIR="$REPO_ROOT"
-    export QUADLET_DIR="$HOME/.config/containers/systemd"
 
     export STUB_BIN="$BATS_TEST_TMPDIR/stubs"
     export STUB_LOG="$BATS_TEST_TMPDIR/calls.log"
@@ -97,12 +96,11 @@ stub() {
 
 unstub() { rm -f "$STUB_BIN/$1"; }
 
-# fake_runtime podman|docker [version] [body] — an installed runtime: answers
+# fake_runtime docker [version] [body] — an installed Docker: answers
 # --version the way the real CLI does, and runs the body for anything else.
 fake_runtime() {
     local rt="$1" ver="${2:-}" body="${3:-exit 0}" line
     case "$rt" in
-        podman) line="podman version ${ver:-4.9.3}" ;;
         docker) line="Docker version ${ver:-29.1.2}, build abc1234" ;;
         *) echo "fake_runtime: unknown runtime $rt" >&2; return 1 ;;
     esac
@@ -123,7 +121,7 @@ conf_file() { echo "$HOME/.config/containers/systemd/.ai-engineering-lab.conf"; 
 env_file() { echo "$HOME/.config/containers/systemd/.env"; }
 state_file() { echo "$HOME/.config/ai-engineering-lab/install-state"; }
 
-# Append lines to a settings file: write_conf 'RUNTIME="podman"' 'SERVER_COUNT=1'
+# Append lines to a settings file: write_conf 'RUNTIME="docker"' 'SERVER_COUNT=1'
 _append() {
     local file="$1"; shift
     mkdir -p "$(dirname "$file")"
@@ -133,31 +131,17 @@ write_conf() { _append "$(conf_file)" "$@"; }
 write_env() { _append "$(env_file)" "$@"; }
 write_state() { _append "$(state_file)" "$@"; }
 
-# use_runtime podman|docker [rootful|rootless] — record it as the active
-# runtime and fake it as installed. systemctl and sockets are left to the test.
+# use_runtime docker [rootful|rootless] — record Docker as the active runtime
+# and fake it as installed. systemctl and sockets are left to the test.
 use_runtime() {
-    fake_runtime "$1"
-    write_conf "RUNTIME=\"$1\""
-    if [ "$1" = docker ]; then write_conf "DOCKER_MODE=\"${2:-rootful}\""; fi
+    fake_runtime docker
+    write_conf 'RUNTIME="docker"'
+    write_conf "DOCKER_MODE=\"${2:-rootful}\""
 }
 
 # ── Deployed stacks ───────────────────────────────────────────
 
 compose_dir() { echo "$HOME/.config/ai-engineering-lab/compose"; }
-
-# The built-in stacks' quadlets (and the shared network) and the LLM stack's
-# config file in the quadlet dir, as the installers leave them, and a .env.
-# Stacks from scripts/stacks/ aren't loaded in the tests that use this, so their
-# quadlets would look like leftovers of a removed stack.
-deploy_quadlets() {
-    local dir
-    mkdir -p "$QUADLET_DIR"
-    for dir in shared postgres object-storage llm jupyter langfuse pipelines dashboard monitoring monitoring-agent; do
-        cp "$REPO_ROOT/quadlets/$dir"/* "$QUADLET_DIR/"
-    done
-    cp "$REPO_ROOT"/configs/llm/litellm-config.yaml "$QUADLET_DIR/"
-    write_env 'POSTGRES_PASSWORD=secret'
-}
 
 # Every stack's compose project folder.
 deploy_compose() {
@@ -172,11 +156,6 @@ deploy_compose() {
 
 # A host with every stack installed. Add a fake runtime body or a systemctl
 # stub afterwards to change how they answer.
-podman_host() {
-    use_runtime podman
-    stub systemctl
-    deploy_quadlets
-}
 docker_host() {
     use_runtime docker
     stub systemctl
@@ -196,7 +175,7 @@ rootless_docker_host() {
 
 world() { echo "$BATS_TEST_TMPDIR/world"; }
 
-# fake_world podman|docker — a runtime that holds what `exists`, `has_image`
+# fake_world docker — a runtime that holds what `exists`, `has_image`
 # and `in_project` say it holds. Removals succeed but change nothing, so read
 # them from $STUB_LOG. `touch "$(world)/no-helper"` makes `run` fail, as when
 # the helper image isn't present.

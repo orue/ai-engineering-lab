@@ -207,7 +207,7 @@ fi
 # cleanup_old_backups can delete it later. (Rootless Docker already
 # writes as this user — a chown there would map to a subuid instead.)
 CHOWN_CMD=":"
-if is_docker && [ "$DOCKER_MODE" != "rootless" ]; then
+if [ "$DOCKER_MODE" != "rootless" ]; then
     CHOWN_CMD="chown $(id -u):$(id -g)"
 fi
 

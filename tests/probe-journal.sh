@@ -68,7 +68,7 @@ probe_logs() {
 
 echo
 probe_logs "default" || {
-    # Rootless Podman can keep the user's groups (systemd-journal, adm).
+    # Rootless Docker can keep the user's groups (systemd-journal, adm).
     is_docker || probe_logs "with --group-add keep-groups" --group-add keep-groups || true
 }
 

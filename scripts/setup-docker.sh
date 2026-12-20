@@ -30,13 +30,16 @@ esac
 
 ui_header "Docker Setup — Ubuntu"
 
+# A conf that still records Podman: stop before anything is changed.
+refuse_podman_record
+
 # --- Step 1: Check OS ---
 
 echo -e "${CYAN}[1/8] Checking OS...${NC}"
 check_supported_os
 refuse_docker_mode_change "$mode"
 # Re-running setup keeps the recorded mode.
-if [ -z "$mode" ] && [ -n "$_RECORDED_DOCKER_MODE" ] && runtime_installed docker; then mode="$_RECORDED_DOCKER_MODE"; fi
+if [ -z "$mode" ] && [ -n "$_RECORDED_DOCKER_MODE" ] && runtime_installed; then mode="$_RECORDED_DOCKER_MODE"; fi
 echo
 
 # --- Step 2: Choose mode ---

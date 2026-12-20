@@ -66,7 +66,7 @@ fi
 ensure_env_value ZENML_ADMIN_USER admin
 ensure_real_secret ZENML_ADMIN_PASSWORD ailab-zenml-data || exit 1
 if ! env_has ZENML_SECRETS_KEY; then
-    if [ "${AI_ENGINEERING_LAB_IN_SWITCH:-}" = 1 ] || engine volume inspect ailab-zenml-data &>/dev/null; then
+    if engine volume inspect ailab-zenml-data &>/dev/null; then
         ui_error "ZENML_SECRETS_KEY is missing from .env, but ZenML's data is there."
         echo "  Put the old key back (from a backup of .env), or ZenML can't read its secrets."
         echo "  Starting over instead: remove the stack with its data, then run this again."

@@ -344,8 +344,8 @@ collect_header_info() {
     # setup. A missing Docker says "not installed".
     HI_RT_TEXT="" HI_RT_DOT="" HI_RT_MODE=""
     runtime_chosen || return 0
-    if runtime_installed docker; then
-        HI_RT_TEXT="Docker $(runtime_version docker)"
+    if runtime_installed; then
+        HI_RT_TEXT="Docker $(runtime_version)"
         if [ "$RT_STATUS" = ok ] && [ "$STATES_KNOWN" = true ]; then HI_RT_DOT="$GREEN"
         else HI_RT_DOT="$YELLOW"; fi   # installed but not reachable: Checks says why
         HI_RT_MODE="$DOCKER_MODE"
@@ -752,7 +752,7 @@ restore_terminal() {
 default_int_trap() { trap 'exit 130' INT; }
 
 # Is the active runtime set up and installed?
-runtime_in_use() { runtime_chosen && runtime_installed "$AI_ENGINEERING_LAB_RUNTIME"; }
+runtime_in_use() { runtime_chosen && runtime_installed; }
 
 # Checks for what is installed or configured, with a hint for each problem.
 # Nothing installed or configured → the label alone.
@@ -762,7 +762,7 @@ print_checks() {
     case "$RT_STATUS" in
         not-chosen)
             # Before setup: nothing to check unless a runtime is already here.
-            if runtime_installed docker; then
+            if runtime_installed; then
                 parts+=("$warn no runtime set up")
                 hints+=("Docker is installed; choose Container runtime → \"Set up Docker\" to finish setting it up")
             fi ;;
@@ -770,6 +770,11 @@ print_checks() {
             local problem
             problem=$(runtime_problem)
             parts+=("$fail Docker not installed")
+            hints+=("$(head -1 <<< "$problem")" "$(tail -1 <<< "$problem")") ;;
+        unsupported)
+            local problem
+            problem=$(runtime_problem)
+            parts+=("$fail Podman no longer supported")
             hints+=("$(head -1 <<< "$problem")" "$(tail -1 <<< "$problem")") ;;
         daemon-down)
             parts+=("$fail Docker not running")
@@ -793,7 +798,7 @@ print_checks() {
 
     # A removal that didn't pass verification while Docker still runs (once
     # it's gone, the "missing" case above says the same).
-    if runtime_removal_pending && runtime_installed docker; then
+    if runtime_removal_pending && runtime_installed; then
         parts+=("$warn runtime removal unfinished")
         hints+=("Choose Container runtime → \"Remove runtime\" again to finish removing Docker")
     fi
@@ -1023,7 +1028,7 @@ run_runtime_setup() {
     default_int_trap
     echo
     reload_runtime_config
-    if [ "$rc" -ne 0 ] || ! runtime_chosen || ! runtime_installed docker; then
+    if [ "$rc" -ne 0 ] || ! runtime_chosen || ! runtime_installed; then
         ui_error "Docker setup didn't finish. Fix the problem above, then try again."
         return 1
     fi
@@ -1035,7 +1040,7 @@ run_runtime_setup() {
 # setup fails.
 set_up_docker() {
     local dv
-    dv=$(runtime_version docker)
+    dv=$(runtime_version)
     local -a labels=() modes=()
     if [ -n "$dv" ]; then
         labels+=("Docker ${dv} ($(detect_docker_mode)) — already installed")
@@ -1757,7 +1762,7 @@ edit_env() {
 # Container runtime → Set up Docker (shown before a runtime is recorded, or
 # when the recorded Docker isn't installed).
 rt_setup_menu() {
-    if runtime_chosen && runtime_installed docker; then
+    if runtime_chosen && runtime_installed; then
         ui_warning "$(runtime_label) is already set up."
         return 0
     fi
@@ -1787,7 +1792,7 @@ rt_check_menu() {
 # can finish the job.
 runtime_removable() {
     runtime_chosen || return 1
-    runtime_installed docker || runtime_removal_pending
+    runtime_installed || runtime_removal_pending
 }
 
 # Remove runtime (Container runtime, and the last step of Uninstall / Reset):
@@ -2137,7 +2142,7 @@ MENU=(
 # recorded (or when the recorded Docker is missing), the runtime's upkeep after.
 menu_entry_shown() {
     case "$1" in
-        rt_setup) ! runtime_chosen || ! runtime_installed docker ;;
+        rt_setup) ! runtime_chosen || ! runtime_installed ;;
         rt_check|rt_update) runtime_chosen ;;
         rt_remove) runtime_removable ;;
         sync_servers|manage_servers) [ "${DEPLOYMENT_MODE:-}" = multi ] ;;

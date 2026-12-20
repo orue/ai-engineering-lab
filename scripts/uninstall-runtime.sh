@@ -43,6 +43,9 @@ done
 RT_NAME="Docker"
 ME="${USER:-$(id -un)}"
 
+# A conf that still records Podman: stop before anything is changed.
+refuse_podman_record
+
 # Act as Docker in this process only (the record isn't changed until the end).
 AI_ENGINEERING_LAB_RUNTIME="docker"
 DOCKER_MODE=$(detect_docker_mode)
@@ -115,13 +118,13 @@ dependent_stacks() {
     command -v docker &>/dev/null || return 0
     local stack svc c
     local -a svcs
-    local names=""
-    names=$(engine ps -a --format '{{.Names}}' 2>/dev/null || true)
+    local running=""
+    running=$(engine ps -a --format '{{.Names}}' 2>/dev/null || true)
     for stack in "${STACK_ORDER[@]}"; do
         IFS=',' read -ra svcs <<< "${STACK_SERVICES[$stack]}"
         for svc in "${svcs[@]}"; do
             c="${svc%.service}"
-            if grep -qxF "$c" <<< "$names" || [ -d "$COMPOSE_DEPLOY_DIR/$stack" ]; then
+            if grep -qxF "$c" <<< "$running" || [ -d "$COMPOSE_DEPLOY_DIR/$stack" ]; then
                 echo "$stack"
                 break
             fi
@@ -315,7 +318,7 @@ plan_foreign_install() {
     [ ${#files[@]} -gt 0 ] || return 0
     local bin ver more=""
     bin=$(type -P "$rt" 2>/dev/null || type -P "${rt}d" 2>/dev/null || echo "${files[0]}")
-    ver=$(runtime_version "$rt")
+    ver=$(runtime_version)
     [ ${#files[@]} -gt 1 ] && more=" and $(( ${#files[@]} - 1 )) more file(s) next to it"
     local what="${RT_NAME}${ver:+ $ver} at ${bin}${more} — not installed with apt (built from source or a release download)"
     log "Found ${RT_NAME} outside apt: ${files[*]}"
@@ -549,7 +552,7 @@ verify() {
     fi
 
     local ver
-    ver=$(runtime_version "$rt")
+    ver=$(runtime_version)
     check "$([ -z "$ver" ] && echo true || echo false)" "Menu header: no ${RT_NAME} under Runtime, no ${RT_NAME} checks" "$ver"
     echo
     if [ "$VERIFY_FAIL" -eq 0 ]; then
@@ -609,16 +612,16 @@ if [ "$mode" = "run" ]; then
     sudo -v || { ui_error "This needs sudo."; exit 1; }
 fi
 
-ver=$(runtime_version "$rt")
+ver=$(runtime_version)
 echo -e "  ${RT_NAME}: ${BOLD}${ver:-not installed}${NC}"
 echo
 
 # 1. Dependents. Docker can't go while project stacks run on it.
 mapfile -t deps < <(dependent_stacks)
 if [ ${#deps[@]} -gt 0 ]; then
-    names=""
-    for s in "${deps[@]}"; do names+="${STACK_NAMES[$s]}, "; done
-    ui_error "Project stacks still use ${RT_NAME}: ${names%, }."
+    stack_names=""
+    for s in "${deps[@]}"; do stack_names+="${STACK_NAMES[$s]}, "; done
+    ui_error "Project stacks still use ${RT_NAME}: ${stack_names%, }."
     echo "    Remove them first: ./ai-engineering-lab.sh → Uninstall / Reset (or ./scripts/reset.sh)."
     log "BLOCKED: stacks installed: ${deps[*]}"
     exit 1

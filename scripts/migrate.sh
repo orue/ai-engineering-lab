@@ -52,7 +52,7 @@ check_migrate_prerequisites() {
     fi
 
     # container runtime
-    if runtime_chosen && runtime_installed "$AI_ENGINEERING_LAB_RUNTIME"; then
+    if runtime_chosen && runtime_installed; then
         echo -e "  ${GREEN}✓${NC} $(runtime_label)"
     else
         echo -e "  ${RED}✗${NC} $(runtime_problem | head -1)"

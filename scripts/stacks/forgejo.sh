@@ -48,7 +48,7 @@ CROSS_CALLS+=("forgejo postgres 5432")
 # The runner hands the engine's socket to nothing but itself, so it is only as
 # powerful as the user who owns that socket. Rootless Docker: the lab user. Rootful Docker: root, so there is no runner there.
 forgejo_runner_supported() {
-    ! is_docker || [ "$(recorded_docker_mode)" = rootless ]
+    [ "$(recorded_docker_mode)" = rootless ]
 }
 
 # The runner's UUID for an offline-registration secret: Forgejo takes the

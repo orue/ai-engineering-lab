@@ -46,18 +46,10 @@ installed_stacks() {
 }
 
 stop_stacks() {
-    local stack svc
-    local -a svcs
+    local stack
     for stack in "$@"; do
         echo "  Stopping ${STACK_NAMES[$stack]}..."
-        if is_docker; then
-            compose_cmd "$stack" stop >/dev/null 2>&1 || true
-        else
-            IFS=',' read -ra svcs <<< "${STACK_SERVICES[$stack]}"
-            for svc in "${svcs[@]}"; do
-                systemctl --user stop "$svc" 2>/dev/null || true
-            done
-        fi
+        compose_cmd "$stack" stop >/dev/null 2>&1 || true
     done
 }
 
@@ -91,7 +83,7 @@ finish_upgrade() {
     echo
 
     # do-release-upgrade disables third-party sources (Docker's included).
-    if runtime_chosen && runtime_installed docker; then
+    if runtime_chosen && runtime_installed; then
         echo -e "${CYAN}Re-enabling Docker's apt repository...${NC}"
         write_docker_apt_source
         echo
@@ -100,7 +92,7 @@ finish_upgrade() {
     if ! runtime_chosen; then
         :   # no runtime set up for this project; nothing to update
     else
-        if runtime_installed docker; then
+        if runtime_installed; then
             echo -e "${CYAN}Updating Docker...${NC}"
             "$SCRIPT_DIR/update-runtime.sh" --update --yes \
                 || ui_warning "Docker update reported a problem — check above"
