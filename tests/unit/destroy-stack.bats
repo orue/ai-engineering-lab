@@ -199,6 +199,32 @@ docker rmi docker.io/dpage/pgadmin4:9.20"
     assert_called "docker volume rm ailab-dashboard-app"
 }
 
+@test "docker: networks come from STACK_NETWORKS, even with no quadlets listed" {
+    docker_host
+    run lib 'STACK_QUADLETS[postgres]=""; destroy_stack --no-confirm postgres'
+    assert_success
+    assert_called "docker network rm ailab-postgres"
+}
+
+@test "docker: a stack's network list is what gets removed, nothing more" {
+    docker_host
+    run lib 'STACK_NETWORKS[postgres]="ailab-one,ailab-two"; destroy_stack --no-confirm postgres'
+    assert_success
+    assert_called "docker network rm ailab-one"
+    assert_called "docker network rm ailab-two"
+    refute_called "docker network rm ailab-postgres"
+}
+
+@test "docker: destroying a stack never removes the shared network" {
+    docker_host
+    local stack
+    for stack in $(lib 'echo "${STACK_ORDER[@]}"'); do
+        run lib 'STACK_QUADLETS[$1]=""; destroy_stack --no-confirm "$1"' "$stack"
+        assert_success
+    done
+    ! grep -qxF "docker network rm ailab-net" "$STUB_LOG" || _fail "removed ailab-net" "$(cat "$STUB_LOG")"
+}
+
 @test "docker: systemd is left alone" {
     docker_host
     run destroy postgres

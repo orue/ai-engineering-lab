@@ -33,6 +33,8 @@ STACK_QUADLETS["forgejo"]="ailab-forgejo.container,ailab-forgejo-runner.containe
 # compose.runner.yaml, listed in .compose-files only when it's deployed.
 STACK_OPTIONAL_CONTAINERS["forgejo"]="ailab-forgejo-runner"
 STACK_VOLUMES["forgejo"]="ailab-forgejo-data"
+# Networks the stack owns (its compose files' non-external "name:" values; never ailab-net).
+STACK_NETWORKS["forgejo"]="ailab-forgejo"
 STACK_IMAGES["forgejo"]="data.forgejo.org/forgejo/forgejo:17.0.3-rootless"
 STACK_SCRIPTS["forgejo"]="install-forgejo.sh"
 STACK_CONFIG_FILES["forgejo"]="forgejo.env,forgejo-runner.yaml"

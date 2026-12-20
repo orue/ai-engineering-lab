@@ -29,6 +29,8 @@ STACK_DESCRIPTIONS["vllm"]="A model on the NVIDIA GPU, served through LiteLLM"
 STACK_SERVICES["vllm"]="ailab-vllm.service"
 STACK_QUADLETS["vllm"]="ailab-vllm.container,ailab-vllm-cache.volume,ailab-vllm.network"
 STACK_VOLUMES["vllm"]="ailab-vllm-cache"
+# Networks the stack owns (its compose files' non-external "name:" values; never ailab-net).
+STACK_NETWORKS["vllm"]="ailab-vllm"
 STACK_IMAGES["vllm"]="docker.io/vllm/vllm-openai:v0.35.0"
 STACK_SCRIPTS["vllm"]="install-vllm.sh"
 STACK_CONFIG_FILES["vllm"]="vllm.env,vllm-serve.sh"

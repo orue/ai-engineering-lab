@@ -388,6 +388,62 @@ each_shared() {
     done
 }
 
+# compose_own_networks <stack> — the `name:` of every non-external network in
+# the stack's compose*.yaml files, sorted, one per line.
+compose_own_networks() {
+    local f
+    for f in "$REPO_ROOT/compose/$1"/compose*.yaml; do
+        awk '
+            function flush() { if (key != "" && name != "" && !ext) print name; key = ""; name = ""; ext = 0 }
+            /^[^ #]/ { flush(); top = $1; next }
+            top != "networks:" { next }
+            /^  [^ #]/ { flush(); key = $1; sub(/:.*/, "", key); next }
+            /^    name:/ { name = $2; gsub(/["\047]/, "", name) }
+            /^    external:/ { if ($2 == "true") ext = 1 }
+            END { flush() }
+        ' "$f"
+    done | sorted | uniq
+}
+
+# stack_networks_of <stack> — STACK_NETWORKS[<stack>], one name per line.
+stack_networks_of() {
+    # shellcheck disable=SC2016  # expanded by the shell lib starts
+    lib '[ "${STACK_NETWORKS[$1]+set}" = set ] || { echo "STACK_NETWORKS[$1] is not set" >&2; exit 3; }
+        echo "${STACK_NETWORKS[$1]}"' "$1" | tr ',' '\n' | sorted
+}
+
+@test "the compose parser finds each stack's own network" {
+    assert_equal "$(compose_own_networks postgres)" ailab-postgres
+    assert_equal "$(compose_own_networks monitoring-agent)" ailab-agent
+}
+
+@test "STACK_NETWORKS holds postgres's own network" {
+    assert_equal "$(stack_networks_of postgres)" ailab-postgres
+}
+
+@test "STACK_NETWORKS lists exactly the non-external compose networks of every stack" {
+    local stack stack_list expected actual
+    # shellcheck disable=SC2016  # expanded by the shell lib starts
+    stack_list=$(lib 'printf "%s\n" "${STACK_ORDER[@]}"')
+    [ -n "$stack_list" ]
+    while read -r stack; do
+        expected=$(compose_own_networks "$stack")
+        actual=$(stack_networks_of "$stack") || _fail "$stack: STACK_NETWORKS has no key"
+        [ "$actual" = "$expected" ] ||
+            _fail "$stack: STACK_NETWORKS=[$(tr '\n' , <<< "$actual")] compose=[$(tr '\n' , <<< "$expected")]"
+    done <<< "$stack_list"
+}
+
+@test "no STACK_NETWORKS entry names the shared network" {
+    local out
+    # shellcheck disable=SC2016  # expanded by the shell lib starts
+    out=$(lib 'for s in "${!STACK_NETWORKS[@]}"; do
+            case ",${STACK_NETWORKS[$s]}," in *,ailab-net,*) echo "$s: ${STACK_NETWORKS[$s]}" ;; esac
+        done
+        [ "${#STACK_NETWORKS[@]}" -gt 0 ] || echo "STACK_NETWORKS is empty"')
+    [ -z "$out" ] || _fail "shared network listed:" "$out"
+}
+
 # ── Quadlet and compose definitions of the same container ─────
 
 same_image() {

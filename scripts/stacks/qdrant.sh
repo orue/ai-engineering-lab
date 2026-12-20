@@ -19,6 +19,8 @@ STACK_WEB_UI["qdrant"]="ailab-qdrant.service"
 STACK_SERVICES["qdrant"]="ailab-qdrant.service"
 STACK_QUADLETS["qdrant"]="ailab-qdrant.container,ailab-qdrant-data.volume,ailab-qdrant.network"
 STACK_VOLUMES["qdrant"]="ailab-qdrant-data"
+# Networks the stack owns (its compose files' non-external "name:" values; never ailab-net).
+STACK_NETWORKS["qdrant"]="ailab-qdrant"
 STACK_IMAGES["qdrant"]="docker.io/qdrant/qdrant:v1.20.4"
 STACK_SCRIPTS["qdrant"]="install-qdrant.sh"
 STACK_CONFIG_FILES["qdrant"]="qdrant.env"

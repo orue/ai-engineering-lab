@@ -29,6 +29,8 @@ STACK_DESCRIPTIONS["streaming"]="Kafka, and change data capture from PostgreSQL 
 STACK_SERVICES["streaming"]="ailab-kafka.service,ailab-kafka-connect.service,ailab-kafka-ui.service"
 STACK_QUADLETS["streaming"]="ailab-kafka.container,ailab-kafka-connect.container,ailab-kafka-ui.container,ailab-kafka-data.volume,ailab-streaming.network"
 STACK_VOLUMES["streaming"]="ailab-kafka-data"
+# Networks the stack owns (its compose files' non-external "name:" values; never ailab-net).
+STACK_NETWORKS["streaming"]="ailab-streaming"
 STACK_IMAGES["streaming"]="docker.io/apache/kafka:4.4.0,quay.io/debezium/connect:3.7.1.Final,ghcr.io/kafbat/kafka-ui:v1.5.1"
 STACK_SCRIPTS["streaming"]="install-streaming.sh"
 STACK_CONFIG_FILES["streaming"]="kafka.env,kafka-ui.env"

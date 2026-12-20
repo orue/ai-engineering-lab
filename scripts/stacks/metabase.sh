@@ -28,6 +28,8 @@ STACK_DESCRIPTIONS["metabase"]="Charts and dashboards over your data"
 STACK_SERVICES["metabase"]="ailab-metabase.service"
 STACK_QUADLETS["metabase"]="ailab-metabase.container,ailab-metabase-plugins.volume,ailab-metabase.network"
 STACK_VOLUMES["metabase"]="ailab-metabase-plugins"
+# Networks the stack owns (its compose files' non-external "name:" values; never ailab-net).
+STACK_NETWORKS["metabase"]="ailab-metabase"
 STACK_IMAGES["metabase"]="docker.io/metabase/metabase:v0.66.1.1"
 STACK_SCRIPTS["metabase"]="install-metabase.sh"
 STACK_CONFIG_FILES["metabase"]="metabase.env"

@@ -413,7 +413,7 @@ inventory() {
     SHARED_IMAGES=()
     query_runtime
     local stack f svc vol img net c n_before
-    local -a svcs vols imgs qfiles cfiles
+    local -a svcs vols imgs qfiles nets cfiles
     local -A listed_img=()
     for stack in "${to_reset[@]}"; do
         n_before=${#FOUND[@]}
@@ -421,6 +421,7 @@ inventory() {
         IFS=',' read -ra vols <<< "${STACK_VOLUMES[$stack]}"
         IFS=',' read -ra imgs <<< "${STACK_IMAGES[$stack]}"
         IFS=',' read -ra qfiles <<< "${STACK_QUADLETS[$stack]}"
+        IFS=',' read -ra nets <<< "${STACK_NETWORKS[$stack]:-}"
         IFS=',' read -ra cfiles <<< "${STACK_CONFIG_FILES[$stack]:-}"
         for svc in "${svcs[@]}"; do
             [ -n "${HAVE_UNIT[$svc]:-}" ] && FOUND+=("Service|$svc|$stack")
@@ -441,9 +442,8 @@ inventory() {
         for vol in "${vols[@]}"; do
             [ -n "${HAVE_VOLUME[$vol]:-}" ] && FOUND+=("Volume (data)|$vol|$stack")
         done
-        for f in "${qfiles[@]}"; do
-            [[ "$f" == *.network ]] || continue
-            net="${f%.network}"
+        for net in "${nets[@]}"; do
+            [ -n "$net" ] || continue
             [ -n "${HAVE_NETWORK[$net]:-}" ] && FOUND+=("Network|$net|$stack")
         done
         # Images go under a stack only when the stack itself is installed;

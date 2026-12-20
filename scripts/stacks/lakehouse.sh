@@ -35,6 +35,8 @@ STACK_QUADLETS["lakehouse"]="ailab-lakekeeper.container,ailab-lakekeeper-migrate
 # exits. Not a service: health and the menu would show it as stopped.
 STACK_OPTIONAL_CONTAINERS["lakehouse"]="ailab-lakekeeper-migrate"
 STACK_VOLUMES["lakehouse"]="ailab-trino-data,ailab-spark-jars"
+# Networks the stack owns (its compose files' non-external "name:" values; never ailab-net).
+STACK_NETWORKS["lakehouse"]="ailab-lakehouse"
 STACK_IMAGES["lakehouse"]="quay.io/lakekeeper/catalog:v0.15.3,docker.io/trinodb/trino:484,docker.io/library/spark:4.1.4-scala2.13-java21-python3-ubuntu"
 STACK_SCRIPTS["lakehouse"]="install-lakehouse.sh"
 STACK_CONFIG_FILES["lakehouse"]="lakekeeper.env,lakehouse-s3.env,lakehouse-trino.properties,lakehouse-spark.conf"

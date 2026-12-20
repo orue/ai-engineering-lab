@@ -182,6 +182,22 @@ declare -A STACK_VOLUMES=(
     [monitoring-agent]="ailab-alloy-data"
 )
 
+# Networks the stack itself owns: the non-external "name:" values in its
+# compose files, in file order (the shared ailab-net belongs to no stack and is
+# never listed). Empty when the stack owns none. destroy_stack, reset.sh and
+# the leftovers scan find a stack's networks here.
+declare -A STACK_NETWORKS=(
+    [postgres]="ailab-postgres"
+    [object-storage]="ailab-object-storage"
+    [llm]="ailab-llm"
+    [jupyter]="ailab-jupyter"
+    [langfuse]="ailab-langfuse"
+    [pipelines]="ailab-pipelines"
+    [dashboard]="ailab-dashboard"
+    [monitoring]="ailab-monitoring"
+    [monitoring-agent]="ailab-agent"
+)
+
 declare -A STACK_IMAGES=(
     [postgres]="docker.io/pgvector/pgvector:0.8.7-pg17-trixie,docker.io/dpage/pgadmin4:9.20"
     [object-storage]="docker.io/dxflrs/garage:v2.6.0"
@@ -4128,10 +4144,11 @@ destroy_stack() {
     fi
     local name="${STACK_NAMES[$key]}"
     local qdir="${QUADLET_DIR:-$HOME/.config/containers/systemd}"
-    local -a services volumes quadlet_files images config_files
+    local -a services volumes quadlet_files networks images config_files
     IFS=',' read -ra services <<< "${STACK_SERVICES[$key]}"
     IFS=',' read -ra volumes <<< "${STACK_VOLUMES[$key]}"
     IFS=',' read -ra quadlet_files <<< "${STACK_QUADLETS[$key]}"
+    IFS=',' read -ra networks <<< "${STACK_NETWORKS[$key]:-}"
     IFS=',' read -ra images <<< "${STACK_IMAGES[$key]}"
     IFS=',' read -ra config_files <<< "${STACK_CONFIG_FILES[$key]:-}"
 
@@ -4180,19 +4197,17 @@ destroy_stack() {
         done
     fi
 
-    # Every quadlet <name>.network has NetworkName=<name>, and the compose
-    # files use the same network names.
-    for f in "${quadlet_files[@]}"; do
-        if [[ "$f" == *.network ]]; then
-            net="${f%.network}"
-            is_docker || systemctl --user stop "${net}-network.service" 2>/dev/null || true
-            if engine network inspect "$net" &>/dev/null; then
-                echo "  Removing network $net..."
-                engine network rm "$net" &>/dev/null || _confirm_removed network "$net" || left=true
-            else
-                # Not there, unless the runtime isn't answering.
-                _confirm_removed network "$net" || left=true
-            fi
+    # STACK_NETWORKS holds the network names; a quadlet <name>.network has
+    # NetworkName=<name>, so Podman's <name>-network.service unit uses the same.
+    for net in "${networks[@]}"; do
+        [ -n "$net" ] || continue
+        is_docker || systemctl --user stop "${net}-network.service" 2>/dev/null || true
+        if engine network inspect "$net" &>/dev/null; then
+            echo "  Removing network $net..."
+            engine network rm "$net" &>/dev/null || _confirm_removed network "$net" || left=true
+        else
+            # Not there, unless the runtime isn't answering.
+            _confirm_removed network "$net" || left=true
         fi
     done
 
@@ -4446,9 +4461,11 @@ collect_leftovers() {
         for f in "${files[@]}"; do
             case "$f" in
                 *.volume)  keep_u["${f%.volume}-volume.service"]=1 ;;
-                *.network) keep_u["${f%.network}-network.service"]=1; keep_n["${f%.network}"]=1 ;;
+                *.network) keep_u["${f%.network}-network.service"]=1 ;;
             esac
         done
+        IFS=',' read -ra files <<< "${STACK_NETWORKS[$stack]:-}"
+        for f in "${files[@]}"; do keep_n["$f"]=1; done
     done
     if is_docker; then
         local p label
