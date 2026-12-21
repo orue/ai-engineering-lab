@@ -173,3 +173,7 @@ Which server runs which stack is in the **server registry**, `AI_ENGINEERING_LAB
 - Theme: Catppuccin Macchiato palette via ANSI 256-color codes and gum env vars (e.g., `GUM_CHOOSE_SELECTED_FOREGROUND`)
 - Scripts are written for Ubuntu 24.04 / bash 5 — macOS bash (3.x) is not supported
 - Style rules (indent, tests, quoting, stderr, the `grep -q` pipeline rule, file comments) are in CONTRIBUTING.md "Shell style".
+
+## Merging pull requests
+
+When the repository owner asks to merge one of their own pull requests, merge it even if branch protection blocks it (a required review or another rule): `gh pr merge <number> --squash --admin`. Squash, like the earlier PRs. Don't wait for a review or ask them to change the protection. This applies only when they ask: never merge, push or bypass protection on your own.
