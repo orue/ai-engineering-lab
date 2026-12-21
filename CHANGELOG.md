@@ -13,6 +13,10 @@ The entries under **Breaking** are the latest and override older ones below them
 - `migrate.sh`: a failed volume transfer now says the stack is stopped on this server with its data intact, how to start it again, and to remove the partial copy on the destination before retrying. A failed check on the destination shows the destination's whole output.
 - Scheduled backups under rootful Docker stop at once with a stated reason when Docker needs a sudo password. A fix is to add the user to the `docker` group or allow passwordless `sudo` for `docker`.
 - The Docker identity check says the answer "doesn't confirm it is Docker". Under rootless Docker, Docker's own `rootless` context is no longer reported as a setting being ignored.
+- A failed prune no longer stops `reset.sh --full` partway through. It warns and goes on to the firewall and settings steps.
+- `reset.sh`'s `--yes` help, its confirmation and its leftover-volumes heading now say that `--full` also deletes the volumes of removed stacks, without asking about each one.
+- `migrate.sh`'s hint to remove a half-copied volume on the other server mentions `sudo docker`, for when your user isn't in the `docker` group there. The other server's output in the error is indented.
+- `reset.sh --leftovers` refuses `--full` and the settings and firewall options (`--wipe-settings`, `--keep-settings`, `--remove-firewall`, `--keep-firewall`) instead of ignoring them. With `--full` it said each volume would be asked about, then neither asked about nor deleted any. `--yes` and `--dry-run` still work with `--leftovers`.
 
 ### Breaking: Podman is removed, Docker only
 

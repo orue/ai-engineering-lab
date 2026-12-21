@@ -1328,26 +1328,7 @@ rootful_server() {
     server
     write_conf 'DOCKER_MODE="rootful"'
     stub chown  # rootful backups hand the archive back; the test image has none
-    export DOCKER_SOCK_ACCESS="$1"
-    cat > "$BATS_TEST_TMPDIR/socket-shim.sh" << 'SHIM'
-[() {
-    local -a a=()
-    local i
-    for ((i = 1; i <= $#; i++)); do
-        if [[ ${!i} == /var/run/docker.sock && ${#a[@]} -gt 0 ]]; then
-            case "${a[-1]}" in
-                -S | -e | -r) a[-1]=-n; a+=(x); continue ;;
-                -w)
-                    if [[ ${DOCKER_SOCK_ACCESS:-} == open ]]; then a[-1]=-n; else a[-1]=-z; fi
-                    a+=(x); continue ;;
-            esac
-        fi
-        a+=("${!i}")
-    done
-    builtin [ "${a[@]}"
-}
-SHIM
-    export BASH_ENV="$BATS_TEST_TMPDIR/socket-shim.sh"
+    fake_docker_socket "$1"
     export SUDO_ALL_OK=1 SUDO_DOCKER_OK=1 SUDO_LIST_OK=0
     stub sudo 'docker_ok() { [ "${SUDO_DOCKER_OK:-0}" = 1 ] || [ "${SUDO_ALL_OK:-0}" = 1 ]; }
 [ "${1:-}" = -n ] && shift

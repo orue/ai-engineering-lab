@@ -14,13 +14,16 @@
 #                      changes nothing
 #   --leftovers        Only remove what's left of stacks this project no
 #                      longer has (their containers, networks and
-#                      files); each of their volumes is asked about on its own
+#                      files); each of their volumes is asked about on its own.
+#                      Can't be combined with --full or the settings and
+#                      firewall options
 #   --full             Also wipe ALL Docker data (docker system prune -a
 #                      --volumes, then docker volume prune -a), not just the
 #                      lab's
 #   --yes              Skip the level menu and confirmations (defaults to the
 #                      lab-only reset, keeping settings and firewall rules,
-#                      and keeping the volumes of removed stacks)
+#                      and keeping the volumes of removed stacks; with
+#                      --full those volumes are deleted too, not asked about)
 #   --wipe-settings    Back up, then delete .env and .ai-engineering-lab.conf (the
 #                      RUNTIME=/DOCKER_MODE= record is kept, since
 #                      Docker stays installed)
@@ -41,17 +44,18 @@ assume_yes=false
 leftovers_only=false
 settings_mode="ask"   # ask | wipe | keep
 firewall_mode="ask"   # ask | remove | keep
+full_only_opt=""      # first option given that --leftovers can't honor
 
 while [ $# -gt 0 ]; do
     case "$1" in
         --dry-run|-n) dry_run=true ;;
-        --full) level="full" ;;
+        --full) level="full"; full_only_opt="${full_only_opt:-$1}" ;;
         --yes|-y) assume_yes=true ;;
         --leftovers) leftovers_only=true ;;
-        --wipe-settings) settings_mode="wipe" ;;
-        --keep-settings) settings_mode="keep" ;;
-        --remove-firewall) firewall_mode="remove" ;;
-        --keep-firewall) firewall_mode="keep" ;;
+        --wipe-settings) settings_mode="wipe"; full_only_opt="${full_only_opt:-$1}" ;;
+        --keep-settings) settings_mode="keep"; full_only_opt="${full_only_opt:-$1}" ;;
+        --remove-firewall) firewall_mode="remove"; full_only_opt="${full_only_opt:-$1}" ;;
+        --keep-firewall) firewall_mode="keep"; full_only_opt="${full_only_opt:-$1}" ;;
         -h|--help)
             # The comment block under the shebang.
             sed -n '1d; /^#/!q; s/^# \{0,1\}//p' "$0"
@@ -60,6 +64,10 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
+if [ "$leftovers_only" = true ] && [ -n "$full_only_opt" ]; then
+    ui_error "--leftovers can't be combined with $full_only_opt"
+    exit 1
+fi
 # Under --yes, leave firewall rules alone unless asked to remove them.
 [ "$assume_yes" = true ] && [ "$firewall_mode" = "ask" ] && firewall_mode="keep"
 
@@ -145,7 +153,11 @@ clear_leftovers() {
     fi
     if [ "$HAVE_RUNTIME" = true ] && [ ${#LEFTOVER_VOLUMES[@]} -gt 0 ]; then
         echo
-        echo -e "  ${BOLD}Volumes of removed stacks${NC} ${DIM}(never deleted without asking)${NC}"
+        if [ "${level:-}" = "full" ]; then
+            echo -e "  ${BOLD}Volumes of removed stacks${NC}"
+        else
+            echo -e "  ${BOLD}Volumes of removed stacks${NC} ${DIM}(never deleted without asking)${NC}"
+        fi
         if [ "${level:-}" = "full" ]; then
             echo "    ${LEFTOVER_VOLUMES[*]}"
             echo "    These go with the full ${RT_NAME} reset you chose (it deletes every volume)."
@@ -415,7 +427,12 @@ fi
 # --- Confirmation ---
 
 if [ "$assume_yes" != true ]; then
-    if ! ui_confirm "Permanently delete the items above? This cannot be undone. (Volumes of removed stacks are asked about separately.)"; then
+    if [ "$level" = "full" ]; then
+        confirm_prompt="Permanently delete the items above? This cannot be undone. (--full also deletes the volumes of removed stacks.)"
+    else
+        confirm_prompt="Permanently delete the items above? This cannot be undone. (Volumes of removed stacks are asked about separately.)"
+    fi
+    if ! ui_confirm "$confirm_prompt"; then
         echo "  Aborted."
         exit 0
     fi
@@ -472,9 +489,11 @@ if [ "$HAVE_RUNTIME" = true ]; then
         echo "  Removing all Docker containers, images, volumes and networks..."
         # shellcheck disable=SC2046
         engine rm -f $(engine ps -aq) &>/dev/null || true
-        engine system prune -a -f --volumes
+        engine system prune -a -f --volumes ||
+            ui_warning "The system prune failed; remove what's left with docker ps -a, docker image ls and docker volume ls"
         # Since Docker 23 the system prune removes only anonymous volumes.
-        engine volume prune -a -f
+        engine volume prune -a -f ||
+            ui_warning "The volume prune failed; remove what's left with docker volume ls and docker volume rm"
         # The full reset may have removed what the stack teardown couldn't.
         if [ ${#incomplete[@]} -gt 0 ]; then
             echo "  Checking the stacks that weren't fully removed again..."

@@ -407,6 +407,52 @@ unreachable() {
     assert_equal "$(changes)" ""
 }
 
+@test "reset: --leftovers refuses the options that need the whole reset" {
+    local opt before
+    server
+    old_stack
+    firewall
+    before=$(snapshot)
+    : > "$STUB_LOG"
+    for opt in --full --wipe-settings --keep-settings --remove-firewall --keep-firewall; do
+        run reset --yes --leftovers "$opt"
+        assert_failure 1
+        assert_output_contains "--leftovers can't be combined with $opt"
+        assert_equal "$(changes)" ""
+        assert_equal "$(snapshot)" "$before"
+    done
+}
+
+@test "reset: --leftovers is refused whatever the option order" {
+    local opt before
+    server
+    old_stack
+    firewall
+    before=$(snapshot)
+    : > "$STUB_LOG"
+    for opt in --full --wipe-settings --keep-settings --remove-firewall --keep-firewall; do
+        run reset --yes "$opt" --leftovers
+        assert_failure 1
+        assert_output_contains "--leftovers can't be combined with $opt"
+        assert_equal "$(changes)" ""
+        assert_equal "$(snapshot)" "$before"
+    done
+}
+
+@test "reset: --leftovers --yes --dry-run is accepted and changes nothing" {
+    local before
+    server
+    old_stack
+    firewall
+    before=$(snapshot)
+    : > "$STUB_LOG"
+    run reset --leftovers --yes --dry-run
+    assert_success
+    assert_output_contains "Dry run — nothing was changed."
+    assert_equal "$(changes)" ""
+    assert_equal "$(snapshot)" "$before"
+}
+
 @test "reset: --dry-run changes nothing, whatever else is asked for" {
     local args before
     server
@@ -687,6 +733,47 @@ ufw --force delete 2"
     [ "$system_at" -lt "$volumes_at" ]
 }
 
+# docker_fails <args> — docker exits 1 when called with exactly these arguments
+# (after logging it), as an older Docker does for `volume prune -a`.
+docker_fails() {
+    mv "$STUB_BIN/docker" "$STUB_BIN/before-fail-docker"
+    cat > "$STUB_BIN/docker" << EOF
+#!/usr/bin/env bash
+if [ "\$*" = '$1' ]; then
+    printf '%s\n' "docker \$*" >> "\$STUB_LOG"
+    echo "simulated failure" >&2
+    exit 1
+fi
+exec '$STUB_BIN/before-fail-docker' "\$@"
+EOF
+    chmod +x "$STUB_BIN/docker"
+}
+
+@test "reset: --full warns and carries on when the volume prune fails" {
+    server
+    firewall
+    docker_fails "volume prune -a -f"
+    run reset --yes --full --remove-firewall --keep-settings
+    assert_success
+    assert_called "docker volume prune -a -f"
+    assert_output_contains "prune"
+    assert_equal "$(grep '^ufw --force' "$STUB_LOG")" "ufw --force delete 4
+ufw --force delete 2"
+}
+
+@test "reset: --full warns and carries on when the system prune fails" {
+    server
+    firewall
+    docker_fails "system prune -a -f --volumes"
+    run reset --yes --full --remove-firewall --keep-settings
+    assert_success
+    assert_called "docker system prune -a -f --volumes"
+    assert_output_contains "prune"
+    assert_called "docker volume prune -a -f"
+    assert_equal "$(grep '^ufw --force' "$STUB_LOG")" "ufw --force delete 4
+ufw --force delete 2"
+}
+
 @test "reset: choosing the full reset in the menu runs it" {
     server
     fake_gum y n
@@ -716,6 +803,26 @@ ufw --force delete 2"
     assert_output_contains "These go with the full Docker reset"
 }
 
+@test "reset: --full doesn't say leftover volumes are never deleted without asking" {
+    server
+    old_stack
+    run reset --yes --full
+    assert_success
+    assert_output_contains "Volumes of removed stacks"
+    assert_output_contains "mongodb-data"
+    assert_output_contains "These go with the full Docker reset"
+    refute_output_contains "never deleted without asking"
+}
+
+@test "reset: without --full, the leftover volumes heading says they're never deleted without asking" {
+    server
+    old_stack
+    run reset --yes
+    assert_success
+    assert_output_contains "Volumes of removed stacks"
+    assert_output_contains "never deleted without asking"
+}
+
 # ── reset.sh: --leftovers ─────────────────────────────────────
 
 @test "reset: --leftovers touches only the leftovers" {
@@ -725,7 +832,7 @@ ufw --force delete 2"
     old_stack
     firewall
     : > "$STUB_LOG"
-    run reset --yes --leftovers --wipe-settings --remove-firewall --full
+    run reset --yes --leftovers
     assert_success
     assert_output_contains "Leftovers removed"
     assert_equal "$(snapshot)" "$before"

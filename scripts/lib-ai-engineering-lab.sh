@@ -1464,7 +1464,9 @@ use_lab_docker_endpoint() {
         ctx=$( (unset DOCKER_HOST; docker context show 2>/dev/null) || true)
     fi
     if [ -n "$ctx" ] && [ "$ctx" != "default" ] \
-        && ! { [ "$DOCKER_MODE" = rootless ] && [ "$ctx" = rootless ]; }; then ignored+=("docker context $ctx"); fi
+        && ! { [ "$DOCKER_MODE" = rootless ] && [ "$ctx" = rootless ]; }; then
+        ignored+=("docker context $ctx")
+    fi
     if [ ${#ignored[@]} -gt 0 ]; then
         ui_warning "Using this server's own Docker; ignoring ${ignored[*]}"
     fi
