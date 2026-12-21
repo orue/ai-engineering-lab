@@ -178,15 +178,17 @@ fi
 
 exit_if_no_runtime "back up"
 # A timer has no terminal for a sudo password: say so now, not as a generic
-# "Docker didn't answer" (the finish trap records the failure). `sudo -n -l docker` asks
-# whether docker itself may run without a password, so a sudoers rule that allows only
-# docker passes; `sudo -n true` would refuse it, and neither contacts the daemon.
-if [ "$SCHEDULED" = true ] && engine_needs_sudo && ! sudo -n -l docker >/dev/null 2>&1; then
+# "Docker didn't answer" (the finish trap records the failure). `sudo -n docker --version`
+# runs only the docker client (it never contacts the daemon) and succeeds exactly when
+# docker runs through sudo without a password, under the same sudoers rules as `engine`.
+# `sudo -n true` would refuse a rule that allows only docker; `sudo -n -l` can list without
+# a password even when docker itself needs one.
+if [ "$SCHEDULED" = true ] && engine_needs_sudo && ! sudo -n docker --version >/dev/null 2>&1; then
     NOTES+=("rootful Docker needs the docker group or passwordless sudo for scheduled backups")
     ui_error "Rootful Docker needs the docker group or passwordless sudo for scheduled backups."
-    ui_error "Fix: add your user to the docker group, then reboot (or run"
-    ui_error "sudo systemctl restart user@$(id -u)) so the timer's session gets the group,"
-    ui_error "or allow passwordless sudo for docker."
+    ui_error "Fix: add your user to the docker group, then reboot or restart your user manager:"
+    echo "    sudo systemctl restart user@$(id -u)" >&2
+    echo "  or allow passwordless sudo for docker." >&2
     exit 1
 fi
 # The same Docker that reset and destroy delete from, never a foreign one.

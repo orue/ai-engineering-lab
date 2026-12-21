@@ -1318,9 +1318,12 @@ ailab-garage-meta.tar.gz"
 # can't be created): `open` is a socket this user can write to, `sudo` one only
 # root can, so engine runs `sudo docker`. The sudo stub strips the -H the pinned
 # endpoint adds and models sudo rules: SUDO_ALL_OK=1 allows everything without a
-# password, SUDO_DOCKER_OK=1 only docker (a `NOPASSWD: /usr/bin/docker` rule).
-# `sudo -n -l docker` and `sudo docker …` succeed when docker is allowed;
-# `sudo -n true` only when everything is. Both default to 1 (passwordless).
+# password, SUDO_DOCKER_OK=1 only docker (a `NOPASSWD: /usr/bin/docker` rule),
+# SUDO_LIST_OK=1 only the listing (`sudo -n -l`), as when an unrelated sudoers
+# entry is NOPASSWD while docker still needs a password. `sudo -n -l …` succeeds
+# with any of the three; `sudo [-n] docker …` (also `docker --version`) runs the
+# docker stub when docker is allowed, else fails; `sudo -n true` only when
+# everything is. ALL and DOCKER default to 1 (passwordless), LIST to 0.
 rootful_server() {
     server
     write_conf 'DOCKER_MODE="rootful"'
@@ -1345,11 +1348,11 @@ rootful_server() {
 }
 SHIM
     export BASH_ENV="$BATS_TEST_TMPDIR/socket-shim.sh"
-    export SUDO_ALL_OK=1 SUDO_DOCKER_OK=1
+    export SUDO_ALL_OK=1 SUDO_DOCKER_OK=1 SUDO_LIST_OK=0
     stub sudo 'docker_ok() { [ "${SUDO_DOCKER_OK:-0}" = 1 ] || [ "${SUDO_ALL_OK:-0}" = 1 ]; }
 [ "${1:-}" = -n ] && shift
 case "${1:-}" in
-    -l) docker_ok || exit 1; exit 0 ;;
+    -l) docker_ok || [ "${SUDO_LIST_OK:-0}" = 1 ] || exit 1; exit 0 ;;
     true) [ "${SUDO_ALL_OK:-0}" = 1 ] || exit 1; exit 0 ;;
     docker) docker_ok || exit 1 ;;
     *) exit 0 ;;
@@ -1361,6 +1364,20 @@ if [ "${2:-}" = -H ]; then set -- docker "${@:4}"; fi
 @test "scheduled: rootful Docker that needs a sudo password stops at once and says why" {
     rootful_server sudo
     export SUDO_ALL_OK=0 SUDO_DOCKER_OK=0
+    run backup --scheduled
+    assert_failure 1
+    assert_output_contains "docker group"
+    assert_output_contains "passwordless sudo"
+    assert_equal "$(lib 'backup_status_get result')" "failed"
+    [[ "$(lib 'backup_status_get note')" == *"docker group"* ]]
+    [ ! -d "$(backups)/$TIMESTAMP" ]
+    run grep -c "^docker run" "$STUB_LOG"
+    assert_output "0"
+}
+
+@test "scheduled: rootful Docker where only listing is passwordless still stops and says why" {
+    rootful_server sudo
+    export SUDO_ALL_OK=0 SUDO_DOCKER_OK=0 SUDO_LIST_OK=1
     run backup --scheduled
     assert_failure 1
     assert_output_contains "docker group"
