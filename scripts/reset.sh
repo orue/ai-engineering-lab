@@ -20,7 +20,8 @@
 #                      lab's
 #   --yes              Skip the level menu and confirmations (defaults to the
 #                      lab-only reset, keeping settings and firewall rules,
-#                      and keeping the volumes of removed stacks)
+#                      and keeping the volumes of removed stacks; with
+#                      --full those volumes are deleted too, not asked about)
 #   --wipe-settings    Back up, then delete .env and .ai-engineering-lab.conf (the
 #                      RUNTIME=/DOCKER_MODE= record is kept, since
 #                      Docker stays installed)
@@ -415,7 +416,12 @@ fi
 # --- Confirmation ---
 
 if [ "$assume_yes" != true ]; then
-    if ! ui_confirm "Permanently delete the items above? This cannot be undone. (Volumes of removed stacks are asked about separately.)"; then
+    if [ "$level" = "full" ]; then
+        confirm_prompt="Permanently delete the items above? This cannot be undone. (--full also deletes the volumes of removed stacks.)"
+    else
+        confirm_prompt="Permanently delete the items above? This cannot be undone. (Volumes of removed stacks are asked about separately.)"
+    fi
+    if ! ui_confirm "$confirm_prompt"; then
         echo "  Aborted."
         exit 0
     fi
