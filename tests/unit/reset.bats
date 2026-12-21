@@ -687,6 +687,47 @@ ufw --force delete 2"
     [ "$system_at" -lt "$volumes_at" ]
 }
 
+# docker_fails <args> — docker exits 1 when called with exactly these arguments
+# (after logging it), as an older Docker does for `volume prune -a`.
+docker_fails() {
+    mv "$STUB_BIN/docker" "$STUB_BIN/before-fail-docker"
+    cat > "$STUB_BIN/docker" << EOF
+#!/usr/bin/env bash
+if [ "\$*" = '$1' ]; then
+    printf '%s\n' "docker \$*" >> "\$STUB_LOG"
+    echo "simulated failure" >&2
+    exit 1
+fi
+exec '$STUB_BIN/before-fail-docker' "\$@"
+EOF
+    chmod +x "$STUB_BIN/docker"
+}
+
+@test "reset: --full warns and carries on when the volume prune fails" {
+    server
+    firewall
+    docker_fails "volume prune -a -f"
+    run reset --yes --full --remove-firewall --keep-settings
+    assert_success
+    assert_called "docker volume prune -a -f"
+    assert_output_contains "prune"
+    assert_equal "$(grep '^ufw --force' "$STUB_LOG")" "ufw --force delete 4
+ufw --force delete 2"
+}
+
+@test "reset: --full warns and carries on when the system prune fails" {
+    server
+    firewall
+    docker_fails "system prune -a -f --volumes"
+    run reset --yes --full --remove-firewall --keep-settings
+    assert_success
+    assert_called "docker system prune -a -f --volumes"
+    assert_output_contains "prune"
+    assert_called "docker volume prune -a -f"
+    assert_equal "$(grep '^ufw --force' "$STUB_LOG")" "ufw --force delete 4
+ufw --force delete 2"
+}
+
 @test "reset: choosing the full reset in the menu runs it" {
     server
     fake_gum y n

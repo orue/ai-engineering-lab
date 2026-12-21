@@ -472,9 +472,11 @@ if [ "$HAVE_RUNTIME" = true ]; then
         echo "  Removing all Docker containers, images, volumes and networks..."
         # shellcheck disable=SC2046
         engine rm -f $(engine ps -aq) &>/dev/null || true
-        engine system prune -a -f --volumes
+        engine system prune -a -f --volumes ||
+            ui_warning "The system prune failed; remove what's left with docker ps -a, docker image ls and docker volume ls"
         # Since Docker 23 the system prune removes only anonymous volumes.
-        engine volume prune -a -f
+        engine volume prune -a -f ||
+            ui_warning "The volume prune failed; remove what's left with docker volume ls and docker volume rm"
         # The full reset may have removed what the stack teardown couldn't.
         if [ ${#incomplete[@]} -gt 0 ]; then
             echo "  Checking the stacks that weren't fully removed again..."
