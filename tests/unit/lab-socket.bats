@@ -1456,3 +1456,53 @@ old_destination_repo() {
     assert_called "gum confirm"
     refute_called "docker stop"
 }
+
+# ssh as migrate_setup stubs it, except that whatever is sent as `tar xzf` (the
+# volume transfer) fails after reading its input.
+migrate_failing_transfer() {
+    stub ssh 'last="${*: -1}"
+printf "%s\n" "$last" >> "$SSH_CMDS"
+case "$last" in
+    *--print) cat "$HOME/.config/ai-engineering-lab/servers" ;;
+    *--receive*) cat > /dev/null; echo updated ;;
+    *tar*xzf*) cat > /dev/null; echo "remote tar: no space left" >&2; exit 1 ;;
+    */scripts/install-*) cat > /dev/null ;;
+    *) STUB_PODMAN="${REMOTE_ENGINE:-}" bash -c "$last" < /dev/null ;;
+esac'
+}
+
+@test "migrate.sh: a failed volume transfer exits 1 and says the stack is stopped, the data intact and how to start it" {
+    local before
+    migrate_setup
+    migrate_failing_transfer
+    before=$(cat "$HOME/.config/ai-engineering-lab/servers")
+    run migrate_run
+    assert_failure 1
+    grep -qE '^stop ailab-postgres' "$ENDPOINT_LOG" || _fail "the source was never stopped" "output: $output"
+    assert_output_contains "is stopped on this server"
+    assert_output_contains "data is intact"
+    assert_output_contains "./scripts/install-postgres.sh"
+    refute_output_contains "Migration complete"
+    [ "$(cat "$HOME/.config/ai-engineering-lab/servers")" = "$before" ] || _fail "the registry changed" "$(cat "$HOME/.config/ai-engineering-lab/servers")"
+    ! grep -q '/scripts/install-postgres' "$SSH_CMDS" || _fail "the destination installer ran after the failure" "$(cat "$SSH_CMDS")"
+}
+
+@test "migrate.sh: when the destination's Docker check fails, the whole remote output is shown" {
+    migrate_setup
+    stub ssh 'last="${*: -1}"
+printf "%s\n" "$last" >> "$SSH_CMDS"
+case "$last" in
+    *engine*ps*-q*) printf "%s\n" "REMOTE-LINE-ONE" "REMOTE-LINE-TWO" "REMOTE-LINE-THREE"; exit 1 ;;
+    *--print) cat "$HOME/.config/ai-engineering-lab/servers" ;;
+    *--receive*) cat > /dev/null; echo updated ;;
+    *tar*xzf* | */scripts/install-*) cat > /dev/null ;;
+    *) STUB_PODMAN="${REMOTE_ENGINE:-}" bash -c "$last" < /dev/null ;;
+esac'
+    run migrate_run
+    assert_failure 1
+    assert_output_contains "Nothing was stopped"
+    assert_output_contains "REMOTE-LINE-ONE"
+    assert_output_contains "REMOTE-LINE-TWO"
+    assert_output_contains "REMOTE-LINE-THREE"
+    assert_migrate_untouched remote-check
+}
