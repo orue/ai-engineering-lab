@@ -121,7 +121,6 @@ To read the library's arrays in a test, see `load_stacks` in `stack-data.bats` (
 Seen while reading the code, not yet proven by a test:
 
 - `validate_env` sources `.env` (CLAUDE.md says scripts never do), so shell syntax in a value would run. No chunk covers it.
-- The full Docker reset runs `docker system prune -a -f --volumes` and says every volume goes. Since Docker 23, `--volumes` prunes only anonymous volumes, so named ones the lab didn't create (and leftover volumes, which aren't asked about at that level) would stay. Needs a real Docker to confirm.
 - `remove_leftovers` ignores a failed container or network removal and deletes the definition anyway, so `leftover_definitions` can't find it again. No chunk covers it.
 - `backup.sh` archives volumes while their services run. PostgreSQL's documentation requires the server to be stopped for a file-level copy, so `ailab-postgres-data` archives may not be usable. Needs a real server to confirm.
 - A single-stack backup counts towards `MAX_BACKUPS` like a full one, so repeated single-stack runs remove every backup that holds the other stacks.

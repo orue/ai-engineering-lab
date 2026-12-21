@@ -16,7 +16,8 @@
 #                      longer has (their containers, networks and
 #                      files); each of their volumes is asked about on its own
 #   --full             Also wipe ALL Docker data (docker system prune -a
-#                      --volumes), not just the lab's
+#                      --volumes, then docker volume prune -a), not just the
+#                      lab's
 #   --yes              Skip the level menu and confirmations (defaults to the
 #                      lab-only reset, keeping settings and firewall rules,
 #                      and keeping the volumes of removed stacks)
@@ -472,6 +473,8 @@ if [ "$HAVE_RUNTIME" = true ]; then
         # shellcheck disable=SC2046
         engine rm -f $(engine ps -aq) &>/dev/null || true
         engine system prune -a -f --volumes
+        # Since Docker 23 the system prune removes only anonymous volumes.
+        engine volume prune -a -f
         # The full reset may have removed what the stack teardown couldn't.
         if [ ${#incomplete[@]} -gt 0 ]; then
             echo "  Checking the stacks that weren't fully removed again..."
