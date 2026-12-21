@@ -5,7 +5,7 @@
 # refuses a destination whose runtime isn't usable, and the second round of
 # review fixes: a foreign DOCKER_HOST, an engine that answers as Podman, and a
 # `docker` that is a Podman binary no package owns.
-# cspell:words getent
+# cspell:words getent delet remov
 
 load ../helpers
 
