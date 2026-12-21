@@ -359,6 +359,17 @@ script() { timeout 120 bash "$REPO_ROOT/scripts/$2" "${@:3}" <<< "$1"; }
     confined rootful any script "" start-fresh.sh --yes --delete-data --skip-backup
 }
 
+# What other servers run over SSH: its container queries must stay on the lab's socket too.
+@test "servers.sh --probe: rootless Docker only reaches its own socket whatever the environment says" {
+    lab_server rootless
+    PROOF='^container inspect' confined rootless 0 script "" servers.sh --probe
+}
+
+@test "servers.sh --probe: rootful Docker only reaches /var/run/docker.sock whatever the environment says" {
+    lab_server rootful
+    PROOF='^container inspect' confined rootful 0 script "" servers.sh --probe
+}
+
 # ── 2. An engine on the lab's socket that answers as Podman ──
 
 # Nothing was asked to be removed, and nothing was.

@@ -387,7 +387,7 @@ cmd="${1:-}"
 [ $# -eq 0 ] || shift
 case "$cmd" in
     -h|--help) usage ;;
-    --probe) server_probe ;;
+    --probe) use_lab_docker_endpoint || true; server_probe ;;
     list) cmd_list ;;
     status) ui_header "AI-LAB — Server status"; cmd_status ;;
     add) ui_header "AI-LAB — Add a server"; cmd_add "$@" ;;
