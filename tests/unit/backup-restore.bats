@@ -1314,6 +1314,86 @@ ailab-garage-meta.tar.gz"
     assert_failure 1
 }
 
+# rootful_server <open|sudo> — rootful Docker with the socket's path faked (it
+# can't be created): `open` is a socket this user can write to, `sudo` one only
+# root can, so engine runs `sudo docker`. The sudo stub strips the -H the pinned
+# endpoint adds, runs docker, and answers `sudo -n true` with $SUDO_N_RESULT
+# (0 passwordless, 1 a password is needed; then nothing runs under sudo either).
+rootful_server() {
+    server
+    write_conf 'DOCKER_MODE="rootful"'
+    stub chown  # rootful backups hand the archive back; the test image has none
+    export DOCKER_SOCK_ACCESS="$1"
+    cat > "$BATS_TEST_TMPDIR/socket-shim.sh" << 'SHIM'
+[() {
+    local -a a=()
+    local i
+    for ((i = 1; i <= $#; i++)); do
+        if [[ ${!i} == /var/run/docker.sock && ${#a[@]} -gt 0 ]]; then
+            case "${a[-1]}" in
+                -S | -e | -r) a[-1]=-n; a+=(x); continue ;;
+                -w)
+                    if [[ ${DOCKER_SOCK_ACCESS:-} == open ]]; then a[-1]=-n; else a[-1]=-z; fi
+                    a+=(x); continue ;;
+            esac
+        fi
+        a+=("${!i}")
+    done
+    builtin [ "${a[@]}"
+}
+SHIM
+    export BASH_ENV="$BATS_TEST_TMPDIR/socket-shim.sh"
+    export SUDO_N_RESULT=0
+    stub sudo '[ "${SUDO_N_RESULT:-0}" = 0 ] || exit 1
+[ "${1:-}" = -n ] && shift
+[ "${1:-}" = docker ] || exit 0
+if [ "${2:-}" = -H ]; then set -- docker "${@:4}"; fi
+"$@"'
+}
+
+@test "scheduled: rootful Docker that needs a sudo password stops at once and says why" {
+    rootful_server sudo
+    export SUDO_N_RESULT=1
+    run backup --scheduled
+    assert_failure 1
+    assert_output_contains "docker group"
+    assert_output_contains "passwordless sudo"
+    assert_equal "$(lib 'backup_status_get result')" "failed"
+    [[ "$(lib 'backup_status_get note')" == *"docker group"* ]]
+    [ ! -d "$(backups)/$TIMESTAMP" ]
+    run grep -c "^docker run" "$STUB_LOG"
+    assert_output "0"
+}
+
+@test "scheduled: rootful Docker through passwordless sudo backs up as before" {
+    rootful_server sudo
+    export SUDO_N_RESULT=0
+    run backup --scheduled
+    assert_success
+    assert_equal "$(lib 'backup_status_get result')" "ok"
+    [ -f "$(backups)/$TIMESTAMP/ailab-postgres-data.tar.gz" ]
+}
+
+@test "scheduled: rootful Docker the user reaches directly never needs sudo" {
+    rootful_server open
+    export SUDO_N_RESULT=1
+    run backup --scheduled
+    assert_success
+    assert_equal "$(lib 'backup_status_get result')" "ok"
+    run grep -c "^sudo" "$STUB_LOG"
+    assert_output "0"
+}
+
+@test "scheduled: rootless Docker makes no sudo check" {
+    server
+    stub sudo 'exit 1'
+    run backup --scheduled
+    assert_success
+    assert_equal "$(lib 'backup_status_get result')" "ok"
+    run grep -c "^sudo" "$STUB_LOG"
+    assert_output "0"
+}
+
 @test "scheduled: two runs at once: the second one stops" {
     server
     command -v flock >/dev/null || skip "no flock"

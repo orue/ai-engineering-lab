@@ -1369,10 +1369,14 @@ require_reachable_runtime() {
 # Rootful Docker falls back to sudo until the user's docker group membership
 # takes effect (next login).
 _ENGINE_SUDO=""
+# True when rootful Docker's socket exists but this user can't write to it.
+engine_needs_sudo() {
+    [ "$DOCKER_MODE" != "rootless" ] && [ -S /var/run/docker.sock ] && [ ! -w /var/run/docker.sock ]
+}
 engine() {
     if [ -z "$_ENGINE_SUDO" ]; then
         _ENGINE_SUDO=false
-        if [ "$DOCKER_MODE" != "rootless" ] && [ -S /var/run/docker.sock ] && [ ! -w /var/run/docker.sock ]; then
+        if engine_needs_sudo; then
             _ENGINE_SUDO=true
         fi
     fi
