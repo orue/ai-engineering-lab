@@ -44,26 +44,7 @@ lab_endpoint_of() {
 # Answer the tests of the rootful socket's path: `open` is a socket the user
 # can write to, `sudo` one only root can.
 rootful_socket() {
-    export DOCKER_SOCK_ACCESS="$1"
-    cat > "$BATS_TEST_TMPDIR/socket-shim.sh" << 'SHIM'
-[() {
-    local -a a=()
-    local i
-    for ((i = 1; i <= $#; i++)); do
-        if [[ ${!i} == /var/run/docker.sock && ${#a[@]} -gt 0 ]]; then
-            case "${a[-1]}" in
-                -S | -e | -r) a[-1]=-n; a+=(x); continue ;;
-                -w)
-                    if [[ ${DOCKER_SOCK_ACCESS:-} == open ]]; then a[-1]=-n; else a[-1]=-z; fi
-                    a+=(x); continue ;;
-            esac
-        fi
-        a+=("${!i}")
-    done
-    builtin [ "${a[@]}"
-}
-SHIM
-    export BASH_ENV="$BATS_TEST_TMPDIR/socket-shim.sh"
+    fake_docker_socket "$1"
 }
 
 # sudo as it is on a host with env_reset: DOCKER_HOST and DOCKER_CONTEXT don't
@@ -746,7 +727,10 @@ refute_ignore_message() {
 }
 
 # Docker's own rootless context is the same endpoint as the lab's socket, so it
-# is neutralized but not reported as something ignored.
+# is neutralized but not reported as something ignored. The `current` case
+# (the context is only in config.json, not in the environment) guards against a
+# regression where a configured current context is not neutralized and the
+# call reaches the wrong endpoint, or is wrongly reported as ignored.
 rootless_context_case() {  # env|current|foreign
     local ep
     ep=$(lab_endpoint_of rootless)
