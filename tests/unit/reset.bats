@@ -757,6 +757,26 @@ ufw --force delete 2"
     assert_output_contains "These go with the full Docker reset"
 }
 
+@test "reset: --full doesn't say leftover volumes are never deleted without asking" {
+    server
+    old_stack
+    run reset --yes --full
+    assert_success
+    assert_output_contains "Volumes of removed stacks"
+    assert_output_contains "mongodb-data"
+    assert_output_contains "These go with the full Docker reset"
+    refute_output_contains "never deleted without asking"
+}
+
+@test "reset: without --full, the leftover volumes heading says they're never deleted without asking" {
+    server
+    old_stack
+    run reset --yes
+    assert_success
+    assert_output_contains "Volumes of removed stacks"
+    assert_output_contains "never deleted without asking"
+}
+
 # ── reset.sh: --leftovers ─────────────────────────────────────
 
 @test "reset: --leftovers touches only the leftovers" {

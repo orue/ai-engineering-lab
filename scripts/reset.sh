@@ -146,7 +146,11 @@ clear_leftovers() {
     fi
     if [ "$HAVE_RUNTIME" = true ] && [ ${#LEFTOVER_VOLUMES[@]} -gt 0 ]; then
         echo
-        echo -e "  ${BOLD}Volumes of removed stacks${NC} ${DIM}(never deleted without asking)${NC}"
+        if [ "${level:-}" = "full" ]; then
+            echo -e "  ${BOLD}Volumes of removed stacks${NC}"
+        else
+            echo -e "  ${BOLD}Volumes of removed stacks${NC} ${DIM}(never deleted without asking)${NC}"
+        fi
         if [ "${level:-}" = "full" ]; then
             echo "    ${LEFTOVER_VOLUMES[*]}"
             echo "    These go with the full ${RT_NAME} reset you chose (it deletes every volume)."
