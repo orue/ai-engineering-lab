@@ -308,8 +308,12 @@ transfer_volumes() {
         # shellcheck disable=SC2029  # remote_cmd is built locally and quoted with %q
         if ! engine run --rm -v "$vol:/data:ro" "$HELPER_IMAGE" tar czf - -C /data . \
             | ssh "$SSH_TARGET" "bash -c $(printf '%q' "$remote_cmd")"; then
-            ui_error "Moving $vol to ${DEST_SERVER_NAME} failed. ${STACK_NAMES[$SELECTED_STACK]} is stopped on this server. Its data is intact and the server list is unchanged."
+            ui_error "Moving $vol to ${DEST_SERVER_NAME} failed."
+            ui_error "${STACK_NAMES[$SELECTED_STACK]} is stopped on this server."
+            ui_error "Its data is intact and the server list is unchanged."
             echo "  A partial copy may be left in the volume on ${DEST_SERVER_NAME}." >&2
+            echo "  Before trying again, remove it there: docker volume rm $vol (on ${DEST_SERVER_NAME})," >&2
+            echo "  because a retry merges into whatever is already in the volume." >&2
             echo "  To start it here again: ./scripts/install-${SELECTED_STACK}.sh" >&2
             exit 1
         fi

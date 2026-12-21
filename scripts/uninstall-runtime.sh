@@ -683,7 +683,12 @@ mapfile -t orphans < <(stacks_without_runtime)
 if [ ${#orphans[@]} -gt 0 ]; then
     stack_names=""
     for s in "${orphans[@]}"; do stack_names+="${STACK_NAMES[$s]} ($s), "; done
-    ui_warning "${RT_NAME} isn't installed. Data of these stacks is deleted with its files: ${stack_names%, }."
+    orphan_msg="${RT_NAME} isn't installed, but these stacks are still deployed: ${stack_names%, }."
+    orphan_msg+=" Their compose folders are deleted below."
+    if [ -e /var/lib/docker ] || [ -e "$HOME/.local/share/docker" ]; then
+        orphan_msg+=" Any of their data left in ${RT_NAME}'s data folder is deleted too."
+    fi
+    ui_warning "$orphan_msg"
     log "WARNING: stacks without runtime: ${orphans[*]}"
 else
     echo -e "  ${GREEN}✓${NC} No project stacks depend on ${RT_NAME}"

@@ -46,8 +46,7 @@ It is a systemd user timer (`ai-engineering-lab-backup.timer`) that runs `backup
 
 Each run records its result. The menu header's Checks line shows `backup 5h ago`, and turns into a warning when the last run failed, or when there has been no good backup for 3 days (10 when the timer isn't daily). A failed run also leaves the unit failed: `systemctl --user status ai-engineering-lab-backup.service`, `journalctl --user -u ai-engineering-lab-backup`.
 
-With rootful Docker, `sudo` can't ask for a password in a timer. Use rootless Docker for scheduled backups, or make sure your user is in the `docker` group.
-Scheduled backups under rootful Docker need the user in the `docker` group (or passwordless sudo for docker); otherwise they stop with that reason in the menu header.
+With rootful Docker, `sudo` can't ask for a password in a timer. Scheduled backups then need your user in the `docker` group (it applies after a reboot or `sudo systemctl restart user@$(id -u)`, which restarts your systemd user manager) or passwordless sudo for docker; or use rootless Docker. Otherwise they stop, the menu header shows `last backup failed`, and `./scripts/backup-schedule.sh status` (or `journalctl --user -u ai-engineering-lab-backup`) shows the reason.
 
 ## Keeping a copy off the server
 
