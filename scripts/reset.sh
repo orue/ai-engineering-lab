@@ -14,7 +14,9 @@
 #                      changes nothing
 #   --leftovers        Only remove what's left of stacks this project no
 #                      longer has (their containers, networks and
-#                      files); each of their volumes is asked about on its own
+#                      files); each of their volumes is asked about on its own.
+#                      Can't be combined with --full or the settings and
+#                      firewall options
 #   --full             Also wipe ALL Docker data (docker system prune -a
 #                      --volumes, then docker volume prune -a), not just the
 #                      lab's
@@ -42,17 +44,18 @@ assume_yes=false
 leftovers_only=false
 settings_mode="ask"   # ask | wipe | keep
 firewall_mode="ask"   # ask | remove | keep
+full_only_opt=""      # first option given that --leftovers can't honor
 
 while [ $# -gt 0 ]; do
     case "$1" in
         --dry-run|-n) dry_run=true ;;
-        --full) level="full" ;;
+        --full) level="full"; full_only_opt="${full_only_opt:-$1}" ;;
         --yes|-y) assume_yes=true ;;
         --leftovers) leftovers_only=true ;;
-        --wipe-settings) settings_mode="wipe" ;;
-        --keep-settings) settings_mode="keep" ;;
-        --remove-firewall) firewall_mode="remove" ;;
-        --keep-firewall) firewall_mode="keep" ;;
+        --wipe-settings) settings_mode="wipe"; full_only_opt="${full_only_opt:-$1}" ;;
+        --keep-settings) settings_mode="keep"; full_only_opt="${full_only_opt:-$1}" ;;
+        --remove-firewall) firewall_mode="remove"; full_only_opt="${full_only_opt:-$1}" ;;
+        --keep-firewall) firewall_mode="keep"; full_only_opt="${full_only_opt:-$1}" ;;
         -h|--help)
             # The comment block under the shebang.
             sed -n '1d; /^#/!q; s/^# \{0,1\}//p' "$0"
@@ -61,6 +64,10 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
+if [ "$leftovers_only" = true ] && [ -n "$full_only_opt" ]; then
+    ui_error "--leftovers can't be combined with $full_only_opt"
+    exit 1
+fi
 # Under --yes, leave firewall rules alone unless asked to remove them.
 [ "$assume_yes" = true ] && [ "$firewall_mode" = "ask" ] && firewall_mode="keep"
 

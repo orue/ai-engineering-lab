@@ -407,6 +407,52 @@ unreachable() {
     assert_equal "$(changes)" ""
 }
 
+@test "reset: --leftovers refuses the options that need the whole reset" {
+    local opt before
+    server
+    old_stack
+    firewall
+    before=$(snapshot)
+    : > "$STUB_LOG"
+    for opt in --full --wipe-settings --keep-settings --remove-firewall --keep-firewall; do
+        run reset --yes --leftovers "$opt"
+        assert_failure 1
+        assert_output_contains "--leftovers can't be combined with $opt"
+        assert_equal "$(changes)" ""
+        assert_equal "$(snapshot)" "$before"
+    done
+}
+
+@test "reset: --leftovers is refused whatever the option order" {
+    local opt before
+    server
+    old_stack
+    firewall
+    before=$(snapshot)
+    : > "$STUB_LOG"
+    for opt in --full --wipe-settings --keep-settings --remove-firewall --keep-firewall; do
+        run reset --yes "$opt" --leftovers
+        assert_failure 1
+        assert_output_contains "--leftovers can't be combined with $opt"
+        assert_equal "$(changes)" ""
+        assert_equal "$(snapshot)" "$before"
+    done
+}
+
+@test "reset: --leftovers --yes --dry-run is accepted and changes nothing" {
+    local before
+    server
+    old_stack
+    firewall
+    before=$(snapshot)
+    : > "$STUB_LOG"
+    run reset --leftovers --yes --dry-run
+    assert_success
+    assert_output_contains "Dry run — nothing was changed."
+    assert_equal "$(changes)" ""
+    assert_equal "$(snapshot)" "$before"
+}
+
 @test "reset: --dry-run changes nothing, whatever else is asked for" {
     local args before
     server
@@ -786,7 +832,7 @@ ufw --force delete 2"
     old_stack
     firewall
     : > "$STUB_LOG"
-    run reset --yes --leftovers --wipe-settings --remove-firewall --full
+    run reset --yes --leftovers
     assert_success
     assert_output_contains "Leftovers removed"
     assert_equal "$(snapshot)" "$before"
