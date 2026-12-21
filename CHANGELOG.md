@@ -6,6 +6,14 @@ Notable changes to this project. The version is in `VERSION`.
 
 The entries under **Breaking** are the latest and override older ones below them.
 
+### Reset, migrate, backups and messages
+
+- **Breaking:** `reset.sh --full` now also deletes named volumes (`docker volume prune -a`). Since Docker 23, `docker system prune --volumes` removes only anonymous volumes, so named volumes survived a full reset. Back up anything you want to keep before a full reset.
+- `uninstall-runtime.sh` names the stacks still deployed when Docker is no longer installed (for example, replaced by `podman-docker`), instead of saying no stacks depend on Docker.
+- `migrate.sh`: a failed volume transfer now says the stack is stopped on this server with its data intact, how to start it again, and to remove the partial copy on the destination before retrying. A failed check on the destination shows the destination's whole output.
+- Scheduled backups under rootful Docker stop at once with a stated reason when Docker needs a sudo password. A fix is to add the user to the `docker` group or allow passwordless `sudo` for `docker`.
+- The Docker identity check says the answer "doesn't confirm it is Docker". Under rootless Docker, Docker's own `rootless` context is no longer reported as a setting being ignored.
+
 ### Breaking: Podman is removed, Docker only
 
 - Docker Compose, rootful or rootless, is the only container runtime. Podman, Quadlets and `quadlets/` are gone, and so are `setup-podman.sh`, `switch-runtime.sh`, `runtime-status.sh`, `tests/check-quadlets.sh` and every `--runtime` option. There is no active and inactive runtime any more: nothing is switched, parked, put to sleep or woken.
@@ -14,7 +22,7 @@ The entries under **Breaking** are the latest and override older ones below them
 - Images are no longer updated automatically (`podman auto-update` is gone, and docs/AUTO-UPDATE.md with it). Run `./scripts/update.sh` to pull the pinned versions and `./scripts/upgrade.sh` for the newest.
 - After a reboot Docker restarts the containers by their restart policy; there is no ordering between stacks.
 - Safety: `reset.sh` and `uninstall-runtime.sh` refuse to remove or prune when the docker command talks to Podman (a leftover `DOCKER_HOST` or a socket that links to Podman's), and `migrate.sh` refuses a destination that doesn't run Docker or whose Docker doesn't answer, before stopping anything.
-- Safety: the scripts that delete (`reset.sh`, `uninstall-runtime.sh`, `destroy.sh`, `start-fresh.sh`, `restore.sh`, `migrate.sh`, the menu's "Remove a stack") and `backup.sh` use this server's own Docker and ignore a foreign `DOCKER_HOST`, docker context or `DOCKER_TLS*` setting (`ssh://`, `tcp://`, `docker context use`), saying so. They also refuse an answer that isn't confirmed to come from Docker (an `Engine` component; not Podman, not a failing `docker version`), `uninstall-runtime.sh` only acts when Docker itself is installed, and `migrate.sh` refuses a destination whose repo is too old to check this.
+- Safety: the scripts that delete (`reset.sh`, `uninstall-runtime.sh`, `destroy.sh`, `start-fresh.sh`, `restore.sh`, `migrate.sh`, the menu's "Remove a stack"), `backup.sh` and `servers.sh --probe` use this server's own Docker and ignore a foreign `DOCKER_HOST`, docker context or `DOCKER_TLS*` setting (`ssh://`, `tcp://`, `docker context use`), saying so. They also refuse an answer that isn't confirmed to come from Docker (an `Engine` component; not Podman, not a failing `docker version`), `uninstall-runtime.sh` only acts when Docker itself is installed, and `migrate.sh` refuses a destination whose repo is too old to check this.
 - `.env` and `.ai-engineering-lab.conf` stay in `~/.config/containers/systemd/` on existing servers, despite the name.
 - **A server that runs Podman:** a conf with `RUNTIME=podman` is refused ("Podman is no longer supported") and the scripts that act on stacks or Docker, or upgrade the OS, stop. Move it to Docker with the old scripts at commit `eb1a132` (back up first; untested on a server), then pull this version and run `./scripts/update.sh`. A server that already runs Docker needs nothing. The steps are in [docs/CONTAINER-RUNTIME.md](docs/CONTAINER-RUNTIME.md#servers-that-ran-podman).
 

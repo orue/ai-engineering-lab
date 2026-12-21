@@ -3,7 +3,7 @@
 # on this server (stacks with their containers, volumes, networks, images,
 # compose files and config files; optionally its firewall rules and
 # settings) so it can be reinstalled from scratch. Docker, gum, lingering,
-# backups and anything the project didn't create are kept: nothing is pruned.
+# backups and anything the project didn't create are kept: nothing is pruned except with --full.
 # If Docker is installed but can't be queried, it stops before removing
 # anything (--dry-run lists what it can).
 #
