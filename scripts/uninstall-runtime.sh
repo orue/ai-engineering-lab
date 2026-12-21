@@ -683,7 +683,8 @@ mapfile -t orphans < <(stacks_without_runtime)
 if [ ${#orphans[@]} -gt 0 ]; then
     stack_names=""
     for s in "${orphans[@]}"; do stack_names+="${STACK_NAMES[$s]} ($s), "; done
-    orphan_msg="${RT_NAME} isn't installed, but these stacks are still deployed: ${stack_names%, }."
+    orphan_msg="${RT_NAME} isn't installed, but these stacks are still deployed:"
+    orphan_msg+=" ${stack_names%, }."
     orphan_msg+=" Their compose folders are deleted below."
     if [ -e /var/lib/docker ] || [ -e "$HOME/.local/share/docker" ]; then
         orphan_msg+=" Any of their data left in ${RT_NAME}'s data folder is deleted too."
