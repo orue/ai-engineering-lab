@@ -752,3 +752,36 @@ exit 0'
     refute_called "docker rm"
     refute_called "docker system"
 }
+
+# ── Stacks listed when Docker isn't installed ─────────────────
+
+# Expected: with Docker missing (here: only Podman's docker shim), a stack that
+# still has a deployed compose folder is named in the plan as data that will be
+# deleted, as a warning. It never blocks: the dry run still succeeds and the
+# "No project stacks depend on" line isn't printed. Wording is free; the test
+# looks for the stack's key or name and a word for deletion.
+@test "uninstall-runtime.sh: without Docker, a deployed compose folder is named in the plan" {
+    podman_shim_host
+    mkdir -p "$HOME/.config/ai-engineering-lab/compose/postgres"
+    run run_script uninstall-runtime.sh --dry-run
+    assert_success
+    refute_output_contains "No project stacks depend on"
+    refute_output_contains "Remove them first"
+    echo "$output" | grep -i "postgres" | grep -Eiq "delet|remov|data|gone|lost"
+}
+
+@test "uninstall-runtime.sh: without Docker, a deployed compose folder doesn't refuse the run" {
+    podman_shim_host
+    mkdir -p "$HOME/.config/ai-engineering-lab/compose/postgres"
+    run run_script uninstall-runtime.sh --yes
+    assert_success
+    refute_output_contains "No project stacks depend on"
+    refute_output_contains "BLOCKED"
+}
+
+@test "uninstall-runtime.sh: without Docker and without compose folders, no stacks depend on it" {
+    podman_shim_host
+    run run_script uninstall-runtime.sh --dry-run
+    assert_success
+    assert_output_contains "No project stacks depend on"
+}
