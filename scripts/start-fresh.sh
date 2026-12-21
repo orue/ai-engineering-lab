@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # start-fresh.sh — Remove every stack installed on this server, and the images
-# the lab pulled, then install the same stacks again. The container runtime stays
+# the lab pulled, then install the same stacks again. Docker stays
 # installed and active; settings (.env, .ai-engineering-lab.conf) are kept.
 #
 # Usage: ./scripts/start-fresh.sh [--dry-run] [--yes] [--keep-data | --delete-data] [--skip-backup]
@@ -18,7 +18,6 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-QUADLET_DIR="$HOME/.config/containers/systemd"
 
 source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 
@@ -37,6 +36,7 @@ done
 
 ui_header "Start fresh"
 exit_if_no_runtime "start fresh"
+use_lab_docker_endpoint   # this server's own Docker, never a foreign DOCKER_HOST or context
 
 # The runtime has to answer, or its stacks would look absent.
 problem=$(runtime_query_problem)

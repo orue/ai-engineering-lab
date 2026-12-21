@@ -15,9 +15,6 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-# shellcheck disable=SC2034  # read by the library's install helpers
-QUADLET_DIR="$HOME/.config/containers/systemd"
-
 source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 
 # --- Helpers ---
@@ -388,7 +385,7 @@ show_current_config
 
 # The server layout doesn't depend on the runtime, so this works before one
 # is set up ("Install a stack" asks for one first).
-if runtime_chosen && runtime_installed "$AI_ENGINEERING_LAB_RUNTIME"; then
+if runtime_chosen && runtime_installed; then
     echo -e "  ${GREEN}✓${NC} $(runtime_label)"
 else
     echo -e "  ${DIM}· $(runtime_problem | head -1)${NC}"

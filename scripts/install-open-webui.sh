@@ -5,7 +5,6 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-QUADLET_DIR="$HOME/.config/containers/systemd"
 
 source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 check_server_hint "open-webui"
@@ -44,7 +43,7 @@ start_stack "open-webui"
 
 echo "Waiting for Open WebUI..."
 wait_for_container ailab-open-webui 300 \
-    || ui_warning "Open WebUI isn't healthy yet. Check: $(is_docker && echo 'docker logs ailab-open-webui' || echo 'journalctl --user -u ailab-open-webui.service')"
+    || ui_warning "Open WebUI isn't healthy yet. Check: docker logs ailab-open-webui"
 
 echo
 ui_success "Open WebUI installed"

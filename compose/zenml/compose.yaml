@@ -1,6 +1,6 @@
-# ZenML — Docker Compose equivalent of quadlets/zenml/. Deployed by
+# ZenML — Docker Compose stack. Deployed by
 # scripts/install-zenml.sh as project "zenml"; zenml.env is written next to
-# this file from .env. Keep names and image tags in sync with the quadlets.
+# this file from .env. Keep container, volume and network names unchanged (backups and migrate.sh use them).
 # cspell:words zenml zenmldocker zenconfig
 name: zenml
 

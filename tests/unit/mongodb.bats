@@ -10,25 +10,27 @@ load ../helpers
 
 setup() {
     sandbox_setup
-    podman_host
-    mkdir -p "$QUADLET_DIR"
+    rootless_docker_host
+    OUT="$(compose_dir)/mongodb"
+    export OUT
+    mkdir -p "$OUT"
 }
 
 @test "mongodb.env stays empty before the installer sets MongoDB up" {
     run lib 'copy_stack_config_files mongodb'
     assert_success
-    [ ! -s "$QUADLET_DIR/mongodb.env" ]
+    [ ! -s "$OUT/mongodb.env" ]
 }
 
 @test "mongodb.env has the root user and password from .env, and only those" {
-    cat >> "$QUADLET_DIR/.env" <<'ENV'
+    cat >> "$(env_file)" <<'ENV'
 MONGO_INITDB_ROOT_USERNAME=root
 MONGO_INITDB_ROOT_PASSWORD=pw123
 POSTGRES_PASSWORD=other
 ENV
     run lib 'copy_stack_config_files mongodb'
     assert_success
-    local f="$QUADLET_DIR/mongodb.env"
+    local f="$OUT/mongodb.env"
     assert_file_contains "$f" "MONGO_INITDB_ROOT_USERNAME=root"
     assert_file_contains "$f" "MONGO_INITDB_ROOT_PASSWORD=pw123"
     run grep -q POSTGRES "$f"
@@ -37,10 +39,10 @@ ENV
 }
 
 @test "the user defaults to admin" {
-    echo "MONGO_INITDB_ROOT_PASSWORD=pw123" >> "$QUADLET_DIR/.env"
+    echo "MONGO_INITDB_ROOT_PASSWORD=pw123" >> "$(env_file)"
     run lib 'copy_stack_config_files mongodb'
     assert_success
-    assert_file_contains "$QUADLET_DIR/mongodb.env" "MONGO_INITDB_ROOT_USERNAME=admin"
+    assert_file_contains "$OUT/mongodb.env" "MONGO_INITDB_ROOT_USERNAME=admin"
 }
 
 # cpu <machine> <cpuinfo line>: a scan root whose CPU has those flags.

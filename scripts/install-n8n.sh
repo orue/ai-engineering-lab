@@ -5,7 +5,6 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-QUADLET_DIR="$HOME/.config/containers/systemd"
 
 source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 check_server_hint "n8n"
@@ -58,7 +57,7 @@ start_stack "n8n"
 
 echo "Waiting for n8n (the first start sets up the database; this can take a minute or two)..."
 wait_for_container ailab-n8n 300 \
-    || ui_warning "n8n isn't healthy yet. Check: $(is_docker && echo 'docker logs ailab-n8n' || echo 'journalctl --user -u ailab-n8n.service')"
+    || ui_warning "n8n isn't healthy yet. Check: docker logs ailab-n8n"
 
 echo
 ui_success "n8n installed"

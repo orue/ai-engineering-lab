@@ -12,7 +12,6 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-QUADLET_DIR="$HOME/.config/containers/systemd"
 source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 
 action="${1:-choose}"
@@ -23,6 +22,8 @@ case "$action" in
 esac
 
 load_config 2>/dev/null || true
+# A conf that still records Podman: stop before anything changes (status stays open).
+[ "$action" = status ] || refuse_podman_record
 ensure_server_profile || { ui_error "Couldn't scan this server."; exit 1; }
 
 describe() {

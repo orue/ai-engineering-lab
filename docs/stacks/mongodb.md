@@ -99,7 +99,7 @@ If JupyterLab runs on another server, use `<mongodb server>:27017`.
    db.adminCommand({ getParameter: 1, featureCompatibilityVersion: 1 })
    db.adminCommand({ setFeatureCompatibilityVersion: "9.0", confirm: true })
    ```
-3. In the repo, change the tag to the next major's latest release (`mongo:10.0.x`) in `scripts/stacks/mongodb.sh`, `quadlets/mongodb/ailab-mongodb.container` and `compose/mongodb/compose.yaml`. Commit and push, `git pull` on the server, then run `./scripts/install-mongodb.sh`. Don't use an image pin for this: if the repo's tag later changes, the pin is dropped and the server goes back to the repo's version.
+3. In the repo, change the tag to the next major's latest release (`mongo:10.0.x`) in `scripts/stacks/mongodb.sh` and `compose/mongodb/compose.yaml`. Commit and push, `git pull` on the server, then run `./scripts/install-mongodb.sh`. Don't use an image pin for this: if the repo's tag later changes, the pin is dropped and the server goes back to the repo's version.
 4. Check it's healthy, then set the feature compatibility version to the new major (`"10.0"`) before the next step.
 
 Read MongoDB's [upgrade notes](https://www.mongodb.com/docs/manual/release-notes/) for each version first.

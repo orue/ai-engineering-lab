@@ -1,6 +1,0 @@
-# Managed by ai-engineering-lab: ailab-n8n-data.volume
-[Volume]
-VolumeName=ailab-n8n-data
-
-[Install]
-WantedBy=default.target

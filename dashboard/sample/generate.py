@@ -57,7 +57,7 @@ for name, states in installed.items():
                 stacks[key]["services"][units[0]] = "stopped"
     day_ago = int(now.timestamp()) - 86400
     status = {"schema": 2, "updated": stamp(200 if name == "cobre" else 0), "lab_version": catalog["version"],
-              "runtime": "docker" if name == "cobre" else "podman", "this_server": name,
+              "runtime": "docker", "this_server": name,
               "host_ram_mb": machines[name][1]["ram_total_mb"],
               "backup": None if name == "cobre" else {
                   "result": "ok" if name == "brisa" else "failed", "last_run": day_ago, "last_ok": day_ago},

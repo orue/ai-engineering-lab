@@ -5,7 +5,6 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-QUADLET_DIR="$HOME/.config/containers/systemd"
 
 source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 check_server_hint "forgejo"
@@ -53,12 +52,9 @@ echo "Staging stack files..."
 stage_stack "forgejo"
 # Also writes forgejo.env and forgejo-runner.yaml from .env.
 copy_stack_config_files "forgejo"
-# Under Docker the runner is an extra compose file, used only where Docker is
-# rootless. (Podman is always rootless: its quadlet is always there.)
-if is_docker; then
-    { echo "compose.yaml"; ! forgejo_runner_supported || echo "compose.runner.yaml"; } \
-        > "$COMPOSE_DEPLOY_DIR/forgejo/.compose-files"
-fi
+# The runner is an extra compose file, used only where Docker is rootless.
+{ echo "compose.yaml"; ! forgejo_runner_supported || echo "compose.runner.yaml"; } \
+    > "$COMPOSE_DEPLOY_DIR/forgejo/.compose-files"
 
 # Forgejo runs as git (uid 1000) and writes app.ini and the repositories
 # into the volume.
@@ -71,7 +67,7 @@ start_stack "forgejo"
 
 echo "Waiting for Forgejo (the first start sets up the database; this can take a minute)..."
 if ! wait_for_container ailab-forgejo 300; then
-    ui_error "Forgejo isn't healthy. Check: $(is_docker && echo 'docker logs ailab-forgejo' || echo 'journalctl --user -u ailab-forgejo.service')"
+    ui_error "Forgejo isn't healthy. Check: docker logs ailab-forgejo"
     exit 1
 fi
 
@@ -80,7 +76,7 @@ fi
 # lines (and survives sudo, which drops the environment).
 admin=$(get_env_value FORGEJO_ADMIN_USER)
 admins=$(engine exec ailab-forgejo forgejo admin user list --admin | awk 'NR > 1 {print $2}') || {
-    ui_error "Couldn't list Forgejo's admin accounts. Check: $(is_docker && echo 'docker logs ailab-forgejo' || echo 'journalctl --user -u ailab-forgejo.service')"
+    ui_error "Couldn't list Forgejo's admin accounts. Check: docker logs ailab-forgejo"
     exit 1
 }
 if grep -qxF "$admin" <<< "$admins"; then
@@ -102,11 +98,7 @@ if forgejo_runner_supported; then
     if printf '%s' "$(get_env_value FORGEJO_RUNNER_SECRET)" | engine exec -i ailab-forgejo \
         forgejo forgejo-cli actions register --secret-stdin --name ailab-runner \
         --labels docker,ubuntu-latest >/dev/null; then
-        if is_docker; then
-            compose_cmd forgejo up -d --force-recreate ailab-forgejo-runner >/dev/null
-        else
-            systemctl --user restart ailab-forgejo-runner.service
-        fi
+        compose_cmd forgejo up -d --force-recreate ailab-forgejo-runner >/dev/null
         runner=ok
     else
         ui_warning "Couldn't register the runner. Run this installer again once Forgejo is up."
@@ -124,10 +116,9 @@ case "$runner" in
     ok) echo "  Actions:   runner 'ailab-runner' registered (Site administration → Actions → Runners)." ;;
     none)
         ui_warning "No Actions runner: Docker runs as root here, and a runner would give CI jobs root on this server."
-        echo "    The Git server works. For Actions, use rootless Docker or Podman:"
-        echo "      switch to Podman:      ./scripts/switch-runtime.sh"
-        echo "      or rootless Docker:    remove Docker (menu → Container runtime → Remove runtime),"
-        echo "                             then ./scripts/setup-docker.sh --mode rootless"
+        echo "    The Git server works. For Actions, use rootless Docker:"
+        echo "      remove Docker (menu → Container runtime → Remove runtime),"
+        echo "      then ./scripts/setup-docker.sh --mode rootless"
         ;;
 esac
 echo

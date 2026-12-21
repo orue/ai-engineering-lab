@@ -26,8 +26,9 @@ STACK_GPU["metabase"]=none
 # Install
 STACK_DESCRIPTIONS["metabase"]="Charts and dashboards over your data"
 STACK_SERVICES["metabase"]="ailab-metabase.service"
-STACK_QUADLETS["metabase"]="ailab-metabase.container,ailab-metabase-plugins.volume,ailab-metabase.network"
 STACK_VOLUMES["metabase"]="ailab-metabase-plugins"
+# Networks the stack owns (its compose files' non-external "name:" values; never ailab-net).
+STACK_NETWORKS["metabase"]="ailab-metabase"
 STACK_IMAGES["metabase"]="docker.io/metabase/metabase:v0.66.1.1"
 STACK_SCRIPTS["metabase"]="install-metabase.sh"
 STACK_CONFIG_FILES["metabase"]="metabase.env"
@@ -38,8 +39,8 @@ SERVICE_UFW_PORTS["ailab-metabase.service"]="3002/tcp"
 CROSS_CALLS+=("metabase postgres 5432")
 
 # metabase.env, in <dir>: the app database settings, made from .env on every
-# install and update (the shipped file is an empty template). Read by the
-# runtimes as an environment file, never sourced.
+# install and update (the shipped file is an empty template). Read by
+# Docker as an environment file, never sourced.
 write_metabase_env() {
     local f="$1/metabase.env" g=get_env_value pg
     env_has METABASE_DB_PASSWORD || { : > "$f"; return 0; }  # not set up yet: install-metabase.sh does it

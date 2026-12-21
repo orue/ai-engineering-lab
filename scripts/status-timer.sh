@@ -14,16 +14,13 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck disable=SC2034  # read by the library
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-# shellcheck disable=SC2034
-QUADLET_DIR="$HOME/.config/containers/systemd"
 source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 
 case "${1:-status}" in
     -h|--help) sed -n '2,/^set /{/^#/p;}' "$0" | sed 's/^# \{0,1\}//' ;;
     run)
-        # A runtime switch takes the dashboard down and puts it back.
-        # So does a runtime that can't be asked: nothing would look installed.
-        if switch_pending || [ "$(runtime_status)" != ok ]; then exit 0; fi
+        # A runtime that can't be asked would make every stack look not installed.
+        if [ "$(runtime_status)" != ok ]; then exit 0; fi
         if status_timer_wanted; then
             write_dashboard_status
         else

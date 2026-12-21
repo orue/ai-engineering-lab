@@ -8,11 +8,11 @@ One folder per run, `<BACKUP_DEST>/ai-engineering-lab/YYYYMMDD-HHMMSS/`:
 
 | File | What it is |
 |---|---|
-| `<volume>.tar.gz` | One archive per volume of the stacks that are installed. Works for Podman and Docker alike. |
+| `<volume>.tar.gz` | One archive per volume of the stacks that are installed. |
 | `postgresql.sql.gz` | A SQL dump (`pg_dumpall`) of the running database. A volume copied while the database runs may not restore cleanly; the dump always does. |
 | `state.tar.gz` | `.env`, `.ai-engineering-lab.conf`, the server registry and the image pins, mode 600. Without them a new server can't tell who it is or which versions it ran. |
 
-Not saved, because they come back from the repo or the installers: quadlet and compose files, images, firewall rules, the OS and the runtime packages.
+Not saved, because they come back from the repo or the installers: compose files, images, firewall rules, the OS and Docker's packages.
 
 A run is all-or-nothing: it is saved only when every archive succeeded, and the oldest backups beyond the limit are removed only after that.
 
@@ -46,7 +46,7 @@ It is a systemd user timer (`ai-engineering-lab-backup.timer`) that runs `backup
 
 Each run records its result. The menu header's Checks line shows `backup 5h ago`, and turns into a warning when the last run failed, or when there has been no good backup for 3 days (10 when the timer isn't daily). A failed run also leaves the unit failed: `systemctl --user status ai-engineering-lab-backup.service`, `journalctl --user -u ai-engineering-lab-backup`.
 
-With rootful Docker, `sudo` can't ask for a password in a timer. Use rootless Docker or Podman for scheduled backups, or make sure your user is in the `docker` group.
+With rootful Docker, `sudo` can't ask for a password in a timer. Use rootless Docker for scheduled backups, or make sure your user is in the `docker` group.
 
 ## Keeping a copy off the server
 
@@ -63,7 +63,7 @@ Set `BACKUP_REMOTE=user@host:/path` (menu: **Off-site copy**). After each succes
 For a new server, or a rebuilt one, after the old one is gone. You need a backup folder (from `BACKUP_DEST` or the off-site copy).
 
 1. **Install Ubuntu** and the same user, clone the repo, `git pull`.
-2. **Set up the runtime:** `./scripts/setup-podman.sh` (or `setup-docker.sh`).
+2. **Set up Docker:** `./scripts/setup-docker.sh`.
 3. **Put the backup folder where restore can find it:** copy it into `<BACKUP_DEST>/ai-engineering-lab/`, or point `--from` at it.
 4. **Restore the settings** (`.env`, server registry, image pins):
 
@@ -82,7 +82,7 @@ For a new server, or a rebuilt one, after the old one is gone. You need a backup
 7. **If PostgreSQL won't start from its volume,** load the SQL dump into a fresh database instead: restore the other stacks, delete the `ailab-postgres-data` volume's contents or reinstall the stack, then
 
    ```bash
-   gunzip -c postgresql.sql.gz | podman exec -i ailab-postgres psql -U postgres     # docker exec -i … under Docker
+   gunzip -c postgresql.sql.gz | docker exec -i ailab-postgres psql -U postgres
    ```
 
 8. **Open the firewall** (**Firewall (UFW)**) and, in multi-server mode, run **Sync server list** once the other servers are reachable.

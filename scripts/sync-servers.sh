@@ -23,9 +23,6 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-# shellcheck disable=SC2034  # read by the library's install helpers
-QUADLET_DIR="$HOME/.config/containers/systemd"
-
 source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 
 usage() { sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; }

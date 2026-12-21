@@ -4,7 +4,6 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-QUADLET_DIR="$HOME/.config/containers/systemd"
 
 source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 check_server_hint "langfuse"
@@ -66,7 +65,7 @@ start_stack "langfuse"
 
 echo "Waiting for Langfuse (the first start runs database migrations; this can take a few minutes)..."
 wait_for_container ailab-langfuse-web 300 \
-    || ui_warning "Langfuse isn't healthy yet. Check: $(is_docker && echo 'docker logs ailab-langfuse-web' || echo 'journalctl --user -u ailab-langfuse-web.service')"
+    || ui_warning "Langfuse isn't healthy yet. Check: docker logs ailab-langfuse-web"
 
 # LiteLLM sends its traces here once it has the project keys and the callback.
 if is_local_stack llm && is_stack_installed llm; then

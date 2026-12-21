@@ -47,7 +47,6 @@ apply_publish_address() {
     check_publish_address || return 1
     addr=$(publish_address)
     sed -i -E \
-        -e "s/^PublishPort=([0-9]+:[0-9]+)\$/PublishPort=$addr:\\1/" \
         -e "s/^([[:space:]]*- )\"([0-9]+:[0-9]+)\"\$/\\1\"$addr:\\2\"/" "$@"
 }
 
@@ -90,17 +89,11 @@ default_publish_address() {
     echo 127.0.0.1
 }
 
-# Is any stack deployed, on either runtime, running or not?
+# Is any stack deployed, running or not?
 lab_has_deployments() {
-    local stack f qdir="${QUADLET_DIR:-$AI_ENGINEERING_LAB_SETTINGS_DIR}"
-    local -a files
+    local stack
     for stack in "${STACK_ORDER[@]}"; do
         [ ! -d "$COMPOSE_DEPLOY_DIR/$stack" ] || return 0
-        [ -z "$(ls -A "$AI_ENGINEERING_LAB_PARKED_DIR/podman/$stack" 2>/dev/null)" ] || return 0
-        IFS=',' read -ra files <<< "${STACK_QUADLETS[$stack]}"
-        for f in "${files[@]}"; do
-            [[ "$f" == *.container ]] && [ -f "$qdir/$f" ] && return 0
-        done
     done
     return 1
 }
@@ -111,7 +104,6 @@ lab_has_deployments() {
 ensure_publish_address() {
     local addr
     [ -z "$(publish_address)" ] || return 0
-    [ "${AI_ENGINEERING_LAB_IN_SWITCH:-}" != 1 ] || return 0
     lab_has_deployments && return 0
     ensure_server_profile 2>/dev/null || true
     addr=$(default_publish_address)
@@ -136,7 +128,8 @@ access_hint() {
             if [ "$exposure" = public ]; then
                 ui_warning "Ports are published on every interface of a server that may face the internet."
                 echo "    Restrict them: menu → Network access"
-                ! is_docker || echo "    UFW doesn't stop this: Docker's published ports bypass it."
+                [ "$DOCKER_MODE" = rootless ] \
+                    || echo "    UFW doesn't stop this: Docker's published ports bypass it."
             fi ;;
         *) echo "  Ports answer on $addr only: use that address instead of localhost." ;;
     esac
@@ -154,8 +147,7 @@ ensure_real_secret() {
     local key="$1" volume="$2" value
     value=$(get_env_value "$key" 2>/dev/null || true)
     [[ -z "$value" || "$value" == changeme* ]] || return 0
-    # A runtime switch copies the old volume in afterwards, with its password.
-    if [ "${AI_ENGINEERING_LAB_IN_SWITCH:-}" = 1 ] || engine volume inspect "$volume" &>/dev/null; then
+    if engine volume inspect "$volume" &>/dev/null; then
         [ -z "$value" ] || ui_warning "$key is still the example password. Change it in the service, then in .env."
         return 0
     fi

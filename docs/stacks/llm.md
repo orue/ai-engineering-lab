@@ -12,9 +12,9 @@ Learning this? Read top to bottom. Know the tool already? Go to [How it fits](#h
 | Depends on | PostgreSQL |
 | Needed by | JupyterLab. Langfuse hooks into it |
 | Cloud equivalent | Bedrock / Azure OpenAI |
-| Verified | Docker yes. Podman, NVIDIA GPU and arm64 no |
+| Verified | Docker yes. NVIDIA GPU and arm64 no |
 
-Commands use `docker`. On Podman, use `podman`.
+Commands use `docker`. Rootful Docker may need `sudo`.
 
 ## Install
 

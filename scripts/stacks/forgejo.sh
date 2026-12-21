@@ -27,12 +27,13 @@ STACK_GPU["forgejo"]=none
 # Install
 STACK_DESCRIPTIONS["forgejo"]="Git server with Actions (CI)"
 STACK_SERVICES["forgejo"]="ailab-forgejo.service"
-STACK_QUADLETS["forgejo"]="ailab-forgejo.container,ailab-forgejo-runner.container,ailab-forgejo-data.volume,ailab-forgejo.network"
 # The Actions runner runs only where the engine is rootless (see
 # forgejo_runner_supported). It isn't in STACK_SERVICES: under Docker it's in
 # compose.runner.yaml, listed in .compose-files only when it's deployed.
 STACK_OPTIONAL_CONTAINERS["forgejo"]="ailab-forgejo-runner"
 STACK_VOLUMES["forgejo"]="ailab-forgejo-data"
+# Networks the stack owns (its compose files' non-external "name:" values; never ailab-net).
+STACK_NETWORKS["forgejo"]="ailab-forgejo"
 STACK_IMAGES["forgejo"]="data.forgejo.org/forgejo/forgejo:17.0.3-rootless"
 STACK_SCRIPTS["forgejo"]="install-forgejo.sh"
 STACK_CONFIG_FILES["forgejo"]="forgejo.env,forgejo-runner.yaml"
@@ -44,10 +45,10 @@ SERVICE_UFW_PORTS["ailab-forgejo.service"]="3003,2222/tcp"
 CROSS_CALLS+=("forgejo postgres 5432")
 
 # The runner hands the engine's socket to nothing but itself, so it is only as
-# powerful as the user who owns that socket. Rootless Podman and rootless Docker:
-# the lab user. Rootful Docker: root, so there is no runner there.
+# powerful as the user who owns that socket. Rootless Docker: the lab user.
+# Rootful Docker: root, so there is no runner there.
 forgejo_runner_supported() {
-    ! is_docker || [ "$(recorded_docker_mode)" = rootless ]
+    [ "$(recorded_docker_mode)" = rootless ]
 }
 
 # The runner's UUID for an offline-registration secret: Forgejo takes the

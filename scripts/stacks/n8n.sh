@@ -27,8 +27,9 @@ STACK_GPU["n8n"]=none
 # Install
 STACK_DESCRIPTIONS["n8n"]="Visual workflows that connect apps, APIs and LLMs"
 STACK_SERVICES["n8n"]="ailab-n8n.service"
-STACK_QUADLETS["n8n"]="ailab-n8n.container,ailab-n8n-data.volume,ailab-n8n.network"
 STACK_VOLUMES["n8n"]="ailab-n8n-data"
+# Networks the stack owns (its compose files' non-external "name:" values; never ailab-net).
+STACK_NETWORKS["n8n"]="ailab-n8n"
 STACK_IMAGES["n8n"]="docker.io/n8nio/n8n:3.6.5"
 STACK_SCRIPTS["n8n"]="install-n8n.sh"
 STACK_CONFIG_FILES["n8n"]="n8n.env"

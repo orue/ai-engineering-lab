@@ -41,11 +41,19 @@ done
 
 # Stack data is defined in lib-ai-engineering-lab.sh (single source of truth)
 
+# A conf that still records Podman: stop before anything is restored.
+refuse_podman_record
+
 ui_header "AI-LAB — Restore"
 
 # --- Prerequisites ---
 
-[ "$state_only" = true ] || exit_if_no_runtime "restore into"
+if [ "$state_only" != true ]; then
+    exit_if_no_runtime "restore into"
+    # Restoring overwrites volumes: only this server's own Docker, confirmed.
+    use_lab_docker_endpoint
+    require_reachable_runtime
+fi
 
 if [ -n "$SELECTED_BACKUP" ]; then
     if [ ! -d "$SELECTED_BACKUP" ]; then
@@ -134,7 +142,7 @@ start_stack_services() {
 
 # A backup holds each volume as <vol>.tar.gz (current format) or as a plain
 # <vol>/ directory (older rsync-based backups). Both are loaded through a
-# throwaway container, so it works for Podman and Docker alike.
+# throwaway container.
 
 # An empty <vol>/ directory holds nothing to restore, and loading it would only
 # empty the volume. One this user can't list counts as holding data.
@@ -244,19 +252,6 @@ restore_stack() {
     # Stop services before restoring
     stop_stack_services "$stack"
 
-    # Podman: remove containers so systemd recreates them on start. (Docker
-    # keeps its stopped containers — compose owns them — and restarts them.)
-    if ! is_docker; then
-        for vol in "${vols[@]}"; do
-            local containers
-            containers=$(engine ps -a --filter "volume=$vol" --format '{{.Names}}' 2>/dev/null || true)
-            for ctr in $containers; do
-                echo -e "  ${DIM}Removing container $ctr...${NC}"
-                engine rm -f "$ctr" 2>/dev/null || true
-            done
-        done
-    fi
-
     # Restore each volume
     local failed=false
     for vol in "${present[@]}"; do
@@ -277,10 +272,36 @@ restore_stack() {
     fi
 }
 
+# After the conf is restored: keep this server's own RUNTIME and DOCKER_MODE.
+# With none recorded, a restored Podman record (and its DOCKER_MODE) is dropped.
+# Usage: keep_runtime_record <own runtime> <own docker mode>
+keep_runtime_record() {
+    local own_runtime="$1" own_mode="$2" restored
+    restored=$(get_config_value RUNTIME 2>/dev/null || true)
+    if [ -n "$own_runtime" ]; then
+        set_config_value RUNTIME "$own_runtime"
+        if [ -n "$own_mode" ]; then
+            set_config_value DOCKER_MODE "$own_mode"
+        elif [ "$restored" = podman ]; then
+            unset_config_value DOCKER_MODE
+        fi
+    elif [ "$restored" = podman ]; then
+        unset_config_value RUNTIME
+        unset_config_value DOCKER_MODE
+    fi
+    if [ "$restored" = podman ]; then
+        ui_warning "The backup recorded Podman, which is no longer supported; that record was not restored."
+    fi
+}
+
 # Put back the settings archive. Only the four known files are accepted, and
 # each goes to its fixed place, whatever the archive says.
 restore_state() {
     local backup_path="$1" archive="$1/$BACKUP_STATE_ARCHIVE" tmp entry name path stamp n=0
+    # This server's own runtime record, which the backup's conf must not replace.
+    local own_runtime own_mode
+    own_runtime=$(get_config_value RUNTIME 2>/dev/null || true)
+    own_mode=$(get_config_value DOCKER_MODE 2>/dev/null || true)
     if [ ! -f "$archive" ]; then
         ui_error "This backup has no settings archive ($BACKUP_STATE_ARCHIVE)."
         echo "  It was made with BACKUP_STATE=no, or by an older version."
@@ -313,6 +334,7 @@ restore_state() {
             echo -e "  ${DIM}Kept the current file as $path.before-restore-$stamp${NC}"
         fi
         (umask 077 && cp "$tmp/state/$name" "$path") || { rm -rf "$tmp"; return 1; }
+        [ "$name" != conf ] || keep_runtime_record "$own_runtime" "$own_mode"
         ui_success "$path"
         n=$((n + 1))
     done

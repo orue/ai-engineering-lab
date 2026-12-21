@@ -5,7 +5,6 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-QUADLET_DIR="$HOME/.config/containers/systemd"
 
 source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 check_server_hint "lakehouse"
@@ -53,11 +52,9 @@ is_stack_installed lakehouse && was_installed=true
 
 echo "Staging stack files..."
 stage_stack "lakehouse"
-# Under Docker, Lakekeeper's migration is an extra compose file, so it runs
-# before Lakekeeper on every `up`.
-if is_docker; then
-    printf '%s\n' compose.yaml compose.migrate.yaml > "$COMPOSE_DEPLOY_DIR/lakehouse/.compose-files"
-fi
+# Lakekeeper's migration is an extra compose file, so it runs before
+# Lakekeeper on every `up`.
+printf '%s\n' compose.yaml compose.migrate.yaml > "$COMPOSE_DEPLOY_DIR/lakehouse/.compose-files"
 # Also writes lakekeeper.env and lakehouse-s3.env from .env.
 copy_stack_config_files "lakehouse"
 
@@ -101,8 +98,7 @@ start_stack "lakehouse"
 
 echo "Waiting for Lakekeeper..."
 if ! wait_for_container ailab-lakekeeper 180; then
-    ui_error "Lakekeeper didn't start. Check: $(is_docker && echo 'docker logs ailab-lakekeeper-migrate; docker logs ailab-lakekeeper' \
-        || echo 'journalctl --user -u ailab-lakekeeper-migrate.service -u ailab-lakekeeper.service')"
+    ui_error "Lakekeeper didn't start. Check: docker logs ailab-lakekeeper-migrate; docker logs ailab-lakekeeper"
     exit 1
 fi
 
@@ -181,11 +177,11 @@ fi
 
 echo "Waiting for Trino (a minute on the first start)..."
 wait_for_container ailab-trino 240 \
-    || ui_warning "Trino isn't healthy yet. Check: $(is_docker && echo 'docker logs ailab-trino' || echo 'journalctl --user -u ailab-trino.service')"
+    || ui_warning "Trino isn't healthy yet. Check: docker logs ailab-trino"
 
 echo "Waiting for Spark..."
 wait_for_container ailab-spark 180 \
-    || ui_warning "Spark isn't healthy yet. Check: $(is_docker && echo 'docker logs ailab-spark' || echo 'journalctl --user -u ailab-spark.service')"
+    || ui_warning "Spark isn't healthy yet. Check: docker logs ailab-spark"
 
 host=$(probe_host)
 echo

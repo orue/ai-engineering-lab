@@ -222,18 +222,18 @@ relative/dir|relative/dir
 # ── set_config_value, unset_config_value ──────────────────────
 
 @test "set_config_value creates the file and its folder" {
-    run lib 'set_config_value RUNTIME podman'
+    run lib 'set_config_value RUNTIME docker'
     assert_success
-    assert_equal "$(contents "$(conf_file)")" 'RUNTIME="podman"'
+    assert_equal "$(contents "$(conf_file)")" 'RUNTIME="docker"'
 }
 
 @test "set_config_value replaces a key in place and leaves the rest" {
-    write_conf '# comment' 'A="1"' 'RUNTIME=podman' 'RUNTIME_X=keep' 'B=2'
-    run lib 'set_config_value RUNTIME docker'
+    write_conf '# comment' 'A="1"' 'RUNTIME=docker' 'RUNTIME_X=keep' 'B=2'
+    run lib 'set_config_value RUNTIME rootful'
     assert_success
     assert_equal "$(contents "$(conf_file)")" '# comment
 A="1"
-RUNTIME="docker"
+RUNTIME="rootful"
 RUNTIME_X=keep
 B=2'
 }
@@ -320,12 +320,12 @@ K_=3
 }
 
 @test "set_state creates, appends and replaces" {
-    run lib 'set_state A "podman docker postgres llm"
-        set_state B user:podman.socket,system:docker.service
+    run lib 'set_state A "docker postgres llm"
+        set_state B user:docker.socket,system:docker.service
         set_state A yes'
     assert_success
     assert_equal "$(contents "$(state_file)")" 'A=yes
-B=user:podman.socket,system:docker.service'
+B=user:docker.socket,system:docker.service'
 }
 
 @test "unset_state removes only that key" {
@@ -343,7 +343,7 @@ B=user:podman.socket,system:docker.service'
     [ ! -e "$(state_file)" ]
 }
 
-@test "install state lives outside the folder a Podman removal deletes" {
+@test "install state lives outside the folder a runtime removal deletes" {
     run lib 'set_state K 1; echo "$AI_ENGINEERING_LAB_STATE_FILE"'
     refute_output_contains "/.config/containers/"
 }
@@ -367,13 +367,13 @@ stash() { echo "$HOME/.local/state/ai-engineering-lab/runtime-removal"; }
 
 @test "only the missing file is restored, and nothing is overwritten" {
     raw "$(stash)/.env" 'FROM=stash\n'
-    raw "$(stash)/.ai-engineering-lab.conf" 'RUNTIME="docker"\n'
-    write_conf 'RUNTIME="podman"'
+    raw "$(stash)/.ai-engineering-lab.conf" 'DOCKER_MODE="rootless"\n'
+    write_conf 'RUNTIME="docker"'
     run lib 'echo "$AI_ENGINEERING_LAB_RUNTIME"'
     assert_success
-    assert_equal "${lines[-1]}" "podman"
+    assert_equal "${lines[-1]}" "docker"
     assert_equal "$(contents "$(env_file)")" 'FROM=stash'
-    assert_equal "$(contents "$(conf_file)")" 'RUNTIME="podman"'
+    assert_equal "$(contents "$(conf_file)")" 'RUNTIME="docker"'
 }
 
 @test "a stash holding one file restores it" {
@@ -420,13 +420,13 @@ backup_of() { cat "$(backups)/$1".*; }
 
 @test "both differing files are backed up" {
     raw "$(stash)/.env" 'FROM=stash\n'
-    raw "$(stash)/.ai-engineering-lab.conf" 'RUNTIME="docker"\n'
+    raw "$(stash)/.ai-engineering-lab.conf" 'DOCKER_MODE="rootless"\n'
     write_env 'FROM=present'
-    write_conf 'RUNTIME="podman"'
+    write_conf 'RUNTIME="docker"'
     run lib true
     assert_success
     assert_equal "$(backup_of env)" 'FROM=stash'
-    assert_equal "$(backup_of ai-engineering-lab.conf)" 'RUNTIME="docker"'
+    assert_equal "$(backup_of ai-engineering-lab.conf)" 'DOCKER_MODE="rootless"'
 }
 
 @test "a backup is reported on each load until it's deleted" {
@@ -511,14 +511,14 @@ record() { lib 'echo "$AI_ENGINEERING_LAB_RUNTIME|$_RECORDED_DOCKER_MODE|$DOCKER
 }
 
 @test "unquoted values from a rewritten config are read" {
-    write_conf RUNTIME=podman DOCKER_MODE=rootful
+    write_conf RUNTIME=docker DOCKER_MODE=rootful
     run record
-    assert_output "podman|rootful|rootful"
+    assert_output "docker|rootful|rootful"
 }
 
 @test "unknown runtimes and Docker modes are ignored" {
     local value
-    for value in Docker PODMAN nerdctl "docker podman" ""; do
+    for value in Docker DOCKER nerdctl "docker rootful" ""; do
         rm -f "$(conf_file)"
         write_conf "RUNTIME=\"$value\"" "DOCKER_MODE=\"$value\""
         run record
@@ -527,7 +527,7 @@ record() { lib 'echo "$AI_ENGINEERING_LAB_RUNTIME|$_RECORDED_DOCKER_MODE|$DOCKER
 }
 
 @test "the last record wins, even when it's invalid" {
-    write_conf 'RUNTIME=podman' 'RUNTIME=docker'
+    write_conf 'RUNTIME=nerdctl' 'RUNTIME=docker'
     run record
     assert_output "docker||rootful"
     write_conf 'RUNTIME=other'
@@ -536,7 +536,6 @@ record() { lib 'echo "$AI_ENGINEERING_LAB_RUNTIME|$_RECORDED_DOCKER_MODE|$DOCKER
 }
 
 @test "an installed runtime isn't guessed" {
-    fake_runtime podman
     fake_runtime docker
     run record
     assert_output "||rootful"
@@ -584,11 +583,11 @@ a&b|c\nd'
 }
 
 @test "adding a key to a file without a final newline keeps the others" {
-    raw "$(conf_file)" 'RUNTIME="podman"'
+    raw "$(conf_file)" 'RUNTIME="docker"'
     run lib 'set_config_value DOCKER_MODE rootless
         get_config_value RUNTIME; get_config_value DOCKER_MODE'
     assert_success
-    assert_output "podman
+    assert_output "docker
 rootless"
 }
 
@@ -620,14 +619,14 @@ B=2'
 }
 
 @test "a failed write leaves the file as it was and fails" {
-    write_conf 'RUNTIME="podman"'
+    write_conf 'RUNTIME="docker"'
     write_state 'K=old'
     stub awk 'echo partial; exit 1'
-    run lib 'set_config_value RUNTIME docker'
+    run lib 'set_config_value RUNTIME rootful'
     assert_failure
     run lib 'set_state K new'
     assert_failure
-    assert_equal "$(contents "$(conf_file)")" 'RUNTIME="podman"'
+    assert_equal "$(contents "$(conf_file)")" 'RUNTIME="docker"'
     assert_equal "$(contents "$(state_file)")" 'K=old'
     assert_equal "$(ls -A "$(dirname "$(conf_file)")")" ".ai-engineering-lab.conf"
     assert_equal "$(ls -A "$(dirname "$(state_file)")")" "install-state"

@@ -4,7 +4,6 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-QUADLET_DIR="$HOME/.config/containers/systemd"
 
 source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 check_server_hint "pipelines"
@@ -63,7 +62,7 @@ start_stack "pipelines"
 
 echo "Waiting for Airflow (the first start migrates the database; this can take a few minutes)..."
 wait_for_container ailab-airflow-api 300 \
-    || ui_warning "Airflow isn't healthy yet. Check: $(is_docker && echo 'docker logs ailab-airflow-api' || echo 'journalctl --user -u ailab-airflow-api.service')"
+    || ui_warning "Airflow isn't healthy yet. Check: docker logs ailab-airflow-api"
 
 echo
 ui_success "Pipelines installed"

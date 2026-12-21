@@ -117,12 +117,14 @@ my-app postgres 5432"
 }
 
 @test "write_<stack>_env runs when the stack's config files are copied" {
-    podman_host
+    rootless_docker_host
     stack_file my-app available 5-ai 'write_my_app_env() { echo "written to $1" > "$1/my-app.env"; }'
-    mkdir -p "$QUADLET_DIR"
+    local out
+    out="$(compose_dir)/my-app"
+    mkdir -p "$out"
     run lib 'copy_stack_config_files my-app'
     assert_success
-    assert_file_contains "$QUADLET_DIR/my-app.env" "written to $QUADLET_DIR"
+    assert_file_contains "$out/my-app.env" "written to $out"
 }
 
 # ── ensure_pg_database ────────────────────────────────────────
@@ -130,7 +132,7 @@ my-app postgres 5432"
 # The PostgreSQL container: a role or database exists when its name is in
 # $BATS_TEST_TMPDIR/roles or /databases.
 fake_postgres() {
-    podman_host
+    rootless_docker_host
     : > "$BATS_TEST_TMPDIR/roles"
     : > "$BATS_TEST_TMPDIR/databases"
     local body
@@ -144,7 +146,7 @@ esac
 exit 0
 EOS
 )
-    fake_runtime podman "" "$body"
+    fake_runtime docker "" "$body"
 }
 
 @test "ensure_pg_database creates a missing role and database" {
@@ -181,9 +183,9 @@ EOS
 }
 
 @test "a failing query stops ensure_pg_database" {
-    podman_host
+    rootless_docker_host
     write_env "MY_DB_PASSWORD=secret"
-    fake_runtime podman "" 'exit 1'
+    fake_runtime docker "" 'exit 1'
     run lib 'ensure_pg_database my_app MY_DB_PASSWORD'
     assert_failure
     refute_called "CREATE"

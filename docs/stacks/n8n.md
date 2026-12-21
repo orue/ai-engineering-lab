@@ -71,7 +71,7 @@ Delete everything removes the volume, but not the `n8n` database in PostgreSQL. 
 
 | Problem | Fix |
 |---|---|
-| "n8n isn't healthy yet" | Probably still setting up the database. Wait, then check `docker logs ailab-n8n` or `journalctl --user -u ailab-n8n.service` |
+| "n8n isn't healthy yet" | Probably still setting up the database. Wait, then check `docker logs ailab-n8n` |
 | "Mismatching encryption keys" in the log | `N8N_ENCRYPTION_KEY` in `.env` isn't the one the volume was made with. Put the old key back |
 | Credentials fail with a decrypt error | Same: the key changed. Restore the old key, or enter the credentials again |
 | Webhook URLs show `localhost` | Set `N8N_URL` and run the installer again |

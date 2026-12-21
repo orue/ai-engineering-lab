@@ -210,9 +210,9 @@ ui_header "AI-LAB — Health Check"
 case "$(runtime_status)" in
     not-chosen)
         ui_warning "No container runtime is set up, so no stacks are installed."
-        echo "    Set one up first: ./ai-engineering-lab.sh → Container runtime → Set up runtime."
+        echo "    Set one up first: ./ai-engineering-lab.sh → Container runtime → Set up Docker."
         exit 0 ;;
-    missing)
+    missing|unsupported)
         problem=$(runtime_problem)
         ui_error "$(head -1 <<< "$problem")"
         echo "    $(tail -1 <<< "$problem")"

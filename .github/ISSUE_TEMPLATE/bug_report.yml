@@ -24,7 +24,6 @@ body:
     attributes:
       label: Runtime
       options:
-        - Podman (rootless)
         - Docker rootful
         - Docker rootless
         - Not sure
@@ -48,5 +47,5 @@ body:
     id: logs
     attributes:
       label: Output or logs
-      description: For example `systemctl --user status <service>` and `journalctl --user -xeu <service>` (Podman), or `docker compose logs` (Docker).
+      description: For example `docker compose logs`.
       render: shell

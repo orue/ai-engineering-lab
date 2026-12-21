@@ -67,10 +67,7 @@ jobs:
 
 To start job containers, the runner uses the engine's socket of the user who runs the lab. Only the runner gets it. Jobs get no socket, no privileged mode and no host folders or volumes, so `docker build` inside a job doesn't work. They join the `ailab-forgejo` network, which reaches Forgejo and nothing else of the lab. A job that broke out of its container would have the lab user's rights: every lab container, `.env` and the volumes, but not root.
 
-**Rootful Docker gets no runner.** There, the socket belongs to root's daemon, and a runner would give CI jobs root on the server. The Git server works the same; for Actions, use Podman or rootless Docker:
-
-- switch to Podman: `./scripts/switch-runtime.sh`
-- or rootless Docker: remove Docker (menu → Container runtime → Remove runtime), then `./scripts/setup-docker.sh --mode rootless`, and install the stacks again
+**Rootful Docker gets no runner.** There, the socket belongs to root's daemon, and a runner would give CI jobs root on the server. The Git server works the same; for Actions, use rootless Docker: remove Docker (menu → Container runtime → Remove runtime), then `./scripts/setup-docker.sh --mode rootless`, and install the stacks again.
 
 Jobs clone from `FORGEJO_URL`, so it has to be an address containers on the server can reach: not `localhost`.
 
@@ -86,11 +83,11 @@ Delete everything removes the volume, but not the `forgejo` database in PostgreS
 
 | Problem | Fix |
 |---|---|
-| "Forgejo isn't healthy" | Check `docker logs ailab-forgejo` or `journalctl --user -u ailab-forgejo.service`. A database error means PostgreSQL isn't reachable or the password changed |
+| "Forgejo isn't healthy" | Check `docker logs ailab-forgejo`. A database error means PostgreSQL isn't reachable or the password changed |
 | Clone URLs show `localhost` or the wrong address | Set `FORGEJO_URL` and run the installer again |
-| Lost the admin password | `podman exec -it ailab-forgejo forgejo admin user change-password -u ailab -p <new>` (`docker exec` under Docker) |
+| Lost the admin password | `docker exec -it ailab-forgejo forgejo admin user change-password -u ailab -p <new>` |
 | SSH clone refused | Use port 2222, user `git`, and check the key is added in your settings |
-| Jobs stay "Waiting" | No runner: rootful Docker, or it isn't running. Check `podman ps` / `docker ps` for `ailab-forgejo-runner`, and its logs |
+| Jobs stay "Waiting" | No runner: rootful Docker, or it isn't running. Check `docker ps` for `ailab-forgejo-runner`, and its logs |
 | Checkout fails to connect | `FORGEJO_URL` isn't reachable from containers. Use the server's LAN address and run the installer again |
 | Runner log says it can't connect | Run the installer again: it registers the runner again |
 

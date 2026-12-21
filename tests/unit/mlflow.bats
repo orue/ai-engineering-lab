@@ -9,8 +9,10 @@ load ../helpers
 
 setup() {
     sandbox_setup
-    podman_host
-    mkdir -p "$QUADLET_DIR"
+    rootless_docker_host
+    OUT="$(compose_dir)/mlflow"
+    export OUT
+    mkdir -p "$OUT"
 }
 
 @test "mlflow is installable, built here, after its dependencies, and calls them across servers" {
@@ -37,11 +39,11 @@ setup() {
 @test "mlflow.env stays empty before the installer sets MLflow up" {
     run lib 'copy_stack_config_files mlflow'
     assert_success
-    [ ! -s "$QUADLET_DIR/mlflow.env" ]
+    [ ! -s "$OUT/mlflow.env" ]
 }
 
 @test "mlflow.env has the database, the bucket and the S3 key from .env, kept private" {
-    cat >> "$QUADLET_DIR/.env" <<'ENV'
+    cat >> "$(env_file)" <<'ENV'
 MLFLOW_DB_PASSWORD=dbpass
 S3_ENDPOINT=http://ailab-garage:3900
 S3_REGION=garage
@@ -51,10 +53,10 @@ S3_SECRET_ACCESS_KEY=secret
 S3_BUCKET_MLFLOW=runs
 ENV
     # PostgreSQL is on the shared network, so MLflow reaches it by name.
-    fake_runtime podman "" 'case "$*" in "container inspect"*) echo "ailab-net " ;; esac'
+    fake_runtime docker "" 'case "$*" in "container inspect"*) echo "ailab-net " ;; esac'
     run lib 'copy_stack_config_files mlflow'
     assert_success
-    local f="$QUADLET_DIR/mlflow.env"
+    local f="$OUT/mlflow.env"
     assert_equal "$(stat -c %a "$f")" 600
     assert_file_contains "$f" "MLFLOW_BACKEND_STORE_URI=postgresql://mlflow:dbpass@ailab-postgres:5432/mlflow"
     assert_file_contains "$f" "MLFLOW_ARTIFACTS_DESTINATION=s3://runs/"
@@ -66,16 +68,16 @@ ENV
 }
 
 @test "allowed hosts keep MLflow's defaults and add the container, this server and MLFLOW_ALLOWED_HOSTS" {
-    cat >> "$QUADLET_DIR/.env" <<'ENV'
+    cat >> "$(env_file)" <<'ENV'
 MLFLOW_DB_PASSWORD=dbpass
 S3_URL_STYLE=vhost
 MLFLOW_ALLOWED_HOSTS=lab.example.com:*,100.64.*
 ENV
     run lib 'lab_endpoint() { echo "pg:5432"; }
         hostname() { case "$1" in -s) echo workbench ;; -f) echo workbench.home.arpa ;; esac; }
-        write_mlflow_env "$QUADLET_DIR"
-        grep "^MLFLOW_BOTO_CLIENT_ADDRESSING_STYLE=" "$QUADLET_DIR/mlflow.env"
-        sed -n "s/^MLFLOW_SERVER_ALLOWED_HOSTS=//p" "$QUADLET_DIR/mlflow.env" | tr , "\n"'
+        write_mlflow_env "$OUT"
+        grep "^MLFLOW_BOTO_CLIENT_ADDRESSING_STYLE=" "$OUT/mlflow.env"
+        sed -n "s/^MLFLOW_SERVER_ALLOWED_HOSTS=//p" "$OUT/mlflow.env" | tr , "\n"'
     assert_success
     assert_output_contains "MLFLOW_BOTO_CLIENT_ADDRESSING_STYLE=virtual"
     local h

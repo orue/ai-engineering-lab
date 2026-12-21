@@ -1,6 +1,6 @@
-# Metabase — Docker Compose equivalent of quadlets/metabase/. Deployed by
+# Metabase — Docker Compose stack. Deployed by
 # scripts/install-metabase.sh as project "metabase"; metabase.env is written
-# next to this file from .env. Keep names and image tags in sync with the quadlets.
+# next to this file from .env. Keep container, volume and network names unchanged (backups and migrate.sh use them).
 name: metabase
 
 services:

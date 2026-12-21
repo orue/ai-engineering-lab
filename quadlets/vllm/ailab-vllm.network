@@ -1,7 +1,0 @@
-# Managed by ai-engineering-lab: ailab-vllm.network
-[Network]
-NetworkName=ailab-vllm
-Driver=bridge
-
-[Install]
-WantedBy=default.target

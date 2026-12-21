@@ -14,7 +14,6 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-QUADLET_DIR="$HOME/.config/containers/systemd"
 
 source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 
@@ -28,6 +27,9 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
+
+# A conf that still records Podman: stop before the release upgrade starts.
+refuse_podman_record
 
 RELEASE_UPGRADES="/etc/update-manager/release-upgrades"
 MIN_FREE_GB=5
@@ -47,18 +49,10 @@ installed_stacks() {
 }
 
 stop_stacks() {
-    local stack svc
-    local -a svcs
+    local stack
     for stack in "$@"; do
         echo "  Stopping ${STACK_NAMES[$stack]}..."
-        if is_docker; then
-            compose_cmd "$stack" stop >/dev/null 2>&1 || true
-        else
-            IFS=',' read -ra svcs <<< "${STACK_SERVICES[$stack]}"
-            for svc in "${svcs[@]}"; do
-                systemctl --user stop "$svc" 2>/dev/null || true
-            done
-        fi
+        compose_cmd "$stack" stop >/dev/null 2>&1 || true
     done
 }
 
@@ -92,25 +86,21 @@ finish_upgrade() {
     echo
 
     # do-release-upgrade disables third-party sources (Docker's included).
-    if runtime_chosen && runtime_installed docker; then
+    if runtime_chosen && runtime_installed; then
         echo -e "${CYAN}Re-enabling Docker's apt repository...${NC}"
         write_docker_apt_source
         echo
     fi
 
-    if ! runtime_chosen; then
-        :   # no runtime set up for this project; nothing to update
-    else
-        local rt
-        for rt in podman docker; do
-            runtime_installed "$rt" || continue
-            echo -e "${CYAN}Updating $(runtime_name "$rt")...${NC}"
-            "$SCRIPT_DIR/update-runtime.sh" --runtime "$rt" --update --yes \
-                || ui_warning "$(runtime_name "$rt") update reported a problem — check above"
+    # With no runtime set up for this project there is nothing to update.
+    if runtime_chosen; then
+        if runtime_installed; then
+            echo -e "${CYAN}Updating Docker...${NC}"
+            "$SCRIPT_DIR/update-runtime.sh" --update --yes \
+                || ui_warning "Docker update reported a problem — check above"
             echo
-        done
-        if ! runtime_installed "$AI_ENGINEERING_LAB_RUNTIME"; then
-            ui_warning "$(runtime_name "$AI_ENGINEERING_LAB_RUNTIME") (the active runtime) is no longer installed — reinstall it with ./scripts/setup-${AI_ENGINEERING_LAB_RUNTIME}.sh"
+        else
+            ui_warning "Docker is no longer installed — reinstall it with ./scripts/setup-docker.sh"
         fi
     fi
 

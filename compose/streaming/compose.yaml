@@ -1,7 +1,6 @@
-# Streaming (Kafka + Debezium) — Docker Compose equivalent of
-# quadlets/streaming/. Deployed by scripts/install-streaming.sh as project
+# Streaming (Kafka + Debezium) — Docker Compose stack. Deployed by scripts/install-streaming.sh as project
 # "streaming"; kafka.env and kafka-ui.env are written next to this file from
-# .env. Keep names and image tags in sync with the quadlets.
+# .env. Keep container, volume and network names unchanged (backups and migrate.sh use them).
 # cspell:words OQGD ZIEAR kafbat BOOTSTRAPSERVERS KAFKACONNECT
 name: streaming
 

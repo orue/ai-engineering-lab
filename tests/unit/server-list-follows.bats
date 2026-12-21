@@ -505,6 +505,9 @@ PICK=-1
 stack_installed() { [ "$1" = postgres ]; }
 pick() { if [ "$1" = "Remove which stack?" ]; then PICK=0; else PICK=$HOW; fi; }
 ui_confirm() { return 0; }
+# The menu runs removals on the lab own Docker (lab-socket.bats covers that);
+# here the removal steps are stubs.
+on_lab_docker() { "$@"; }
 run_step() { "$@" && STEP_RC=0 || STEP_RC=$?; }
 remove_stack_keep_data() { echo "kept data of $1"; }
 destroy_stack() { echo "destroyed $1"; return "${DESTROY_RC:-0}"; }
@@ -631,11 +634,14 @@ destroy_setup() {
 
 # ── servers.sh fix ────────────────────────────────────────────
 
-# alpha_runs <unit>... — a Podman server whose systemd has exactly these units running.
+# alpha_runs <unit>... — a Docker server whose containers are exactly these services, running.
 alpha_runs() {
-    use_runtime podman
-    printf '%s\n' "$@" > "$HOME/units"
-    stub systemctl 'case "${2:-}" in is-active|is-enabled) grep -qx -- "${3:-}" "$HOME/units" ;; esac'
+    rootless_docker_host
+    printf '%s\n' "${@%.service}" > "$HOME/units"
+    fake_runtime docker "" 'case "$1 $2" in
+    "container inspect") grep -qx -- "${@: -1}" "$HOME/units" && echo running ;;
+    "ps -a") while read -r c; do printf "%s\trunning\n" "$c"; done < "$HOME/units" ;;
+esac'
 }
 POSTGRES_UNITS=(ailab-postgres.service ailab-pgadmin.service)
 

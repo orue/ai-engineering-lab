@@ -78,32 +78,6 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           npm run build
 
-      # The generator that turns quadlets into systemd units on a server. The
-      # runner's Podman may be older than a server's.
-      - name: Install Podman if the runner lacks it
-        if: ${{ !cancelled() }}
-        run: |
-          if [ ! -x /usr/libexec/podman/quadlet ]; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends podman
-          fi
-          podman --version
-
-      # A check that can't fail proves nothing, so show it rejects a bad file.
-      - name: Reject a broken quadlet
-        if: ${{ !cancelled() }}
-        run: |
-          bad=$(mktemp -d)
-          printf '[Container]\nImage=docker.io/library/alpine:latest\nNotAKey=1\n' > "$bad/broken.container"
-          if ./tests/check-quadlets.sh "$bad"; then
-            echo "The check accepted a broken quadlet." >&2
-            exit 1
-          fi
-
-      - name: Quadlet files
-        if: ${{ !cancelled() }}
-        run: ./tests/check-quadlets.sh
-
   # Its own job: the slowest check, so it runs in parallel with the others.
   tests:
     name: Unit tests

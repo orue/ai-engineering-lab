@@ -27,8 +27,9 @@ STACK_GPU["mlflow"]=none
 # Install
 STACK_DESCRIPTIONS["mlflow"]="Experiment tracking and a model registry"
 STACK_SERVICES["mlflow"]="ailab-mlflow.service"
-STACK_QUADLETS["mlflow"]="ailab-mlflow.container,ailab-mlflow-data.volume,ailab-mlflow.network"
 STACK_VOLUMES["mlflow"]="ailab-mlflow-data"
+# Networks the stack owns (its compose files' non-external "name:" values; never ailab-net).
+STACK_NETWORKS["mlflow"]="ailab-mlflow"
 STACK_IMAGES["mlflow"]="localhost/ailab-mlflow:3.18.1"
 STACK_SCRIPTS["mlflow"]="install-mlflow.sh"
 STACK_CONFIG_FILES["mlflow"]="mlflow.env"
@@ -47,7 +48,7 @@ CROSS_CALLS+=("mlflow postgres 5432" "mlflow object-storage 3900" "jupyter mlflo
 
 # mlflow.env, in <dir>: what the container reads, made from .env on every
 # install and update (the shipped file is an empty template). Edit .env, not
-# this file. Read by the runtimes as an environment file, never sourced.
+# this file. Read by Docker as an environment file, never sourced.
 write_mlflow_env() {
     local f="$1/mlflow.env" g=get_env_value pg style hosts name extra
     env_has MLFLOW_DB_PASSWORD || { : > "$f"; return 0; }  # not set up yet: install-mlflow.sh does it

@@ -6,33 +6,33 @@ Verified means it was installed and used on a real server. Unit tests and CI don
 
 ## Stacks
 
-| Stack | Docker (rootful) | Podman |
-|---|---|---|
-| [PostgreSQL + pgAdmin](../stacks/postgres.md) | PostgreSQL verified; pgAdmin not | Not verified |
-| [Object storage](../stacks/object-storage.md) | Verified | Not verified (includes the Garage health-check fix) |
-| [LLM gateway](../stacks/llm.md) | Verified | Not verified |
-| [JupyterLab](../stacks/jupyter.md) | Verified | Not verified |
-| [Dashboard](../stacks/dashboard.md) | Not verified since the rewrite | Verified, with several servers |
-| [Langfuse](../stacks/langfuse.md) | Not verified | Not verified |
-| [Pipelines](../stacks/pipelines.md) | Not verified | Not verified |
-| [Monitoring](../stacks/monitoring.md) | Not verified | Not verified |
-| [Monitoring agent](../stacks/monitoring-agent.md) | Not verified | Not verified |
-| [Metabase](../stacks/metabase.md) | Not verified | Not verified |
-| [n8n](../stacks/n8n.md) | Not verified | Not verified |
-| [Open WebUI](../stacks/open-webui.md) | Not verified | Not verified |
-| [Qdrant](../stacks/qdrant.md) | Not verified | Not verified |
-| [MongoDB](../stacks/mongodb.md) | Not verified | Not verified |
-| [Streaming](../stacks/streaming.md) | Not verified | Not verified |
-| [MLflow](../stacks/mlflow.md) | Not verified | Not verified |
-| [Forgejo](../stacks/forgejo.md) | Not verified | Not verified |
-| [Lakehouse](../stacks/lakehouse.md) | Not verified | Not verified |
-| [vLLM](../stacks/vllm.md) | Not verified | Not verified |
-| [ZenML](../stacks/zenml.md) | Not verified | Not verified |
+| Stack | Docker (rootful) |
+|---|---|
+| [PostgreSQL + pgAdmin](../stacks/postgres.md) | PostgreSQL verified; pgAdmin not |
+| [Object storage](../stacks/object-storage.md) | Verified |
+| [LLM gateway](../stacks/llm.md) | Verified |
+| [JupyterLab](../stacks/jupyter.md) | Verified |
+| [Dashboard](../stacks/dashboard.md) | Not verified since the rewrite |
+| [Langfuse](../stacks/langfuse.md) | Not verified |
+| [Pipelines](../stacks/pipelines.md) | Not verified |
+| [Monitoring](../stacks/monitoring.md) | Not verified |
+| [Monitoring agent](../stacks/monitoring-agent.md) | Not verified |
+| [Metabase](../stacks/metabase.md) | Not verified |
+| [n8n](../stacks/n8n.md) | Not verified |
+| [Open WebUI](../stacks/open-webui.md) | Not verified |
+| [Qdrant](../stacks/qdrant.md) | Not verified |
+| [MongoDB](../stacks/mongodb.md) | Not verified |
+| [Streaming](../stacks/streaming.md) | Not verified |
+| [MLflow](../stacks/mlflow.md) | Not verified |
+| [Forgejo](../stacks/forgejo.md) | Not verified |
+| [Lakehouse](../stacks/lakehouse.md) | Not verified |
+| [vLLM](../stacks/vllm.md) | Not verified |
+| [ZenML](../stacks/zenml.md) | Not verified |
 
 ## Features
 
-Not verified: rootless Docker, arm64, NVIDIA GPU, backup and restore, multi-server, switching runtimes, the starter pipeline, external S3 providers.
+Not verified: rootless Docker, arm64, NVIDIA GPU, backup and restore, multi-server, the starter pipeline, external S3 providers.
 
 ## Help verify
 
-If a stack works or fails for you, open an issue with your runtime, Ubuntu version, CPU architecture and RAM. For a failure, add `docker logs <container>` (Docker) or `journalctl --user -xeu <service>` (Podman).
+If a stack works or fails for you, open an issue with your runtime, Ubuntu version, CPU architecture and RAM. For a failure, add `docker logs <container>`.

@@ -4,7 +4,6 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-QUADLET_DIR="$HOME/.config/containers/systemd"
 
 source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 # With an external provider there is nothing to install: check the access.
@@ -55,7 +54,7 @@ garage() { engine exec ailab-garage /garage "$@"; }
 
 echo "Waiting for Garage..."
 if ! wait_for_container ailab-garage 90; then
-    ui_error "Garage isn't healthy. Check: ${AI_ENGINEERING_LAB_RUNTIME} logs / journalctl --user -xeu ailab-garage"
+    ui_error "Garage isn't healthy. Check: docker logs ailab-garage"
     exit 1
 fi
 

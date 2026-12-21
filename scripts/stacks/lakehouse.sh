@@ -30,11 +30,12 @@ STACK_GPU["lakehouse"]=none
 # Install
 STACK_DESCRIPTIONS["lakehouse"]="Iceberg tables in object storage: Lakekeeper catalog, Trino SQL and Spark"
 STACK_SERVICES["lakehouse"]="ailab-lakekeeper.service,ailab-trino.service,ailab-spark.service"
-STACK_QUADLETS["lakehouse"]="ailab-lakekeeper.container,ailab-lakekeeper-migrate.container,ailab-trino.container,ailab-spark.container,ailab-trino-data.volume,ailab-spark-jars.volume,ailab-lakehouse.network"
 # Runs Lakekeeper's database migration before every start of Lakekeeper, then
 # exits. Not a service: health and the menu would show it as stopped.
 STACK_OPTIONAL_CONTAINERS["lakehouse"]="ailab-lakekeeper-migrate"
 STACK_VOLUMES["lakehouse"]="ailab-trino-data,ailab-spark-jars"
+# Networks the stack owns (its compose files' non-external "name:" values; never ailab-net).
+STACK_NETWORKS["lakehouse"]="ailab-lakehouse"
 STACK_IMAGES["lakehouse"]="quay.io/lakekeeper/catalog:v0.15.3,docker.io/trinodb/trino:484,docker.io/library/spark:4.1.4-scala2.13-java21-python3-ubuntu"
 STACK_SCRIPTS["lakehouse"]="install-lakehouse.sh"
 STACK_CONFIG_FILES["lakehouse"]="lakekeeper.env,lakehouse-s3.env,lakehouse-trino.properties,lakehouse-spark.conf"
@@ -68,7 +69,7 @@ LAKEHOUSE_SPARK_JARS=(
 
 # lakekeeper.env and lakehouse-s3.env, in <dir>: the settings made from .env on
 # every install and update (the shipped files are empty templates). Read by
-# the runtimes as environment files, never sourced, and never mounted, so
+# Docker as environment files, never sourced, and never mounted, so
 # they stay private to the lab user.
 #   lakekeeper.env     Lakekeeper's database and the key it encrypts the
 #                      warehouse's S3 key with

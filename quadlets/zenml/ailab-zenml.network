@@ -1,7 +1,0 @@
-# Managed by ai-engineering-lab: ailab-zenml.network
-[Network]
-NetworkName=ailab-zenml
-Driver=bridge
-
-[Install]
-WantedBy=default.target

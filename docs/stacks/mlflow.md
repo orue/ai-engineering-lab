@@ -92,7 +92,7 @@ Delete everything removes the container and volume, not the `mlflow` database or
 
 | Problem | Fix |
 |---|---|
-| "MLflow isn't healthy yet" | `docker logs ailab-mlflow` or `journalctl --user -u ailab-mlflow.service` |
+| "MLflow isn't healthy yet" | `docker logs ailab-mlflow` |
 | "PostgreSQL isn't running" | Install and start it |
 | "Object storage isn't set up" | Install object storage first |
 | "Invalid Host header" in the browser | Add the name you use to `MLFLOW_ALLOWED_HOSTS` (see How it fits) |

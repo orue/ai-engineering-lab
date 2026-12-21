@@ -14,9 +14,9 @@ Learning this? Read top to bottom. Know the tool already? Go to [How it fits](#h
 | Depends on | nothing |
 | Needed by | JupyterLab, Langfuse |
 | Cloud equivalent | S3 |
-| Verified | Docker yes. Podman no (including the health-check fix in 53d2b20). External providers no |
+| Verified | Docker yes. External providers no |
 
-Commands use `docker`. On Podman, use `podman`.
+Commands use `docker`. Rootful Docker may need `sudo`.
 
 ## Install
 

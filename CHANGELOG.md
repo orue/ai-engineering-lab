@@ -6,6 +6,18 @@ Notable changes to this project. The version is in `VERSION`.
 
 The entries under **Breaking** are the latest and override older ones below them.
 
+### Breaking: Podman is removed, Docker only
+
+- Docker Compose, rootful or rootless, is the only container runtime. Podman, Quadlets and `quadlets/` are gone, and so are `setup-podman.sh`, `switch-runtime.sh`, `runtime-status.sh`, `tests/check-quadlets.sh` and every `--runtime` option. There is no active and inactive runtime any more: nothing is switched, parked, put to sleep or woken.
+- The menu's Container runtime section is now **Set up Docker** (before a runtime is recorded, or when Docker is missing), **Check / repair runtime**, **Update runtime packages** and **Remove runtime**. The header shows only Docker. **Install Podman**, **Switch active runtime**, **Roll back unfinished switch**, **Make the other runtime active** and **Runtime status** are gone.
+- `STACK_QUADLETS` and `STACK_RUNTIMES` are no longer catalog fields: remove them from stack files in `scripts/stacks/`. New `STACK_NETWORKS` lists the networks a stack owns, so destroy, reset and the leftovers scan find them.
+- Images are no longer updated automatically (`podman auto-update` is gone, and docs/AUTO-UPDATE.md with it). Run `./scripts/update.sh` to pull the pinned versions and `./scripts/upgrade.sh` for the newest.
+- After a reboot Docker restarts the containers by their restart policy; there is no ordering between stacks.
+- Safety: `reset.sh` and `uninstall-runtime.sh` refuse to remove or prune when the docker command talks to Podman (a leftover `DOCKER_HOST` or a socket that links to Podman's), and `migrate.sh` refuses a destination that doesn't run Docker or whose Docker doesn't answer, before stopping anything.
+- Safety: the scripts that delete (`reset.sh`, `uninstall-runtime.sh`, `destroy.sh`, `start-fresh.sh`, `restore.sh`, `migrate.sh`, the menu's "Remove a stack") and `backup.sh` use this server's own Docker and ignore a foreign `DOCKER_HOST`, docker context or `DOCKER_TLS*` setting (`ssh://`, `tcp://`, `docker context use`), saying so. They also refuse an answer that isn't confirmed to come from Docker (an `Engine` component; not Podman, not a failing `docker version`), `uninstall-runtime.sh` only acts when Docker itself is installed, and `migrate.sh` refuses a destination whose repo is too old to check this.
+- `.env` and `.ai-engineering-lab.conf` stay in `~/.config/containers/systemd/` on existing servers, despite the name.
+- **A server that runs Podman:** a conf with `RUNTIME=podman` is refused ("Podman is no longer supported") and the scripts that act on stacks or Docker, or upgrade the OS, stop. Move it to Docker with the old scripts at commit `eb1a132` (back up first; untested on a server), then pull this version and run `./scripts/update.sh`. A server that already runs Docker needs nothing. The steps are in [docs/CONTAINER-RUNTIME.md](docs/CONTAINER-RUNTIME.md#servers-that-ran-podman).
+
 ### Breaking: no tiers, no recommendations
 
 - Tier 1, Tier 2 and Optional are gone, and so is **Tier 1 lite**. No stack is recommended or pre-selected in any mode: **Install a stack** and **Install all stacks** list every stack as **Fits on this server**, **Over capacity** or **Not supported here**, judged one by one against the RAM, CPU and disk this server has left, and warn before an install that would exceed it.

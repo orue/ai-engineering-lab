@@ -130,7 +130,7 @@ Delete everything removes the container and volume, not the bucket or its conten
 
 | Problem | Fix |
 |---|---|
-| "ZenML isn't healthy yet" | `docker logs ailab-zenml` or `journalctl --user -u ailab-zenml.service` |
+| "ZenML isn't healthy yet" | `docker logs ailab-zenml` |
 | "ZenML's server image is published for x86_64 only" | No arm64 image exists. Use an x86_64 server |
 | "ZENML_SECRETS_KEY is missing from .env" | Put it back from a backup of `.env` |
 | The login link doesn't open | Change `ailab-zenml:8080` in it to `<server>:8237` |

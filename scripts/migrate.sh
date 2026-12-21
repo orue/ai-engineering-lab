@@ -4,7 +4,6 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-QUADLET_DIR="$HOME/.config/containers/systemd"
 
 source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 
@@ -53,7 +52,7 @@ check_migrate_prerequisites() {
     fi
 
     # container runtime
-    if runtime_chosen && runtime_installed "$AI_ENGINEERING_LAB_RUNTIME"; then
+    if runtime_chosen && runtime_installed; then
         echo -e "  ${GREEN}✓${NC} $(runtime_label)"
     else
         echo -e "  ${RED}✗${NC} $(runtime_problem | head -1)"
@@ -193,6 +192,55 @@ verify_ssh() {
     echo
 }
 
+# The destination must run Docker the SSH user can reach. The remote commands run
+# without a terminal, so "needs-sudo" (rootful Docker, user not in the docker group)
+# can't work either: sudo has nobody to ask for a password.
+verify_destination_runtime() {
+    local probe line status="" rt_name="" ps_out ps_cmd ps_rc
+    echo -e "Checking Docker on ${CYAN}${DEST_SERVER_NAME}${NC}..."
+    if ! probe=$(server_ssh "$DEST_SERVER_NAME" "cd '${REMOTE_PROJECT_DIR}' && ./scripts/servers.sh --probe" </dev/null 2>/dev/null); then
+        ui_error "Cannot check the container runtime on ${DEST_SERVER_NAME}."
+        echo "    Update the repository there (git pull), then try again. Nothing was stopped."
+        exit 1
+    fi
+    while IFS= read -r line; do
+        case "$line" in
+            "runtime "*) read -r _ status rt_name _ <<< "$line" ;;
+        esac
+    done <<< "$probe"
+    if [ "$status" != "ok" ]; then
+        ui_error "Docker isn't ready on ${DEST_SERVER_NAME} (runtime status: ${status:-unknown})."
+        echo "    Set it up there (./scripts/setup-docker.sh), then try again. Nothing was stopped."
+        exit 1
+    fi
+    if [ "$rt_name" != "docker" ]; then
+        ui_error "${DEST_SERVER_NAME} doesn't run Docker (it runs: ${rt_name:-unknown})."
+        echo "    Update the repository there (git pull) and move it to Docker, then try again. Nothing was stopped."
+        exit 1
+    fi
+    # "ok" only says the socket exists; ask the daemon.
+    # The destination's own Docker, confirmed, whatever its login shell sets.
+    # A repo older than this check lacks the functions: refuse (exit 42).
+    ps_cmd="cd '${REMOTE_PROJECT_DIR}' && source scripts/lib-ai-engineering-lab.sh >/dev/null"
+    ps_cmd+=" && { declare -F use_lab_docker_endpoint >/dev/null && declare -F engine_identity_problem >/dev/null || exit 42; }"
+    ps_cmd+=" && use_lab_docker_endpoint && require_reachable_runtime && engine ps -q"
+    # bash -c: the remote login shell may be sh, which has no `source`.
+    ps_rc=0
+    ps_out=$(server_ssh "$DEST_SERVER_NAME" "bash -c $(printf '%q' "$ps_cmd")" </dev/null 2>&1) || ps_rc=$?
+    if [ "$ps_rc" -eq 42 ]; then
+        ui_error "The repository on ${DEST_SERVER_NAME} is too old to check its Docker safely."
+        echo "    Update that server first (git pull there), then try again. Nothing was stopped."
+        exit 1
+    elif [ "$ps_rc" -ne 0 ]; then
+        ui_error "Docker on ${DEST_SERVER_NAME} doesn't answer, or isn't confirmed to be Docker."
+        [ -n "$ps_out" ] && echo "    ${ps_out##*$'\n'}"
+        echo "    Nothing was stopped."
+        exit 1
+    fi
+    echo -e "  ${GREEN}✓${NC} Docker is ready on ${DEST_SERVER_NAME}"
+    echo
+}
+
 # --- Confirmation ---
 
 confirm_migration() {
@@ -242,8 +290,8 @@ transfer_volumes() {
     IFS=',' read -ra volumes <<< "${STACK_VOLUMES[$SELECTED_STACK]:-}"
 
     # Stream each volume as a tar archive through helper containers on both
-    # ends. The destination runs its own lib-ai-engineering-lab.sh, so it uses whichever
-    # runtime it has — a Podman source can migrate to a Docker destination.
+    # ends. The destination runs its own lib-ai-engineering-lab.sh, so it uses its own
+    # Docker setup (rootful or rootless).
     # (A rootful Docker destination needs the SSH user in the docker group.)
     for vol in "${volumes[@]}"; do
         if ! engine volume inspect "$vol" &>/dev/null; then
@@ -252,6 +300,7 @@ transfer_volumes() {
         fi
 
         local remote_cmd="cd '${REMOTE_PROJECT_DIR}' && source scripts/lib-ai-engineering-lab.sh >/dev/null"
+        remote_cmd+=" && use_lab_docker_endpoint >/dev/null && require_reachable_runtime"
         remote_cmd+=" && { engine volume inspect '$vol' >/dev/null 2>&1 || engine volume create '$vol' >/dev/null; }"
         remote_cmd+=" && engine run --rm -i -v '$vol:/data' \"\$HELPER_IMAGE\" tar xzf - -C /data"
 
@@ -273,8 +322,11 @@ install_on_destination() {
 
     local install_script="${STACK_SCRIPTS[$SELECTED_STACK]}"
 
-    # shellcheck disable=SC2029  # expanded locally on purpose
-    ssh "$SSH_TARGET" "cd '${REMOTE_PROJECT_DIR}' && ./scripts/${install_script}"
+    # Pinned to the destination's own Docker, like the transfer.
+    local remote_cmd="cd '${REMOTE_PROJECT_DIR}' && source scripts/lib-ai-engineering-lab.sh >/dev/null"
+    remote_cmd+=" && use_lab_docker_endpoint >/dev/null && require_reachable_runtime && ./scripts/${install_script}"
+    # shellcheck disable=SC2029  # remote_cmd is built locally and quoted with %q
+    ssh "$SSH_TARGET" "bash -c $(printf '%q' "$remote_cmd")"
 
     echo -e "  ${GREEN}Stack installed on ${DEST_SERVER_NAME}.${NC}"
     echo
@@ -302,10 +354,14 @@ update_configs() {
 # --- Main ---
 
 exit_if_no_runtime "migrate"
+# The source too: this server's own Docker, confirmed, before anything stops.
+use_lab_docker_endpoint
+require_reachable_runtime
 check_migrate_prerequisites
 select_stack
 select_destination
 verify_ssh
+verify_destination_runtime
 confirm_migration
 
 stop_source_stack

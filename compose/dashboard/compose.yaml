@@ -1,4 +1,4 @@
-# Dashboard — Docker Compose equivalent of quadlets/dashboard/.
+# Dashboard — Docker Compose stack.
 # The site is in the image (images/dashboard/); the lab's JSON files are written
 # into ailab-dashboard-app by its scripts. No runtime socket is mounted.
 name: dashboard

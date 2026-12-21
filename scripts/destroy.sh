@@ -2,7 +2,7 @@
 # destroy.sh — Remove stacks and their data: containers, volumes, networks,
 # images and definitions. Pick one installed stack, or all installed ones; data
 # kept for a stack that isn't installed ("Remove a stack" → Keep data) stays.
-# It asks before removing anything. The active runtime has to answer, so a
+# It asks before removing anything. Docker has to answer, so a
 # stack is never taken for not installed because it couldn't be queried. Exits
 # 1 when something couldn't be removed.
 #
@@ -10,14 +10,12 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck disable=SC2034  # read by destroy_stack in lib-ai-engineering-lab.sh
-QUADLET_DIR="$HOME/.config/containers/systemd"
-
 source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 
 ui_header "AI-LAB — Destroy"
 
 exit_if_no_runtime "destroy"
+use_lab_docker_endpoint   # this server's own Docker, never a foreign DOCKER_HOST or context
 require_reachable_runtime
 
 # Stack data is defined in lib-ai-engineering-lab.sh (single source of truth)

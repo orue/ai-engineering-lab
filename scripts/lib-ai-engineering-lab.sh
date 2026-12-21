@@ -6,8 +6,10 @@
 
 AI_ENGINEERING_LAB_CONF="${AI_ENGINEERING_LAB_CONF:-$HOME/.config/containers/systemd/.ai-engineering-lab.conf}"
 
-# .env and .ai-engineering-lab.conf live in the Podman quadlet dir for historical reasons.
-# Docker reuses the same files (symlinked into each compose project dir).
+# .env and .ai-engineering-lab.conf live in ~/.config/containers/systemd. The
+# folder is kept for existing servers, which set it up when the project ran on
+# Podman; moving the files would break them. Docker compose projects get the
+# same files as symlinks.
 AI_ENGINEERING_LAB_SETTINGS_DIR="$HOME/.config/containers/systemd"
 AI_ENGINEERING_LAB_ENV_FILE="$AI_ENGINEERING_LAB_SETTINGS_DIR/.env"
 
@@ -23,7 +25,7 @@ COMPOSE_DEPLOY_DIR="${COMPOSE_DEPLOY_DIR:-$HOME/.config/ai-engineering-lab/compo
 AI_ENGINEERING_LAB_IMAGE_PINS="${AI_ENGINEERING_LAB_IMAGE_PINS:-$HOME/.config/ai-engineering-lab/image-pins}"
 
 # Which server runs which stack, the same on every server (see "Server
-# registry" below). Outside ~/.config/containers, which a Podman removal deletes.
+# registry" below).
 AI_ENGINEERING_LAB_SERVERS="${AI_ENGINEERING_LAB_SERVERS:-$HOME/.config/ai-engineering-lab/servers}"
 
 # The repo this library belongs to.
@@ -104,7 +106,7 @@ fi
 STACK_ORDER=("postgres" "object-storage" "llm" "jupyter" "langfuse" "pipelines" "dashboard" "monitoring" "monitoring-agent")
 
 # Containers a stack deploys only in some setups (an NVIDIA GPU): they are in
-# STACK_QUADLETS and the compose.gpu.yaml, not in STACK_SERVICES or STACK_IMAGES.
+# the compose.gpu.yaml, not in STACK_SERVICES or STACK_IMAGES.
 declare -A STACK_OPTIONAL_CONTAINERS=([monitoring-agent]="ailab-gpu-exporter")
 
 # Stacks that run on every server that has one of the lab's stacks, not on one
@@ -158,18 +160,6 @@ declare -A STACK_SERVICES=(
     [monitoring-agent]="ailab-node-exporter.service,ailab-cadvisor.service,ailab-alloy.service"
 )
 
-declare -A STACK_QUADLETS=(
-    [postgres]="ailab-postgres.container,ailab-pgadmin.container,ailab-postgres-data.volume,ailab-pgadmin-data.volume,ailab-postgres.network"
-    [object-storage]="ailab-garage.container,ailab-garage-data.volume,ailab-garage-meta.volume,ailab-object-storage.network"
-    [llm]="ailab-ollama.container,ailab-litellm.container,ailab-ollama-data.volume,ailab-llm.network"
-    [jupyter]="ailab-jupyter.container,ailab-jupyter-work.volume,ailab-jupyter.network"
-    [langfuse]="ailab-clickhouse.container,ailab-valkey.container,ailab-langfuse-worker.container,ailab-langfuse-web.container,ailab-clickhouse-data.volume,ailab-valkey-data.volume,ailab-langfuse.network"
-    [pipelines]="ailab-airflow-api.container,ailab-airflow-scheduler.container,ailab-airflow-dag-processor.container,ailab-airflow-triggerer.container,ailab-airflow-dags.volume,ailab-airflow-logs.volume,ailab-pipelines.network"
-    [dashboard]="ailab-dashboard.container,ailab-dashboard-app.volume,ailab-dashboard.network"
-    [monitoring]="ailab-prometheus.container,ailab-loki.container,ailab-grafana.container,ailab-prometheus-data.volume,ailab-loki-data.volume,ailab-grafana-data.volume,ailab-monitoring.network"
-    [monitoring-agent]="ailab-node-exporter.container,ailab-cadvisor.container,ailab-alloy.container,ailab-gpu-exporter.container,ailab-alloy-data.volume,ailab-agent.network"
-)
-
 declare -A STACK_VOLUMES=(
     [postgres]="ailab-postgres-data,ailab-pgadmin-data"
     [object-storage]="ailab-garage-data,ailab-garage-meta"
@@ -180,6 +170,22 @@ declare -A STACK_VOLUMES=(
     [dashboard]="ailab-dashboard-app"
     [monitoring]="ailab-prometheus-data,ailab-loki-data,ailab-grafana-data"
     [monitoring-agent]="ailab-alloy-data"
+)
+
+# Networks the stack itself owns: the non-external "name:" values in its
+# compose files, in file order (the shared ailab-net belongs to no stack and is
+# never listed). Empty when the stack owns none. destroy_stack, reset.sh and
+# the leftovers scan find a stack's networks here.
+declare -A STACK_NETWORKS=(
+    [postgres]="ailab-postgres"
+    [object-storage]="ailab-object-storage"
+    [llm]="ailab-llm"
+    [jupyter]="ailab-jupyter"
+    [langfuse]="ailab-langfuse"
+    [pipelines]="ailab-pipelines"
+    [dashboard]="ailab-dashboard"
+    [monitoring]="ailab-monitoring"
+    [monitoring-agent]="ailab-agent"
 )
 
 declare -A STACK_IMAGES=(
@@ -194,10 +200,9 @@ declare -A STACK_IMAGES=(
     [monitoring-agent]="quay.io/prometheus/node-exporter:v1.13.1,ghcr.io/google/cadvisor:v0.61.1,docker.io/grafana/alloy:v1.22.0"
 )
 
-# Config files an install script copies into ~/.config/containers/systemd/
-# (beyond the quadlets themselves). Removed by destroy_stack. Stacks that seed
-# their config into a volume instead (dashboard) have no entry
-# here.
+# Config files an install script copies into the stack's compose folder.
+# Removed by destroy_stack. Stacks that seed their config into a volume
+# instead (dashboard) have no entry here.
 declare -A STACK_CONFIG_FILES=(
     [postgres]="pgadmin-servers.json"
     [object-storage]="garage.toml"
@@ -209,8 +214,8 @@ declare -A STACK_CONFIG_FILES=(
     [monitoring-agent]="config.alloy"
 )
 
-# Helper images pulled by install scripts (not by any quadlet) for one-shot
-# volume seeding. Removed by reset.sh.
+# Helper images pulled by install scripts (not by any compose file) for
+# one-shot volume seeding. Removed by reset.sh.
 # rclone checks an external S3 provider (lib-s3.sh).
 RCLONE_IMAGE="docker.io/rclone/rclone:1.76.0"
 HELPER_IMAGES=("docker.io/library/alpine:3.24.4" "$RCLONE_IMAGE"
@@ -435,9 +440,6 @@ declare -A SERVICE_UFW_PORTS=(
 # server list opens them to the other server's address only (lib-placement.sh).
 SERVICE_UFW_EXEMPT=(ailab-prometheus.service ailab-loki.service ailab-node-exporter.service ailab-cadvisor.service)
 
-# Which runtimes a stack works on, "podman,docker" when unset (stack_supports).
-declare -A STACK_RUNTIMES=()
-
 # ──────────────────────────────────────────────────────────────
 # Stack files — scripts/stacks/<stack>.sh, one per stack that isn't above.
 # Each sets its own keys in the arrays above and in lib-recommend.sh
@@ -583,7 +585,7 @@ host_ram_mb() {
 declare -A SVC_STATE=()   # unit -> running | stopped | failed (absent = not installed)
 STATES_KNOWN=true         # false when the runtime can't be queried right now
 STATES_REASON=""          # why, when STATES_KNOWN=false
-RT_STATUS=""              # runtime_status of the active runtime
+RT_STATUS=""              # runtime_status of the recorded runtime
 
 all_service_units() {
     local stack svc
@@ -594,9 +596,9 @@ all_service_units() {
     done
 }
 
-# States come from the runtime itself (systemctl for Podman's quadlet
-# units, `docker ps` for Docker), never from stored config. When the query
-# can't run, states are marked unknown instead of "nothing installed".
+# States come from the runtime itself (`docker ps`), never from stored
+# config. When the query can't run, states are marked unknown instead of
+# "nothing installed".
 # Usage: refresh_states [--no-sudo]
 # --no-sudo leaves states unknown rather than prompting for a password.
 refresh_states() {
@@ -610,7 +612,11 @@ refresh_states() {
             return 0 ;;
         missing)
             STATES_KNOWN=false
-            STATES_REASON="$(runtime_name "$AI_ENGINEERING_LAB_RUNTIME") (the active runtime) isn't installed"
+            STATES_REASON="Docker (the recorded runtime) isn't installed"
+            return 0 ;;
+        unsupported)
+            STATES_KNOWN=false
+            STATES_REASON="Podman is no longer supported"
             return 0 ;;
         needs-sudo)
             if [ "${1:-}" = "--no-sudo" ]; then
@@ -629,70 +635,35 @@ refresh_states() {
     esac
 
     local out
-    if is_docker; then
-        if ! out=$(engine ps -a --format '{{.Names}}	{{.State}}' 2>/dev/null); then
-            STATES_KNOWN=false
-            STATES_REASON="\`docker ps\` failed"
-            return 0
-        fi
-        local name state
-        while IFS=$'\t' read -r name state; do
-            [ -n "$name" ] || continue
-            case "$state" in
-                running) SVC_STATE["$name.service"]=running ;;
-                restarting|dead) SVC_STATE["$name.service"]=failed ;;
-                *) SVC_STATE["$name.service"]=stopped ;;
-            esac
-        done <<< "$out"
-    else
-        local -a units
-        mapfile -t units < <(all_service_units)
-        if ! out=$(systemctl --user show -p Id,LoadState,ActiveState "${units[@]}" 2>/dev/null); then
-            STATES_KNOWN=false
-            STATES_REASON="\`systemctl --user\` failed"
-            return 0
-        fi
-        local key val id="" load="" active=""
-        while IFS='=' read -r key val; do
-            case "$key" in
-                Id) id="$val" ;;
-                LoadState) load="$val" ;;
-                ActiveState) active="$val" ;;
-                "")
-                    if [ -n "$id" ] && [ "$load" = "loaded" ]; then
-                        case "$active" in
-                            active|reloading|activating) SVC_STATE["$id"]=running ;;
-                            failed) SVC_STATE["$id"]=failed ;;
-                            *) SVC_STATE["$id"]=stopped ;;
-                        esac
-                    fi
-                    id="" load="" active=""
-                    ;;
-            esac
-        done <<< "$out"$'\n'
+    if ! out=$(engine ps -a --format '{{.Names}}	{{.State}}' 2>/dev/null); then
+        STATES_KNOWN=false
+        STATES_REASON="\`docker ps\` failed"
+        return 0
     fi
+    local name state
+    while IFS=$'\t' read -r name state; do
+        [ -n "$name" ] || continue
+        case "$state" in
+            running) SVC_STATE["$name.service"]=running ;;
+            restarting|dead) SVC_STATE["$name.service"]=failed ;;
+            *) SVC_STATE["$name.service"]=stopped ;;
+        esac
+    done <<< "$out"
 }
 
 # ──────────────────────────────────────────────────────────────
-# Container runtime (podman | docker)
+# Container runtime (Docker)
 #
-# Podman and Docker can both be installed; exactly one is the *active*
-# runtime, recorded as RUNTIME= in .ai-engineering-lab.conf. The first setup script to
-# run records it (record_runtime_setup); installing the second runtime leaves
-# it alone. Only switch-runtime.sh changes it afterwards (set_active_runtime).
-# That record is the only source of truth: nothing guesses it from what's
-# installed. Until setup runs, AI_ENGINEERING_LAB_RUNTIME is empty. DOCKER_MODE= records
-# how Docker is set up, whether or not it's the active runtime.
+# Docker is the only runtime, rootful or rootless (DOCKER_MODE). It is
+# recorded as RUNTIME=docker in .ai-engineering-lab.conf by setup-docker.sh;
+# nothing guesses it from what's installed, and until setup runs
+# AI_ENGINEERING_LAB_RUNTIME is empty. A conf that still says RUNTIME=podman
+# is reported as `unsupported` (runtime_status, runtime_problem), and the
+# scripts that act on stacks or Docker, or upgrade the OS, stop on it.
 #
-# Every script acts on the active runtime through the helpers below. Only
-# switch-runtime.sh, uninstall-runtime.sh and reset.sh act on the other one,
-# by calling act_as_runtime in their own process (it never writes the record).
-#
-# Podman stacks are quadlets run by systemd --user. Docker stacks are compose
-# projects (compose/<stack>/) named after the stack, with the same container,
-# volume and network names, so backups and the STACK_* arrays work for both.
-# A "service" (e.g. ailab-postgres.service) is a systemd unit under Podman and the
-# container of the same stem under Docker.
+# Stacks are compose projects (compose/<stack>/) named after the stack. A
+# "service" (e.g. ailab-postgres.service) is the container of the same stem;
+# the .service suffix is only a name, there is no systemd unit behind it.
 # ──────────────────────────────────────────────────────────────
 
 # Read KEY=value from .ai-engineering-lab.conf without sourcing the whole file.
@@ -709,15 +680,14 @@ get_config_value() {
 
 # Read KEY=value from .env without sourcing it (it holds credentials). Quotes
 # are removed only when a matching pair encloses the whole value, as Docker
-# Compose does; any other quote belongs to the value. Podman's --env-file
-# (what a quadlet's EnvironmentFile= becomes) removes none.
+# Compose does; any other quote belongs to the value.
 get_env_value() {
     local key="$1" line
     [ -f "$AI_ENGINEERING_LAB_ENV_FILE" ] || return 1
     line=$(grep -E "^${key}=" "$AI_ENGINEERING_LAB_ENV_FILE" 2>/dev/null | tail -1) || return 1
     [ -n "$line" ] || return 1
     line="${line#*=}"
-    line="${line%$'\r'}"   # CRLF line ends: Podman and Compose drop them too
+    line="${line%$'\r'}"   # CRLF line ends: Compose drops them too
     case "$line" in
         \"*\" | \'*\') line="${line:1:${#line}-2}" ;;
     esac
@@ -945,16 +915,16 @@ _saved_runtime() {
     local rt
     rt=$(get_config_value RUNTIME 2>/dev/null || true)
     case "$rt" in
-        podman|docker) echo "$rt" ;;
+        podman|docker) echo "$rt" ;;   # podman is read only so it can be reported
     esac
 }
 
-# A Podman removal (uninstall-runtime.sh) deletes ~/.config/containers, where
-# .env and .ai-engineering-lab.conf live. It copies them here first and puts them back
-# right after; if it was killed in between, this puts back whatever is
-# missing (never overwriting) before the runtime record is read. A stashed
-# file that differs from the one in place moves to the backups folder, which
-# the next removal doesn't empty.
+# A runtime removal (uninstall-runtime.sh) copies .env and .ai-engineering-lab.conf
+# here first and puts them back right after, as a precaution; it also recovers
+# an older removal that deleted ~/.config/containers and was killed. This puts
+# back whatever is missing (never overwriting) before the runtime record is
+# read. A stashed file that differs from the one in place moves to the backups
+# folder, which the next removal doesn't empty.
 AI_ENGINEERING_LAB_SETTINGS_STASH="${XDG_STATE_HOME:-$HOME/.local/state}/ai-engineering-lab/runtime-removal"
 AI_ENGINEERING_LAB_SETTINGS_BACKUPS="${XDG_STATE_HOME:-$HOME/.local/state}/ai-engineering-lab/settings-backups"
 # Returns 1, keeping the stash, when a file can't be restored or backed up.
@@ -1009,58 +979,36 @@ _read_runtime_record
 
 # Has setup chosen this project's (active) runtime?
 runtime_chosen() { [ -n "$AI_ENGINEERING_LAB_RUNTIME" ]; }
-is_docker() { [ "$AI_ENGINEERING_LAB_RUNTIME" = "docker" ]; }
+# Podman was removed from the project. A conf that still records it is not a
+# new server: runtime_status says `unsupported` and the scripts stop.
+runtime_unsupported() { [ "$AI_ENGINEERING_LAB_RUNTIME" = podman ]; }
 
-# Did a removal of a runtime start but not pass verification?
-# uninstall-runtime.sh sets the marker (to the runtime being removed) before
-# changing anything and clears it only when verification passes.
-# Usage: removal_pending_for podman|docker; runtime_removal_pending = the active one.
-pending_removal_runtime() { get_state RUNTIME_REMOVAL_INCOMPLETE 2>/dev/null || true; }
-removal_pending_for() { [ -n "$1" ] && [ "$(pending_removal_runtime)" = "$1" ]; }
-runtime_removal_pending() { runtime_chosen && removal_pending_for "$AI_ENGINEERING_LAB_RUNTIME"; }
-
-# Display name: runtime_name podman → Podman
-runtime_name() { case "$1" in docker) echo "Docker" ;; podman) echo "Podman" ;; *) echo "${1^}" ;; esac; }
-
-# The runtime that isn't the given one (default: the active one; empty
-# before setup).
-other_runtime() {
-    case "${1:-$AI_ENGINEERING_LAB_RUNTIME}" in
-        podman) echo docker ;;
-        docker) echo podman ;;
-    esac
+# Did a removal of Docker start but not pass verification?
+# uninstall-runtime.sh sets the marker before changing anything and clears it
+# only when verification passes.
+runtime_removal_pending() {
+    runtime_chosen && ! runtime_unsupported \
+        && [ "$(get_state RUNTIME_REMOVAL_INCOMPLETE 2>/dev/null || true)" = docker ]
 }
 
-# Version of an installed runtime (empty if it isn't installed). A `docker`
-# command that is Podman's podman-docker shim doesn't count as Docker.
+# Version of Docker (empty if it isn't installed). A `docker` command that is
+# Podman's podman-docker shim doesn't count.
 runtime_version() {
     local out
-    command -v "$1" &>/dev/null || return 0
-    out=$("$1" --version 2>/dev/null || true)
-    case "$1" in
-        podman) [[ "$out" == podman\ version* ]] && awk '{print $3}' <<< "$out" ;;
-        docker) [[ "$out" == Docker\ version* ]] && awk '{print $3}' <<< "$out" | tr -d ',' ;;
-    esac
+    command -v docker &>/dev/null || return 0
+    out=$(docker --version 2>/dev/null || true)
+    [[ "$out" == Docker\ version* ]] && awk '{print $3}' <<< "$out" | tr -d ','
     return 0
 }
-runtime_installed() { [ -n "$(runtime_version "$1")" ]; }
+runtime_installed() { [ -n "$(runtime_version)" ]; }
 
 # Human-readable runtime name + version, e.g. "Docker 29.1.2 (rootless)".
 # Empty before setup.
 runtime_label() {
     runtime_chosen || return 0
-    runtime_label_of "$AI_ENGINEERING_LAB_RUNTIME"
-}
-
-# The same for either runtime: runtime_label_of podman|docker
-runtime_label_of() {
     local ver
-    ver=$(runtime_version "$1")
-    if [ "$1" = docker ]; then
-        echo "Docker ${ver:-not installed}${ver:+ ($(recorded_docker_mode))}"
-    else
-        echo "Podman ${ver:-not installed}"
-    fi
+    ver=$(runtime_version)
+    echo "Docker ${ver:-not installed}${ver:+ ($(recorded_docker_mode))}"
 }
 
 # How Docker is set up here: the record, else what the host shows.
@@ -1085,8 +1033,8 @@ if [ -n "${DOCKER_HOST:-}" ] && [ "$DOCKER_HOST" != "${_AI_ENGINEERING_LAB_DOCKE
 fi
 _AI_ENGINEERING_LAB_DOCKER_HOST="${_AI_ENGINEERING_LAB_DOCKER_HOST:-}"
 
-# Everything that depends on AI_ENGINEERING_LAB_RUNTIME / DOCKER_MODE. Runs when the
-# library loads and again whenever the runtime acted on changes.
+# Everything that depends on DOCKER_MODE. Runs when the library loads and
+# again after the record changes.
 apply_runtime_settings() {
     _ENGINE_SUDO=""
 
@@ -1094,7 +1042,7 @@ apply_runtime_settings() {
     # the user's home; point the CLI at
     # them. Rootful Docker must not see these: compose falls back to the
     # system socket and data dir when they're unset.
-    if is_docker && [ "$DOCKER_MODE" = "rootless" ]; then
+    if [ "$DOCKER_MODE" = "rootless" ]; then
         export AI_ENGINEERING_LAB_DOCKER_SOCK="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/docker.sock"
         export AI_ENGINEERING_LAB_DOCKER_ROOT="${XDG_DATA_HOME:-$HOME/.local/share}/docker"
         if [ -z "${DOCKER_HOST:-}" ]; then
@@ -1103,7 +1051,8 @@ apply_runtime_settings() {
         fi
     else
         unset AI_ENGINEERING_LAB_DOCKER_SOCK AI_ENGINEERING_LAB_DOCKER_ROOT
-        if [ -n "$_AI_ENGINEERING_LAB_DOCKER_HOST" ] && [ "${DOCKER_HOST:-}" = "$_AI_ENGINEERING_LAB_DOCKER_HOST" ]; then
+        if [ -z "${_AI_ENGINEERING_LAB_ENDPOINT_PINNED:-}" ] \
+            && [ -n "$_AI_ENGINEERING_LAB_DOCKER_HOST" ] && [ "${DOCKER_HOST:-}" = "$_AI_ENGINEERING_LAB_DOCKER_HOST" ]; then
             unset DOCKER_HOST
             _AI_ENGINEERING_LAB_DOCKER_HOST=""
         fi
@@ -1115,7 +1064,7 @@ apply_runtime_settings() {
 # ──────────────────────────────────────────────────────────────
 # Image pins — versions upgrade.sh chose, stored outside the repo
 # ──────────────────────────────────────────────────────────────
-# The repo's quadlets, compose files and STACK_IMAGES hold the default image
+# The repo's compose files and STACK_IMAGES hold the default image
 # refs. A pin maps one default ref to the version upgrade.sh chose on this
 # server; it's applied to STACK_IMAGES when the library loads and to every
 # definition file as it's deployed. When the repo's default moves on (a newer
@@ -1221,25 +1170,14 @@ apply_image_pins() {
     done < "$AI_ENGINEERING_LAB_IMAGE_PINS"
 }
 
-# The deployed definition files of the lab's stacks on the active runtime, one
-# per line: their .container quadlets, or the YAML in their compose folders.
-# Anything else there is the user's. Parked stacks and the other runtime's
-# definitions aren't listed: they're deployed afresh, with the pins, when a
-# switch installs them again.
+# The deployed definition files of the lab's stacks, one per line: the YAML in
+# their compose folders. Anything else there is the user's.
 deployed_stack_files() {
-    local stack f qdir="${QUADLET_DIR:-$HOME/.config/containers/systemd}"
-    local -a files
+    local stack f
     for stack in "${STACK_ORDER[@]}"; do
-        if is_docker; then
-            for f in "$COMPOSE_DEPLOY_DIR/$stack/"*.yaml; do
-                if [ -f "$f" ]; then echo "$f"; fi
-            done
-        else
-            IFS=',' read -ra files <<< "${STACK_QUADLETS[$stack]}"
-            for f in "${files[@]}"; do
-                if [[ "$f" == *.container ]] && [ -f "$qdir/$f" ]; then echo "$qdir/$f"; fi
-            done
-        fi
+        for f in "$COMPOSE_DEPLOY_DIR/$stack/"*.yaml; do
+            if [ -f "$f" ]; then echo "$f"; fi
+        done
     done
 }
 
@@ -1268,48 +1206,25 @@ apply_runtime_settings
 refuse_docker_mode_change() {
     local mode="$1"
     [ -n "$mode" ] && [ -n "$_RECORDED_DOCKER_MODE" ] && [ "$mode" != "$_RECORDED_DOCKER_MODE" ] || return 0
-    runtime_installed docker || return 0
+    runtime_installed || return 0
     ui_error "Docker is set up here as ${_RECORDED_DOCKER_MODE}; changing it to ${mode} means reinstalling it."
     echo "    Remove Docker first (./ai-engineering-lab.sh → Container runtime → Remove runtime), then install it again."
     exit 1
 }
 
-# Record a runtime a setup script just installed. The first one becomes the
-# active runtime; a second one is only installed — switch-runtime.sh makes it
-# active. Docker's mode is recorded either way.
-# Usage: record_runtime_setup podman|docker [rootful|rootless]
+# Record Docker after setup-docker.sh installed it: its mode always, and
+# RUNTIME=docker when nothing is recorded yet. An existing record (including
+# RUNTIME=podman, which setup-docker.sh refuses before getting here) is never
+# overwritten.
+# Usage: record_runtime_setup [rootful|rootless]
 record_runtime_setup() {
-    if [ "$1" = docker ]; then
-        _RECORDED_DOCKER_MODE="${2:-$DOCKER_MODE}"
-        set_config_value DOCKER_MODE "$_RECORDED_DOCKER_MODE"
-        if is_docker || ! runtime_chosen; then DOCKER_MODE="$_RECORDED_DOCKER_MODE"; fi
-    fi
+    _RECORDED_DOCKER_MODE="${1:-$DOCKER_MODE}"
+    set_config_value DOCKER_MODE "$_RECORDED_DOCKER_MODE"
+    DOCKER_MODE="$_RECORDED_DOCKER_MODE"
     if ! runtime_chosen; then
-        AI_ENGINEERING_LAB_RUNTIME="$1"
-        set_config_value RUNTIME "$1"
+        AI_ENGINEERING_LAB_RUNTIME=docker
+        set_config_value RUNTIME docker
     fi
-    apply_runtime_settings
-}
-
-# Make an installed runtime the active one (switch-runtime.sh, and the menu
-# after the active runtime was removed). Writes the record.
-# Usage: set_active_runtime podman|docker
-set_active_runtime() {
-    case "$1" in podman|docker) ;; *) return 1 ;; esac
-    set_config_value RUNTIME "$1"
-    if [ "$1" = docker ] && [ -z "$_RECORDED_DOCKER_MODE" ]; then
-        _RECORDED_DOCKER_MODE=$(detect_docker_mode)
-        set_config_value DOCKER_MODE "$_RECORDED_DOCKER_MODE"
-    fi
-    reload_runtime_config
-}
-
-# Act as the given runtime in this process only — the helpers (engine,
-# service_state, stage_stack, ...) then target it. Never writes the record.
-# Usage: act_as_runtime podman|docker
-act_as_runtime() {
-    AI_ENGINEERING_LAB_RUNTIME="$1"
-    if [ "$1" = docker ]; then DOCKER_MODE=$(recorded_docker_mode); fi
     apply_runtime_settings
 }
 
@@ -1320,73 +1235,8 @@ reload_runtime_config() {
     apply_runtime_settings
 }
 
-# runtime_status for either runtime (run in a subshell; changes nothing here).
-runtime_status_of() { ( act_as_runtime "$1"; runtime_status ); }
-
-# Which runtimes a stack works on (default: both, STACK_RUNTIMES): a stack
-# that only works on one blocks switching away from it while it's installed.
-stack_supports() {  # stack_supports <stack> podman|docker
-    [[ ",${STACK_RUNTIMES[$1]:-podman,docker}," == *",$2,"* ]]
-}
-
-# Is a runtime switch under way (or interrupted)? The marker holds
-# "<from> <to> <stack>..." and is cleared when the switch finishes or is
-# rolled back (switch-runtime.sh).
-switch_pending() { [ -n "$(get_state RUNTIME_SWITCH_IN_PROGRESS 2>/dev/null || true)" ]; }
-
-# Stacks kept stopped on an inactive runtime. Podman: the quadlets are moved
-# here (so systemd neither starts them at boot nor shows them), containers go
-# with their units, volumes stay. Docker: `compose stop` (containers and
-# volumes stay; unless-stopped keeps them down after a reboot).
-AI_ENGINEERING_LAB_PARKED_DIR="${AI_ENGINEERING_LAB_PARKED_DIR:-$HOME/.config/ai-engineering-lab/parked}"
-
-# Stop a stack on the runtime acted as, keeping its containers' data.
-# Usage: park_stack <stack>
-park_stack() {
-    local stack="$1" svc f qdir="${QUADLET_DIR:-$HOME/.config/containers/systemd}"
-    local -a svcs files
-    if is_docker; then
-        [ -d "$COMPOSE_DEPLOY_DIR/$stack" ] || return 0
-        compose_cmd "$stack" stop
-    else
-        IFS=',' read -ra svcs <<< "${STACK_SERVICES[$stack]}"
-        for svc in "${svcs[@]}"; do systemctl --user stop "$svc" 2>/dev/null || true; done
-        IFS=',' read -ra files <<< "${STACK_QUADLETS[$stack]}"
-        mkdir -p "$AI_ENGINEERING_LAB_PARKED_DIR/podman/$stack"
-        for f in "${files[@]}"; do
-            [[ "$f" == *.volume ]] && systemctl --user stop "${f%.volume}-volume.service" 2>/dev/null || true
-            [ -f "$qdir/$f" ] && mv -f "$qdir/$f" "$AI_ENGINEERING_LAB_PARKED_DIR/podman/$stack/"
-        done
-        systemctl --user daemon-reload
-    fi
-}
-
-# Is a stack kept stopped (parked) on the runtime acted as?
-stack_parked() {
-    if is_docker; then
-        [ -d "$COMPOSE_DEPLOY_DIR/$1" ]
-    else
-        [ -n "$(ls -A "$AI_ENGINEERING_LAB_PARKED_DIR/podman/$1" 2>/dev/null)" ]
-    fi
-}
-
-# Bring a parked stack back and start it on the runtime acted as.
-# Usage: unpark_stack <stack>
-unpark_stack() {
-    local stack="$1" qdir="${QUADLET_DIR:-$HOME/.config/containers/systemd}"
-    if ! is_docker && [ -d "$AI_ENGINEERING_LAB_PARKED_DIR/podman/$stack" ]; then
-        mkdir -p "$qdir"
-        find "$AI_ENGINEERING_LAB_PARKED_DIR/podman/$stack" -maxdepth 1 -type f -exec mv -f {} "$qdir/" \;
-        rmdir "$AI_ENGINEERING_LAB_PARKED_DIR/podman/$stack" 2>/dev/null || true
-    fi
-    start_stack "$stack"
-}
-
-# Forget a parked copy that a fresh deploy has replaced.
-drop_parked_stack() { rm -rf "${AI_ENGINEERING_LAB_PARKED_DIR:?}/podman/$1"; }
-
 # Docker's mode as set up on this host: rootless if a per-user daemon is
-# set up, else rootful. Used by setup and uninstall, not to pick a runtime.
+# set up, else rootful. Used by setup and uninstall.
 detect_docker_mode() {
     if [ -S "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/docker.sock" ] \
         || systemctl --user is-enabled docker &>/dev/null; then
@@ -1398,52 +1248,51 @@ detect_docker_mode() {
 
 # Can the recorded runtime be queried right now? Cheap checks only (no daemon
 # round trip), so the menu header can call it on every redraw. Prints one of:
-#   ok | not-chosen | missing | daemon-down | needs-sudo | no-user-systemd
-# missing = recorded but not installed (e.g. Podman recorded, only Docker here).
+#   ok | not-chosen | unsupported | missing | daemon-down | needs-sudo | no-user-systemd
+# unsupported = RUNTIME=podman is recorded; missing = Docker is recorded but
+# not installed.
 runtime_status() {
     runtime_chosen || { echo "not-chosen"; return; }
-    runtime_installed "$AI_ENGINEERING_LAB_RUNTIME" || { echo "missing"; return; }
-    if is_docker; then
-        if [ "$DOCKER_MODE" = "rootless" ]; then
-            [ -S "${AI_ENGINEERING_LAB_DOCKER_SOCK:-}" ] || { echo "daemon-down"; return; }
-        else
-            [ -S /var/run/docker.sock ] || { echo "daemon-down"; return; }
-            [ -w /var/run/docker.sock ] || { echo "needs-sudo"; return; }
-        fi
-    fi
-    # Podman services, and the rootless Docker daemon, are user units.
-    if ! is_docker || [ "$DOCKER_MODE" = "rootless" ]; then
+    runtime_unsupported && { echo "unsupported"; return; }
+    runtime_installed || { echo "missing"; return; }
+    if [ "$DOCKER_MODE" = "rootless" ]; then
+        [ -S "${AI_ENGINEERING_LAB_DOCKER_SOCK:-}" ] || { echo "daemon-down"; return; }
+        # The rootless daemon is a user unit.
         systemctl --user show-environment &>/dev/null || { echo "no-user-systemd"; return; }
+    else
+        [ -S /var/run/docker.sock ] || { echo "daemon-down"; return; }
+        [ -w /var/run/docker.sock ] || { echo "needs-sudo"; return; }
     fi
     echo "ok"
 }
 
-# One-line problem + fix for the not-chosen / missing states (empty otherwise).
-# Prints two lines: the problem, then how to fix it.
+# One-line problem + fix for the not-chosen / unsupported / missing states
+# (empty otherwise). Prints two lines: the problem, then how to fix it.
 runtime_problem() {
-    local name other
     if ! runtime_chosen; then
         echo "No container runtime is set up for this project yet."
-        echo "Set one up: ./ai-engineering-lab.sh → Container runtime → Set up runtime (or ./scripts/setup-podman.sh / setup-docker.sh)."
+        echo "Set one up: ./ai-engineering-lab.sh → Container runtime → Set up Docker (or ./scripts/setup-docker.sh)."
         return
     fi
-    runtime_installed "$AI_ENGINEERING_LAB_RUNTIME" && return 0
-    name=$(runtime_name "$AI_ENGINEERING_LAB_RUNTIME")
-    other=$(other_runtime)
-    if runtime_installed "$other"; then
-        echo "${name} is the active runtime (RUNTIME=${AI_ENGINEERING_LAB_RUNTIME}), but only $(runtime_name "$other") is installed."
-    else
-        echo "${name} is the active runtime (RUNTIME=${AI_ENGINEERING_LAB_RUNTIME}), but it isn't installed."
+    if runtime_unsupported; then
+        echo "Podman is no longer supported (RUNTIME=podman is recorded in .ai-engineering-lab.conf)."
+        echo "Move this server to Docker first: the steps are in docs/CONTAINER-RUNTIME.md (Servers that ran Podman)."
+        return
     fi
+    runtime_installed && return 0
+    echo "Docker is the recorded runtime (RUNTIME=docker), but it isn't installed."
     if runtime_removal_pending; then
-        echo "Removing ${name} didn't finish. Finish it: ./ai-engineering-lab.sh → Container runtime → Remove runtime (or ./scripts/uninstall-runtime.sh --runtime ${AI_ENGINEERING_LAB_RUNTIME})."
-        return
-    fi
-    if runtime_installed "$other"; then
-        echo "Reinstall it (./scripts/setup-${AI_ENGINEERING_LAB_RUNTIME}.sh) or make $(runtime_name "$other") active: ./scripts/switch-runtime.sh --activate ${other}"
+        echo "Removing Docker didn't finish. Finish it: ./ai-engineering-lab.sh → Container runtime → Remove runtime (or ./scripts/uninstall-runtime.sh)."
     else
-        echo "Reinstall it: ./scripts/setup-${AI_ENGINEERING_LAB_RUNTIME}.sh — or ./scripts/uninstall-runtime.sh clears the record so setup can pick again."
+        echo "Reinstall it: ./scripts/setup-docker.sh — or ./scripts/uninstall-runtime.sh clears the record so setup can pick again."
     fi
+}
+
+# Print a problem (see runtime_problem) as an error and exit 1.
+_exit_with_problem() {
+    ui_error "$(head -1 <<< "$1")"
+    echo "    $(tail -1 <<< "$1")"
+    exit 1
 }
 
 # Exit unless the recorded runtime is set up and installed. For scripts that
@@ -1452,146 +1301,208 @@ require_runtime() {
     local problem
     problem=$(runtime_problem)
     [ -z "$problem" ] && return 0
-    ui_error "$(head -1 <<< "$problem")"
-    echo "    $(tail -1 <<< "$problem")"
-    exit 1
+    _exit_with_problem "$problem"
+}
+
+# Exit 1 when RUNTIME=podman is recorded, for a script that changes the host
+# before it would reach require_runtime (setup-docker.sh, uninstall-runtime.sh,
+# reset.sh, restore.sh, upgrade-os.sh, network-access.sh, backup-schedule.sh).
+refuse_podman_record() {
+    runtime_unsupported || return 0
+    _exit_with_problem "$(runtime_problem)"
 }
 
 # For maintenance scripts: before setup there can be no stacks, so say so and
-# exit cleanly; a recorded runtime that's missing is an error.
+# exit cleanly; a recorded runtime that's missing or unsupported is an error.
 # Usage: exit_if_no_runtime "back up"
 exit_if_no_runtime() {
-    if ! runtime_chosen && ! runtime_installed podman && ! runtime_installed docker; then
+    if ! runtime_chosen && ! runtime_installed; then
         ui_warning "No container runtime is set up, so no stacks are installed — nothing to $1."
-        echo "    Set one up first: ./ai-engineering-lab.sh → Container runtime → Set up runtime."
+        echo "    Set one up first: ./ai-engineering-lab.sh → Container runtime → Set up Docker."
         exit 0
     fi
     require_runtime
 }
 
-# Why the active runtime can't be queried: nothing when it answers, else the
-# same two lines as runtime_problem. Unlike runtime_status it asks the runtime
-# itself, so a stale socket or a broken install is caught, and rootful Docker
-# without the docker group is asked through sudo (which may want a password).
+# Why Docker can't be queried: nothing when it answers, else the same two
+# lines as runtime_problem. Unlike runtime_status it asks the runtime itself,
+# so a stale socket or a broken install is caught, and rootful Docker without
+# the docker group is asked through sudo (which may want a password). An
+# answer must also come from Docker itself (engine_identity_problem), so no
+# script that removes things can act on Podman.
 runtime_query_problem() {
-    local st name why
+    local st why
     st=$(runtime_status)
     case "$st" in
-        not-chosen|missing) runtime_problem; return ;;
+        not-chosen|unsupported|missing) runtime_problem; return ;;
     esac
-    name=$(runtime_name "$AI_ENGINEERING_LAB_RUNTIME")
     why="so what it holds can't be listed or removed."
     case "$st" in
         daemon-down)
-            echo "The ${name} daemon isn't running, ${why}"
-            echo "Start it: $(runtime_wake_hint "$AI_ENGINEERING_LAB_RUNTIME")" ;;
+            echo "The Docker daemon isn't running, ${why}"
+            echo "Start it: $(runtime_start_hint)" ;;
         no-user-systemd)
-            echo "There's no systemd user session for ${name}, ${why}"
+            echo "There's no systemd user session for Docker, ${why}"
             echo "Log in as ${USER:-$(id -un)} directly (SSH or console), not via su or sudo." ;;
         needs-sudo)
-            echo "  Checking ${name} (needs sudo)..." >&2
-            engine ps -q >/dev/null 2>&1 && return 0
-            echo "${name} didn't answer through sudo, ${why}"
+            echo "  Checking Docker (needs sudo)..." >&2
+            if engine ps -q >/dev/null 2>&1; then engine_identity_problem; return 0; fi
+            echo "Docker didn't answer through sudo, ${why}"
             echo "Check that 'sudo docker ps' works, or log in again so your docker group membership applies." ;;
         *)
-            engine ps -q >/dev/null 2>&1 && return 0
-            echo "${name} isn't answering, ${why}"
-            echo "See why: ${AI_ENGINEERING_LAB_RUNTIME} ps" ;;
+            if engine ps -q >/dev/null 2>&1; then engine_identity_problem; return 0; fi
+            echo "Docker isn't answering, ${why}"
+            echo "See why: docker ps" ;;
     esac
 }
 
-# Exit unless the active runtime answers. For scripts that remove or back up
-# things, where an unanswered query would read as "nothing there".
+# Exit unless Docker answers. For scripts that remove or back up things,
+# where an unanswered query would read as "nothing there".
 require_reachable_runtime() {
     local problem
     problem=$(runtime_query_problem)
     [ -z "$problem" ] && return 0
-    ui_error "$(head -1 <<< "$problem")"
-    echo "    $(tail -1 <<< "$problem")"
-    exit 1
+    _exit_with_problem "$problem"
 }
 
-# Run the active container CLI: `engine ps`, `engine volume inspect x`, ...
+# Run the docker CLI: `engine ps`, `engine volume inspect x`, ...
 # Rootful Docker falls back to sudo until the user's docker group membership
 # takes effect (next login).
 _ENGINE_SUDO=""
 engine() {
-    if is_docker; then
-        if [ -z "$_ENGINE_SUDO" ]; then
-            _ENGINE_SUDO=false
-            if [ "$DOCKER_MODE" != "rootless" ] && [ -S /var/run/docker.sock ] && [ ! -w /var/run/docker.sock ]; then
-                _ENGINE_SUDO=true
-            fi
+    if [ -z "$_ENGINE_SUDO" ]; then
+        _ENGINE_SUDO=false
+        if [ "$DOCKER_MODE" != "rootless" ] && [ -S /var/run/docker.sock ] && [ ! -w /var/run/docker.sock ]; then
+            _ENGINE_SUDO=true
         fi
-        if [ "$_ENGINE_SUDO" = true ]; then
-            sudo docker "$@"
+    fi
+    if [ "$_ENGINE_SUDO" = true ]; then
+        # sudo drops DOCKER_HOST and runs as root, whose own docker context
+        # could point elsewhere: -H beats both when the endpoint is pinned.
+        if [ -n "${_AI_ENGINEERING_LAB_ENDPOINT_PINNED:-}" ]; then
+            sudo docker -H "$_AI_ENGINEERING_LAB_DOCKER_HOST" "$@"
         else
-            docker "$@"
+            sudo docker "$@"
         fi
     else
-        podman "$@"
+        docker "$@"
     fi
 }
 
-# Directory a stack's config files (garage.toml, ...) go in.
-stack_config_dir() {
-    if is_docker; then
-        echo "$COMPOSE_DEPLOY_DIR/$1"
-    else
-        echo "$AI_ENGINEERING_LAB_SETTINGS_DIR"
+# What answers behind `engine`: 0 Docker (a server component named exactly
+# "Engine" and none containing "Podman Engine"), 1 Podman (a leftover
+# DOCKER_HOST, or a docker socket that links to Podman's), 2 not confirmed (the
+# query failed or names no Engine). Docker before 18.09 lists no components, so
+# then the platform name must say "Docker Engine".
+engine_server_kind() {
+    local out line engine_seen=false any=false plat
+    out=$(engine version --format '{{range .Server.Components}}{{.Name}}{{"\n"}}{{end}}' 2>/dev/null) || return 2
+    while IFS= read -r line; do
+        line=${line%$'\r'}
+        [ -n "$line" ] || continue
+        any=true
+        [[ "$line" == *"Podman Engine"* ]] && return 1
+        [ "$line" = "Engine" ] && engine_seen=true
+    done <<< "$out"
+    [ "$engine_seen" = true ] && return 0
+    if [ "$any" = false ]; then
+        plat=$(engine version --format '{{.Server.Platform.Name}}' 2>/dev/null) || return 2
+        [[ "$plat" == *"Podman"* ]] && return 1
+        [[ "$plat" == "Docker Engine"* ]] && return 0
     fi
+    return 2
 }
+
+# Is the server behind `engine` Podman? True only when it answers and names
+# a "Podman Engine" component.
+engine_is_podman() {
+    local rc=0
+    engine_server_kind || rc=$?
+    [ "$rc" -eq 1 ]
+}
+
+# For code that deletes: nothing when `engine` is confirmed Docker, else two
+# lines (the problem, the fix). Not confirmed is a refusal, never a pass.
+engine_identity_problem() {
+    local rc=0
+    engine_server_kind || rc=$?
+    case "$rc" in
+        0) ;;
+        1)
+            echo "The docker command on this server talks to Podman, not Docker."
+            echo "Check DOCKER_HOST and /var/run/docker.sock first, so Podman's containers and volumes stay." ;;
+        *)
+            echo "Docker answers, but \`docker version\` fails, so it can't be confirmed to be Docker."
+            echo "See why: docker version" ;;
+    esac
+}
+
+# Point `engine` at the lab's own Docker, for scripts that delete: a foreign
+# DOCKER_HOST (ssh://, tcp://, a Podman socket) or a docker context
+# (DOCKER_CONTEXT or `docker context use`) would send the removal to another
+# machine or runtime. Rootful: the system socket, pinned (the context is
+# dropped; `engine` adds -H under sudo, where root's own context could
+# apply). Rootless: the per-user socket from apply_runtime_settings.
+# _AI_ENGINEERING_LAB_DOCKER_HOST is exported with it so child scripts don't
+# take the value for a foreign one. Prints one line when it overrides something.
+use_lab_docker_endpoint() {
+    local ignored=() ctx="" sock="unix:///var/run/docker.sock"
+    if [ -n "${DOCKER_HOST:-}" ] && [ "$DOCKER_HOST" != "${_AI_ENGINEERING_LAB_DOCKER_HOST:-}" ] \
+        && [ "$DOCKER_HOST" != "$sock" ] && ! { [ "$DOCKER_MODE" = rootless ] \
+        && [ "$DOCKER_HOST" = "unix://${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/docker.sock" ]; }; then
+        ignored+=("DOCKER_HOST=$DOCKER_HOST")
+    fi
+    if [ -n "${DOCKER_CONTEXT:-}" ]; then
+        ctx="$DOCKER_CONTEXT"
+    elif [ "$DOCKER_MODE" != "rootless" ] && command -v docker &>/dev/null; then
+        ctx=$( (unset DOCKER_HOST; docker context show 2>/dev/null) || true)
+    fi
+    if [ -n "$ctx" ] && [ "$ctx" != "default" ]; then ignored+=("docker context $ctx"); fi
+    if [ ${#ignored[@]} -gt 0 ]; then
+        ui_warning "Using this server's own Docker; ignoring ${ignored[*]}"
+    fi
+    # TLS settings would make the local socket fail.
+    unset DOCKER_CONTEXT DOCKER_TLS DOCKER_TLS_VERIFY DOCKER_CERT_PATH
+    if [ "$DOCKER_MODE" = "rootless" ]; then
+        unset DOCKER_HOST _AI_ENGINEERING_LAB_ENDPOINT_PINNED
+        _AI_ENGINEERING_LAB_DOCKER_HOST=""
+    else
+        export DOCKER_HOST="$sock"
+        export _AI_ENGINEERING_LAB_DOCKER_HOST="$sock"
+        export _AI_ENGINEERING_LAB_ENDPOINT_PINNED=1
+    fi
+    AI_ENGINEERING_LAB_FOREIGN_DOCKER_HOST=""
+    apply_runtime_settings
+}
+
+# Directory a stack's config files (garage.toml, ...) go in.
+stack_config_dir() { echo "$COMPOSE_DEPLOY_DIR/$1"; }
 
 # Container name behind a service: ailab-postgres.service -> ailab-postgres
 svc_container() { echo "${1%.service}"; }
 
 # State of one service: running | stopped | not-installed
 service_state() {
-    local svc="$1"
-    if is_docker; then
-        local st
-        st=$(engine container inspect -f '{{.State.Status}}' "$(svc_container "$svc")" 2>/dev/null) || { echo "not-installed"; return; }
-        [ "$st" = "running" ] && echo "running" || echo "stopped"
-    else
-        if systemctl --user is-active "$svc" &>/dev/null; then
-            echo "running"
-        elif systemctl --user is-enabled "$svc" &>/dev/null; then
-            echo "stopped"
-        else
-            echo "not-installed"
-        fi
-    fi
+    local st
+    st=$(engine container inspect -f '{{.State.Status}}' "$(svc_container "$1")" 2>/dev/null) || { echo "not-installed"; return; }
+    [ "$st" = "running" ] && echo "running" || echo "stopped"
 }
 
 # Start / stop / restart one service.
 # Usage: service_ctl start|stop|restart <svc>
 service_ctl() {
-    local action="$1" svc="$2"
-    if is_docker; then
-        engine "$action" "$(svc_container "$svc")" >/dev/null
-    else
-        systemctl --user "$action" "$svc"
-    fi
+    engine "$1" "$(svc_container "$2")" >/dev/null
 }
 
 # Health of a running container: healthy | unhealthy | none
 container_health() {
-    local name="$1"
-    if is_docker; then
-        local h
-        h=$(engine inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$name" 2>/dev/null || true)
-        case "$h" in
-            healthy) echo "healthy" ;;
-            "") echo "none" ;;
-            *) echo "unhealthy" ;;
-        esac
-    else
-        if engine healthcheck run "$name" &>/dev/null; then
-            echo "healthy"
-        else
-            echo "unhealthy"
-        fi
-    fi
+    local h
+    h=$(engine inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$1" 2>/dev/null || true)
+    case "$h" in
+        healthy) echo "healthy" ;;
+        "") echo "none" ;;
+        *) echo "unhealthy" ;;
+    esac
 }
 
 # -f flags for a deployed compose project (compose.yaml plus any override
@@ -1608,22 +1519,17 @@ _compose_file_args() {
     fi
 }
 
-# Docker: compose expects the shared network to exist.
+# Compose expects the shared network to exist.
 ensure_shared_network() {
-    is_docker || return 0
     engine network inspect "$AI_ENGINEERING_LAB_NETWORK" &>/dev/null && return 0
     engine network create "$AI_ENGINEERING_LAB_NETWORK" >/dev/null
 }
 
-# Remove the shared network and its quadlet. Fails if the network stays.
+# Remove the shared network. Fails if the network stays.
 remove_shared_network() {
-    local qdir="${QUADLET_DIR:-$AI_ENGINEERING_LAB_SETTINGS_DIR}" left=0
-    is_docker || systemctl --user stop "$AI_ENGINEERING_LAB_NETWORK-network.service" 2>/dev/null || true
     if engine network inspect "$AI_ENGINEERING_LAB_NETWORK" &>/dev/null; then
-        engine network rm "$AI_ENGINEERING_LAB_NETWORK" &>/dev/null || left=1
+        engine network rm "$AI_ENGINEERING_LAB_NETWORK" &>/dev/null || return 1
     fi
-    is_docker || rm -f "${qdir:?}/$AI_ENGINEERING_LAB_NETWORK.network"
-    return "$left"
 }
 
 # Where a container on this server reaches another service, as host:port.
@@ -1660,28 +1566,21 @@ compose_cmd() {
     engine compose -p "$stack" --project-directory "$COMPOSE_DEPLOY_DIR/$stack" "${fargs[@]}" "$@"
 }
 
-# Copy a stack's definition files into place without starting anything,
-# with this server's image pins applied.
-#   Podman: quadlets -> ~/.config/containers/systemd/
-#   Docker: compose/<stack>/*.yaml -> ~/.config/ai-engineering-lab/compose/<stack>/
-# Needs PROJECT_DIR (and QUADLET_DIR for Podman) set by the caller.
+# Copy a stack's definition files into place without starting anything, with
+# this server's image pins applied: compose/<stack>/*.yaml ->
+# ~/.config/ai-engineering-lab/compose/<stack>/. Needs PROJECT_DIR set by the caller.
 stage_stack() {
     local stack="$1"
     check_publish_address || return 1
-    if is_docker; then
-        local dir="$COMPOSE_DEPLOY_DIR/$stack"
-        mkdir -p "$dir"
-        cp "$PROJECT_DIR/compose/$stack/"*.yaml "$dir/"
-        apply_image_pins "$dir/"*.yaml
-        apply_publish_address "$dir/"*.yaml || return 1
-        # Compose reads .env in the project dir for ${VAR} interpolation, and
-        # the compose files use it as env_file too.
-        ln -sfn "$AI_ENGINEERING_LAB_ENV_FILE" "$dir/.env"
-        [ -f "$dir/.compose-files" ] || echo "compose.yaml" > "$dir/.compose-files"
-    else
-        mkdir -p "$QUADLET_DIR"
-        copy_stack_quadlets "$stack"
-    fi
+    local dir="$COMPOSE_DEPLOY_DIR/$stack"
+    mkdir -p "$dir"
+    cp "$PROJECT_DIR/compose/$stack/"*.yaml "$dir/"
+    apply_image_pins "$dir/"*.yaml
+    apply_publish_address "$dir/"*.yaml || return 1
+    # Compose reads .env in the project dir for ${VAR} interpolation, and
+    # the compose files use it as env_file too.
+    ln -sfn "$AI_ENGINEERING_LAB_ENV_FILE" "$dir/.env"
+    [ -f "$dir/.compose-files" ] || echo "compose.yaml" > "$dir/.compose-files"
 }
 
 # ── Locally built images ──
@@ -1752,43 +1651,27 @@ wait_for_container() {
 # An NVIDIA GPU the driver can see.
 gpu_present() { command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi -L >/dev/null 2>&1; }
 
-# A GPU the active runtime can hand to a container: Docker needs the nvidia
-# runtime, Podman a CDI spec (from the NVIDIA Container Toolkit).
+# A GPU Docker can hand to a container: the nvidia runtime is installed.
 gpu_ready() {
     local out
     gpu_present || return 1
-    if is_docker; then
-        # Capture first: grep -q exits at the first match and would leave a
-        # long `engine info` to die of SIGPIPE, which pipefail reports as failure.
-        out=$(engine info --format '{{json .Runtimes}}' 2>/dev/null) || out=""
-        [[ "$out" == *nvidia* ]]
-    else
-        [ -f /etc/cdi/nvidia.yaml ] || [ -f /var/run/cdi/nvidia.yaml ]
-    fi
+    # Capture first: grep -q exits at the first match and would leave a
+    # long `engine info` to die of SIGPIPE, which pipefail reports as failure.
+    out=$(engine info --format '{{json .Runtimes}}' 2>/dev/null) || out=""
+    [[ "$out" == *nvidia* ]]
 }
 
 # How to make a present GPU usable, for a hint.
 gpu_setup_hint() {
-    if is_docker; then
-        echo "Install nvidia-container-toolkit, then: sudo nvidia-ctk runtime configure --runtime=docker && sudo systemctl restart docker"
-    else
-        echo "Install nvidia-container-toolkit, then: sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml"
-    fi
+    echo "Install nvidia-container-toolkit, then: sudo nvidia-ctk runtime configure --runtime=docker && sudo systemctl restart docker"
 }
 
-# Give a stack's container the GPU: gpu_apply <stack> <service> on|off. Podman
-# gets AddDevice=nvidia.com/gpu=all in the deployed quadlet (call after
-# stage_stack, which writes it without); Docker lists compose.gpu.yaml in
-# .compose-files.
+# Give a stack's container the GPU: gpu_apply <stack> on|off. Lists
+# compose.gpu.yaml in .compose-files.
 gpu_apply() {
-    local stack="$1" svc="$2" state="$3"
-    if is_docker; then
-        local dir="$COMPOSE_DEPLOY_DIR/$stack"
-        { echo "compose.yaml"; [ "$state" != on ] || echo "compose.gpu.yaml"; } > "$dir/.compose-files"
-    elif [ "$state" = on ]; then
-        local f="$QUADLET_DIR/$svc.container"
-        grep -q '^AddDevice=nvidia.com/gpu=all' "$f" || sed -i '/^\[Container\]/a AddDevice=nvidia.com/gpu=all' "$f"
-    fi
+    local stack="$1" state="$2"
+    local dir="$COMPOSE_DEPLOY_DIR/$stack"
+    { echo "compose.yaml"; [ "$state" != on ] || echo "compose.gpu.yaml"; } > "$dir/.compose-files"
 }
 
 # Write stdin to a file inside a volume with a throwaway helper container:
@@ -1841,89 +1724,33 @@ ensure_pg_database() {
 start_stack() {
     local stack="$1"
     ensure_stack_image "$stack" || return 1
-    if is_docker; then
-        compose_cmd "$stack" up -d --remove-orphans
-    else
-        systemctl --user daemon-reload
-        local svc
-        local -a svcs
-        IFS=',' read -ra svcs <<< "${STACK_SERVICES[$stack]}"
-        for svc in "${svcs[@]}"; do
-            echo "  Starting $svc..."
-            systemctl --user start "$svc"
-        done
-    fi
+    compose_cmd "$stack" up -d --remove-orphans
 }
 
-# Apply new definitions/images to a running stack: Podman reloads systemd and
-# restarts active services; Docker recreates changed containers.
+# Apply new definitions/images to a running stack: compose recreates changed
+# containers.
 apply_stack() {
     local stack="$1"
     ensure_stack_image "$stack" || return 1
-    if is_docker; then
-        compose_cmd "$stack" up -d --remove-orphans
-    else
-        systemctl --user daemon-reload
-        local svc
-        local -a svcs
-        IFS=',' read -ra svcs <<< "${STACK_SERVICES[$stack]}"
-        for svc in "${svcs[@]}"; do
-            if systemctl --user is-active "$svc" &>/dev/null; then
-                echo "  Restarting $svc..."
-                systemctl --user restart "$svc"
-            fi
-        done
-    fi
+    compose_cmd "$stack" up -d --remove-orphans
 }
 
-# Make sure a staged stack's named volumes exist before seeding them.
-# Docker: `compose create` makes them (labelled as the project's own) without
-# starting anything. Podman: create each STACK_VOLUMES entry directly.
+# Make sure a staged stack's named volumes exist before seeding them:
+# `compose create` makes them (labelled as the project's own) without starting
+# anything.
 ensure_stack_volumes() {
-    local stack="$1"
-    if is_docker; then
-        compose_cmd "$stack" create --quiet-pull >/dev/null
-    else
-        systemctl --user daemon-reload
-        local vol
-        local -a vols
-        IFS=',' read -ra vols <<< "${STACK_VOLUMES[$stack]}"
-        for vol in "${vols[@]}"; do
-            engine volume inspect "$vol" &>/dev/null || engine volume create "$vol" >/dev/null
-        done
-    fi
-}
-
-# The images a stack's quadlets run, each with its service, read from the
-# repo's .container files: one "<image> <name>.service" per line. These are
-# the repo default refs; map them through pinned_image before pulling.
-# Needs PROJECT_DIR set by the caller.
-stack_image_services() {
-    local stack="$1" f img
-    local -a files
-    IFS=',' read -ra files <<< "${STACK_QUADLETS[$stack]:-}"
-    for f in "${files[@]}"; do
-        [[ "$f" == *.container ]] || continue
-        img=$(_quadlet_value "$PROJECT_DIR/quadlets/$stack/$f" Image)
-        [ -n "$img" ] && echo "$img ${f%.container}.service"
-    done
-    return 0
+    compose_cmd "$1" create --quiet-pull >/dev/null
 }
 
 # Copy a stack's STACK_CONFIG_FILES from configs/<stack>/ into its config dir
-# (stack_config_dir). Under Docker a "<name>.docker.<ext>" file, when there is
-# one, is copied as "<name>.<ext>" instead. Needs PROJECT_DIR set by the caller.
+# (stack_config_dir). Needs PROJECT_DIR set by the caller.
 copy_stack_config_files() {
-    local stack="$1" f src docker_src dir
+    local stack="$1" f src dir
     local -a files
     dir="$(stack_config_dir "$stack")"
     IFS=',' read -ra files <<< "${STACK_CONFIG_FILES[$stack]:-}"
     for f in "${files[@]}"; do
         src="$PROJECT_DIR/configs/$stack/$f"
-        docker_src="$PROJECT_DIR/configs/$stack/${f%.*}.docker.${f##*.}"
-        if is_docker && [ -f "$docker_src" ]; then
-            src="$docker_src"
-        fi
         cp "$src" "$dir/$f"
     done
     # Files made from this server's setup, not shipped: rewritten here so an
@@ -1952,9 +1779,9 @@ copy_stack_config_files() {
 # ── Langfuse ──────────────────────────────────────────────────
 # pgAdmin replaced CloudBeaver: on a server installed earlier, add pgAdmin's
 # settings and remove CloudBeaver. Its data volume is kept. Run before staging
-# the postgres stack. Under Docker, `up --remove-orphans` removes the container.
+# the postgres stack. `up --remove-orphans` removes the container.
 prepare_pgadmin() {
-    local qdir="${QUADLET_DIR:-$HOME/.config/containers/systemd}" had=false
+    local had=false
     ensure_env_value PGADMIN_DEFAULT_EMAIL admin@example.com || return 1
     # pgAdmin rejects .local addresses, which earlier versions' .env.example had.
     case "$(get_env_value PGADMIN_DEFAULT_EMAIL 2>/dev/null || true)" in
@@ -1965,17 +1792,10 @@ prepare_pgadmin() {
             ;;
     esac
     ensure_real_secret PGADMIN_DEFAULT_PASSWORD ailab-pgadmin-data || return 1
-    if is_docker; then
-        engine container inspect ailab-cloudbeaver &>/dev/null && had=true
-    elif [ -f "$qdir/ailab-cloudbeaver.container" ]; then
-        had=true
-        systemctl --user stop ailab-cloudbeaver.service 2>/dev/null || true
-        rm -f "$qdir/ailab-cloudbeaver.container" "$qdir/ailab-cloudbeaver-data.volume"
-        systemctl --user daemon-reload || return 1
-    fi
+    engine container inspect ailab-cloudbeaver &>/dev/null && had=true
     [ "$had" = true ] || return 0
     ui_warning "CloudBeaver is replaced by pgAdmin (port 5050). Its data volume is kept."
-    echo "    When you don't need it: $(is_docker && echo docker || echo podman) volume rm ailab-cloudbeaver-data"
+    echo "    When you don't need it: docker volume rm ailab-cloudbeaver-data"
     echo "    A firewall rule for its port stays too: sudo ufw delete allow 8978/tcp"
 }
 
@@ -2007,7 +1827,7 @@ JSON
 # langfuse.env, in <dir>, is every setting the four Langfuse containers read,
 # made from .env (the secrets and the S3_* settings) so that update.sh, which
 # copies the shipped file again, never leaves the empty template. Not sourced
-# anywhere: the runtimes read it as an environment file (KEY=value lines).
+# anywhere: Docker reads it as an environment file (KEY=value lines).
 write_langfuse_env() {
     local f="$1/langfuse.env" pgpass pg host bucket ep
     local g=get_env_value
@@ -2157,11 +1977,9 @@ write_monitoring_targets() {
 
 # Docker's cgroups name a container by ID only; this writes the lab's
 # containers (id → name) for node-exporter's textfile collector, so Prometheus
-# can name them with no runtime socket mounted into any container. Podman's
-# cgroups carry the unit name, so nothing is needed there. Cheap: the quiet
-# refresh_dashboard_status calls it.
+# can name them with no runtime socket mounted into any container. Cheap: the
+# quiet refresh_dashboard_status calls it.
 write_agent_container_names() {
-    is_docker || return 0
     local dir="$AI_ENGINEERING_LAB_AGENT_DIR/textfile" tmp
     [ -d "$dir" ] || return 0
     local here="${THIS_SERVER:-$(hostname -s 2>/dev/null || echo local)}"
@@ -2515,11 +2333,7 @@ print_status_hint() {
     echo "Check status:"
     echo "  ./scripts/health.sh $stack"
     for svc in "${svcs[@]}"; do
-        if is_docker; then
-            echo "  docker logs -f $(svc_container "$svc")"
-        else
-            echo "  systemctl --user status $svc"
-        fi
+        echo "  docker logs -f $(svc_container "$svc")"
     done
 }
 
@@ -2528,20 +2342,15 @@ print_status_hint() {
 # upgrade-os.sh)
 # ──────────────────────────────────────────────────────────────
 
-# What a full runtime uninstall purges (only those actually installed; a
-# package the other runtime or anything else still needs is kept).
-PODMAN_PURGE_PACKAGES=(podman podman-docker podman-compose buildah skopeo conmon
-    containers-common golang-github-containers-common golang-github-containers-image
-    containernetworking-plugins netavark aardvark-dns slirp4netns passt
-    fuse-overlayfs catatonit crun uidmap)
+# What a full runtime uninstall purges (only those actually installed).
 DOCKER_PURGE_PACKAGES=(docker-ce docker-ce-cli containerd.io docker-buildx-plugin
     docker-compose-plugin docker-ce-rootless-extras docker.io docker-compose
     docker-compose-v2 docker-doc containerd runc)
 
 # Install state: what the project's setup scripts changed on this host
 # (lingering, docker group, AppArmor profile, ...), so an uninstall undoes
-# only those. Kept outside ~/.config/containers, which a Podman uninstall
-# deletes.
+# only those. Kept outside ~/.config/containers, which an old runtime removal
+# could delete.
 AI_ENGINEERING_LAB_STATE_FILE="${AI_ENGINEERING_LAB_STATE_FILE:-$HOME/.config/ai-engineering-lab/install-state}"
 get_state() {
     [ -f "$AI_ENGINEERING_LAB_STATE_FILE" ] || return 1
@@ -2558,7 +2367,6 @@ unset_state() {
     sed -i "/^${1}=/d" "$AI_ENGINEERING_LAB_STATE_FILE"
 }
 
-PODMAN_PACKAGES=(podman)
 DOCKER_PACKAGES=(docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin)
 DOCKER_ROOTLESS_PACKAGES=(docker-ce-rootless-extras uidmap)
 # Distro/unofficial packages Docker's install guide says to remove first.
@@ -3607,21 +3415,21 @@ link_servers() {
 # ──────────────────────────────────────────────────────────────
 # Install-script helpers
 # Shared by every scripts/install-<stack>.sh to avoid re-implementing
-# the same prereq checks and quadlet-copy loop in each one.
+# the same prereq checks in each one.
 # ──────────────────────────────────────────────────────────────
 
-# Check the recorded runtime is installed and usable (Podman: lingering on;
-# Docker: daemon reachable, plus lingering when rootless), then run the
-# one-active-runtime preflight (runtime_preflight). Exits 1 if not.
+# Check Docker is the recorded runtime, installed and usable (compose plugin,
+# daemon reachable, lingering when rootless), then run the preflight
+# (runtime_preflight). Exits 1 if not.
 # Usage: check_install_prereqs [stack]   (with a stack, its ports are checked too)
 check_install_prereqs() {
     require_runtime
-    if is_docker && ! engine compose version &>/dev/null; then
+    if ! engine compose version &>/dev/null; then
         ui_error "The docker compose plugin is missing. Run ./scripts/setup-docker.sh"
         exit 1
     fi
     ensure_runtime_running || exit 1
-    if is_docker && ! engine info &>/dev/null; then
+    if ! engine info &>/dev/null; then
         ui_error "The Docker daemon is not reachable."
         if [ "$DOCKER_MODE" = "rootless" ]; then
             echo "    Check it: systemctl --user status docker"
@@ -3631,7 +3439,7 @@ check_install_prereqs() {
         exit 1
     fi
 
-    if { ! is_docker || [ "$DOCKER_MODE" = "rootless" ]; } \
+    if [ "$DOCKER_MODE" = "rootless" ] \
         && ! [[ "$(loginctl show-user "$USER" 2>/dev/null)" == *Linger=yes* ]]; then
         ui_error "User lingering is not enabled."
         echo "    Run: sudo loginctl enable-linger $USER"
@@ -3643,13 +3451,8 @@ check_install_prereqs() {
 }
 
 # ──────────────────────────────────────────────────────────────
-# One active runtime: boot units, conflicts, stopping and starting a runtime
+# Docker's units, starting it and the preflight
 # ──────────────────────────────────────────────────────────────
-# Both runtimes may be installed, but only the active one (RUNTIME=) may run.
-# The other one is kept stopped and disabled at boot (sleep_runtime): its
-# containers would clash on ports, Docker's firewall rules break Podman's
-# networking, and both restart their containers on their own at boot.
-# switch-runtime.sh moves the "awake" state along with RUNTIME=.
 
 # systemctl for a scope: _unit_ctl user|system <args...> (sudo for system
 # changes only; queries never need it).
@@ -3667,174 +3470,71 @@ _unit_ctl() {
 _unit_exists() {  # _unit_exists <scope> <unit>
     [ -n "$(_unit_ctl "$1" list-unit-files --no-legend "$2" 2>/dev/null)" ]
 }
-_unit_enabled() {  # _unit_enabled <scope> <unit> (enabled, not just static)
-    case "$(_unit_ctl "$1" is-enabled "$2" 2>/dev/null)" in
-        enabled|enabled-runtime) return 0 ;;
-    esac
-    return 1
-}
 _unit_active() { _unit_ctl "$1" is-active --quiet "$2" 2>/dev/null; }
 
-# Units that make a runtime run, "<scope> <unit>" per line. Docker follows
-# its recorded mode; system podman.socket is only ever disabled, never
-# enabled, by the project.
+# Units that make Docker run, "<scope> <unit>" per line, following its
+# recorded mode.
 runtime_units() {
-    case "$1" in
-        docker)
-            if [ "$(recorded_docker_mode)" = rootless ]; then
-                echo "user docker.service"
-            else
-                printf 'system %s\n' docker.service docker.socket containerd.service
-            fi ;;
-        podman) printf '%s\n' "user podman.socket" "user podman-auto-update.timer" "system podman.socket" ;;
-    esac
+    if [ "$(recorded_docker_mode)" = rootless ]; then
+        echo "user docker.service"
+    else
+        printf 'system %s\n' docker.service docker.socket containerd.service
+    fi
 }
 
-# Units of a runtime that are enabled at boot / running, "<scope> <unit>" per line.
-runtime_enabled_units() {
-    local scope unit
-    while read -r scope unit; do
-        _unit_enabled "$scope" "$unit" && echo "$scope $unit"
-    done < <(runtime_units "$1")
-    return 0
-}
-runtime_active_units() {
-    local scope unit
-    while read -r scope unit; do
-        _unit_active "$scope" "$unit" && echo "$scope $unit"
-    done < <(runtime_units "$1")
-    return 0
+# Is Docker running? Its daemon, as systemd sees it.
+runtime_running() {
+    if [ "$(recorded_docker_mode)" = rootless ]; then
+        _unit_active user docker.service
+    else
+        _unit_active system docker.service
+    fi
 }
 
-# Podman quadlets outside the project's control start containers at boot too.
-# Prints "<count> <dir>" for each quadlet dir that has container definitions.
-quadlet_counts() {
-    local d n
-    for d in "${QUADLET_DIR:-$HOME/.config/containers/systemd}" /etc/containers/systemd; do
-        [ -d "$d" ] || continue
-        n=$(find "$d" -maxdepth 2 -type f \( -name '*.container' -o -name '*.pod' -o -name '*.kube' \) 2>/dev/null | wc -l)
-        [ "${n// /}" -gt 0 ] && echo "${n// /} $d"
+# Command that starts Docker and enables it at boot, for a hint.
+runtime_start_hint() {
+    if [ "$(recorded_docker_mode)" = rootless ]; then
+        echo "systemctl --user enable --now docker.service"
+    else
+        echo "sudo systemctl enable --now docker.service docker.socket containerd.service"
+    fi
+}
+
+# Start Docker and enable it at boot.
+start_runtime() {
+    local scope unit i
+    local -a user_u=() sys_u=()
+    while read -r scope unit; do
+        _unit_exists "$scope" "$unit" || continue
+        if [ "$scope" = user ]; then user_u+=("$unit"); else sys_u+=("$unit"); fi
+    done < <(runtime_units)
+    [ ${#user_u[@]} -gt 0 ] && { _unit_ctl user enable --now "${user_u[@]}" || return 1; }
+    [ ${#sys_u[@]} -gt 0 ] && { _unit_ctl system enable --now "${sys_u[@]}" || return 1; }
+    _ENGINE_SUDO=""
+    # The socket can take a moment to appear.
+    for i in 1 2 3 4 5 6 7 8 9 10; do
+        [ "$(runtime_status)" = daemon-down ] || break
+        sleep 1
     done
     return 0
 }
 
-# Does the runtime start at boot? Docker: its daemon or socket is enabled.
-# Podman: its socket/timer is enabled, or quadlets would start containers.
-runtime_boot_enabled() {
-    [ -n "$(runtime_enabled_units "$1")" ] && return 0
-    [ "$1" = podman ] && [ -n "$(quadlet_counts)" ]
-}
-
-# Is the runtime running? Docker: its daemon. Podman (no daemon): its user
-# API socket.
-runtime_running() {
-    case "$1" in
-        docker)
-            if [ "$(recorded_docker_mode)" = rootless ]; then
-                _unit_active user docker.service
-            else
-                _unit_active system docker.service
-            fi ;;
-        podman) _unit_active user podman.socket ;;
-        *) return 1 ;;
-    esac
-}
-
-# Query a runtime directly, whichever is active and whatever DOCKER_HOST
-# says, without ever prompting (rootful Docker without the docker group needs
-# cached sudo). Fails when the runtime can't be queried.
-# Usage: runtime_query <rt> <cli args...>
-runtime_query() {
-    local rt="$1" sock; shift
-    runtime_installed "$rt" || return 1
-    if [ "$rt" = podman ]; then
-        podman "$@"
-        return
-    fi
-    sock=/var/run/docker.sock
-    [ "$(recorded_docker_mode)" = rootless ] && sock="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/docker.sock"
-    [ -S "$sock" ] || return 1
-    if [ -w "$sock" ]; then
-        DOCKER_HOST="unix://$sock" docker "$@"
-    else
-        sudo -n env DOCKER_HOST="unix://$sock" docker "$@" 2>/dev/null
-    fi
-}
-
-# Running container names / counts of a runtime. Empty output (names) or
-# an empty count means it couldn't be queried (stopped, or needs sudo).
-runtime_running_names() { runtime_query "$1" ps --format '{{.Names}}' 2>/dev/null || true; }
-runtime_container_count() {
-    local out
-    out=$(runtime_query "$1" ps -q 2>/dev/null) || return 0
-    printf '%s\n' "$out" | grep -c . || true
-}
-runtime_volume_count() {
-    local out
-    out=$(runtime_query "$1" volume ls -q 2>/dev/null) || return 0
-    printf '%s\n' "$out" | grep -c . || true
-}
-
-# Command that stops a runtime and keeps it from starting at boot.
-runtime_stop_hint() {
-    case "$1" in
-        docker)
-            if [ "$(recorded_docker_mode)" = rootless ]; then
-                echo "systemctl --user disable --now docker.service"
-            else
-                echo "sudo systemctl disable --now docker.service docker.socket containerd.service"
-            fi ;;
-        podman) echo "podman stop --all && systemctl --user disable --now podman.socket podman-auto-update.timer" ;;
-    esac
-}
-
-# Podman's docker-compatible `docker` command, if that's what `docker` is.
-# Prints what was found.
-podman_docker_shim() {
-    local d out
-    d=$(command -v docker 2>/dev/null) || return 1
-    out=$(dpkg-query -W -f='${Status}' podman-docker 2>/dev/null) || out=""
-    if [[ "$out" == *"ok installed"* ]]; then
-        echo "the podman-docker package is installed ($d runs Podman)"
-        return 0
-    fi
-    out=$("$d" --version 2>/dev/null || true)
-    if [[ "${out,,}" == *podman* ]]; then
-        echo "$d reports \"$out\""
-        return 0
-    fi
-    return 1
-}
-
 # A DOCKER_HOST the lab didn't set that sends docker commands somewhere other
-# than Docker's own socket (e.g. Podman's). Prints it.
+# than Docker's own socket (e.g. a Podman socket left from an earlier setup).
+# Prints it.
 foreign_docker_host() {
     local h="$AI_ENGINEERING_LAB_FOREIGN_DOCKER_HOST"
     [ -n "$h" ] || return 1
-    if [[ "$h" != *podman* ]] && [ "$(recorded_docker_mode)" = rootless ] \
+    if [ "$(recorded_docker_mode)" = rootless ] \
         && [ "$h" = "unix://${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/docker.sock" ]; then
         return 1   # the rootless Docker socket, as docs/CONTAINER-RUNTIME.md suggests
     fi
     echo "$h"
 }
 
-# Warnings about an ambiguous docker command. Never fails.
-runtime_conflict_warnings() {
-    local s
-    if s=$(podman_docker_shim); then
-        ui_warning "\`docker\` is Podman's shim: $s."
-        echo "    The lab never uses it, but docker commands you type go to Podman. Remove it: sudo apt-get remove podman-docker"
-    fi
-    if s=$(foreign_docker_host); then
-        ui_warning "DOCKER_HOST is set to $s, so docker commands may reach the wrong runtime."
-        echo "    Unset it (check ~/.bashrc, ~/.profile and /etc/environment); the lab sets it itself when it needs it."
-    fi
-    return 0
-}
-
 # Host ports a stack publishes that something else already listens on. A
-# service already running on the active runtime holds its own port, so it's
-# skipped. Exits 1 when a port is taken. Usage: check_stack_ports <stack>
+# service already running holds its own port, so it's skipped. Exits 1 when a
+# port is taken. Usage: check_stack_ports <stack>
 check_stack_ports() {
     local stack="$1" svc p busy="" ports=""
     local -a svcs
@@ -3852,179 +3552,43 @@ check_stack_ports() {
     [ -z "$busy" ] && return 0
     ui_error "Ports the ${STACK_NAMES[$stack]} stack needs are already in use: ${busy%, }"
     echo "    See what listens on them: sudo ss -ltnp '${ports% or }'"
-    echo "    If it's the other container runtime: ./scripts/runtime-status.sh"
     exit 1
 }
 
 # Preflight before installing or starting stacks (check_install_prereqs runs
-# it): only the active runtime may run containers. Exits 1 when the other
-# runtime runs containers or the stack's ports are taken; warns when the
-# other runtime is running or starts at boot, and about an ambiguous docker
-# command. switch-runtime.sh sets AI_ENGINEERING_LAB_IN_SWITCH=1, since both runtimes
-# are up while it moves the stacks. Usage: runtime_preflight [stack]
+# it): warns about a DOCKER_HOST the lab didn't set and exits 1 when the
+# stack's ports are taken. Usage: runtime_preflight [stack]
 runtime_preflight() {
-    local stack="${1:-}" other names
-    other=$(other_runtime)
-    if [ -z "${AI_ENGINEERING_LAB_IN_SWITCH:-}" ] && [ -n "$other" ] && runtime_installed "$other"; then
-        names=$(runtime_running_names "$other")
-        if [ -n "$names" ]; then
-            ui_error "Both runtimes are running containers. $(runtime_name "$other") isn't the active runtime but runs: $(echo "$names" | paste -sd' ' -)"
-            echo "    Only one runtime may run at a time (port clashes, firewall conflicts, containers coming back at boot)."
-            echo "    Stop it:  $(runtime_stop_hint "$other")"
-            echo "    Or move the lab to $(runtime_name "$other"): ./scripts/switch-runtime.sh"
-            echo "    Details:  ./scripts/runtime-status.sh"
-            exit 1
-        fi
-        if runtime_running "$other"; then
-            ui_warning "$(runtime_name "$other") is running, but $(runtime_name "$AI_ENGINEERING_LAB_RUNTIME") is the active runtime."
-            echo "    Stop it: $(runtime_stop_hint "$other")"
-            [ "$other" = docker ] && echo "    Docker's firewall rules can break Podman's networking until the next reboot."
-        elif runtime_boot_enabled "$other"; then
-            ui_warning "$(runtime_name "$other") isn't the active runtime, but starts at boot."
-            echo "    Disable it: $(runtime_stop_hint "$other")"
-            [ "$other" = podman ] && [ -n "$(quadlet_counts)" ] \
-                && echo "    Podman quadlets outside this project also start at boot: $(quadlet_counts | awk '{print $2}' | paste -sd' ' -)"
-        fi
+    local s
+    if s=$(foreign_docker_host); then
+        ui_warning "DOCKER_HOST is set to $s, so docker commands may reach the wrong runtime."
+        echo "    Unset it (check ~/.bashrc, ~/.profile and /etc/environment); the lab sets it itself when it needs it."
     fi
-    runtime_conflict_warnings
-    if [ -n "$stack" ]; then check_stack_ports "$stack"; fi
+    if [ -n "${1:-}" ]; then check_stack_ports "$1"; fi
     return 0
 }
 
-# Make sure the active runtime runs (Docker's daemon, Podman's socket). If it
-# doesn't, offer to start it and enable it at boot; AI_ENGINEERING_LAB_ASSUME_YES=1 says
-# yes without asking. Fails when it's declined or can't be asked.
+# Make sure Docker runs. If it doesn't, offer to start it and enable it at
+# boot; AI_ENGINEERING_LAB_ASSUME_YES=1 says yes without asking. Fails when
+# it's declined or can't be asked.
 ensure_runtime_running() {
-    local rt="$AI_ENGINEERING_LAB_RUNTIME" name
-    runtime_running "$rt" && return 0
-    name=$(runtime_name "$rt")
+    runtime_running && return 0
     # Rootful Docker run by hand (not by systemd) is fine too.
-    if is_docker && engine info &>/dev/null; then return 0; fi
-    ui_warning "${name}, the active runtime, isn't running."
+    if engine info &>/dev/null; then return 0; fi
+    ui_warning "Docker isn't running."
     if [ "${AI_ENGINEERING_LAB_ASSUME_YES:-}" = 1 ] \
-        || { [ -t 0 ] && [ -z "${AI_ENGINEERING_LAB_IN_SWITCH:-}" ] && ui_confirm "Start ${name} and enable it at boot?" "Yes"; }; then
-        if wake_runtime "$rt" --enable; then
-            ui_success "${name} started and enabled at boot."
+        || { [ -t 0 ] && ui_confirm "Start Docker and enable it at boot?" "Yes"; }; then
+        if start_runtime; then
+            ui_success "Docker started and enabled at boot."
             return 0
         fi
-        ui_error "Couldn't start ${name}."
+        ui_error "Couldn't start Docker."
         return 1
     fi
-    ui_error "${name} isn't running. Start it, then try again:"
-    echo "    $(runtime_wake_hint "$rt")"
+    ui_error "Docker isn't running. Start it, then try again:"
+    echo "    $(runtime_start_hint)"
     echo "    (or set AI_ENGINEERING_LAB_ASSUME_YES=1 to let the lab start it)"
     return 1
-}
-
-runtime_wake_hint() {
-    case "$1" in
-        docker)
-            if [ "$(recorded_docker_mode)" = rootless ]; then
-                echo "systemctl --user enable --now docker.service"
-            else
-                echo "sudo systemctl enable --now docker.service docker.socket containerd.service"
-            fi ;;
-        podman) echo "systemctl --user enable --now podman.socket podman-auto-update.timer" ;;
-    esac
-}
-
-# Stop a runtime and keep it from starting at boot: disable --now the units
-# that are enabled, stop the ones that only run. Records what it disabled
-# (RUNTIME_DISABLED_<rt> in install-state) so wake_runtime brings back
-# exactly those. Removes nothing; Podman quadlets are parked by
-# switch-runtime.sh, not here. Usage: sleep_runtime <rt>
-sleep_runtime() {
-    local rt="$1" scope unit rec rc=0
-    local -a en_user=() en_sys=() run_user=() run_sys=() disabled=() old=()
-    while read -r scope unit; do
-        if _unit_enabled "$scope" "$unit"; then
-            if [ "$scope" = user ]; then en_user+=("$unit"); else en_sys+=("$unit"); fi
-            disabled+=("$scope:$unit")
-        elif _unit_active "$scope" "$unit"; then
-            if [ "$scope" = user ]; then run_user+=("$unit"); else run_sys+=("$unit"); fi
-        fi
-    done < <(runtime_units "$rt")
-    [ ${#en_user[@]} -gt 0 ] && { _unit_ctl user disable --now "${en_user[@]}" || rc=1; }
-    [ ${#en_sys[@]} -gt 0 ] && { _unit_ctl system disable --now "${en_sys[@]}" || rc=1; }
-    [ ${#run_user[@]} -gt 0 ] && { _unit_ctl user stop "${run_user[@]}" || rc=1; }
-    [ ${#run_sys[@]} -gt 0 ] && { _unit_ctl system stop "${run_sys[@]}" || rc=1; }
-    if [ ${#disabled[@]} -gt 0 ]; then
-        rec=$(get_state "RUNTIME_DISABLED_${rt}" 2>/dev/null || true)
-        IFS=',' read -ra old <<< "$rec"
-        rec=$(printf '%s\n' "${old[@]}" "${disabled[@]}" | grep . | sort -u | paste -sd, -)
-        set_state "RUNTIME_DISABLED_${rt}" "$rec"
-    fi
-    return "$rc"
-}
-
-# Start a runtime: the units sleep_runtime disabled, or its usual ones. With
-# --enable they're also enabled at boot and the record is cleared (it's the
-# active runtime now); without, it runs only until it's stopped again (for a
-# check or cleanup on the inactive runtime). Sets WOKEN_UNITS to the units it
-# started, for stop_woken_units. Usage: wake_runtime <rt> [--enable]
-WOKEN_UNITS=()
-wake_runtime() {
-    local rt="$1" enable=false item scope unit rec i
-    local -a items=() user_u=() sys_u=()
-    [ "${2:-}" = --enable ] && enable=true
-    WOKEN_UNITS=()
-    rec=$(get_state "RUNTIME_DISABLED_${rt}" 2>/dev/null || true)
-    if [ -n "$rec" ]; then
-        IFS=',' read -ra items <<< "$rec"
-    else
-        while read -r scope unit; do
-            [ "$rt:$scope:$unit" = "podman:system:podman.socket" ] && continue
-            items+=("$scope:$unit")
-        done < <(runtime_units "$rt")
-    fi
-    for item in "${items[@]}"; do
-        scope="${item%%:*}" unit="${item#*:}"
-        _unit_exists "$scope" "$unit" || continue
-        _unit_active "$scope" "$unit" || WOKEN_UNITS+=("$item")
-        if [ "$scope" = user ]; then user_u+=("$unit"); else sys_u+=("$unit"); fi
-    done
-    if [ "$enable" = true ]; then
-        [ ${#user_u[@]} -gt 0 ] && { _unit_ctl user enable --now "${user_u[@]}" || return 1; }
-        [ ${#sys_u[@]} -gt 0 ] && { _unit_ctl system enable --now "${sys_u[@]}" || return 1; }
-        unset_state "RUNTIME_DISABLED_${rt}"
-    else
-        [ ${#user_u[@]} -gt 0 ] && { _unit_ctl user start "${user_u[@]}" || return 1; }
-        [ ${#sys_u[@]} -gt 0 ] && { _unit_ctl system start "${sys_u[@]}" || return 1; }
-    fi
-    _ENGINE_SUDO=""
-    # Docker's socket can take a moment to appear.
-    if [ "$rt" = docker ]; then
-        for i in 1 2 3 4 5 6 7 8 9 10; do
-            [ "$(runtime_status_of docker)" = daemon-down ] || break
-            sleep 1
-        done
-    fi
-    return 0
-}
-
-# Stop what the last wake_runtime started (a temporary wake).
-stop_woken_units() {
-    local item
-    for item in "${WOKEN_UNITS[@]}"; do
-        _unit_ctl "${item%%:*}" stop "${item#*:}" 2>/dev/null || true
-    done
-    WOKEN_UNITS=()
-}
-
-# Copy every quadlet file listed in STACK_QUADLETS for a stack from
-# quadlets/<stack>/ (under PROJECT_DIR) into QUADLET_DIR. Both variables
-# must already be set by the calling script.
-# Usage: copy_stack_quadlets "postgres"
-copy_stack_quadlets() {
-    local stack="$1"
-    local files
-    cp "$PROJECT_DIR/quadlets/shared/$AI_ENGINEERING_LAB_NETWORK.network" "$QUADLET_DIR/"
-    IFS=',' read -ra files <<< "${STACK_QUADLETS[$stack]}"
-    for f in "${files[@]}"; do
-        cp "$PROJECT_DIR/quadlets/$stack/$f" "$QUADLET_DIR/"
-        apply_image_pins "$QUADLET_DIR/$f"
-        apply_publish_address "$QUADLET_DIR/$f" || return 1
-    done
 }
 
 # ──────────────────────────────────────────────────────────────
@@ -4039,7 +3603,7 @@ _confirm_removed() {
     if engine "$1" inspect "$2" &>/dev/null; then
         ui_warning "Couldn't remove $1 $2 (still in use?)"
     elif ! engine "$1" ls -q &>/dev/null; then
-        ui_warning "Couldn't remove $1 $2: $(runtime_name "$AI_ENGINEERING_LAB_RUNTIME") isn't answering, so it may still be there"
+        ui_warning "Couldn't remove $1 $2: Docker isn't answering, so it may still be there"
     else
         return 0
     fi
@@ -4080,33 +3644,16 @@ _confirm_image_removed() {
 # Stop a stack and remove its definitions; volumes and images stay.
 remove_stack_keep_data() {
     local key="$1"
-    local -a services quadlet_files config_files
-    IFS=',' read -ra services <<< "${STACK_SERVICES[$key]}"
-    IFS=',' read -ra quadlet_files <<< "${STACK_QUADLETS[$key]}"
-    IFS=',' read -ra config_files <<< "${STACK_CONFIG_FILES[$key]:-}"
-
     echo "Removing ${STACK_NAMES[$key]}..."
-    if is_docker; then
-        if [ -d "$COMPOSE_DEPLOY_DIR/$key" ]; then
-            compose_cmd "$key" down --remove-orphans 2>/dev/null || true
-            rm -rf "${COMPOSE_DEPLOY_DIR:?}/$key"
-        fi
-    else
-        local svc f
-        for svc in "${services[@]}"; do
-            echo "  Stopping $svc..."
-            systemctl --user stop "$svc" 2>/dev/null || true
-        done
-        for f in "${quadlet_files[@]}" "${config_files[@]}"; do
-            [ -n "$f" ] && rm -f "${QUADLET_DIR:?}/$f"
-        done
-        systemctl --user daemon-reload
+    if [ -d "$COMPOSE_DEPLOY_DIR/$key" ]; then
+        compose_cmd "$key" down --remove-orphans 2>/dev/null || true
+        rm -rf "${COMPOSE_DEPLOY_DIR:?}/$key"
     fi
     ui_success "${STACK_NAMES[$key]} removed. Its volumes and images are kept — install it again to pick up the data."
 }
 
-# Remove everything a stack's installer created: services, containers,
-# quadlet files, copied config files, networks, volumes and images.
+# Remove everything a stack's installer created: containers, the compose
+# project folder (with its copied config files), networks, volumes and images.
 # Idempotent — safe to run on a stack that is partly or not installed.
 # A failure doesn't stop the teardown: whatever is left is named in a warning.
 # Returns 0 when it's all gone, 1 when nothing was done (declined, or no such
@@ -4127,13 +3674,11 @@ destroy_stack() {
         return 1
     fi
     local name="${STACK_NAMES[$key]}"
-    local qdir="${QUADLET_DIR:-$HOME/.config/containers/systemd}"
-    local -a services volumes quadlet_files images config_files
+    local -a services volumes networks images
     IFS=',' read -ra services <<< "${STACK_SERVICES[$key]}"
     IFS=',' read -ra volumes <<< "${STACK_VOLUMES[$key]}"
-    IFS=',' read -ra quadlet_files <<< "${STACK_QUADLETS[$key]}"
+    IFS=',' read -ra networks <<< "${STACK_NETWORKS[$key]:-}"
     IFS=',' read -ra images <<< "${STACK_IMAGES[$key]}"
-    IFS=',' read -ra config_files <<< "${STACK_CONFIG_FILES[$key]:-}"
 
     if [ "$confirm_first" = true ]; then
         echo
@@ -4154,72 +3699,30 @@ destroy_stack() {
 
     echo "Destroying $name..."
 
-    local svc f vol img net ctr left=false
-    local -a containers=() unstopped=()
+    local svc vol img net ctr left=false
+    local -a containers=()
     for svc in "${services[@]}"; do containers+=("$(svc_container "$svc")"); done
 
-    if is_docker; then
-        if [ -d "$COMPOSE_DEPLOY_DIR/$key" ]; then
-            echo "  Stopping compose project $key..."
-            # What it fails to remove is caught below, item by item.
-            compose_cmd "$key" down --remove-orphans &>/dev/null || true
-        fi
-        for ctr in "${containers[@]}"; do
-            engine rm -f "$ctr" &>/dev/null || _confirm_removed container "$ctr" || left=true
-        done
-    else
-        for svc in "${services[@]}"; do
-            echo "  Stopping $svc..."
-            # Fails for a unit systemd doesn't know; checked after the reload.
-            systemctl --user stop "$svc" 2>/dev/null || unstopped+=("$svc")
-            systemctl --user disable "$svc" 2>/dev/null || true
-            # Quadlet ContainerName= always matches the service name; catch any
-            # container left behind outside systemd (e.g. a failed start).
-            ctr=$(svc_container "$svc")
-            engine rm -f "$ctr" &>/dev/null || _confirm_removed container "$ctr" || left=true
-        done
+    if [ -d "$COMPOSE_DEPLOY_DIR/$key" ]; then
+        echo "  Stopping compose project $key..."
+        # What it fails to remove is caught below, item by item.
+        compose_cmd "$key" down --remove-orphans &>/dev/null || true
     fi
-
-    # Every quadlet <name>.network has NetworkName=<name>, and the compose
-    # files use the same network names.
-    for f in "${quadlet_files[@]}"; do
-        if [[ "$f" == *.network ]]; then
-            net="${f%.network}"
-            is_docker || systemctl --user stop "${net}-network.service" 2>/dev/null || true
-            if engine network inspect "$net" &>/dev/null; then
-                echo "  Removing network $net..."
-                engine network rm "$net" &>/dev/null || _confirm_removed network "$net" || left=true
-            else
-                # Not there, unless the runtime isn't answering.
-                _confirm_removed network "$net" || left=true
-            fi
-        fi
+    for ctr in "${containers[@]}"; do
+        engine rm -f "$ctr" &>/dev/null || _confirm_removed container "$ctr" || left=true
     done
 
-    if ! is_docker; then
-        # .volume quadlets generate <name>-volume.service oneshot units.
-        for f in "${quadlet_files[@]}"; do
-            [[ "$f" == *.volume ]] && systemctl --user stop "${f%.volume}-volume.service" 2>/dev/null || true
-        done
-        for f in "${quadlet_files[@]}" "${config_files[@]}"; do
-            [ -n "$f" ] || continue
-            if ! rm -f "${qdir:?}/${f:?}"; then
-                ui_warning "Couldn't remove file $qdir/$f"
-                left=true
-            fi
-        done
-        if ! systemctl --user daemon-reload; then
-            ui_warning "systemd didn't reload, so the stack's services may still be loaded"
-            left=true
+    # STACK_NETWORKS holds the network names.
+    for net in "${networks[@]}"; do
+        [ -n "$net" ] || continue
+        if engine network inspect "$net" &>/dev/null; then
+            echo "  Removing network $net..."
+            engine network rm "$net" &>/dev/null || _confirm_removed network "$net" || left=true
+        else
+            # Not there, unless the runtime isn't answering.
+            _confirm_removed network "$net" || left=true
         fi
-        systemctl --user reset-failed 2>/dev/null || true
-        for svc in "${unstopped[@]}"; do
-            if systemctl --user is-active --quiet "$svc" 2>/dev/null; then
-                ui_warning "Couldn't stop service $svc"
-                left=true
-            fi
-        done
-    fi
+    done
 
     for vol in "${volumes[@]}"; do
         echo "  Removing volume $vol..."
@@ -4228,7 +3731,7 @@ destroy_stack() {
 
     # The compose folder goes only once its containers, networks and volumes
     # have, so the project can still be taken down after a failure.
-    if is_docker && [ -d "$COMPOSE_DEPLOY_DIR/$key" ]; then
+    if [ -d "$COMPOSE_DEPLOY_DIR/$key" ]; then
         if [ "$left" = true ]; then
             echo "  Kept $COMPOSE_DEPLOY_DIR/$key (the project isn't fully removed)"
         elif ! rm -rf "${COMPOSE_DEPLOY_DIR:?}/${key:?}"; then
@@ -4256,79 +3759,10 @@ destroy_stack() {
 # Leftovers from stacks this project no longer defines
 # ──────────────────────────────────────────────────────────────
 # A server that ran a stack before it was dropped from the project still has
-# its deployed definitions (quadlet files, or a compose project folder) and
-# whatever they created. The menu, health checks and destroy_stack only know
-# the stacks in STACK_ORDER, so these are found from what is deployed.
-# The quadlet directory is also where users keep their own quadlets, so under
-# Podman only files the lab shipped count (see lab_quadlet). The compose folders
-# are in the lab's own directory, so there every unknown one counts.
-
-# Every file in quadlets/ starts with this comment, followed by its own name.
-# The name keeps a copy that's saved under another name from counting.
-AI_ENGINEERING_LAB_QUADLET_MARKER="# Managed by ai-engineering-lab:"
-
-# Quadlets of the stacks removed before that comment existed, each with the
-# line(s) it shipped with ("|" between them): a file counts only under that
-# name and with one of those lines. Later removals need no entry here.
-_OLLAMA_LINES="Description=Ollama LLM Server (CPU)|Description=Ollama LLM Server (NVIDIA GPU)"
-declare -A _AI_ENGINEERING_LAB_RETIRED_QUADLETS=(
-    [jupyterhub.container]="Description=JupyterLab Notebook Server|Description=JupyterHub Multi-User Notebook Server"
-    [jupyterhub.network]="NetworkName=jupyterhub"
-    [jupyterhub.volume]="VolumeName=jupyterhub-data"
-    [mongodb.container]="Description=MongoDB 8.0 Document Database"
-    [mongodb.network]="NetworkName=mongodb"
-    [mongodb.volume]="VolumeName=mongodb-data"
-    [ollama-gpu.container]="$_OLLAMA_LINES"
-    [ollama.network]="NetworkName=ollama"
-    [ollama.volume]="VolumeName=ollama-data"
-    [python.container]="Description=Python Backend Application Server"
-    [python.network]="NetworkName=python"
-    [python.volume]="VolumeName=python-app"
-    [caddy.container]="Description=Caddy Reverse Proxy"
-    [caddy.volume]="VolumeName=caddy-config"
-    [nginx.container]="Description=Nginx Reverse Proxy"
-    [nginx.volume]="VolumeName=nginx-config"
-    [node.container]="Description=Node.js 24 Application Server"
-    [node.volume]="VolumeName=node-app"
-    [webserver.network]="NetworkName=webserver"
-    # The definitions used before every name got the ailab- prefix.
-    [postgresql.container]="Description=PostgreSQL 17 Database Server|Description=PostgreSQL 17 Database Server (pgvector, pg_stat_statements)"
-    [cloudbeaver.container]="Description=CloudBeaver Web Database Browser"
-    [postgresql.volume]="VolumeName=postgresql-data"
-    [cloudbeaver.volume]="VolumeName=cloudbeaver-data"
-    [postgresql.network]="NetworkName=postgresql"
-    [pgadmin.container]="Description=pgAdmin 4 Web Interface"
-    [pgadmin.volume]="VolumeName=pgadmin-data"
-    [dashboard.container]="Description=AI-LAB Dashboard|Description=Homelab Dashboard"
-    [dashboard.volume]="VolumeName=dashboard-app"
-    [dashboard-config.volume]="VolumeName=dashboard-config"
-    [dashboard.network]="NetworkName=dashboard"
-    [caddy-proxy.container]="Description=Caddy TLS Reverse Proxy"
-    [caddy-proxy-data.volume]="VolumeName=caddy-proxy-data"
-    [caddy-proxy-config.volume]="VolumeName=caddy-proxy-config"
-    [caddy-proxy.network]="NetworkName=caddy-proxy"
-    [prometheus.container]="Description=Prometheus Metrics Server"
-    [grafana.container]="Description=Grafana Dashboard"
-    [node-exporter.container]="Description=Prometheus Node Exporter"
-    [podman-exporter.container]="Description=Prometheus Podman Exporter"
-    [prometheus-data.volume]="VolumeName=prometheus-data"
-    [grafana-data.volume]="VolumeName=grafana-data"
-    [monitoring.network]="NetworkName=monitoring"
-)
-unset _OLLAMA_LINES
-
-# Did the lab ship this quadlet file?
-lab_quadlet() {
-    local file="$1" name line
-    local -a lines
-    name=$(basename "$file")
-    grep -qxF -- "$AI_ENGINEERING_LAB_QUADLET_MARKER $name" "$file" && return 0
-    IFS='|' read -ra lines <<< "${_AI_ENGINEERING_LAB_RETIRED_QUADLETS[$name]:-}"
-    for line in "${lines[@]}"; do
-        grep -qxF -- "$line" "$file" && return 0
-    done
-    return 1
-}
+# its deployed compose project folder and whatever it created. The menu,
+# health checks and destroy_stack only know the stacks in STACK_ORDER, so
+# these are found from what is deployed. The compose folders are in the lab's
+# own directory, so every unknown one counts.
 
 # A folder under a current stack's key that still holds the definitions from
 # before the ailab- prefix: none of its containers has it.
@@ -4345,16 +3779,12 @@ check_retired_conflict() {
     IFS=',' read -ra svcs <<< "${STACK_SERVICES[$stack]:-}"
     while read -r def; do
         [ -n "$def" ] || continue
-        if is_docker; then
-            file="$def/compose.yaml"
-            [ "$(basename "$def")" = "$stack" ] && found="$def"
-        else
-            file="$def"
-        fi
+        file="$def/compose.yaml"
+        [ "$(basename "$def")" = "$stack" ] && found="$def"
         for svc in "${svcs[@]}"; do
             port=$(service_port "$svc")
             [ -n "$port" ] || continue
-            grep -qE "^(PublishPort=| *- \")([0-9.]+:)?$port:" "$file" 2>/dev/null && found="$def"
+            grep -qE "^ *- \"([0-9.]+:)?$port:" "$file" 2>/dev/null && found="$def"
         done
     done < <(leftover_definitions)
     [ -n "$found" ] || return 0
@@ -4363,157 +3793,52 @@ check_retired_conflict() {
     return 1
 }
 
-# Deployed definitions of stacks no longer in STACK_ORDER, one path per line:
-# the lab's quadlet unit files (Podman) or compose project folders (Docker).
-# Filesystem only, so it's cheap enough for the menu header.
+# Deployed compose project folders of stacks no longer in STACK_ORDER, one
+# path per line, and the folders from before the ailab- prefix. Filesystem
+# only, so it's cheap enough for the menu header.
 leftover_definitions() {
-    if is_docker; then
-        local d name
-        for d in "$COMPOSE_DEPLOY_DIR"/*/; do
-            [ -d "$d" ] || continue
-            name=$(basename "$d")
-            if [ -z "${STACK_NAMES[$name]:-}" ] || _retired_compose_dir "${d%/}"; then echo "${d%/}"; fi
-        done
-    else
-        local qdir="${QUADLET_DIR:-$AI_ENGINEERING_LAB_SETTINGS_DIR}"
-        local -A known=(["$AI_ENGINEERING_LAB_NETWORK.network"]=1)
-        local stack f
-        local -a files
-        for stack in "${STACK_ORDER[@]}"; do
-            IFS=',' read -ra files <<< "${STACK_QUADLETS[$stack]}"
-            for f in "${files[@]}"; do known["$f"]=1; done
-        done
-        for f in "$qdir"/*.container "$qdir"/*.volume "$qdir"/*.network; do
-            [ -f "$f" ] && [ -z "${known[$(basename "$f")]:-}" ] || continue
-            if lab_quadlet "$f"; then echo "$f"; fi
-        done
-    fi
-}
-
-# First value of Key= in a quadlet file.
-_quadlet_value() {
-    sed -n "s/^$2=//p" "$1" | head -1
-}
-
-# The name of what a quadlet file creates.
-_quadlet_resource() {
-    local key name stem
-    case "$1" in
-        *.container) key=ContainerName ;;
-        *.volume)    key=VolumeName ;;
-        *.network)   key=NetworkName ;;
-    esac
-    name=$(_quadlet_value "$1" "$key")
-    stem=$(basename "${1%.*}")
-    echo "${name:-systemd-$stem}"
-}
-
-# What a quadlet file mounts from the quadlet directory, one name per line.
-_quadlet_mounted_files() {
-    sed -n 's/^Volume=%h\/\.config\/containers\/systemd\///p' "$1" | cut -d: -f1
+    local d name
+    for d in "$COMPOSE_DEPLOY_DIR"/*/; do
+        [ -d "$d" ] || continue
+        name=$(basename "$d")
+        if [ -z "${STACK_NAMES[$name]:-}" ] || _retired_compose_dir "${d%/}"; then echo "${d%/}"; fi
+    done
 }
 
 # Fill the LEFTOVER_* arrays with what the leftover definitions created and
 # still exists. Needs a reachable runtime (runtime_status = ok).
-#   LEFTOVER_DEFS        quadlet files / compose folders
-#   LEFTOVER_UNITS       generated systemd units (Podman)
-#   LEFTOVER_CONTAINERS, LEFTOVER_NETWORKS, LEFTOVER_VOLUMES
-#   LEFTOVER_FILES       config files the quadlets mounted from the quadlet dir
-# Not listed: what a current stack uses, and what another quadlet defines or
-# mounts from the quadlet dir.
+#   LEFTOVER_DEFS        compose folders
+#   LEFTOVER_CONTAINERS, LEFTOVER_NETWORKS, LEFTOVER_VOLUMES, LEFTOVER_IMAGES
+# Not listed: what a current stack uses.
 collect_leftovers() {
-    LEFTOVER_DEFS=() LEFTOVER_UNITS=() LEFTOVER_CONTAINERS=()
-    LEFTOVER_NETWORKS=() LEFTOVER_VOLUMES=() LEFTOVER_FILES=() LEFTOVER_IMAGES=()
+    LEFTOVER_DEFS=() LEFTOVER_CONTAINERS=()
+    LEFTOVER_NETWORKS=() LEFTOVER_VOLUMES=() LEFTOVER_IMAGES=()
     mapfile -t LEFTOVER_DEFS < <(leftover_definitions)
     [ ${#LEFTOVER_DEFS[@]} -gt 0 ] || return 0
 
-    local qdir="${QUADLET_DIR:-$AI_ENGINEERING_LAB_SETTINGS_DIR}"
     local -a cands_c=() cands_n=() cands_v=()
-    local def stem x
+    local def x p label
     # What the current stacks use is never a leftover, installed or not, even
     # if an old definition names or mounts it.
-    local -A keep_u=() keep_c=() keep_n=() keep_v=()
-    keep_u["$AI_ENGINEERING_LAB_NETWORK-network.service"]=1
+    local -A keep_c=() keep_n=() keep_v=()
     keep_n["$AI_ENGINEERING_LAB_NETWORK"]=1
     local stack f
     local -a files
     for stack in "${STACK_ORDER[@]}"; do
         IFS=',' read -ra files <<< "${STACK_SERVICES[$stack]}"
-        for f in "${files[@]}"; do keep_u["$f"]=1; keep_c["${f%.service}"]=1; done
+        for f in "${files[@]}"; do keep_c["${f%.service}"]=1; done
         IFS=',' read -ra files <<< "${STACK_VOLUMES[$stack]:-}"
         for f in "${files[@]}"; do keep_v["$f"]=1; done
-        IFS=',' read -ra files <<< "${STACK_QUADLETS[$stack]}"
-        for f in "${files[@]}"; do
-            case "$f" in
-                *.volume)  keep_u["${f%.volume}-volume.service"]=1 ;;
-                *.network) keep_u["${f%.network}-network.service"]=1; keep_n["${f%.network}"]=1 ;;
-            esac
-        done
+        IFS=',' read -ra files <<< "${STACK_NETWORKS[$stack]:-}"
+        for f in "${files[@]}"; do keep_n["$f"]=1; done
     done
-    if is_docker; then
-        local p label
-        for def in "${LEFTOVER_DEFS[@]}"; do
-            p=$(basename "$def")
-            label="label=com.docker.compose.project=$p"
-            mapfile -t -O "${#cands_c[@]}" cands_c < <(engine ps -a --filter "$label" --format '{{.Names}}' 2>/dev/null || true)
-            mapfile -t -O "${#cands_n[@]}" cands_n < <(engine network ls --filter "$label" --format '{{.Name}}' 2>/dev/null || true)
-            mapfile -t -O "${#cands_v[@]}" cands_v < <(engine volume ls -q --filter "$label" 2>/dev/null || true)
-        done
-    else
-        # Config files the lab still uses stay, even if a leftover mounted one,
-        # and so do the settings (.env, .ai-engineering-lab.conf) and any other
-        # hidden file.
-        local -A keep_files=()
-        for stack in "${STACK_ORDER[@]}"; do
-            IFS=',' read -ra files <<< "${STACK_CONFIG_FILES[$stack]:-}"
-            for f in "${files[@]}"; do [ -n "$f" ] && keep_files["$f"]=1; done
-        done
-        # So does what the other quadlets there, such as the user's own, define,
-        # and the files they mount.
-        local -A leftover=()
-        for def in "${LEFTOVER_DEFS[@]}"; do leftover["$def"]=1; done
-        for def in "$qdir"/*.container "$qdir"/*.volume "$qdir"/*.network; do
-            [ -f "$def" ] && [ -z "${leftover[$def]:-}" ] || continue
-            x=$(_quadlet_resource "$def")
-            case "$def" in
-                *.container)
-                    keep_c["$x"]=1
-                    while read -r f; do
-                        if [ -n "$f" ]; then keep_files["$f"]=1; fi
-                    done < <(_quadlet_mounted_files "$def")
-                    ;;
-                *.volume)  keep_v["$x"]=1 ;;
-                *.network) keep_n["$x"]=1 ;;
-            esac
-        done
-        for def in "${LEFTOVER_DEFS[@]}"; do
-            stem=$(basename "${def%.*}")
-            x=$(_quadlet_resource "$def")
-            case "$def" in
-                *.container)
-                    LEFTOVER_UNITS+=("$stem.service")
-                    cands_c+=("$x")
-                    while read -r x; do
-                        [[ -n "$x" && "$x" != */* && "$x" != .* && -z "${keep_files[$x]:-}" && -f "$qdir/$x" ]] \
-                            && LEFTOVER_FILES+=("$qdir/$x")
-                    done < <(_quadlet_mounted_files "$def")
-                    ;;
-                *.volume)
-                    LEFTOVER_UNITS+=("$stem-volume.service")
-                    cands_v+=("$x")
-                    ;;
-                *.network)
-                    LEFTOVER_UNITS+=("$stem-network.service")
-                    cands_n+=("$x")
-                    ;;
-            esac
-        done
-        local -a units=("${LEFTOVER_UNITS[@]}")
-        LEFTOVER_UNITS=()
-        for x in "${units[@]}"; do
-            [ -n "${keep_u[$x]:-}" ] || LEFTOVER_UNITS+=("$x")
-        done
-    fi
+    for def in "${LEFTOVER_DEFS[@]}"; do
+        p=$(basename "$def")
+        label="label=com.docker.compose.project=$p"
+        mapfile -t -O "${#cands_c[@]}" cands_c < <(engine ps -a --filter "$label" --format '{{.Names}}' 2>/dev/null || true)
+        mapfile -t -O "${#cands_n[@]}" cands_n < <(engine network ls --filter "$label" --format '{{.Name}}' 2>/dev/null || true)
+        mapfile -t -O "${#cands_v[@]}" cands_v < <(engine volume ls -q --filter "$label" 2>/dev/null || true)
+    done
 
     local -A seen=()
     for x in "${cands_c[@]}"; do
@@ -4543,13 +3868,13 @@ collect_leftovers() {
     done
     for f in "${HELPER_IMAGES[@]}"; do keep_i["$f"]=1; done
     for def in "${LEFTOVER_DEFS[@]}"; do
-        is_docker && def="$def/compose.yaml"
+        def="$def/compose.yaml"
         [ -f "$def" ] || continue
         while read -r x; do
             [ -n "$x" ] && [ -z "${keep_i[$x]:-}" ] && [ -z "${seen[i:$x]:-}" ] || continue
             seen["i:$x"]=1
             engine image inspect "$x" &>/dev/null && LEFTOVER_IMAGES+=("$x")
-        done < <(sed -n 's/^Image=//p; s/^ *image: *//p' "$def")
+        done < <(sed -n 's/^ *image: *//p' "$def")
     done
     return 0
 }
@@ -4558,10 +3883,8 @@ collect_leftovers() {
 print_leftovers() {
     local x
     for x in "${LEFTOVER_DEFS[@]}";       do printf "    %-15s %s\n" "Definition" "$x"; done
-    for x in "${LEFTOVER_UNITS[@]}";      do printf "    %-15s %s\n" "Service" "$x"; done
     for x in "${LEFTOVER_CONTAINERS[@]}"; do printf "    %-15s %s\n" "Container" "$x"; done
     for x in "${LEFTOVER_NETWORKS[@]}";   do printf "    %-15s %s\n" "Network" "$x"; done
-    for x in "${LEFTOVER_FILES[@]}";      do printf "    %-15s %s\n" "Config file" "$x"; done
     for x in "${LEFTOVER_IMAGES[@]}";     do printf "    %-15s %s\n" "Image" "$x"; done
     for x in "${LEFTOVER_VOLUMES[@]}";    do printf "    %-15s %s  ${DIM}(asked separately)${NC}\n" "Volume (data)" "$x"; done
 }
@@ -4569,16 +3892,10 @@ print_leftovers() {
 # Stop and remove everything collect_leftovers found except the volumes.
 remove_leftovers() {
     local x
-    if is_docker; then
-        for x in "${LEFTOVER_DEFS[@]}"; do
-            echo "  Stopping compose project $(basename "$x")..."
-            compose_cmd "$(basename "$x")" down --remove-orphans &>/dev/null || true
-        done
-    else
-        for x in "${LEFTOVER_UNITS[@]}"; do
-            systemctl --user stop "$x" 2>/dev/null || true
-        done
-    fi
+    for x in "${LEFTOVER_DEFS[@]}"; do
+        echo "  Stopping compose project $(basename "$x")..."
+        compose_cmd "$(basename "$x")" down --remove-orphans &>/dev/null || true
+    done
     for x in "${LEFTOVER_CONTAINERS[@]}"; do
         echo "  Removing container $x..."
         engine rm -f "$x" &>/dev/null || true
@@ -4587,14 +3904,10 @@ remove_leftovers() {
         echo "  Removing network $x..."
         engine network rm "$x" &>/dev/null || true
     done
-    for x in "${LEFTOVER_DEFS[@]}" "${LEFTOVER_FILES[@]}"; do
+    for x in "${LEFTOVER_DEFS[@]}"; do
         echo "  Removing $x"
         rm -rf "${x:?}"
     done
-    if ! is_docker; then
-        systemctl --user daemon-reload
-        systemctl --user reset-failed 2>/dev/null || true
-    fi
     for x in "${LEFTOVER_IMAGES[@]}"; do
         echo "  Removing image $x..."
         # Never forced: an image another container uses stays.
@@ -4635,11 +3948,8 @@ remove_leftover_volumes() {
     engine volume ls -q &>/dev/null || true
     for vol in "${LEFTOVER_VOLUMES[@]}"; do
         size=$(volume_size "$vol")
-        cli="podman"
-        if is_docker; then
-            cli="docker"
-            [ "${_ENGINE_SUDO:-}" = true ] && cli="sudo docker"
-        fi
+        cli="docker"
+        [ "${_ENGINE_SUDO:-}" = true ] && cli="sudo docker"
         if [ "$keep" = false ] && ui_confirm "Delete volume ${vol}${size:+ ($size)}? Its data can't be recovered."; then
             if engine volume rm "$vol" &>/dev/null; then
                 echo "  Removed volume $vol"
@@ -4828,7 +4138,7 @@ ui_confirm() {
 }
 
 # Show a spinner while running a command.
-# Usage: ui_spin "Pulling images..." podman pull library/caddy:2.11.2-alpine
+# Usage: ui_spin "Pulling images..." docker pull library/caddy:2.11.2-alpine
 ui_spin() {
     local title="$1"
     shift

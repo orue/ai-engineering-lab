@@ -1,6 +1,0 @@
-# Managed by ai-engineering-lab: ailab-valkey-data.volume
-[Volume]
-VolumeName=ailab-valkey-data
-
-[Install]
-WantedBy=default.target

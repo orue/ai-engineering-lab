@@ -1,7 +1,0 @@
-# Managed by ai-engineering-lab: ailab-streaming.network
-[Network]
-NetworkName=ailab-streaming
-Driver=bridge
-
-[Install]
-WantedBy=default.target

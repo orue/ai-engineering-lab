@@ -5,7 +5,6 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-QUADLET_DIR="$HOME/.config/containers/systemd"
 
 source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 check_server_hint "streaming"
@@ -95,7 +94,7 @@ start_stack "streaming"
 echo "Waiting for Kafka and Kafka Connect (a minute or two on the first start)..."
 for ctr in ailab-kafka ailab-kafka-connect ailab-kafka-ui; do
     wait_for_container "$ctr" 240 \
-        || ui_warning "$ctr isn't healthy yet. Check: $(is_docker && echo "docker logs $ctr" || echo "journalctl --user -u $ctr.service")"
+        || ui_warning "$ctr isn't healthy yet. Check: docker logs $ctr"
 done
 
 host=$(streaming_advertised_host)

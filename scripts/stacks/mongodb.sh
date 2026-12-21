@@ -17,8 +17,9 @@ STACK_SUMMARY["mongodb"]="MongoDB, a document database."
 
 # What gets installed
 STACK_SERVICES["mongodb"]="ailab-mongodb.service"
-STACK_QUADLETS["mongodb"]="ailab-mongodb.container,ailab-mongodb-data.volume,ailab-mongodb.network"
 STACK_VOLUMES["mongodb"]="ailab-mongodb-data"
+# Networks the stack owns (its compose files' non-external "name:" values; never ailab-net).
+STACK_NETWORKS["mongodb"]="ailab-mongodb"
 STACK_IMAGES["mongodb"]="docker.io/library/mongo:9.0.9"
 STACK_SCRIPTS["mongodb"]="install-mongodb.sh"
 STACK_CONFIG_FILES["mongodb"]="mongodb.env"

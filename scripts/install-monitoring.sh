@@ -4,7 +4,6 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-QUADLET_DIR="$HOME/.config/containers/systemd"
 
 source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 check_server_hint "monitoring"
@@ -31,7 +30,7 @@ start_stack "monitoring"
 
 echo "Waiting for Grafana..."
 wait_for_container ailab-grafana 150 \
-    || ui_warning "Grafana isn't healthy yet. Check: $(is_docker && echo 'docker logs ailab-grafana' || echo 'journalctl --user -u ailab-grafana.service')"
+    || ui_warning "Grafana isn't healthy yet. Check: docker logs ailab-grafana"
 
 echo
 ui_success "Monitoring installed"

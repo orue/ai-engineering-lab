@@ -1,7 +1,0 @@
-# Managed by ai-engineering-lab: ailab-langfuse.network
-[Network]
-NetworkName=ailab-langfuse
-Driver=bridge
-
-[Install]
-WantedBy=default.target

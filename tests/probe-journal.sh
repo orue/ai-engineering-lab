@@ -4,7 +4,7 @@
 #
 # Usage: ./tests/probe-journal.sh
 #
-# Starts two throwaway containers (ailab-probe-*) on the active runtime and
+# Starts two throwaway containers (ailab-probe-*) on the recorded runtime and
 # removes them again. Changes nothing else.
 set -euo pipefail
 
@@ -67,10 +67,7 @@ probe_logs() {
 }
 
 echo
-probe_logs "default" || {
-    # Rootless Podman can keep the user's groups (systemd-journal, adm).
-    is_docker || probe_logs "with --group-add keep-groups" --group-add keep-groups || true
-}
+probe_logs "default" || true
 
 echo
 echo "Cgroup paths (can metrics be matched to a container name?):"

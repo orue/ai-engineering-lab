@@ -6,16 +6,6 @@ Rows marked **seen** happened on a real server. The rest come from installer mes
 
 ## Collect this first
 
-Podman:
-
-```bash
-systemctl --user status <service>
-```
-
-```bash
-journalctl --user -xeu <service>
-```
-
 Docker:
 
 ```bash
@@ -35,9 +25,8 @@ Service and container names are in each [stack guide](../README.md#stack-guides)
 | Image build fails (JupyterLab, Pipelines) | Free disk space, check the network, run the installer again |
 | `Couldn't pull <model>` | Check network and disk, run `./scripts/install-llm.sh` |
 | Installers stop on an old deployment | It's from before the `ailab-` names. Run `./scripts/reset.sh --leftovers` (offers a backup). Data isn't copied to the new volumes |
-| Port already in use | `sudo ss -tlnp 'sport = :<port>'`, and `./scripts/runtime-status.sh` in case it's the other runtime |
+| Port already in use | `sudo ss -tlnp 'sport = :<port>'` |
 | `permission denied … docker.sock` (rootful Docker) | Your session doesn't have the `docker` group yet. Log out and in, or use `sudo docker` |
-| Podman containers have no network after Docker ran | Docker left firewall rules behind. Make sure it's stopped, then reboot. Don't flush iptables by hand ([details](../CONTAINER-RUNTIME.md#troubleshooting)) |
 
 ## Reaching services
 
@@ -56,9 +45,7 @@ Service and container names are in each [stack guide](../README.md#stack-guides)
 |---|---|
 | Menu says states are "unknown" | The runtime can't be queried. Read the reason shown, then **Check / repair runtime** |
 | Services don't start after a reboot (rootless) | Lingering is off. `loginctl show-user $USER \| grep Linger` should say `yes` |
-| Runtime not responding | `systemctl --user enable --now podman.socket`, or `sudo systemctl status docker` |
-| Both runtimes run containers | A switch didn't finish, or you started the other by hand. `./scripts/runtime-status.sh`, then **Switch active runtime** or **Roll back unfinished switch** |
-| Podman won't load a quadlet | `/usr/libexec/podman/quadlet --dryrun --user` shows the syntax error |
+| Runtime not responding | `sudo systemctl status docker` (rootless: `systemctl --user status docker`) |
 
 ## Data and settings
 

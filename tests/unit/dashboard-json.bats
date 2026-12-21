@@ -16,12 +16,15 @@ setup() {
     stub hostname 'echo box'
 }
 
-# A Podman host with PostgreSQL running and the dashboard volume present.
+# A Docker host with PostgreSQL running and the dashboard volume present.
 # volume_write_file's last two arguments are the file name and the write mode.
 dashboard_host() {
-    use_runtime podman
-    fake_runtime podman "" 'if [ "$1" = run ]; then n=$#; f="${!n:-${@:n-1:1}}"; mkdir -p "$(dirname "$VOLUME/$f")"; cat > "$VOLUME/$f"; fi'
-    stub systemctl 'case "$*" in *"show -p"*) printf "Id=ailab-postgres.service\nLoadState=loaded\nActiveState=active\n\n" ;; esac'
+    rootless_docker_host
+    fake_runtime docker "" 'case "$1" in
+    ps) printf "ailab-postgres\trunning\n"; [ ! -f "$BATS_TEST_TMPDIR/dashboard-up" ] || printf "ailab-dashboard\trunning\n" ;;
+    container) [ "$2" != inspect ] || { [ "$5" != ailab-dashboard ] || [ -f "$BATS_TEST_TMPDIR/dashboard-up" ] || exit 1; echo running; } ;;
+    run) n=$#; f="${!n:-${@:n-1:1}}"; mkdir -p "$(dirname "$VOLUME/$f")"; cat > "$VOLUME/$f" ;;
+esac'
 }
 
 write_profile() {  # write_profile <file> <key=value>...
@@ -123,12 +126,11 @@ two_servers() {
 }
 
 @test "no dashboard volume: nothing is written" {
-    use_runtime podman
-    fake_runtime podman "" 'case "$1 $2" in "volume inspect") exit 1 ;; esac'
-    stub systemctl
+    rootless_docker_host
+    fake_runtime docker "" 'case "$1 $2" in "volume inspect") exit 1 ;; esac'
     run lib 'write_dashboard_status'
     assert_success
-    refute_called "podman run"
+    refute_called "docker run"
 }
 
 report() {  # report [extra line...]
@@ -179,21 +181,19 @@ report() {  # report [extra line...]
     report > "$BATS_TEST_TMPDIR/in"
     run lib 'receive_dashboard_status gamma < "$1"' "$BATS_TEST_TMPDIR/in"
     assert_failure
-    refute_called "podman run"
+    refute_called "docker run"
 }
 
 timer_file() { echo "$HOME/.config/systemd/user/ai-engineering-lab-status.timer"; }
 
 @test "the status timer is on where the dashboard is installed, and off again after" {
     dashboard_host
-    mkdir -p "$QUADLET_DIR"
-    cp "$REPO_ROOT"/quadlets/dashboard/* "$QUADLET_DIR/"
-    stub systemctl 'case "$*" in *is-active*|*is-enabled*) [ -f "$QUADLET_DIR/ailab-dashboard.container" ] || exit 1 ;; esac'
+    touch "$BATS_TEST_TMPDIR/dashboard-up"
     run lib 'sync_status_timer'
     assert_success
     assert_file_contains "$(timer_file)" 'OnUnitActiveSec=1min'
     assert_called "enable --now ai-engineering-lab-status.timer"
-    rm -f "$QUADLET_DIR"/ailab-dashboard*
+    rm -f "$BATS_TEST_TMPDIR/dashboard-up"
     run run_script status-timer.sh run
     assert_success
     [ ! -e "$(timer_file)" ]

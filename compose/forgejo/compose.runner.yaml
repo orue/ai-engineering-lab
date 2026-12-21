@@ -1,7 +1,6 @@
 # The Forgejo Actions runner, under rootless Docker only. install-forgejo.sh
 # lists this file in .compose-files there; under rootful Docker the socket is
-# root's, so there is no runner. Keep in sync with
-# quadlets/forgejo/ailab-forgejo-runner.container.
+# root's, so there is no runner. Keep the container name unchanged.
 services:
   ailab-forgejo-runner:
     image: data.forgejo.org/forgejo/runner:13.3.0

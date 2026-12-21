@@ -4,7 +4,6 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-QUADLET_DIR="$HOME/.config/containers/systemd"
 
 source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 check_server_hint "monitoring-agent"
@@ -40,11 +39,6 @@ done
 if [ ${#journal_dirs[@]} -eq 0 ]; then
     ui_warning "No systemd journal directory found: logs can't be shipped from this server."
 fi
-groups=" $(id -nG) "
-if ! is_docker && [[ "$groups" != *" systemd-journal "* && "$groups" != *" adm "* ]]; then
-    ui_warning "$USER isn't in the systemd-journal group, so Alloy may not read the journal."
-    echo "  Fix: sudo usermod -aG systemd-journal $USER  (log out and in again), then re-run this."
-fi
 
 was_installed=false
 is_stack_installed monitoring-agent && was_installed=true
@@ -53,31 +47,17 @@ echo "Staging stack files..."
 stage_stack "monitoring-agent"
 copy_stack_config_files "monitoring-agent"
 
-if is_docker; then
-    dir="$COMPOSE_DEPLOY_DIR/monitoring-agent"
-    {
-        echo "services:"
-        echo "  ailab-alloy:"
-        echo "    volumes:"
-        for d in "${journal_dirs[@]}"; do echo "      - $d:$d:ro"; done
-        [ ${#journal_dirs[@]} -gt 0 ] || echo "      []"
-    } > "$dir/compose.journal.yaml"
-    gpu_state=off
-    gpu_ready && gpu_state=on
-    { echo "compose.yaml"; echo "compose.journal.yaml"; [ "$gpu_state" != on ] || echo "compose.gpu.yaml"; } > "$dir/.compose-files"
-else
-    f="$QUADLET_DIR/ailab-alloy.container"
-    for d in "${journal_dirs[@]}"; do
-        grep -q "^Volume=$d:" "$f" || sed -i "/^Volume=\/etc\/machine-id/a Volume=$d:$d:ro" "$f"
-    done
-    gpu_state=off
-    gpu_ready && gpu_state=on
-    # The GPU exporter is part of the stack's files; without a usable GPU it is not deployed.
-    if [ "$gpu_state" = off ]; then
-        systemctl --user disable --now ailab-gpu-exporter.service &>/dev/null || true
-        rm -f "$QUADLET_DIR/ailab-gpu-exporter.container"
-    fi
-fi
+dir="$COMPOSE_DEPLOY_DIR/monitoring-agent"
+{
+    echo "services:"
+    echo "  ailab-alloy:"
+    echo "    volumes:"
+    for d in "${journal_dirs[@]}"; do echo "      - $d:$d:ro"; done
+    [ ${#journal_dirs[@]} -gt 0 ] || echo "      []"
+} > "$dir/compose.journal.yaml"
+gpu_state=off
+gpu_ready && gpu_state=on
+{ echo "compose.yaml"; echo "compose.journal.yaml"; [ "$gpu_state" != on ] || echo "compose.gpu.yaml"; } > "$dir/.compose-files"
 if [ "$gpu_state" = on ]; then
     echo "NVIDIA GPU found: the GPU exporter will run."
 elif gpu_present; then
@@ -90,10 +70,6 @@ write_agent_container_names
 echo "Starting node-exporter, cAdvisor and Alloy..."
 start_stack "monitoring-agent"
 [ "$was_installed" = false ] || apply_stack "monitoring-agent"
-if ! is_docker && [ "$gpu_state" = on ]; then
-    systemctl --user daemon-reload
-    service_ctl start ailab-gpu-exporter.service || true
-fi
 
 echo
 ui_success "Monitoring agent installed on $this"

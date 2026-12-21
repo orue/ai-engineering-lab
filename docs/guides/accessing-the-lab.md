@@ -61,7 +61,7 @@ The second lets you choose a new address. **Changing it re-runs the installers o
 
 Three layers, all separate: the publish address, UFW (Ubuntu's firewall, menu: **Firewall (UFW)**), and your cloud provider's firewall. The lab only configures the first two.
 
-**Rootful Docker's published ports bypass UFW.** Docker writes its own rules, so `ufw deny 5432` doesn't stop it. Podman and rootless Docker go through UFW normally. On rootful Docker, limit access with the publish address or your provider's firewall ([details](../CONTAINER-RUNTIME.md#docker-and-ufw)).
+**Rootful Docker's published ports bypass UFW.** Docker writes its own rules, so `ufw deny 5432` doesn't stop it. Rootless Docker goes through UFW normally. On rootful Docker, limit access with the publish address or your provider's firewall ([details](../CONTAINER-RUNTIME.md#docker-and-ufw)).
 
 The firewall menu never opens Prometheus, Loki, node-exporter or cAdvisor to everyone, because they have no password.
 

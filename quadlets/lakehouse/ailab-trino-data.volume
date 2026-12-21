@@ -1,6 +1,0 @@
-# Managed by ai-engineering-lab: ailab-trino-data.volume
-[Volume]
-VolumeName=ailab-trino-data
-
-[Install]
-WantedBy=default.target

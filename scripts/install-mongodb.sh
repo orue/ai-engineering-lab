@@ -5,7 +5,6 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-QUADLET_DIR="$HOME/.config/containers/systemd"
 
 source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 check_server_hint "mongodb"
@@ -46,7 +45,7 @@ start_stack "mongodb"
 
 echo "Waiting for MongoDB..."
 wait_for_container ailab-mongodb 120 \
-    || ui_warning "MongoDB isn't healthy yet. Check: $(is_docker && echo 'docker logs ailab-mongodb' || echo 'journalctl --user -u ailab-mongodb.service')"
+    || ui_warning "MongoDB isn't healthy yet. Check: docker logs ailab-mongodb"
 
 echo
 ui_success "MongoDB installed"

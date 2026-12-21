@@ -6,7 +6,6 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-QUADLET_DIR="$HOME/.config/containers/systemd"
 
 source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 
@@ -14,7 +13,7 @@ ui_header "AI-LAB — Update"
 
 exit_if_no_runtime "update"
 
-# --- Sync repo and quadlet files ---
+# --- Sync repo and compose files ---
 
 # is_stack_installed is defined in lib-ai-engineering-lab.sh
 
@@ -27,7 +26,7 @@ sync_repo() {
     fi
     echo
 
-    echo "Syncing quadlet and config files for installed stacks..."
+    echo "Syncing compose and config files for installed stacks..."
     local synced=0
 
     local stack
@@ -38,7 +37,7 @@ sync_repo() {
 
         [ "$stack" != postgres ] || prepare_pgadmin
 
-        # Quadlets or compose files, with this server's image pins applied,
+        # Compose files, with this server's image pins applied,
         # and the stack's config files (STACK_CONFIG_FILES)
         stage_stack "$stack"
         copy_stack_config_files "$stack"
@@ -51,46 +50,16 @@ sync_repo() {
         echo -e "  ${YELLOW}No installed stacks found to sync${NC}"
     fi
 
-    # Reload systemd to pick up quadlet changes
-    is_docker || systemctl --user daemon-reload
     echo
 }
 
-# STACK_NAMES, STACK_SERVICES, etc. are defined in lib-ai-engineering-lab.sh. The
-# images to pull come from the repo's quadlets (stack_image_services), mapped
-# through this server's pins (pinned_image).
+# STACK_NAMES, STACK_SERVICES, etc. are defined in lib-ai-engineering-lab.sh.
+# Compose pulls the images its files name, which stage_stack has already mapped
+# through this server's pins.
 
 # --- Core helpers ---
 
-# Pull an image and optionally restart service(s).
-# Usage: pull_and_restart <image> [service...]
-pull_and_restart() {
-    local image="$1"
-    shift
-    local services=("$@")
-
-    echo "  Pulling $image..."
-    local old_id new_id
-    old_id=$(engine images --format '{{.ID}}' "$image" 2>/dev/null | head -1 || true)
-
-    engine pull "$image"
-
-    new_id=$(engine images --format '{{.ID}}' "$image" 2>/dev/null | head -1 || true)
-
-    if [ "$old_id" = "$new_id" ] && [ -n "$old_id" ]; then
-        echo -e "  ${GREEN}Already up to date${NC} ($image)"
-    else
-        echo -e "  ${CYAN}New image pulled${NC} ($image)"
-    fi
-
-    for svc in "${services[@]}"; do
-        echo "  Restarting $svc..."
-        service_ctl restart "$svc"
-        echo -e "  ${GREEN}$svc restarted${NC}"
-    done
-}
-
-# Data-driven update for simple stacks (pull image, restart service).
+# Data-driven update for simple stacks (pull images, recreate changed containers).
 # Usage: update_stack <stack_key>
 update_stack() {
     local key="$1"
@@ -104,21 +73,10 @@ update_stack() {
         return
     fi
 
-    # Docker: compose pulls every image in the project and recreates only the
+    # Compose pulls every image in the project and recreates only the
     # containers whose image changed.
-    if is_docker; then
-        compose_cmd "$key" pull
-        compose_cmd "$key" up -d --remove-orphans
-        echo
-        return
-    fi
-
-    local -a pairs
-    local pair
-    mapfile -t pairs < <(stack_image_services "$key")
-    for pair in "${pairs[@]}"; do
-        pull_and_restart "$(pinned_image "${pair% *}")" "${pair#* }"
-    done
+    compose_cmd "$key" pull
+    compose_cmd "$key" up -d --remove-orphans
     echo
 }
 
@@ -137,9 +95,7 @@ update_dashboard() {
     sync_status_timer
 
     echo "  Restarting the dashboard..."
-    if is_docker; then
-        apply_stack dashboard   # recreate if the pulled image changed
-    fi
+    apply_stack dashboard   # recreate if the pulled image changed
     service_ctl restart ailab-dashboard.service
     echo -e "  ${GREEN}Dashboard restarted${NC}"
     echo
@@ -200,7 +156,7 @@ else
     echo -e "  ${BOLD}What would you like to update?${NC}"
     echo
     echo -e "    ${CYAN}1${NC}) Update All ${DIM}(git pull + sync + pull images + restart)${NC}"
-    echo -e "    ${CYAN}2${NC}) Sync only ${DIM}(git pull + copy quadlet/config files)${NC}"
+    echo -e "    ${CYAN}2${NC}) Sync only ${DIM}(git pull + copy compose/config files)${NC}"
     j=3
     for stack in "${STACK_ORDER[@]}"; do
         printf "    ${CYAN}%2d${NC}) %s\n" "$j" "${STACK_NAMES[$stack]}"

@@ -31,8 +31,9 @@ STACK_GPU["zenml"]=none
 # Install
 STACK_DESCRIPTIONS["zenml"]="A server for ML pipelines, their runs and artifacts"
 STACK_SERVICES["zenml"]="ailab-zenml.service"
-STACK_QUADLETS["zenml"]="ailab-zenml.container,ailab-zenml-data.volume,ailab-zenml.network"
 STACK_VOLUMES["zenml"]="ailab-zenml-data"
+# Networks the stack owns (its compose files' non-external "name:" values; never ailab-net).
+STACK_NETWORKS["zenml"]="ailab-zenml"
 STACK_IMAGES["zenml"]="docker.io/zenmldocker/zenml-server:0.99.0"
 STACK_SCRIPTS["zenml"]="install-zenml.sh"
 STACK_CONFIG_FILES["zenml"]="zenml.env"
@@ -46,7 +47,7 @@ CROSS_CALLS+=("zenml object-storage 3900" "jupyter zenml 8237")
 
 # zenml.env, in <dir>: what the container reads, made from .env on every
 # install and update (the shipped file is an empty template). Edit .env, not
-# this file. Read by the runtimes as an environment file, never sourced.
+# this file. Read by Docker as an environment file, never sourced.
 write_zenml_env() {
     local f="$1/zenml.env" g=get_env_value
     env_has ZENML_SECRETS_KEY || { : > "$f"; return 0; }  # not set up yet: install-zenml.sh does it

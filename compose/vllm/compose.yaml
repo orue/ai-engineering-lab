@@ -1,9 +1,8 @@
 # cspell:words huggingface
-# vLLM — Docker Compose equivalent of quadlets/vllm/.
-# Deployed by scripts/install-vllm.sh as project "vllm"; vllm.env (written from
-# .env) and vllm-serve.sh are copied next to this file, and the installer lists
-# compose.gpu.yaml in .compose-files. Keep names and image tags in sync with
-# the quadlets.
+# vLLM — Docker Compose stack. Deployed by scripts/install-vllm.sh as project "vllm"; vllm.env
+# (written from .env) and vllm-serve.sh are copied next to this file, and the installer lists
+# compose.gpu.yaml in .compose-files. Keep container, volume and network names unchanged (backups
+# and migrate.sh use them).
 name: vllm
 
 services:

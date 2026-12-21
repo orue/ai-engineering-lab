@@ -3,18 +3,17 @@ set -euo pipefail
 
 # upgrade.sh — Upgrade a stack's images to the latest available version,
 #               record the chosen versions as image pins outside the repo
-#               (~/.config/ai-engineering-lab/image-pins), update the deployed quadlets or
+#               (~/.config/ai-engineering-lab/image-pins), update the deployed
 #               compose files, clean the image cache, and restart services.
 #               It never edits files in this repository, so `git pull` on the
 #               server can't conflict with an upgrade. In the deployed
-#               definitions it changes only the lab's stacks, on the active
-#               runtime; your own quadlets and compose projects are left alone.
+#               definitions it changes only the lab's stacks; your own
+#               compose projects are left alone.
 #               PostgreSQL's version is never changed (minor releases arrive
 #               through update.sh).
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-QUADLET_DIR="$HOME/.config/containers/systemd"
 
 source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 

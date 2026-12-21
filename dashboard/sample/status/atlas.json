@@ -2,7 +2,7 @@
  "schema": 2,
  "updated": "2026-12-17T19:06:40Z",
  "lab_version": "0.3.0",
- "runtime": "podman",
+ "runtime": "docker",
  "this_server": "atlas",
  "host_ram_mb": 32000,
  "backup": {

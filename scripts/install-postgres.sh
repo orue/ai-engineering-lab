@@ -4,7 +4,6 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-QUADLET_DIR="$HOME/.config/containers/systemd"
 
 source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 check_server_hint "postgres"
@@ -14,10 +13,10 @@ ui_header "PostgreSQL + pgAdmin Installer"
 check_install_prereqs postgres
 
 # Check for environment file
-if [ ! -f "$QUADLET_DIR/.env" ]; then
-    ui_warning "$QUADLET_DIR/.env not found."
+if [ ! -f "$AI_ENGINEERING_LAB_SETTINGS_DIR/.env" ]; then
+    ui_warning "$AI_ENGINEERING_LAB_SETTINGS_DIR/.env not found."
     echo "  Copy .env.example and configure it:"
-    echo "    cp $PROJECT_DIR/.env.example $QUADLET_DIR/.env"
+    echo "    cp $PROJECT_DIR/.env.example $AI_ENGINEERING_LAB_SETTINGS_DIR/.env"
     echo
     if ! ui_confirm "Continue without .env?"; then
         exit 1

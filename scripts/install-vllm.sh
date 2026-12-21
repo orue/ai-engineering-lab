@@ -5,7 +5,6 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-QUADLET_DIR="$HOME/.config/containers/systemd"
 
 source "$SCRIPT_DIR/lib-ai-engineering-lab.sh"
 check_server_hint "vllm"
@@ -27,7 +26,7 @@ if ! gpu_present; then
     exit 1
 fi
 if ! gpu_ready; then
-    ui_error "The NVIDIA GPU is there, but $(is_docker && echo Docker || echo Podman) can't hand it to containers yet."
+    ui_error "The NVIDIA GPU is there, but Docker can't hand it to containers yet."
     echo "  $(gpu_setup_hint)"
     exit 1
 fi
@@ -66,7 +65,7 @@ echo "Staging stack files..."
 stage_stack "vllm"
 # Writes vllm.env from .env and copies vllm-serve.sh.
 copy_stack_config_files "vllm"
-gpu_apply vllm ailab-vllm on
+gpu_apply vllm on
 
 ensure_stack_volumes "vllm"
 echo "Starting vLLM with $model..."
@@ -78,7 +77,7 @@ start_stack "vllm"
 copy_stack_config_files "llm"
 service_ctl restart ailab-litellm.service || ui_warning "Couldn't restart LiteLLM; restart it to pick up the vllm model."
 
-logs="$(is_docker && echo 'docker logs -f ailab-vllm' || echo 'journalctl --user -fu ailab-vllm.service')"
+logs="docker logs -f ailab-vllm"
 echo "Waiting for vLLM. The first start downloads the model (several GB) and can take a long time."
 echo "  Follow it in another terminal: $logs"
 if ! wait_for_container ailab-vllm 1800; then

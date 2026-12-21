@@ -6,7 +6,7 @@ One chunk per session. Status is `todo` or `done`; take the first `todo`. **All 
 
 Unit tests here cover what stubs can show reliably: that the stack definitions agree, that settings files are edited correctly, and that code which deletes or restores data touches only what it should.
 
-They can't show that a stack starts, a quadlet is valid or a restore works on a real server. Everything else, including the menu, install, update, setup, migration, runtime switch and uninstall, is tested [on a server](../CONTRIBUTING.md#testing-on-a-server). Don't add chunks for those without agreeing it first.
+They can't show that a stack starts or a restore works on a real server. Everything else, including the menu, install, update, setup, migration and uninstall, is tested [on a server](../CONTRIBUTING.md#testing-on-a-server). Don't add chunks for those without agreeing it first.
 
 ## Doing a chunk
 
@@ -36,8 +36,8 @@ They can't show that a stack starts, a quadlet is valid or a restore works on a 
 
 ### 1. Stack data consistency
 
-- **Sources:** lib 74–164 and 363–396; `quadlets/`, `compose/`, `configs/`.
-- **Cover:** every stack has every array entry; listed quadlets, config files and install scripts exist, and nothing in `quadlets/<stack>/` is unlisted; `.container` images match `STACK_IMAGES` and compose images; container, volume and network names match between quadlets, compose and the arrays (cAdvisor replaces podman-exporter under Docker); published ports match `SERVICE_INFO` and `SERVICE_UFW_PORTS`.
+- **Sources:** lib 74–164 and 363–396; `compose/`, `configs/`.
+- **Cover:** every stack has every array entry; listed config files and install scripts exist, and nothing in `compose/<stack>/` is unlisted; compose images match `STACK_IMAGES`; container, volume and network names match between compose and the arrays; published ports match `SERVICE_INFO` and `SERVICE_UFW_PORTS`.
 
 ### 2. CI and docs
 
@@ -47,7 +47,7 @@ They can't show that a stack starts, a quadlet is valid or a restore works on a 
 ### 3. Stack teardown
 
 - **Sources:** lib 1656–1759.
-- **Cover:** `destroy_stack` on both runtimes: exactly which units, containers, files, networks, volumes and images it touches; declined confirmation changes nothing; idempotent; unrelated files in the quadlet dir survive.
+- **Cover:** `destroy_stack`: exactly which containers, compose files, networks, volumes and images it touches; declined confirmation changes nothing; idempotent; unrelated files in the compose dir survive.
 
 ### 4. Leftovers
 
@@ -57,7 +57,7 @@ They can't show that a stack starts, a quadlet is valid or a restore works on a 
 ### 5. Destroy and reset
 
 - **Sources:** `scripts/destroy.sh`, `scripts/reset.sh`.
-- **Cover:** declined or mistyped confirmation changes nothing; `--dry-run` changes nothing; `--yes` keeps settings, firewall rules and leftover volumes; `--leftovers`; `--full`; parked stacks on the inactive runtime; blocked during an unfinished switch. `destroy-stack.bats` already covers how both scripts handle a stack that can't be fully removed.
+- **Cover:** declined or mistyped confirmation changes nothing; `--dry-run` changes nothing; `--yes` keeps settings, firewall rules and leftover volumes; `--leftovers`; `--full`. `destroy-stack.bats` already covers how both scripts handle a stack that can't be fully removed.
 
 ### 6. Backup and restore
 
@@ -94,17 +94,15 @@ Tests that name every stack load a fixed set of stack files, so a new stack does
 
 `run.sh`'s container run works under bats 1.10, and every helper is in use. `image-pins.bats` shows `fns`: it pulls `upgrade.sh`'s pin helpers into a `lib` snippet.
 
-For teardown tests, `helpers.bash` has `podman_host` and `docker_host` (deployed definitions for every stack), `deploy_quadlets`, `deploy_compose`, `compose_dir`, `snapshot` (checksums of everything under `HOME`) and `tree`. Compare the whole `$STUB_LOG` to show nothing else was called. `fake_world` is a runtime that holds containers, networks, volumes and images.
+For teardown tests, `helpers.bash` has `docker_host` (deployed compose projects for every stack), `deploy_compose`, `compose_dir`, `snapshot` (checksums of everything under `HOME`) and `tree`. Compare the whole `$STUB_LOG` to show nothing else was called. `fake_world` is a runtime that holds containers, networks, volumes and images.
 
 `reset.bats` runs whole scripts: `script <input> <name>` feeds stdin, and `fake_gum` answers gum's menu, confirmations (logged with their question) and text field. `destroy.sh` and `reset.sh` refuse a runtime that doesn't answer, so whole-script Docker tests use `rootless_docker_host` (or `fake_socket`): the rootful socket path can't be faked, and a rootful daemon always looks stopped.
-
-In `leftovers.bats`, `quadlet` writes a quadlet the lab shipped (with its marker line) and `user_quadlet` one without. Only the first, or a removed stack's real contents, counts as a leftover, so a test of what removal spares needs a `quadlet` (or it passes with nothing collected).
 
 `backup-restore.bats` has `volume_runtime`, which keeps each volume as a directory and runs the helper container's command on it for real, so a test can compare data. It refuses any path outside the test's directory (`/dev/null` aside); keep that guard if it moves to `helpers.bash`. It runs that command with the test image's GNU tools, not the helper image's BusyBox, and its `server docker` is rootless.
 
 Test files that pass single-quoted code to `stub` or `lib` disable SC2016 at the top.
 
-CI runs `./tests/run.sh --docker` and ShellChecks `tests/unit/*.bats`, so a new test file needs no workflow change. A new `.bash` file does: add it to the ShellCheck command in `lint.yml`, `CLAUDE.md` and `CONTRIBUTING.md` (`tests/*.sh` is already covered). Quadlet syntax isn't a unit test: CI runs `check-quadlets.sh` with Podman.
+CI runs `./tests/run.sh --docker` and ShellChecks `tests/unit/*.bats`, so a new test file needs no workflow change. A new `.bash` file does: add it to the ShellCheck command in `lint.yml`, `CLAUDE.md` and `CONTRIBUTING.md` (`tests/*.sh` is already covered).
 
 To read the library's arrays in a test, see `load_stacks` in `stack-data.bats` (`declare -p` from `lib`, re-declared with `-g`). The same file has a reader for the compose files.
 

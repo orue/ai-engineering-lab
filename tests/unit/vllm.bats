@@ -10,8 +10,10 @@ load ../helpers
 
 setup() {
     sandbox_setup
-    podman_host
-    mkdir -p "$QUADLET_DIR"
+    rootless_docker_host
+    OUT="$(compose_dir)/vllm"
+    export OUT
+    mkdir -p "$OUT"
 }
 
 @test "vllm is installable after the LLM gateway, needs a GPU, and publishes nothing" {
@@ -43,12 +45,12 @@ setup() {
 @test "vllm.env stays empty before the installer picks a model" {
     run lib 'copy_stack_config_files vllm'
     assert_success
-    [ ! -s "$QUADLET_DIR/vllm.env" ]
-    [ -f "$QUADLET_DIR/vllm-serve.sh" ]
+    [ ! -s "$OUT/vllm.env" ]
+    [ -f "$OUT/vllm-serve.sh" ]
 }
 
 @test "vllm.env has only vLLM's settings from .env, kept private" {
-    cat >> "$QUADLET_DIR/.env" <<'ENV'
+    cat >> "$(env_file)" <<'ENV'
 VLLM_MODEL=Qwen/Qwen2.5-7B-Instruct-AWQ
 VLLM_MAX_MODEL_LEN=4096
 HF_TOKEN=hf_test
@@ -56,7 +58,7 @@ LITELLM_MASTER_KEY=sk-secret
 ENV
     run lib 'copy_stack_config_files vllm'
     assert_success
-    local f="$QUADLET_DIR/vllm.env"
+    local f="$OUT/vllm.env"
     assert_equal "$(stat -c %a "$f")" 600
     assert_file_contains "$f" "VLLM_MODEL=Qwen/Qwen2.5-7B-Instruct-AWQ"
     assert_file_contains "$f" "VLLM_MAX_MODEL_LEN=4096"
@@ -66,8 +68,10 @@ ENV
 }
 
 @test "LiteLLM gets the vllm model only while vLLM is installed, and only once" {
-    echo "VLLM_MODEL=Qwen/Qwen2.5-7B-Instruct-AWQ" >> "$QUADLET_DIR/.env"
-    local f="$QUADLET_DIR/litellm-config.yaml"
+    echo "VLLM_MODEL=Qwen/Qwen2.5-7B-Instruct-AWQ" >> "$(env_file)"
+    local f
+    f="$(compose_dir)/llm/litellm-config.yaml"
+    mkdir -p "$(dirname "$f")"
 
     run lib 'is_stack_installed() { return 1; }; copy_stack_config_files llm'
     assert_success

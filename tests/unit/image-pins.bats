@@ -28,13 +28,10 @@ upgrade() {
     lib "$defs"$'\n'"$1" "${@:2}"
 }
 
-# deployed <file> <image> — a deployed definition naming an image.
+# deployed <file> <image> — a deployed compose file naming an image.
 deployed() {
     mkdir -p "$(dirname "$1")"
-    case "$1" in
-        *.yaml) printf 'services:\n  x:\n    image: %s\n' "$2" > "$1" ;;
-        *) printf '[Container]\nImage=%s\n' "$2" > "$1" ;;
-    esac
+    printf 'services:\n  x:\n    image: %s\n' "$2" > "$1"
 }
 
 # ── pinned_image, pin_default_of ──────────────────────────────
@@ -157,13 +154,11 @@ $PG_NEW
 $PG_NEW"
 }
 
-@test "both runtimes' default images can be pinned" {
-    run lib 'for rt in podman docker; do
-            act_as_runtime "$rt"
-            for csv in "${STACK_IMAGES[@]}"; do
-                IFS=, read -ra refs <<< "$csv"
-                for ref in "${refs[@]}"; do is_default_image "$ref" || echo "$rt $ref"; done
-            done
+@test "default images can be pinned" {
+    use_runtime docker
+    run lib 'for csv in "${STACK_IMAGES[@]}"; do
+            IFS=, read -ra refs <<< "$csv"
+            for ref in "${refs[@]}"; do is_default_image "$ref" || echo "$ref"; done
         done
         ! is_default_image "" && ! is_default_image nothing:1'
     assert_success
@@ -215,7 +210,7 @@ replaced() {
         assert_success
         assert_output "${line//$PG/NEW}"
     done << EOF
-Image=$PG
+image: $PG # the image
     image: $PG
     image: "$PG"
     image: '$PG'
@@ -228,31 +223,31 @@ EOF
 @test "replace_image_ref leaves longer refs alone" {
     local suffix
     for suffix in .6 6 -alpine _fips a; do
-        run replaced "$PG" NEW "Image=$PG$suffix"
-        assert_output "Image=$PG$suffix"
+        run replaced "$PG" NEW "image: $PG$suffix"
+        assert_output "image: $PG$suffix"
     done
 }
 
 @test "dots and other characters in a ref are literal" {
-    run replaced "$PG" NEW "Image=dockerXio/library/postgres:17"
-    assert_output "Image=dockerXio/library/postgres:17"
-    run replaced "reg.io/a+b:1.0" NEW "Image=reg.io/a+b:1.0 reg.io/aab:1.0 reg.io/a+b:1x0"
-    assert_output "Image=NEW reg.io/aab:1.0 reg.io/a+b:1x0"
+    run replaced "$PG" NEW "image: dockerXio/library/postgres:17"
+    assert_output "image: dockerXio/library/postgres:17"
+    run replaced "reg.io/a+b:1.0" NEW "image: reg.io/a+b:1.0 reg.io/aab:1.0 reg.io/a+b:1x0"
+    assert_output "image: NEW reg.io/aab:1.0 reg.io/a+b:1x0"
 }
 
 @test "replace_image_ref edits every named file, and only those" {
     local dir="$BATS_TEST_TMPDIR/files" before
-    deployed "$dir/a.container" "$PG"
+    deployed "$dir/a.yaml" "$PG"
     deployed "$dir/b.yaml" "$PG"
-    deployed "$dir/c.container" "$GARAGE"
-    deployed "$dir/d.container" "$PG"
-    before=$(md5sum "$dir/c.container" "$dir/d.container")
-    run lib 'replace_image_ref "$1" "$2" "$3"/{a.container,b.yaml,c.container,missing}' \
+    deployed "$dir/c.yaml" "$GARAGE"
+    deployed "$dir/d.yaml" "$PG"
+    before=$(md5sum "$dir/c.yaml" "$dir/d.yaml")
+    run lib 'replace_image_ref "$1" "$2" "$3"/{a.yaml,b.yaml,c.yaml,missing}' \
         "$PG" "$PG_NEW" "$dir"
     assert_success
-    assert_file_contains "$dir/a.container" "Image=$PG_NEW"
+    assert_file_contains "$dir/a.yaml" "image: $PG_NEW"
     assert_file_contains "$dir/b.yaml" "image: $PG_NEW"
-    assert_equal "$(md5sum "$dir/c.container" "$dir/d.container")" "$before"
+    assert_equal "$(md5sum "$dir/c.yaml" "$dir/d.yaml")" "$before"
     [ ! -e "$dir/missing" ]
 }
 
@@ -260,27 +255,27 @@ EOF
 
 @test "apply_image_pins applies every pin to the files" {
     local dir="$BATS_TEST_TMPDIR/files"
-    deployed "$dir/a.container" "$PG"
+    deployed "$dir/a.yaml" "$PG"
     deployed "$dir/b.yaml" "$GARAGE"
     write_pins "$PG $PG_NEW" "$GARAGE $GARAGE_NEW"
     run lib 'apply_image_pins "$1"/*; echo done' "$dir"
     assert_success
     assert_output "done"
-    assert_file_contains "$dir/a.container" "Image=$PG_NEW"
+    assert_file_contains "$dir/a.yaml" "image: $PG_NEW"
     assert_file_contains "$dir/b.yaml" "image: $GARAGE_NEW"
 }
 
 @test "the last of several pins for a ref is the one applied to files" {
-    local file="$BATS_TEST_TMPDIR/a.container"
+    local file="$BATS_TEST_TMPDIR/a.yaml"
     deployed "$file" "$PG"
     write_pins "$PG first:1" "$PG $PG_NEW"
     run lib 'apply_image_pins "$1"' "$file"
     assert_success
-    assert_file_contains "$file" "Image=$PG_NEW"
+    assert_file_contains "$file" "image: $PG_NEW"
 }
 
 @test "apply_image_pins twice is the same as once" {
-    local file="$BATS_TEST_TMPDIR/a.container" once
+    local file="$BATS_TEST_TMPDIR/a.yaml" once
     deployed "$file" "$PG"
     write_pins "$PG $PG_NEW"
     run lib 'apply_image_pins "$1"' "$file"
@@ -291,7 +286,7 @@ EOF
 }
 
 @test "without pins, or with an empty or stale pin file, files are untouched" {
-    local file="$BATS_TEST_TMPDIR/a.container" before
+    local file="$BATS_TEST_TMPDIR/a.yaml" before
     deployed "$file" "$PG"
     before=$(md5sum "$file")
     run lib 'apply_image_pins "$1"; echo done' "$file"
@@ -309,22 +304,18 @@ EOF
 }
 
 @test "a malformed line before a good pin is skipped" {
-    local file="$BATS_TEST_TMPDIR/a.container"
+    local file="$BATS_TEST_TMPDIR/a.yaml"
     deployed "$file" "$PG"
     write_pins "" "only-a-default" "$PG $PG_NEW"
     run lib 'apply_image_pins "$1"; echo done' "$file"
     assert_success
     assert_output "done"
-    assert_file_contains "$file" "Image=$PG_NEW"
+    assert_file_contains "$file" "image: $PG_NEW"
 }
 
 @test "staging a stack deploys it with the pinned versions" {
-    use_runtime podman
-    write_pins "$PG $PG_NEW"
-    run lib 'stage_stack postgres'
-    assert_success
-    assert_file_contains "$QUADLET_DIR/ailab-postgres.container" "Image=$PG_NEW"
     use_runtime docker
+    write_pins "$PG $PG_NEW"
     run lib 'stage_stack postgres'
     assert_success
     assert_file_contains "$(compose_dir)/postgres/compose.yaml" "image: $PG_NEW"
@@ -345,36 +336,37 @@ latest"
 }
 
 @test "detect_oci_version reads the image's version label" {
-    use_runtime podman
-    fake_runtime podman "" 'echo 18.1'
+    rootless_docker_host
+    fake_runtime docker "" 'echo 18.1'
     run upgrade 'detect_oci_version "$1"' "$PG"
     assert_success
     assert_output 18.1
-    assert_called "podman image inspect $PG --format {{index .Labels \"org.opencontainers.image.version\"}}"
+    assert_called "docker image inspect $PG --format {{index .Labels \"org.opencontainers.image.version\"}}"
 }
 
 @test "detect_oci_version is empty without a label or an image" {
-    use_runtime podman
+    rootless_docker_host
     run upgrade 'detect_oci_version x:1; echo end'
     assert_output end
-    fake_runtime podman "" 'echo "no such image" >&2; exit 125'
+    fake_runtime docker "" 'echo "no such image" >&2; exit 125'
     run upgrade 'detect_oci_version x:1; echo end'
     assert_success
     assert_output end
 }
 
-@test "recording an upgrade pins it and updates the deployed quadlets" {
-    use_runtime podman
-    local quadlet="$QUADLET_DIR/ailab-postgres.container"
-    deployed "$quadlet" "$PG"
-    deployed "$QUADLET_DIR/ailab-dashboard.container" "$GARAGE"
+@test "recording an upgrade pins it and updates only the files that name it" {
+    use_runtime docker
+    local compose
+    compose="$(compose_dir)/postgres/compose.yaml"
+    deployed "$compose" "$PG"
+    deployed "$(compose_dir)/dashboard/compose.yaml" "$GARAGE"
     run upgrade 'record_upgrade "$1" "$2"; echo "${STACK_IMAGES[postgres]%%,*}"' "$PG" "$PG_NEW"
     assert_success
-    assert_output_contains "Updated $quadlet"
+    assert_output_contains "Updated $compose"
     assert_equal "${lines[-1]}" "$PG_NEW"
     assert_equal "$(cat "$(pins)")" "$PG $PG_NEW"
-    assert_file_contains "$quadlet" "Image=$PG_NEW"
-    assert_file_contains "$QUADLET_DIR/ailab-dashboard.container" "Image=$GARAGE"
+    assert_file_contains "$compose" "image: $PG_NEW"
+    assert_file_contains "$(compose_dir)/dashboard/compose.yaml" "image: $GARAGE"
 }
 
 @test "recording an upgrade under Docker updates the stacks' compose folders" {
@@ -391,68 +383,49 @@ latest"
     assert_file_contains "$override" "image: $PG_NEW"
 }
 
-@test "recording an upgrade leaves parked stacks and the other runtime alone" {
-    local parked compose before
-    parked="$HOME/.config/ai-engineering-lab/parked/podman/postgresql/ailab-postgres.container"
-    compose="$(compose_dir)/postgres/compose.yaml"
-    deployed "$parked" "$PG"
-    deployed "$compose" "$PG"
-    deployed "$QUADLET_DIR/ailab-postgres.container" "$PG"
-
-    use_runtime podman
-    before=$(md5sum "$parked" "$compose")
-    run upgrade 'record_upgrade "$1" "$2"' "$PG" "$PG_NEW"
-    assert_success
-    assert_equal "$(md5sum "$parked" "$compose")" "$before"
-
-    deployed "$QUADLET_DIR/ailab-postgres.container" "$PG"
-    rm "$(pins)"
-    before=$(md5sum "$parked" "$QUADLET_DIR/ailab-postgres.container")
-    run upgrade 'act_as_runtime docker; record_upgrade "$1" "$2"' "$PG" "$PG_NEW"
-    assert_success
-    assert_equal "$(md5sum "$parked" "$QUADLET_DIR/ailab-postgres.container")" "$before"
-    assert_file_contains "$compose" "image: $PG_NEW"
-}
-
 @test "a second upgrade moves the same pin on" {
-    deployed "$QUADLET_DIR/ailab-postgres.container" "$PG_NEW"
+    use_runtime docker
+    deployed "$(compose_dir)/postgres/compose.yaml" "$PG_NEW"
     write_pins "$PG $PG_NEW"
     run upgrade 'record_upgrade "$1" next:19' "$PG_NEW"
     assert_success
     assert_equal "$(cat "$(pins)")" "$PG next:19"
-    assert_file_contains "$QUADLET_DIR/ailab-postgres.container" "Image=next:19"
+    assert_file_contains "$(compose_dir)/postgres/compose.yaml" "image: next:19"
 }
 
 @test "upgrading back to the repo's default drops the pin" {
-    deployed "$QUADLET_DIR/ailab-postgres.container" "$PG_NEW"
+    use_runtime docker
+    deployed "$(compose_dir)/postgres/compose.yaml" "$PG_NEW"
     write_pins "$PG $PG_NEW"
     run upgrade 'record_upgrade "$1" "$2"' "$PG_NEW" "$PG"
     assert_success
     assert_equal "$(cat "$(pins)")" ""
-    assert_file_contains "$QUADLET_DIR/ailab-postgres.container" "Image=$PG"
+    assert_file_contains "$(compose_dir)/postgres/compose.yaml" "image: $PG"
 }
 
 @test "an upgrade with nothing deployed is still recorded" {
+    use_runtime docker
     run upgrade 'record_upgrade "$1" "$2"' "$PG" "$PG_NEW"
     assert_success
     assert_output_contains "(no deployed files referenced $PG)"
     assert_equal "$(cat "$(pins)")" "$PG $PG_NEW"
 }
 
-@test "recording an upgrade leaves other files in the quadlet dir alone" {
-    mkdir -p "$QUADLET_DIR"
-    echo "image=$PG" > "$QUADLET_DIR/notes.txt"
-    echo "$PG" > "$QUADLET_DIR/.env"
+@test "recording an upgrade leaves other files in the compose folder and .env alone" {
+    use_runtime docker
+    mkdir -p "$(compose_dir)/postgres"
+    echo "image=$PG" > "$(compose_dir)/postgres/notes.txt"
+    echo "$PG" > "$(env_file)"
     run upgrade 'record_upgrade "$1" "$2"' "$PG" "$PG_NEW"
     assert_success
-    assert_equal "$(cat "$QUADLET_DIR/notes.txt")" "image=$PG"
-    assert_equal "$(cat "$QUADLET_DIR/.env")" "$PG"
+    assert_equal "$(cat "$(compose_dir)/postgres/notes.txt")" "image=$PG"
+    assert_equal "$(cat "$(env_file)")" "$PG"
 }
 
 # ── Stale and hand-edited pins ────────────────────────────────
 
 @test "an upgrade after the repo caught up with a pin stays pinned" {
-    use_runtime podman
+    use_runtime docker
     # This server once upgraded 16 → 17; the repo's default is now 17.
     write_pins "docker.io/library/postgres:16 $PG"
     run upgrade 'record_upgrade "$1" "$2"' "$PG" "$PG_NEW"
@@ -462,18 +435,7 @@ latest"
     assert_success
     assert_output "$PG_NEW
 $PG_NEW"
-    assert_file_contains "$QUADLET_DIR/ailab-postgres.container" "Image=$PG_NEW"
-}
-
-@test "recording an upgrade leaves the user's own quadlets alone" {
-    use_runtime podman
-    deployed "$QUADLET_DIR/ailab-postgres.container" "$PG"
-    deployed "$QUADLET_DIR/my-database.container" "$PG"
-    run upgrade 'record_upgrade "$1" "$2"' "$PG" "$PG_NEW"
-    assert_success
-    refute_output_contains my-database
-    assert_file_contains "$QUADLET_DIR/my-database.container" "Image=$PG"
-    assert_equal "$(grep -c "$PG_NEW" "$QUADLET_DIR/my-database.container")" 0
+    assert_file_contains "$(compose_dir)/postgres/compose.yaml" "image: $PG_NEW"
 }
 
 @test "recording an upgrade leaves the user's own compose projects alone" {
@@ -488,7 +450,7 @@ $PG_NEW"
 }
 
 @test "a pin file line that isn't a pin doesn't stop a script" {
-    local file="$BATS_TEST_TMPDIR/a.container" last
+    local file="$BATS_TEST_TMPDIR/a.yaml" last
     for last in "" "only-a-default" "   "; do
         deployed "$file" "$PG"
         rm -f "$(pins)"
@@ -496,19 +458,19 @@ $PG_NEW"
         run lib 'apply_image_pins "$1"; echo done' "$file"
         assert_success
         assert_output "done"
-        assert_file_contains "$file" "Image=$PG_NEW"
+        assert_file_contains "$file" "image: $PG_NEW"
     done
 }
 
 @test "a last pin without a newline is applied to files too" {
-    local file="$BATS_TEST_TMPDIR/a.container"
+    local file="$BATS_TEST_TMPDIR/a.yaml"
     deployed "$file" "$PG"
     write_pins "$GARAGE $GARAGE_NEW"
     printf '%s %s' "$PG" "$PG_NEW" >> "$(pins)"
     run lib 'apply_image_pins "$1"; echo done' "$file"
     assert_success
     assert_output "done"
-    assert_file_contains "$file" "Image=$PG_NEW"
+    assert_file_contains "$file" "image: $PG_NEW"
 }
 
 # ── PostgreSQL's version ──────────────────────────────────────
@@ -516,7 +478,7 @@ $PG_NEW"
 PGADMIN=docker.io/dpage/pgadmin4:9.20
 
 @test "upgrade doesn't change PostgreSQL's version" {
-    use_runtime podman
+    use_runtime docker
     local ref
     for ref in "$PG" "$PG.6"; do
         run upgrade 'upgrade_image "$1"' "$ref"
@@ -524,39 +486,38 @@ PGADMIN=docker.io/dpage/pgadmin4:9.20
         assert_output_contains "Keeping $ref"
         assert_output_contains "Update"
     done
-    refute_called "podman pull"
+    refute_called "docker pull"
     [ ! -e "$(pins)" ]
 }
 
 @test "upgrading the PostgreSQL stack still upgrades pgAdmin" {
-    podman_host
+    rootless_docker_host
     run upgrade 'upgrade_stack postgres'
     assert_success
-    assert_called "podman pull docker.io/dpage/pgadmin4:latest"
+    assert_called "docker pull docker.io/dpage/pgadmin4:latest"
     refute_called "pgvector:latest"
     assert_equal "$(cat "$(pins)")" "$PGADMIN docker.io/dpage/pgadmin4:latest"
-    assert_file_contains "$QUADLET_DIR/ailab-postgres.container" "Image=$PG"
+    assert_file_contains "$(compose_dir)/postgres/compose.yaml" "image: $PG"
 }
 
 # ── MongoDB's version ─────────────────────────────────────────
 
 @test "upgrade doesn't change MongoDB's version, and says how to upgrade it" {
-    use_runtime podman
+    use_runtime docker
     local ref
-    ref=$(grep -h '^Image=' "$REPO_ROOT"/quadlets/mongodb/*.container)
-    ref=${ref#Image=}
+    ref=$(grep -h '^    image: docker.io/library/mongo:' "$REPO_ROOT"/compose/mongodb/compose.yaml)
+    ref=${ref#*image: }
     [[ "$ref" == docker.io/library/mongo:* ]]
-    # The stack file and the compose file name the same image.
+    # The stack file names the same image as the compose file.
     run lib 'echo "${STACK_IMAGES[mongodb]}"'
     assert_output "$ref"
-    assert_file_contains "$REPO_ROOT/compose/mongodb/compose.yaml" "image: $ref"
     for ref in "$ref" docker.io/library/mongo:10.0.1; do
         run upgrade 'upgrade_image "$1"' "$ref"
         assert_success
         assert_output_contains "Keeping $ref"
         assert_output_contains "docs/stacks/mongodb.md"
     done
-    refute_called "podman pull"
+    refute_called "docker pull"
     [ ! -e "$(pins)" ]
 }
 

@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 # setup-docker.sh — Install Docker Engine from Docker's official apt repository
-# (rootful or rootless). The first runtime set up becomes the lab's active
-# runtime; when Podman is already active, Docker is only installed (make it
-# active with ./ai-engineering-lab.sh → Container runtime → Switch active runtime).
+# (rootful or rootless) and record it as the lab's runtime.
 #
 # Usage: ./scripts/setup-docker.sh [--mode rootful|rootless] [--yes]
 #   --mode   Skip the rootful/rootless question
@@ -32,31 +30,23 @@ esac
 
 ui_header "Docker Setup — Ubuntu"
 
+# A conf that still records Podman: stop before anything is changed.
+refuse_podman_record
+
 # --- Step 1: Check OS ---
 
 echo -e "${CYAN}[1/8] Checking OS...${NC}"
 check_supported_os
 refuse_docker_mode_change "$mode"
 # Re-running setup keeps the recorded mode.
-if [ -z "$mode" ] && [ -n "$_RECORDED_DOCKER_MODE" ] && runtime_installed docker; then mode="$_RECORDED_DOCKER_MODE"; fi
-if [ "$AI_ENGINEERING_LAB_RUNTIME" = podman ]; then
-    echo -e "  ${DIM}Podman is the active runtime and stays active; Docker is installed alongside it.${NC}"
-fi
-# podman-docker (Podman's `docker` command) conflicts with docker-ce-cli. It
-# belongs to Podman, so it isn't removed here.
-if [ -n "$(installed_packages podman-docker)" ]; then
-    ui_error "The podman-docker package is installed; it provides a \`docker\` command that conflicts with Docker Engine."
-    echo "    It belongs to Podman, so this setup won't remove it. Remove it yourself, then run this again:"
-    echo "      sudo apt remove podman-docker"
-    exit 1
-fi
+if [ -z "$mode" ] && [ -n "$_RECORDED_DOCKER_MODE" ] && runtime_installed; then mode="$_RECORDED_DOCKER_MODE"; fi
 echo
 
 # --- Step 2: Choose mode ---
 
 echo -e "${CYAN}[2/8] Choosing Docker mode...${NC}"
 MODE_ROOTFUL="Rootful — system daemon (Docker's default, simplest, most compatible)"
-MODE_ROOTLESS="Rootless — per-user daemon like Podman (safer, a few limitations)"
+MODE_ROOTLESS="Rootless — per-user daemon (safer, a few limitations)"
 if [ -z "$mode" ]; then
     choice=$(ui_choose "Run Docker rootful or rootless?" "$MODE_ROOTFUL" "$MODE_ROOTLESS") || { echo "  Cancelled."; exit 0; }
     case "$choice" in
@@ -70,7 +60,8 @@ echo
 # --- Step 3: Remove conflicting packages ---
 
 echo -e "${CYAN}[3/8] Removing conflicting packages...${NC}"
-mapfile -t conflicts < <(installed_packages "${DOCKER_CONFLICT_PACKAGES[@]}")
+# podman-docker provides a fake `docker` command that conflicts with docker-ce-cli.
+mapfile -t conflicts < <(installed_packages "${DOCKER_CONFLICT_PACKAGES[@]}" podman-docker)
 if [ ${#conflicts[@]} -gt 0 ]; then
     echo "  Removing: ${conflicts[*]}"
     sudo apt-get remove -y "${conflicts[@]}"
@@ -128,7 +119,7 @@ if [ "$mode" = "rootful" ]; then
         fi
     fi
 else
-    # subuid/subgid ranges (shared with rootless Podman)
+    # subuid/subgid ranges for the rootless daemon
     if ! grep -q "^${USER}:" /etc/subuid 2>/dev/null || ! grep -q "^${USER}:" /etc/subgid 2>/dev/null; then
         sudo usermod --add-subuids 100000-165535 --add-subgids 100000-165535 "$USER"
         # Recorded for information only: an uninstall never touches /etc/subuid.
@@ -172,14 +163,8 @@ echo
 
 echo -e "${CYAN}[7/8] Recording runtime in $(basename "$AI_ENGINEERING_LAB_CONF")...${NC}"
 mkdir -p "$AI_ENGINEERING_LAB_SETTINGS_DIR"
-record_runtime_setup docker "$mode"
-if is_docker; then
-    ui_success "RUNTIME=docker (active), DOCKER_MODE=$mode"
-else
-    ui_success "DOCKER_MODE=$mode — $(runtime_name "$AI_ENGINEERING_LAB_RUNTIME") stays the active runtime"
-fi
-# The test below runs Docker, whichever runtime is active.
-act_as_runtime docker
+record_runtime_setup "$mode"
+ui_success "RUNTIME=docker, DOCKER_MODE=$mode"
 echo
 
 # Optional: gum
@@ -199,21 +184,12 @@ echo
 if engine run --rm docker.io/library/hello-world; then
     echo
     ui_success "Test passed"
+    # The install works, so a removal that failed verification earlier no longer applies.
+    unset_state RUNTIME_REMOVAL_INCOMPLETE
 else
     echo
     ui_error "Test failed — check the output above"
     exit 1
-fi
-
-# Only the active runtime runs (docs/CONTAINER-RUNTIME.md): a second runtime
-# stays stopped and disabled at boot until a switch makes it active.
-if [ "$(_saved_runtime)" != docker ]; then
-    echo
-    if sleep_runtime docker; then
-        ui_success "Docker is stopped and disabled at boot until you switch to it"
-    else
-        ui_warning "Couldn't stop Docker. Stop it: $(runtime_stop_hint docker)"
-    fi
 fi
 
 echo
@@ -235,8 +211,4 @@ if [ ! -f "$AI_ENGINEERING_LAB_ENV_FILE" ]; then
     echo "  • Copy and edit the environment file:"
     echo "      cp .env.example $AI_ENGINEERING_LAB_ENV_FILE"
 fi
-if [ "$(_saved_runtime)" = docker ]; then
-    echo "  • Install stacks: ./ai-engineering-lab.sh"
-else
-    echo "  • Make Docker the active runtime: ./ai-engineering-lab.sh → Container runtime → Switch active runtime"
-fi
+echo "  • Install stacks: ./ai-engineering-lab.sh"

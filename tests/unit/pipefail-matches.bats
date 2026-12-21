@@ -94,10 +94,10 @@ big_output() {  # big_output <name> <first line> [exit status]
     [ "$status" -ne 0 ]
 }
 
-# The library's own checks. gpu_ready is run with the Docker branch forced and
+# The library's own checks. gpu_ready is run with
 # `engine` pointed at a stub.
 gpu_ready_docker() {
-    lib 'gpu_present() { return 0; }; is_docker() { return 0; }; engine() { engine_stub "$@"; }; gpu_ready'
+    lib 'gpu_present() { return 0; }; engine() { engine_stub "$@"; }; gpu_ready'
 }
 
 @test "gpu_ready: sees nvidia on the first line of a large output" {
@@ -132,21 +132,6 @@ gpu_ready_docker() {
     stub dpkg-query 'echo "install ok installed"; exit 1'
     run lib 'installed_packages docker-ce'
     [ -z "$output" ]
-}
-
-@test "podman_docker_shim: sees the package in a large dpkg-query output" {
-    stub docker 'echo "Docker version 27"'
-    big_output dpkg-query "install ok installed"
-    run lib 'podman_docker_shim'
-    [ "$status" -eq 0 ]
-    [[ "$output" == *"podman-docker package is installed"* ]]
-}
-
-@test "podman_docker_shim: not for a package that isn't installed" {
-    stub docker 'echo "Docker version 27"'
-    stub dpkg-query 'echo "deinstall ok config-files"'
-    run lib 'podman_docker_shim'
-    [ "$status" -ne 0 ]
 }
 
 @test "service_to_stack: finds a service, not an absent one or a mere prefix" {
