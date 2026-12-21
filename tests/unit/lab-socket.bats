@@ -421,6 +421,7 @@ refuses_unverified() {  # <mode> <input> <script> [args...]
     export STUB_VERSION_FAILS=1
     run script "$input" "$@"
     assert_failure 1
+    assert_output_contains "doesn't confirm it is Docker"
     assert_no_deleting_call "version fails"
     assert_only_lab_socket "version fails" "$(lab_endpoint_of "$mode")"
     assert_equal "$(grep -cE '^(rm|rmi|stop|--force|prune|delete)( |$)' "$STUB_LOG" || true)" 0
@@ -742,6 +743,57 @@ refute_ignore_message() {
     assert_success
     [[ "${output,,}" == *ignor* ]] || _fail "no message about the ignored DOCKER_HOST" "output: $output"
     assert_output_contains "ssh://prod"
+}
+
+# Docker's own rootless context is the same endpoint as the lab's socket, so it
+# is neutralized but not reported as something ignored.
+rootless_context_case() {  # env|current|foreign
+    local ep
+    ep=$(lab_endpoint_of rootless)
+    lab_server rootless
+    mkdir -p "$HOME/.docker/contexts"
+    printf '%s' "$ep" > "$HOME/.docker/contexts/rootless"
+    printf '%s' ssh://prod > "$HOME/.docker/contexts/prod"
+    printf '%s\n' '{}' > "$HOME/.docker/config.json"
+    case "$1" in
+        env) export DOCKER_CONTEXT=rootless ;;
+        current) printf '%s\n' '{"currentContext": "rootless"}' > "$HOME/.docker/config.json" ;;
+        foreign) export DOCKER_CONTEXT=prod ;;
+    esac
+    : > "$ENDPOINT_LOG"
+    run script "" reset.sh --yes
+    assert_success
+    assert_only_lab_socket "rootless context $1" "$ep"
+}
+
+@test "reset.sh: rootless with DOCKER_CONTEXT=rootless says nothing about ignoring it" {
+    rootless_context_case env
+    refute_ignore_message
+    [[ "$output" != *"docker context rootless"* ]] || _fail "the rootless context was reported" "output: $output"
+}
+
+@test "reset.sh: rootless with the current context rootless says nothing about ignoring it" {
+    rootless_context_case current
+    refute_ignore_message
+    [[ "$output" != *"docker context rootless"* ]] || _fail "the rootless context was reported" "output: $output"
+}
+
+@test "reset.sh: rootless with DOCKER_CONTEXT=prod still reports it as ignored" {
+    rootless_context_case foreign
+    [[ "${output,,}" == *ignor* ]] || _fail "no message about the ignored context" "output: $output"
+    assert_output_contains "docker context prod"
+}
+
+@test "reset.sh: rootful with DOCKER_CONTEXT=rootless still reports it as ignored" {
+    lab_server rootful
+    mkdir -p "$HOME/.docker/contexts"
+    printf '%s' ssh://prod > "$HOME/.docker/contexts/rootless"
+    printf '%s\n' '{}' > "$HOME/.docker/config.json"
+    export DOCKER_CONTEXT=rootless
+    run script "" reset.sh --yes
+    assert_success
+    assert_output_contains "docker context rootless"
+    assert_only_lab_socket "rootful rootless context" "$(lab_endpoint_of rootful)"
 }
 
 # ── 11. restore.sh ────────────────────────────────────────────
