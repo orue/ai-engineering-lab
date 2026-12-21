@@ -1369,10 +1369,14 @@ require_reachable_runtime() {
 # Rootful Docker falls back to sudo until the user's docker group membership
 # takes effect (next login).
 _ENGINE_SUDO=""
+# True when rootful Docker's socket exists but this user can't write to it.
+engine_needs_sudo() {
+    [ "$DOCKER_MODE" != "rootless" ] && [ -S /var/run/docker.sock ] && [ ! -w /var/run/docker.sock ]
+}
 engine() {
     if [ -z "$_ENGINE_SUDO" ]; then
         _ENGINE_SUDO=false
-        if [ "$DOCKER_MODE" != "rootless" ] && [ -S /var/run/docker.sock ] && [ ! -w /var/run/docker.sock ]; then
+        if engine_needs_sudo; then
             _ENGINE_SUDO=true
         fi
     fi
@@ -1389,11 +1393,13 @@ engine() {
     fi
 }
 
-# What answers behind `engine`: 0 Docker (a server component named exactly
-# "Engine" and none containing "Podman Engine"), 1 Podman (a leftover
-# DOCKER_HOST, or a docker socket that links to Podman's), 2 not confirmed (the
-# query failed or names no Engine). Docker before 18.09 lists no components, so
-# then the platform name must say "Docker Engine".
+# What answers behind `engine`: 0 Docker (some answer came back, with a server
+# component named "Engine" and none containing "Podman Engine"; the Docker CLI
+# itself labels the component "Engine", so this only rules Podman out, it
+# doesn't prove the daemon is Docker), 1 Podman (a leftover DOCKER_HOST, or a
+# docker socket that links to Podman's), 2 not confirmed (the query failed or
+# names no Engine). With no components listed (Docker before 18.09, or an
+# unusual CLI) the platform name must say "Docker Engine".
 engine_server_kind() {
     local out line engine_seen=false any=false plat
     out=$(engine version --format '{{range .Server.Components}}{{.Name}}{{"\n"}}{{end}}' 2>/dev/null) || return 2
@@ -1432,7 +1438,7 @@ engine_identity_problem() {
             echo "The docker command on this server talks to Podman, not Docker."
             echo "Check DOCKER_HOST and /var/run/docker.sock first, so Podman's containers and volumes stay." ;;
         *)
-            echo "Docker answers, but \`docker version\` fails, so it can't be confirmed to be Docker."
+            echo "Docker answers, but doesn't confirm it is Docker (\`docker version\` failed or returned nothing usable)."
             echo "See why: docker version" ;;
     esac
 }
@@ -1457,7 +1463,8 @@ use_lab_docker_endpoint() {
     elif [ "$DOCKER_MODE" != "rootless" ] && command -v docker &>/dev/null; then
         ctx=$( (unset DOCKER_HOST; docker context show 2>/dev/null) || true)
     fi
-    if [ -n "$ctx" ] && [ "$ctx" != "default" ]; then ignored+=("docker context $ctx"); fi
+    if [ -n "$ctx" ] && [ "$ctx" != "default" ] \
+        && ! { [ "$DOCKER_MODE" = rootless ] && [ "$ctx" = rootless ]; }; then ignored+=("docker context $ctx"); fi
     if [ ${#ignored[@]} -gt 0 ]; then
         ui_warning "Using this server's own Docker; ignoring ${ignored[*]}"
     fi

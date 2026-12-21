@@ -674,6 +674,19 @@ ufw --force delete 2"
     [ "$stopped_at" -lt "$pruned_at" ]
 }
 
+@test "reset: --full also prunes named volumes, after the system prune" {
+    server
+    run reset --yes --full
+    assert_success
+    assert_called "docker volume prune -a -f"
+    local system_at volumes_at
+    system_at=$(grep -n 'system prune' "$STUB_LOG" | cut -d: -f1)
+    volumes_at=$(grep -n 'volume prune -a -f' "$STUB_LOG" | cut -d: -f1)
+    [ -n "$system_at" ]
+    [ -n "$volumes_at" ]
+    [ "$system_at" -lt "$volumes_at" ]
+}
+
 @test "reset: choosing the full reset in the menu runs it" {
     server
     fake_gum y n

@@ -36,6 +36,8 @@ When the record and the server disagree (`RUNTIME=docker` but Docker isn't insta
 
 **Container runtime → Check / repair runtime**, or `./scripts/setup-docker.sh` again. It checks the daemon, the compose plugin and lingering (rootless) and fixes what's missing. Every stack install also checks first that Docker is installed and answering, and stops when a port the stack publishes is already taken. If Docker isn't running, it offers to start it and enable it at boot; without a terminal it fails, unless `AI_ENGINEERING_LAB_ASSUME_YES=1` is set. It warns when `DOCKER_HOST` is set to something the lab didn't set.
 
+The scripts that delete, back up, restore or migrate stacks (`reset.sh`, `uninstall-runtime.sh`, `destroy.sh`, `start-fresh.sh`, `backup.sh`, `restore.sh`, `migrate.sh`) and `servers.sh --probe` ignore `DOCKER_HOST`, Docker contexts and `DOCKER_TLS*`. They always use the lab's own socket: the system socket for rootful Docker, the user's rootless socket for rootless.
+
 ## Updating Docker
 
 ```bash

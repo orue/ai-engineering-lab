@@ -146,7 +146,7 @@ See [docs/LOG-MANAGEMENT.md](LOG-MANAGEMENT.md) for viewing, cleaning, and limit
    ./scripts/reset.sh --dry-run
    ```
 
-2. **Remove the lab** with the menu's **Uninstall / Reset** or `./scripts/reset.sh`. It removes everything this project created: containers, compose files, config files, volumes, networks and images. It asks before deleting the `ai-engineering-lab:` firewall rules and your settings (`.env`, `.ai-engineering-lab.conf`), and backs those up first. It keeps Docker, gum, lingering and your backups, and never prunes: unused networks and dangling images it can't tie to the lab stay. If Docker is installed but not answering, it removes nothing and says why. `--full` also wipes **all** of Docker's data, not only the lab's.
+2. **Remove the lab** with the menu's **Uninstall / Reset** or `./scripts/reset.sh`. It removes everything this project created: containers, compose files, config files, volumes, networks and images. It asks before deleting the `ai-engineering-lab:` firewall rules and your settings (`.env`, `.ai-engineering-lab.conf`), and backs those up first. It keeps Docker, gum, lingering and your backups, and prunes nothing unless `--full` is given: without it, unused networks and dangling images it can't tie to the lab stay. If Docker is installed but not answering, it removes nothing and says why. `--full` also wipes **all** of Docker's data, not only the lab's.
 
 3. **Remove Docker** (optional) with **Container runtime → Remove runtime** or `./scripts/uninstall-runtime.sh` (`--dry-run` to preview). This deletes **every** container, image and volume of Docker, including ones this project didn't create, and undoes the system changes the setup scripts made.
 
