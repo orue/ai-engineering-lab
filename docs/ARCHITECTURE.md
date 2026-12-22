@@ -1,6 +1,6 @@
 # Architecture
 
-How the toolbox is put together. The containers are only the mechanism: each stack is a ready-made tool, and the runtime keeps them reproducible, isolated and easy to remove. The library that holds the stack catalog is `scripts/lib-ai-engineering-lab.sh`; [CLAUDE.md](../CLAUDE.md) has the full notes for contributors.
+How the toolbox is put together. The containers are only the mechanism: each stack is a ready-made tool, and the runtime keeps them reproducible, isolated and easy to remove. The library that holds the stack catalog is `scripts/lib-ai-engineering-lab.sh`; [DEVELOPER-REFERENCE.md](DEVELOPER-REFERENCE.md) has the internals for contributors, and [CLAUDE.md](../CLAUDE.md) the project rules.
 
 ## Design in short
 
@@ -40,7 +40,7 @@ Rootful Docker starts with the system. Rootless Docker's daemon starts at boot w
 ├── CONTRIBUTING.md           # How to work on the project
 ├── CODE_OF_CONDUCT.md        # Community standards
 ├── SECURITY.md               # Supported versions, reporting a vulnerability
-├── CLAUDE.md                 # Architecture notes for contributors and coding agents
+├── CLAUDE.md                 # Project rules and commands for contributors and coding agents
 ├── TODO.md                   # Ideas and planned work
 ├── .env.example              # Template for settings (copied to ~/.config/containers/systemd/.env)
 ├── cspell.json               # Spell-check word list
