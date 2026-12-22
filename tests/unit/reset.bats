@@ -415,9 +415,12 @@ unreachable() {
     before=$(snapshot)
     : > "$STUB_LOG"
     for opt in --full --wipe-settings --keep-settings --remove-firewall --keep-firewall; do
+        echo "option: $opt"
         run reset --yes --leftovers "$opt"
         assert_failure 1
         assert_output_contains "--leftovers can't be combined with $opt"
+        refute_output_contains "AI-LAB —"
+        refute_called "docker "
         assert_equal "$(changes)" ""
         assert_equal "$(snapshot)" "$before"
     done
@@ -431,9 +434,12 @@ unreachable() {
     before=$(snapshot)
     : > "$STUB_LOG"
     for opt in --full --wipe-settings --keep-settings --remove-firewall --keep-firewall; do
+        echo "option: $opt"
         run reset --yes "$opt" --leftovers
         assert_failure 1
         assert_output_contains "--leftovers can't be combined with $opt"
+        refute_output_contains "AI-LAB —"
+        refute_called "docker "
         assert_equal "$(changes)" ""
         assert_equal "$(snapshot)" "$before"
     done
@@ -448,6 +454,7 @@ unreachable() {
     : > "$STUB_LOG"
     run reset --leftovers --yes --dry-run
     assert_success
+    assert_output_contains "Remove leftovers of removed stacks"
     assert_output_contains "Dry run — nothing was changed."
     assert_equal "$(changes)" ""
     assert_equal "$(snapshot)" "$before"
@@ -756,7 +763,7 @@ EOF
     run reset --yes --full --remove-firewall --keep-settings
     assert_success
     assert_called "docker volume prune -a -f"
-    assert_output_contains "prune"
+    assert_output_contains "The volume prune failed"
     assert_equal "$(grep '^ufw --force' "$STUB_LOG")" "ufw --force delete 4
 ufw --force delete 2"
 }
@@ -768,7 +775,7 @@ ufw --force delete 2"
     run reset --yes --full --remove-firewall --keep-settings
     assert_success
     assert_called "docker system prune -a -f --volumes"
-    assert_output_contains "prune"
+    assert_output_contains "The system prune failed"
     assert_called "docker volume prune -a -f"
     assert_equal "$(grep '^ufw --force' "$STUB_LOG")" "ufw --force delete 4
 ufw --force delete 2"
@@ -800,14 +807,6 @@ ufw --force delete 2"
     GUM_CHOICE="$FULL" GUM_TYPED=RESET run reset
     assert_success
     refute_called "gum confirm Delete volume"
-    assert_output_contains "These go with the full Docker reset"
-}
-
-@test "reset: --full doesn't say leftover volumes are never deleted without asking" {
-    server
-    old_stack
-    run reset --yes --full
-    assert_success
     assert_output_contains "Volumes of removed stacks"
     assert_output_contains "mongodb-data"
     assert_output_contains "These go with the full Docker reset"
