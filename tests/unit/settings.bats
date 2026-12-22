@@ -181,6 +181,74 @@ c"
 conf"
 }
 
+# ── validate_env ──────────────────────────────────────────────
+
+@test "validate_env never runs the file it reads" {
+    write_env 'POSTGRES_USER=$(touch "$BATS_TEST_TMPDIR/ran1")' \
+        'POSTGRES_DB=`touch "$BATS_TEST_TMPDIR/ran2"`' \
+        'touch "$BATS_TEST_TMPDIR/ran3"'
+    run lib 'validate_env "$HOME/.config/containers/systemd/.env"'
+    assert_success
+    [ ! -e "$BATS_TEST_TMPDIR/ran1" ]
+    [ ! -e "$BATS_TEST_TMPDIR/ran2" ]
+    [ ! -e "$BATS_TEST_TMPDIR/ran3" ]
+}
+
+@test "validate_env leaves no .env key set in the caller" {
+    write_env 'POSTGRES_USER=x' 'AILAB_TEST_ONLY_KEY=1'
+    run lib 'unset POSTGRES_USER AILAB_TEST_ONLY_KEY
+        validate_env "$HOME/.config/containers/systemd/.env" >/dev/null
+        [ -z "${AILAB_TEST_ONLY_KEY+x}" ] && [ -z "${POSTGRES_USER+x}" ] && echo clean'
+    assert_success
+    assert_output "clean"
+}
+
+@test "validate_env warns for an empty and for a missing required key" {
+    write_env 'POSTGRES_USER=u' 'POSTGRES_PASSWORD=' 'POSTGRES_DB=d' \
+        'PGADMIN_DEFAULT_PASSWORD=real'
+    run lib 'validate_env "$HOME/.config/containers/systemd/.env"'
+    assert_success
+    assert_output_contains "POSTGRES_PASSWORD is not set in .env"
+    assert_output_contains "PGADMIN_DEFAULT_EMAIL is not set in .env"
+    refute_output_contains "POSTGRES_USER is not set"
+    refute_output_contains "POSTGRES_DB is not set"
+    refute_output_contains "PGADMIN_DEFAULT_PASSWORD is not set"
+}
+
+@test "validate_env warns about a changeme_ password and accepts real ones" {
+    write_env 'POSTGRES_USER=u' 'POSTGRES_PASSWORD=changeme_pg' 'POSTGRES_DB=d' \
+        'PGADMIN_DEFAULT_EMAIL=a@b.c' 'PGADMIN_DEFAULT_PASSWORD=changeme_pa'
+    run lib 'validate_env "$HOME/.config/containers/systemd/.env"'
+    assert_success
+    assert_output_contains "POSTGRES_PASSWORD still uses the default placeholder"
+    assert_output_contains "PGADMIN_DEFAULT_PASSWORD still uses the default placeholder"
+    refute_output_contains "is not set in .env"
+    : > "$HOME/.config/containers/systemd/.env"
+    write_env 'POSTGRES_USER=u' 'POSTGRES_PASSWORD=s3cret' 'POSTGRES_DB=d' \
+        'PGADMIN_DEFAULT_EMAIL=a@b.c' 'PGADMIN_DEFAULT_PASSWORD=t0p'
+    run lib 'validate_env "$HOME/.config/containers/systemd/.env"'
+    assert_success
+    refute_output_contains "default placeholder"
+    refute_output_contains "is not set in .env"
+}
+
+@test "validate_env reads quoted values like get_env_value" {
+    write_env 'POSTGRES_USER="u"' 'POSTGRES_PASSWORD="changeme_x"' "POSTGRES_DB='d'" \
+        'PGADMIN_DEFAULT_EMAIL="a@b.c"' "PGADMIN_DEFAULT_PASSWORD='good'" \
+        'POSTGRES_USER="last"'
+    run lib 'validate_env "$HOME/.config/containers/systemd/.env"'
+    assert_success
+    assert_output_contains "POSTGRES_PASSWORD still uses the default placeholder"
+    refute_output_contains "PGADMIN_DEFAULT_PASSWORD still uses"
+    refute_output_contains "is not set in .env"
+}
+
+@test "validate_env returns 0 with no output for a missing file" {
+    run lib 'validate_env "$HOME/no-such.env"'
+    assert_success
+    assert_output ""
+}
+
 # ── backup_dest ───────────────────────────────────────────────
 
 @test "backup_dest defaults to /mnt/backup" {

@@ -67,7 +67,7 @@ They can't show that a stack starts or a restore works on a real server. Everyth
 ### 7. Settings files
 
 - **Sources:** lib 1–20, 188–285, 1020–1044.
-- **Cover:** `get_config_value`, `get_env_value`, `backup_dest`, `set_config_value`, `unset_config_value`, `get_state`, `set_state`, `unset_state`, `restore_settings_stash`, `_read_runtime_record`. Missing files and keys, quoted values, repeated keys, values containing `=`, spaces, `|` or `&` (the setters use `sed`), `~` expansion, stash never overwriting.
+- **Cover:** `get_config_value`, `get_env_value`, `validate_env` (reads without sourcing), `backup_dest`, `set_config_value`, `unset_config_value`, `get_state`, `set_state`, `unset_state`, `restore_settings_stash`, `_read_runtime_record`. Missing files and keys, quoted values, repeated keys, values containing `=`, spaces, `|` or `&` (the setters use `sed`), `~` expansion, stash never overwriting.
 
 ### 8. Image pins
 
@@ -120,7 +120,6 @@ To read the library's arrays in a test, see `load_stacks` in `stack-data.bats` (
 
 Seen while reading the code, not yet proven by a test:
 
-- `validate_env` sources `.env` (CLAUDE.md says scripts never do), so shell syntax in a value would run. No chunk covers it.
 - `remove_leftovers` ignores a failed container or network removal and deletes the definition anyway, so `leftover_definitions` can't find it again. No chunk covers it.
 - `backup.sh` archives volumes while their services run. PostgreSQL's documentation requires the server to be stopped for a file-level copy, so `ailab-postgres-data` archives may not be usable. Needs a real server to confirm.
 - A single-stack backup counts towards `MAX_BACKUPS` like a full one, so repeated single-stack runs remove every backup that holds the other stacks.
