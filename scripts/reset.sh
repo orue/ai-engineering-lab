@@ -7,9 +7,9 @@
 # If Docker is installed but can't be queried, it stops before removing
 # anything (--dry-run lists what it can).
 #
-# Usage: ./scripts/reset.sh [--dry-run] [--full] [--yes] [--leftovers]
-#                           [--wipe-settings | --keep-settings]
+# Usage: ./scripts/reset.sh [--dry-run] [--yes] [--full] [--wipe-settings | --keep-settings]
 #                           [--remove-firewall | --keep-firewall]
+#        ./scripts/reset.sh --leftovers [--dry-run] [--yes]
 #   --dry-run          List what would be removed and kept, then exit;
 #                      changes nothing
 #   --leftovers        Only remove what's left of stacks this project no
@@ -155,16 +155,13 @@ clear_leftovers() {
         echo
         if [ "${level:-}" = "full" ]; then
             echo -e "  ${BOLD}Volumes of removed stacks${NC}"
-        else
-            echo -e "  ${BOLD}Volumes of removed stacks${NC} ${DIM}(never deleted without asking)${NC}"
-        fi
-        if [ "${level:-}" = "full" ]; then
             echo "    ${LEFTOVER_VOLUMES[*]}"
             echo "    These go with the full ${RT_NAME} reset you chose (it deletes every volume)."
-        elif [ "$assume_yes" = true ]; then
-            remove_leftover_volumes --keep
         else
-            if ui_confirm "Back up these volumes first?" Yes && ! backup_leftover_volumes; then
+            echo -e "  ${BOLD}Volumes of removed stacks${NC} ${DIM}(never deleted without asking)${NC}"
+            if [ "$assume_yes" = true ]; then
+                remove_leftover_volumes --keep
+            elif ui_confirm "Back up these volumes first?" Yes && ! backup_leftover_volumes; then
                 ui_warning "Keeping every volume because the backup failed."
                 remove_leftover_volumes --keep
             else
@@ -458,6 +455,7 @@ status_timer_disable
 clear_leftovers
 
 incomplete=()   # stacks on Docker with something left
+prune_failed=false   # a --full prune failed
 if [ "$HAVE_RUNTIME" = true ]; then
     for stack in "${to_reset[@]}"; do
         found_here=false
@@ -489,11 +487,19 @@ if [ "$HAVE_RUNTIME" = true ]; then
         echo "  Removing all Docker containers, images, volumes and networks..."
         # shellcheck disable=SC2046
         engine rm -f $(engine ps -aq) &>/dev/null || true
-        engine system prune -a -f --volumes ||
-            ui_warning "The system prune failed; remove what's left with docker ps -a, docker image ls and docker volume ls"
+        engine system prune -a -f --volumes || {
+            prune_msg="The system prune failed; remove what's left with docker ps -a,"
+            prune_msg+=" docker image ls and docker volume ls"
+            ui_warning "$prune_msg"
+            prune_failed=true
+        }
         # Since Docker 23 the system prune removes only anonymous volumes.
-        engine volume prune -a -f ||
-            ui_warning "The volume prune failed; remove what's left with docker volume ls and docker volume rm"
+        engine volume prune -a -f || {
+            prune_msg="The volume prune failed; remove what's left with docker volume ls"
+            prune_msg+=" and docker volume rm"
+            ui_warning "$prune_msg"
+            prune_failed=true
+        }
         # The full reset may have removed what the stack teardown couldn't.
         if [ ${#incomplete[@]} -gt 0 ]; then
             echo "  Checking the stacks that weren't fully removed again..."
@@ -590,7 +596,13 @@ if [ ${#incomplete[@]} -gt 0 ]; then
     echo "    Fix the cause, then run ./scripts/reset.sh again."
     exit 1
 fi
-ui_success "Uninstall / reset complete"
+if [ "$prune_failed" = true ]; then
+    prune_msg="Uninstall / reset complete, but the full wipe left some Docker data"
+    prune_msg+=" (see the warning above)"
+    ui_warning "$prune_msg"
+else
+    ui_success "Uninstall / reset complete"
+fi
 echo
 ui_section "Next steps"
 echo "    Reinstall from scratch:  ./ai-engineering-lab.sh"

@@ -732,6 +732,8 @@ ufw --force delete 2"
     run reset --yes --full
     assert_success
     assert_called "docker volume prune -a -f"
+    assert_output_contains "Uninstall / reset complete"
+    refute_output_contains "but the full wipe left"
     local system_at volumes_at
     system_at=$(grep -n 'system prune' "$STUB_LOG" | cut -d: -f1)
     volumes_at=$(grep -n 'volume prune -a -f' "$STUB_LOG" | cut -d: -f1)
@@ -764,6 +766,7 @@ EOF
     assert_success
     assert_called "docker volume prune -a -f"
     assert_output_contains "The volume prune failed"
+    assert_output_contains "complete, but the full wipe left some Docker data"
     assert_equal "$(grep '^ufw --force' "$STUB_LOG")" "ufw --force delete 4
 ufw --force delete 2"
 }
@@ -776,6 +779,7 @@ ufw --force delete 2"
     assert_success
     assert_called "docker system prune -a -f --volumes"
     assert_output_contains "The system prune failed"
+    assert_output_contains "complete, but the full wipe left some Docker data"
     assert_called "docker volume prune -a -f"
     assert_equal "$(grep '^ufw --force' "$STUB_LOG")" "ufw --force delete 4
 ufw --force delete 2"
