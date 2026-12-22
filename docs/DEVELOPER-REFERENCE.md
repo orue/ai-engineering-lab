@@ -255,7 +255,7 @@ Every script goes through it instead of calling `docker` or `systemctl` directly
 
 - Containers another stack calls also join `ailab-net`: an external network in the compose files, created by `compose_cmd … up` through `ensure_shared_network`.
 - It belongs to no stack: never add it to `STACK_NETWORKS`.
-- Installers get another service's address from `lab_endpoint <stack> <container> <container port> <published port>`, never from a hard-coded `host.containers.internal`.
+- Installers get another service's address from `lab_endpoint <stack> <container> <container port> <published port>`, never by hard-coding `host.containers.internal` as another service's address.
 
 ### Publish address and passwords
 

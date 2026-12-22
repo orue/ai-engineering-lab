@@ -47,7 +47,7 @@ Rootful Docker starts with the system. Rootless Docker's daemon starts at boot w
 ├── .github/                  # CI (ShellCheck, cspell, compose checks, bats), issue forms, PR template
 ├── tests/                    # Unit tests (bats); see tests/TEST-PLAN.md
 ├── docs/                     # Guides; index in docs/README.md
-│   ├── DEVELOPER-REFERENCE.md  # Internals: menu, library, runtime layer, dashboard, registry
+│   ├── DEVELOPER-REFERENCE.md # Internals: menu, library, runtime layer, dashboard, registry
 │   ├── guides/               # Getting started, learning path, operating, troubleshooting, status, production limits
 │   └── stacks/               # One guide per stack, plus the planned ones
 ├── examples/
