@@ -224,7 +224,7 @@ conf"
     assert_output_contains "PGADMIN_DEFAULT_PASSWORD still uses the default placeholder"
     refute_output_contains "is not set in .env"
     : > "$HOME/.config/containers/systemd/.env"
-    write_env 'POSTGRES_USER=u' 'POSTGRES_PASSWORD=s3cret' 'POSTGRES_DB=d' \
+    write_env 'POSTGRES_USER=u' 'POSTGRES_PASSWORD=hunter2' 'POSTGRES_DB=d' \
         'PGADMIN_DEFAULT_EMAIL=a@b.c' 'PGADMIN_DEFAULT_PASSWORD=t0p'
     run lib 'validate_env "$HOME/.config/containers/systemd/.env"'
     assert_success
