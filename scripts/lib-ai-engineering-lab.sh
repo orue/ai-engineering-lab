@@ -682,9 +682,15 @@ get_config_value() {
 # are removed only when a matching pair encloses the whole value, as Docker
 # Compose does; any other quote belongs to the value.
 get_env_value() {
-    local key="$1" line
     [ -f "$AI_ENGINEERING_LAB_ENV_FILE" ] || return 1
-    line=$(grep -E "^${key}=" "$AI_ENGINEERING_LAB_ENV_FILE" 2>/dev/null | tail -1) || return 1
+    env_value_in "$AI_ENGINEERING_LAB_ENV_FILE" "$1"
+}
+
+# The same read for any env file: env_value_in <file> <key>. The file is parsed,
+# never run.
+env_value_in() {
+    local file="$1" key="$2" line
+    line=$(grep -E "^${key}=" "$file" 2>/dev/null | tail -1) || return 1
     [ -n "$line" ] || return 1
     line="${line#*=}"
     line="${line%$'\r'}"   # CRLF line ends: Compose drops them too
@@ -3980,15 +3986,13 @@ validate_env() {
     local env_file="${1:-$HOME/.config/containers/systemd/.env}"
     [ -f "$env_file" ] || return 0  # no .env file = nothing to validate
 
-    # shellcheck disable=SC1090
-    source "$env_file"
+    local warnings=0 var value
 
-    local warnings=0
-
-    # Check required vars are set and non-empty
+    # Check required vars are set and non-empty (read, never sourced)
     local required_vars="POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB PGADMIN_DEFAULT_EMAIL PGADMIN_DEFAULT_PASSWORD"
     for var in $required_vars; do
-        if [ -z "${!var:-}" ]; then
+        value=$(env_value_in "$env_file" "$var") || value=""
+        if [ -z "$value" ]; then
             echo -e "  ${YELLOW}!${NC} $var is not set in .env"
             warnings=$((warnings + 1))
         fi
@@ -3997,7 +4001,8 @@ validate_env() {
     # Warn if passwords still use default changeme_ values
     local password_vars="POSTGRES_PASSWORD PGADMIN_DEFAULT_PASSWORD"
     for var in $password_vars; do
-        if [[ "${!var:-}" == changeme_* ]]; then
+        value=$(env_value_in "$env_file" "$var") || value=""
+        if [[ "$value" == changeme_* ]]; then
             echo -e "  ${YELLOW}!${NC} $var still uses the default placeholder — change it before production use"
             warnings=$((warnings + 1))
         fi

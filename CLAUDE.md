@@ -43,14 +43,18 @@ cspell --config cspell.json .                # spell check
 (cd dashboard && npm ci --ignore-scripts && npm run build)   # dashboard build check
 ```
 
-There is no build step. The unit tests use no real runtime, so they can't show that a stack starts or a restore works; that needs the server. `tests/TEST-PLAN.md` says what they cover. CI (`.github/workflows/lint.yml`) runs `Lint` (ShellCheck pinned to v0.12.0, cspell, compose config, the dashboard build) and `Unit tests` (`./tests/run.sh --docker`); details in CONTRIBUTING.md "Checks before you push". Before pushing run `shellcheck ai-engineering-lab.sh scripts/*.sh scripts/stacks/*.sh tests/*.sh tests/helpers.bash tests/unit/*.bats`, `cspell` and `./tests/run.sh`. New words go in `cspell.json`.
+The scripts have no build step. The unit tests use no real runtime, so they can't show that a stack starts or a restore works; that needs the server. `tests/TEST-PLAN.md` says what they cover and how to write them. CI (`.github/workflows/lint.yml`) runs `Lint` (ShellCheck pinned to v0.12.0, cspell, compose config, the example tests, the dashboard build) and `Unit tests` (`./tests/run.sh --docker`); details in CONTRIBUTING.md "Checks before you push". Before pushing run `shellcheck ai-engineering-lab.sh scripts/*.sh scripts/stacks/*.sh tests/*.sh tests/helpers.bash tests/unit/*.bats`, `cspell` and `./tests/run.sh`. New words go in `cspell.json`.
 
 ## Where things live
 
 Look here before grepping; each section of docs/DEVELOPER-REFERENCE.md covers one area.
 
 - Menu, pinned header, `run_step`: `ai-engineering-lab.sh` ([Entry Point](docs/DEVELOPER-REFERENCE.md#entry-point-ai-engineering-labsh))
-- Stack metadata, runtime abstraction, lifecycle helpers, backups, scan, recommendations: `scripts/lib-ai-engineering-lab.sh` ([Central Library](docs/DEVELOPER-REFERENCE.md#central-library-scriptslib-ai-engineering-labsh))
+- Stack metadata, runtime abstraction, lifecycle helpers, backups: `scripts/lib-ai-engineering-lab.sh` ([Central Library](docs/DEVELOPER-REFERENCE.md#central-library-scriptslib-ai-engineering-labsh))
+- Server scan and saved profiles: `scripts/lib-server-profile.sh` ([Server scan](docs/DEVELOPER-REFERENCE.md#server-scan))
+- Requirements and fit verdicts per stack: `scripts/lib-recommend.sh` ([Recommendations](docs/DEVELOPER-REFERENCE.md#recommendations))
+- Multi-server placement proposals and the ports needed between servers: `scripts/lib-placement.sh` ([Placement](docs/DEVELOPER-REFERENCE.md#placement))
+- Publish address and first-install passwords: `scripts/lib-access.sh` ([Publish address and passwords](docs/DEVELOPER-REFERENCE.md#publish-address-and-passwords))
 - Dashboard: `dashboard/` ([Dashboard](docs/DEVELOPER-REFERENCE.md#dashboard-dashboard))
 - Stack definitions: `compose/<stack>/` ([Compose Files](docs/DEVELOPER-REFERENCE.md#compose-files-composestack))
 - Installers: `scripts/install-<stack>.sh` ([Install Scripts](docs/DEVELOPER-REFERENCE.md#install-scripts-scriptsinstall-stacksh))
@@ -75,7 +79,7 @@ Look here before grepping; each section of docs/DEVELOPER-REFERENCE.md covers on
 
 **Dashboard.** No backend, no login, no CDN, no CORS header; it reads only the JSON files and the `docs/` copy in its volume. Raise `DASHBOARD_SCHEMA` (and `SCHEMA` in `dashboard/src/types.ts`) when a field is removed, renamed or changes meaning; the contract is in docs/stacks/dashboard.md. Other servers push a line-based `_status_report`; `dashboard_status_json` validates every line, so never pass a sender's text through. `servers.json` is public to the LAN: keep it to the allowlisted scan fields.
 
-**Compose and network.** Container, volume (`name:`) and network names are prefixed `ailab-` and must match `STACK_SERVICES`, `STACK_VOLUMES` and `STACK_NETWORKS`, so backups, `migrate.sh`, destroy and reset find them (stack keys have no prefix). The shared `ailab-net` belongs to no stack: never add it to `STACK_NETWORKS`. Installers get another service's address from `lab_endpoint <stack> <container> <container port> <published port>`; don't hard-code `host.containers.internal` in installers. Repo compose files keep the plain `"<host>:<container>"` port form that `apply_publish_address` rewrites. Host-side checks use `probe_host`, not `localhost`. Passwords a service stores on first start go through `ensure_real_secret`.
+**Compose and network.** Container, volume (`name:`) and network names are prefixed `ailab-` and must match `STACK_SERVICES`, `STACK_VOLUMES` and `STACK_NETWORKS`, so backups, `migrate.sh`, destroy and reset find them (stack keys have no prefix). The shared `ailab-net` belongs to no stack: never add it to `STACK_NETWORKS`. Installers get another service's address from `lab_endpoint <stack> <container> <container port> <published port>`; never hard-code `host.containers.internal` as another service's address. Repo compose files keep the plain `"<host>:<container>"` port form that `apply_publish_address` rewrites. Host-side checks use `probe_host`, not `localhost`. Passwords a service stores on first start go through `ensure_real_secret`.
 
 **Multi-server.** `parse_registry` is strict and loads nothing on any bad line. Registry fields (names, addresses, users, paths) go into SSH commands unquoted, so every one must match its `_REG_*` pattern (`registry_field_ok`); never loosen those patterns. Change the registry only through `registry_set_server`/`registry_place_stack` then `write_registry`; never edit `SERVER_*` or write the file directly. There is no primary server: anything that changes the registry first calls `check_registry_current`. Installers, `destroy_stack`, `start-fresh.sh` and `reset.sh` don't change placements. Add a `CROSS_CALLS` line when a stack starts calling another.
 

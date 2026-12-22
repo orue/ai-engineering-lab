@@ -312,7 +312,8 @@ transfer_volumes() {
             ui_error "${STACK_NAMES[$SELECTED_STACK]} is stopped on this server."
             ui_error "Its data is intact and the server list is unchanged."
             echo "  A partial copy may be left in the volume on ${DEST_SERVER_NAME}." >&2
-            echo "  Before trying again, remove it there: docker volume rm $vol (on ${DEST_SERVER_NAME};" >&2
+            echo "  Before trying again, remove it there: docker volume rm $vol" \
+                "(on ${DEST_SERVER_NAME};" >&2
             echo "  \`sudo docker ...\` if your user isn't in the docker group there)," >&2
             echo "  because a retry merges into whatever is already in the volume." >&2
             echo "  To start it here again: ./scripts/install-${SELECTED_STACK}.sh" >&2

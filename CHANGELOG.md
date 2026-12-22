@@ -8,13 +8,12 @@ The entries under **Breaking** are the latest and override older ones below them
 
 ### Reset, migrate, backups and messages
 
-- **Breaking:** `reset.sh --full` now also deletes named volumes (`docker volume prune -a`). Since Docker 23, `docker system prune --volumes` removes only anonymous volumes, so named volumes survived a full reset. Back up anything you want to keep before a full reset.
+- **Breaking:** `reset.sh --full` now also deletes named volumes (`docker volume prune -a`). Since Docker 23, `docker system prune --volumes` removes only anonymous volumes, so named volumes survived a full reset. Back up anything you want to keep before a full reset. The `--yes` help, the confirmation and the leftover-volumes list say that `--full` also deletes the volumes of removed stacks, without asking about each one.
 - `uninstall-runtime.sh` names the stacks still deployed when Docker is no longer installed (for example, replaced by `podman-docker`), instead of saying no stacks depend on Docker.
 - `migrate.sh`: a failed volume transfer now says the stack is stopped on this server with its data intact, how to start it again, and to remove the partial copy on the destination before retrying. A failed check on the destination shows the destination's whole output.
 - Scheduled backups under rootful Docker stop at once with a stated reason when Docker needs a sudo password. A fix is to add the user to the `docker` group or allow passwordless `sudo` for `docker`.
 - The Docker identity check says the answer "doesn't confirm it is Docker". Under rootless Docker, Docker's own `rootless` context is no longer reported as a setting being ignored.
-- A failed prune no longer stops `reset.sh --full` partway through. It warns and goes on to the firewall and settings steps.
-- `reset.sh`'s `--yes` help, its confirmation and its leftover-volumes heading now say that `--full` also deletes the volumes of removed stacks, without asking about each one.
+- A failed prune no longer stops `reset.sh --full` partway through. It warns and goes on to the firewall and settings steps. After a failed prune, `reset.sh --full` ends with "Uninstall / reset complete, but the full wipe left some Docker data" instead of a plain "complete".
 - `migrate.sh`'s hint to remove a half-copied volume on the other server mentions `sudo docker`, for when your user isn't in the `docker` group there. The other server's output in the error is indented.
 - `reset.sh --leftovers` refuses `--full` and the settings and firewall options (`--wipe-settings`, `--keep-settings`, `--remove-firewall`, `--keep-firewall`) instead of ignoring them. With `--full` it said each volume would be asked about, then neither asked about nor deleted any. `--yes` and `--dry-run` still work with `--leftovers`.
 
@@ -45,6 +44,7 @@ The entries under **Breaking** are the latest and override older ones below them
 
 ### Fixed
 
+- The menu's `.env` check reads the values without running the file (`validate_env` used to `source` it, so shell syntax in a value would run).
 - Some checks in the shared library (GPU runtime for Docker, installed packages, the service-to-stack lookup, user lingering, the podman-docker shim) could report a miss although the text matched, when the command they read from was still writing as the match was found. They now read the output first.
 
 ### The server list follows installs and removals
