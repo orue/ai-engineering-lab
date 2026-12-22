@@ -3,7 +3,7 @@
 Internals of the bash scripts: the functions, arrays and mechanisms behind the menu, the library, the dashboard, the compose files and the multi-server registry.
 [CLAUDE.md](../CLAUDE.md) holds the rules that must not break and links here for the detail; [ARCHITECTURE.md](ARCHITECTURE.md) is the design overview; [CONTRIBUTING.md](../CONTRIBUTING.md) says how to change the project.
 
-## Entry Point: ai-engineering-lab.sh
+## Entry Point: `ai-engineering-lab.sh`
 
 ### The menu
 
@@ -58,7 +58,7 @@ Internals of the bash scripts: the functions, arrays and mechanisms behind the m
   - "Remove runtime" (`rt_remove_menu`, also in the Uninstall / Reset submenu) is shown while `runtime_removable`. It is refused while stacks are installed.
 - When the record is cleared the menu `exec`s itself again.
 
-## Central Library: scripts/lib-ai-engineering-lab.sh
+## Central Library: `scripts/lib-ai-engineering-lab.sh`
 
 The single source of truth for stack metadata and the runtime abstraction.
 The nine built-in stacks are defined in this library; every other stack is defined in its own `scripts/stacks/<stack>.sh` (see CONTRIBUTING.md "Adding a stack").
@@ -234,7 +234,7 @@ Every script goes through it instead of calling `docker` or `systemctl` directly
 - The install menus use `load_recommendations` (offers a scan; falls back to catalog order), `rec_overview` and `rec_selectable` (several servers: `rec_capacity_label`/`rec_capacity_candidates`). `default_ollama_model` is the other entry point.
 - gum can't disable a row, so unsupported and planned stacks are only in the overview, and picker labels stay short so they never wrap.
 
-## Dashboard: dashboard/
+## Dashboard: `dashboard/`
 
 - React + TypeScript + Tailwind, built into `localhost/ailab-dashboard` by `images/dashboard/`.
 - No backend, no login, no CDN, no CORS header. It reads only the JSON files and the copy of `docs/` in the volume (`seed_dashboard`).
@@ -245,7 +245,7 @@ Every script goes through it instead of calling `docker` or `systemctl` directly
 - `servers.json` is public to the LAN: keep it to the allowlisted scan fields.
 - Check with `npm run build` in `dashboard/` (`npm ci --ignore-scripts`).
 
-## Compose Files: compose/<stack>/
+## Compose Files: `compose/<stack>/`
 
 - The definition of each stack.
 - Container, volume (`name:`) and network names are prefixed `ailab-` and must match `STACK_SERVICES`, `STACK_VOLUMES` and `STACK_NETWORKS` so backups, `migrate.sh` and destroy/reset find them.
@@ -265,7 +265,7 @@ Every script goes through it instead of calling `docker` or `systemctl` directly
 - Passwords a service stores on first start go through `ensure_real_secret <key> <volume>`.
 - Host-side checks use `probe_host`, not `localhost`.
 
-## Install Scripts: scripts/install-<stack>.sh
+## Install Scripts: `scripts/install-<stack>.sh`
 
 All follow the same pattern, sharing the boilerplate via `lib-ai-engineering-lab.sh` (see above):
 
@@ -281,7 +281,7 @@ Beyond that shared skeleton, each script still has real per-stack logic that's d
 - `install-llm.sh` pulls and registers the model.
 - `install-object-storage.sh` creates the key and buckets.
 
-## Config Files: configs/<stack>/
+## Config Files: `configs/<stack>/`
 
 - Static configuration templates for services that need config beyond env vars, for example `configs/llm/litellm-config.yaml`, `configs/object-storage/garage.toml`, `configs/monitoring/prometheus.yml`, `configs/jupyter/ailab_storage.py` and the `*.env` files.
 - Every stack with `STACK_CONFIG_FILES` gets those files copied from `configs/<stack>/` into `stack_config_dir` (the stack's compose dir) by `copy_stack_config_files`, on install and in `update.sh`. The built-in stacks set `STACK_CONFIG_FILES` in the library; the others set it in `scripts/stacks/<stack>.sh`. The files are removed on destroy.
