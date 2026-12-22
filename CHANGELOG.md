@@ -8,7 +8,7 @@ The entries under **Breaking** are the latest and override older ones below them
 
 ### Reset, migrate, backups and messages
 
-- **Breaking:** `reset.sh --full` now also deletes named volumes (`docker volume prune -a`). Since Docker 23, `docker system prune --volumes` removes only anonymous volumes, so named volumes survived a full reset. Back up anything you want to keep before a full reset. The help, the confirmation and the leftover-volumes list say so.
+- **Breaking:** `reset.sh --full` now also deletes named volumes (`docker volume prune -a`). Since Docker 23, `docker system prune --volumes` removes only anonymous volumes, so named volumes survived a full reset. Back up anything you want to keep before a full reset. The `--yes` help, the confirmation and the leftover-volumes list say that `--full` also deletes the volumes of removed stacks, without asking about each one.
 - `uninstall-runtime.sh` names the stacks still deployed when Docker is no longer installed (for example, replaced by `podman-docker`), instead of saying no stacks depend on Docker.
 - `migrate.sh`: a failed volume transfer now says the stack is stopped on this server with its data intact, how to start it again, and to remove the partial copy on the destination before retrying. A failed check on the destination shows the destination's whole output.
 - Scheduled backups under rootful Docker stop at once with a stated reason when Docker needs a sudo password. A fix is to add the user to the `docker` group or allow passwordless `sudo` for `docker`.

@@ -66,7 +66,7 @@ They can't show that a stack starts or a restore works on a real server. Everyth
 
 ### 7. Settings files
 
-- **Sources:** lib 1–20, 188–285, 1020–1044.
+- **Sources:** lib 1–20, 188–285, 1020–1044, `env_value_in` 691–701, `validate_env` 3985–4024.
 - **Cover:** `get_config_value`, `get_env_value`, `validate_env` (reads without sourcing), `backup_dest`, `set_config_value`, `unset_config_value`, `get_state`, `set_state`, `unset_state`, `restore_settings_stash`, `_read_runtime_record`. Missing files and keys, quoted values, repeated keys, values containing `=`, spaces, `|` or `&` (the setters use `sed`), `~` expansion, stash never overwriting.
 
 ### 8. Image pins

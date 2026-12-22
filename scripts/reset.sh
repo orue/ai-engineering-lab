@@ -598,7 +598,7 @@ if [ ${#incomplete[@]} -gt 0 ]; then
 fi
 if [ "$prune_failed" = true ]; then
     prune_msg="Uninstall / reset complete, but the full wipe left some Docker data"
-    prune_msg+=" (see the warning above)"
+    prune_msg+=" (see above)"
     ui_warning "$prune_msg"
 else
     ui_success "Uninstall / reset complete"

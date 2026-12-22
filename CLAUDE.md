@@ -52,9 +52,9 @@ Look here before grepping; each section of docs/DEVELOPER-REFERENCE.md covers on
 - Menu, pinned header, `run_step`: `ai-engineering-lab.sh` ([Entry Point](docs/DEVELOPER-REFERENCE.md#entry-point-ai-engineering-labsh))
 - Stack metadata, runtime abstraction, lifecycle helpers, backups: `scripts/lib-ai-engineering-lab.sh` ([Central Library](docs/DEVELOPER-REFERENCE.md#central-library-scriptslib-ai-engineering-labsh))
 - Server scan and saved profiles: `scripts/lib-server-profile.sh` ([Server scan](docs/DEVELOPER-REFERENCE.md#server-scan))
-- Requirements and fit verdicts per stack: `scripts/lib-recommend.sh`
-- Multi-server placement proposals and the ports needed between servers: `scripts/lib-placement.sh`
-- Publish address and first-install passwords: `scripts/lib-access.sh`
+- Requirements and fit verdicts per stack: `scripts/lib-recommend.sh` ([Recommendations](docs/DEVELOPER-REFERENCE.md#recommendations))
+- Multi-server placement proposals and the ports needed between servers: `scripts/lib-placement.sh` ([Placement](docs/DEVELOPER-REFERENCE.md#placement))
+- Publish address and first-install passwords: `scripts/lib-access.sh` ([Publish address and passwords](docs/DEVELOPER-REFERENCE.md#publish-address-and-passwords))
 - Dashboard: `dashboard/` ([Dashboard](docs/DEVELOPER-REFERENCE.md#dashboard-dashboard))
 - Stack definitions: `compose/<stack>/` ([Compose Files](docs/DEVELOPER-REFERENCE.md#compose-files-composestack))
 - Installers: `scripts/install-<stack>.sh` ([Install Scripts](docs/DEVELOPER-REFERENCE.md#install-scripts-scriptsinstall-stacksh))
