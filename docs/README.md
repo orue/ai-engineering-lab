@@ -59,6 +59,7 @@ Guides for the lab. Start with the project [README](../README.md) for what it is
 | [OPERATIONS-REFERENCE.md](OPERATIONS-REFERENCE.md) | Service, update, backup, firewall and uninstall commands by hand, and troubleshooting snippets |
 | [SECURITY-NOTES.md](SECURITY-NOTES.md) | Where ports answer, passwords, `sudo`, secrets and the rootful Docker and UFW caveat |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | How a stack is deployed, the design, and the project structure |
+| [DEVELOPER-REFERENCE.md](DEVELOPER-REFERENCE.md) | Internals of the scripts for contributors and coding agents: the menu, the library, the runtime layer, the dashboard, the registry |
 
 ## Container runtime
 

@@ -1,6 +1,6 @@
 # Contributing
 
-How to work on this project: where changes run, how to check them, the conventions the scripts follow, and the checklists for common changes. [README.md](README.md) is for people using the lab; [CLAUDE.md](CLAUDE.md) has the full architecture notes (the menu, the library, the runtime abstraction) this guide refers to.
+How to work on this project: where changes run, how to check them, the conventions the scripts follow, and the checklists for common changes. [README.md](README.md) is for people using the lab; [CLAUDE.md](CLAUDE.md) has the project rules and commands; [docs/DEVELOPER-REFERENCE.md](docs/DEVELOPER-REFERENCE.md) has the internals (the menu, the library, the runtime abstraction, functions and arrays) this guide refers to.
 
 ## Contents
 
